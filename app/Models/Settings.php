@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Hleb\Base\Model;
+use Hleb\Reference\DbInterface;
+use Hleb\Static\DB;
+
+/**
+ * Настройки сайта: кэш на время запроса, чтение/запись таблицы `settings`.
+ */
+final class Settings extends Model
+{
+    private const TABLE = 'settings';
+
+    /** Значения по умолчанию для всех известных настроек. */
+    public const DEFAULTS = [
+        'site.name' => 'Мой блог',
+        'site.description' => '',
+        'site.posts_per_page' => '10',
+        'site.registration_enabled' => '1',
+        'site.default_lang' => 'ru',
+        'comments.enabled' => '1',
+        'comments.moderation' => '1',
+        'comments.guests_allowed' => '1',
+        'comments.min_length' => '3',
+        'comments.mode' => 'threaded',
+        'comments.max_depth' => '3',
+        'media.max_mb' => '12',
+        'media.quality' => '82',
+        'seo.title_template' => '{title} — {site}',
+        'seo.description_default' => '',
+        'service.maintenance' => '0',
+        'service.demo' => '0',
+        'captcha.provider' => 'none',
+        'captcha.recaptcha_site' => '',
+        'captcha.recaptcha_secret' => '',
+        'captcha.smartcaptcha_site' => '',
+        'captcha.smartcaptcha_secret' => '',
+        'captcha.on_register' => '1',
+        'captcha.on_login' => '0',
+        'captcha.on_comment' => '0',
+        'mail.transport' => 'none',
+        'mail.host' => '',
+        'mail.port' => '587',
+        'mail.secure' => 'tls',
+        'mail.user' => '',
+        'mail.pass' => '',
+        'mail.from' => '',
+        'mail.from_name' => '',
+        'mail.notify_email' => '',
+        'mail.notify_comments' => '1',
+        'site.theme' => 'minimal',
+        'design.accent' => '#4f46e5',
+        'design.font' => 'serif',
+        'design.width' => 'normal',
+        'design.header' => 'split',
+        'design.show_masthead' => '1',
+        'design.greeting' => '',
+        'design.show_cover' => '1',
+        'design.show_progress' => '1',
+    ];
+
+    private static ?array $cache = null;
+
+    public static function all(): array
+    {
+        if (self::$cache === null) {
+            $rows = (array) DB::run("SELECT `setting_key`, `setting_value` FROM `" . self::TABLE . "`")->fetchAll();
+            self::$cache = [];
+            foreach ($rows as $row) {
+                $key = (string) ($row['setting_key'] ?? '');
+                if ($key !== '') {
+                    self::$cache[$key] = $row['setting_value'] ?? '';
+                }
+            }
+        }
+
+        return self::$cache;
+    }
+
+    public static function get(string $key, mixed $default = null): mixed
+    {
+        $all = self::all();
+
+        return array_key_exists($key, $all) ? $all[$key] : $default;
+    }
+
+    /** Значение с учётом значения по умолчанию. */
+    public static function value(string $key): string
+    {
+        $value = self::get($key, self::DEFAULTS[$key] ?? '');
+
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /** Флаг «включено» (хранится как 1/0). */
+    public static function flag(string $key): bool
+    {
+        return self::value($key) === '1';
+    }
+
+    /** Числовое значение в заданных границах. */
+    public static function number(string $key, int $min, int $max): int
+    {
+        $value = (int) self::value($key);
+
+        return max($min, min($max, $value));
+    }
+
+    /** Все настройки вместе со значениями по умолчанию. */
+    public static function withDefaults(): array
+    {
+        return array_merge(self::DEFAULTS, self::all());
+    }
+
+    public static function set(string $key, string $value): void
+    {
+        DB::run(
+            "INSERT INTO `" . self::TABLE . "` (`setting_key`, `setting_value`)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)",
+            [$key, $value]
+        );
+        self::$cache = null;
+    }
+
+    public static function setMany(array $values): void
+    {
+        foreach ($values as $key => $value) {
+            self::set((string) $key, (string) $value);
+        }
+    }
+
+    public static function clearCache(): void
+    {
+        self::$cache = null;
+    }
+}

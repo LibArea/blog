@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Themes;
+
+use App\Bootstrap\BaseContainer;
+use App\Models\Settings;
+use App\Services\Auth\AuthService;
+use App\Services\I18n\TranslatorService;
+use Hleb\Static\Session;
+use Hleb\Static\Settings as HlebSettings;
+use Twig\Extension\AbstractExtension;
+use Twig\Extension\GlobalsInterface;
+use Twig\TwigFunction;
+
+/**
+ * Регистрирует глобальные функции Twig-тем:
+ *
+ *   setting('site.name', 'default')  — настройка из БД
+ *   config('app.name', 'default')    — настройка фреймворка
+ *   app_name()                        — название сайта
+ *   registration_enabled()            — включена ли регистрация
+ *   asset('css/site.css')             — URL файла из public/assets/
+ *   asset_version('css/site.css')     — версия по mtime для кеша
+ *   image_path(path, 480)             — URL нужного размера (WebP-вариант)
+ *   image_srcset(path)                — srcset со всеми вариантами
+ *   auth.check() / auth.id() / auth.isAdmin() / auth.isModerator()
+ *   get_flash('key')                  — флеш-сообщение
+ *   do_action('footer.end')           — выполнить действие (хук-точка расширения)
+ *   apply_filters('post.title', ...)  — прогнать значение через фильтры
+ */
+final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInterface
+{
+    /** @var AuthService|null */
+    private static ?AuthService $auth = null;
+
+    /** @var TranslatorService|null */
+    private static ?TranslatorService $translator = null;
+
+    public static function translator(): TranslatorService
+    {
+        return self::$translator ??= new TranslatorService();
+    }
+
+    /**
+     * Глобальные переменные шаблонов.
+     *
+     * `auth` объявлен переменной, чтобы в шаблонах работало `auth.check()`
+     * и `auth.user()`: Twig трактует `auth.check()` как обращение к свойству
+     * переменной, а не как вызов одноимённой функции.
+     *
+     * @return array<string, mixed>
+     */
+    public function getGlobals(): array
+    {
+        return [
+            'auth' => self::authService(),
+            'current_locale' => self::translator()->locale(),
+            'supported_locales' => TranslatorService::SUPPORTED,
+        ];
+    }
+
+    public static function authService(): AuthService
+    {
+        return self::$auth ??= new AuthService();
+    }
+
+    public function getFunctions(): array
+    {
+        return [
+            new TwigFunction('setting', static fn (string $key, mixed $default = null) => Settings::get($key, $default)),
+            new TwigFunction('config', static fn (string $key, mixed $default = null) => HlebSettings::main($key) ?? $default),
+            new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог')),
+            new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
+            new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
+            new TwigFunction('asset_version', static function (string $path): int {
+                $file = dirname(__DIR__, 3) . '/public/assets/' . ltrim($path, '/');
+                return is_file($file) ? (int) filemtime($file) : 0;
+            }),
+            new TwigFunction('image_path', static fn (string $path, int $width = 1600) => \App\Services\Images\ImageProcessor::variantPath($path, $width)),
+            new TwigFunction('image_srcset', static fn (string $path) => \App\Services\Images\ImageProcessor::srcset($path)),
+            new TwigFunction('auth', static fn (): AuthService => self::authService()),
+            new TwigFunction('__', static fn (string $key, array $params = []) => self::translator()->t($key, $params)),
+            new TwigFunction('n', static fn (string $key, int $count, array $params = []) => self::translator()->n($key, $count, $params)),
+            new TwigFunction('t', static fn (string $key, array $params = []) => self::translator()->t($key, $params)),
+            new TwigFunction('menu_items', static function (): array {
+                static $items = null;
+                if ($items === null) {
+                    try {
+                        $items = array_map(static fn (array $row): array => [
+                            'label' => (string) $row['label'],
+                            'url' => \App\Models\MenuItem::safeUrl((string) $row['url']),
+                            'target' => (string) ($row['target'] ?? '_self'),
+                        ], \App\Models\MenuItem::visible());
+                    } catch (\Throwable) {
+                        $items = [];
+                    }
+                }
+
+                return $items;
+            }),
+            new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
+            new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),
+            new TwigFunction('current_url', static fn () => \App\Services\Http\Url::current()),
+            new TwigFunction('captcha_enabled', static fn (string $form = 'register') => \App\Services\Security\Captcha::enabledFor($form)),
+            new TwigFunction('captcha_widget', static fn (string $form = 'register') => \App\Services\Security\Captcha::widget($form), ['is_safe' => ['html']]),
+            new TwigFunction('get_flash', static fn (string $key, $default = null) => Session::getFlash($key, $default)),
+            new TwigFunction('trash_count', static function (): int {
+                try {
+                    return \App\Models\Post::countTrashed();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            }),
+            new TwigFunction('pending_comments_count', static function (): int {
+                try {
+                    return \App\Models\Comment::countPending();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            }),
+            new TwigFunction('banned_users_count', static function (): int {
+                try {
+                    return \App\Models\User::countBanned();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            }),
+
+            // Остался ли файл установщика (предупреждение в админке по безопасности).
+            new TwigFunction('install_file_exists', static function (): bool {
+                return is_file(dirname(__DIR__, 3) . '/public/install.php');
+            }),
+
+            // Точки расширения для плагинов прямо в шаблонах.
+            new TwigFunction('do_action', static function (string $hook, mixed ...$args): string {
+                ob_start();
+                BaseContainer::instance()->hooks()->doAction($hook, ...$args);
+
+                return (string) ob_get_clean();
+            }, ['is_safe' => ['html']]),
+            new TwigFunction(
+                'apply_filters',
+                static fn (string $hook, mixed $value, mixed ...$args) => BaseContainer::instance()->hooks()->applyFilters($hook, $value, ...$args)
+            ),
+        ];
+    }
+}

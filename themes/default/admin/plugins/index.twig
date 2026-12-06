@@ -1,0 +1,60 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.plugins') }}</h1>
+
+{% if errors %}
+    <div class="alert alert-danger">
+        <strong>{{ __('admin.plugins_load_errors') }}</strong>
+        <ul class="mb-0">{% for err in errors %}<li>{{ err|e('html') }}</li>{% endfor %}</ul>
+    </div>
+{% endif %}
+
+{% if plugins %}
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>{{ __('admin.plugins_legend') }}</th><th>{{ __('admin.th_version') }}</th><th>{{ __('admin.th_author') }}</th><th>{{ __('admin.th_status') }}</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for p in plugins %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ p.name|e('html') }}</div>
+                                {% if p.description %}<div class="text-secondary small">{{ p.description|e('html') }}</div>{% endif %}
+                            </td>
+                            <td class="text-secondary">{{ p.version|e('html') }}</td>
+                            <td class="text-secondary">{{ p.author|e('html') }}</td>
+                            <td>
+                                {% if p.slug in enabled %}
+                                    <span class="badge text-bg-success">{{ __('admin.plugin_enabled') }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">{{ __('admin.plugin_disabled') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <form method="post"
+                                      action="{{ p.slug in enabled ? '/admin/plugins/deactivate' : '/admin/plugins/activate' }}"
+                                      class="d-inline">
+                                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                    <input type="hidden" name="slug" value="{{ p.slug|e('html') }}">
+                                    {% if p.slug in enabled %}
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-power me-1"></i> {{ __('admin.plugin_disable') }}</button>
+                                    {% else %}
+                                        <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-power me-1"></i> {{ __('admin.plugin_enable') }}</button>
+                                    {% endif %}
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info">
+        {{ __('admin.plugins_none')|raw }}
+    </div>
+{% endif %}
+{% endblock %}

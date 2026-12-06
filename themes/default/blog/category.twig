@@ -1,0 +1,30 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="h3 mb-2">{{ __('category.title', {name: category.name|e('html')}) }}</h1>
+{% if category.description %}<p class="text-secondary">{{ category.description|e('html') }}</p>{% endif %}
+
+{% if posts %}
+    <div class="list-group">
+        {% for post in posts %}
+            <a href="/{{ post.slug }}" class="list-group-item list-group-item-action">
+                <div class="fw-semibold">{{ post.title|e('html') }}</div>
+                {% if post.excerpt %}<div class="small text-secondary">{{ post.excerpt|e('html') }}</div>{% endif %}
+                {% if post.published_at %}<div class="small text-secondary">{{ post.published_at|date('d.m.Y') }}</div>{% endif %}
+            </a>
+        {% endfor %}
+    </div>
+
+    {% if pager.last_page > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {{ pager.page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">{{ __('pager.prev') }}</a></li>
+                <li class="page-item disabled"><span class="page-link">{{ pager.page }} / {{ pager.last_page }}</span></li>
+                <li class="page-item {{ pager.page >= pager.last_page ? 'disabled' : '' }}"><a class="page-link" href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">{{ __('pager.next') }}</a></li>
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="alert alert-secondary">{{ __('category.empty') }}</div>
+{% endif %}
+{% endblock %}

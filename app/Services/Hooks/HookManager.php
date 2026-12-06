@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Hooks;
+
+/**
+ * Менеджер хуков (Hook API) по принципу WordPress.
+ *
+ * Поддерживает два типа хуков:
+ *   - action  — действие в определённой точке (do_action), без возврата
+ *   - filter  — фильтрация значения (apply_filters), с возвратом модифицированного значения
+ *
+ * Обработчики — callable; могут быть обёрнуты в callable-объекты из плагинов.
+ */
+final class HookManager
+{
+    /** @var array<string, array<int, array{priority:int, callback:callable}>> Действия. */
+    private array $actions = [];
+
+    /** @var array<string, array<int, array{priority:int, callback:callable}>> Фильтры. */
+    private array $filters = [];
+
+    /**
+     * Зарегистрировать обработчик действия.
+     */
+    public function addAction(string $hook, callable $callback, int $priority = 10): void
+    {
+        $this->actions[$hook][] = ['priority' => $priority, 'callback' => $callback];
+    }
+
+    /**
+     * Зарегистрировать обработчик фильтра.
+     */
+    public function addFilter(string $hook, callable $callback, int $priority = 10): void
+    {
+        $this->filters[$hook][] = ['priority' => $priority, 'callback' => $callback];
+    }
+
+    /**
+     * Выполнить действие: вызвать все обработчики, вернуть null.
+     *
+     * @param mixed ...$args аргументы, передаваемые каждому обработчику
+     */
+    public function doAction(string $hook, mixed ...$args): void
+    {
+        $this->run($this->actions, $hook, $args);
+    }
+
+    /**
+     * Применить фильтры: последовательно изменить переданное значение.
+     */
+    public function applyFilters(string $hook, mixed $value, mixed ...$args): mixed
+    {
+        $list = $this->sorted($this->filters, $hook);
+        foreach ($list as $handler) {
+            $value = ($handler['callback'])($value, ...$args);
+        }
+
+        return $value;
+    }
+
+    /** Зарегистрирован ли хотя бы один обработчик на хук. */
+    public function hasAction(string $hook): bool
+    {
+        return !empty($this->actions[$hook]);
+    }
+
+    public function hasFilter(string $hook): bool
+    {
+        return !empty($this->filters[$hook]);
+    }
+
+    /** Удалить все обработчики хука (или один). Для очистки при деактивации. */
+    public function removeAll(string $hook, ?callable $callback = null): void
+    {
+        foreach (['actions', 'filters'] as $type) {
+            if (!isset($this->{$type}[$hook])) {
+                continue;
+            }
+            if ($callback === null) {
+                unset($this->{$type}[$hook]);
+                continue;
+            }
+            $this->{$type}[$hook] = array_values(array_filter(
+                $this->{$type}[$hook],
+                static fn (array $h) => $h['callback'] !== $callback
+            ));
+        }
+    }
+
+    /** Выполнить отсортированные обработчики. */
+    private function run(array &$store, string $hook, array $args): void
+    {
+        foreach ($this->sorted($store, $hook) as $handler) {
+            ($handler['callback'])(...$args);
+        }
+    }
+
+    /** Обработчики хука, отсортированные по приоритету (стабильно). */
+    private function sorted(array $store, string $hook): array
+    {
+        $list = $store[$hook] ?? [];
+        if (count($list) < 2) {
+            return array_values($list);
+        }
+        usort($list, static fn (array $a, array $b) => $a['priority'] <=> $b['priority']);
+
+        return $list;
+    }
+}

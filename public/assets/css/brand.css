@@ -1,0 +1,189 @@
+/* Брендовый слой поверх Bootstrap 5. Здесь только переменные и небольшие
+   переопределения; вся сетка/компоненты/утилиты — из Bootstrap. */
+
+:root {
+    --mt-brand: #4f46e5;
+    --mt-brand-rgb: 79, 70, 229;
+    --mt-brand-strong: #4338ca;
+    --bs-body-bg: #ffffff;
+    --bs-link-color: var(--mt-brand);
+    --bs-link-color-rgb: var(--mt-brand-rgb);
+    --bs-link-hover-color: var(--mt-brand-strong);
+    --bs-primary: var(--mt-brand);
+    --bs-primary-rgb: var(--mt-brand-rgb);
+}
+
+[data-bs-theme="dark"] {
+    --mt-brand: #818cf8;
+    --mt-brand-rgb: 129, 140, 248;
+    --mt-brand-strong: #a5b4fc;
+    --bs-body-bg: #0b1220;
+}
+
+/* Кнопки и элементы бренда (Bootstrap компилирует цвета, поэтому переопределяем) */
+.btn-primary {
+    --bs-btn-bg: var(--mt-brand);
+    --bs-btn-border-color: var(--mt-brand);
+    --bs-btn-hover-bg: var(--mt-brand-strong);
+    --bs-btn-hover-border-color: var(--mt-brand-strong);
+    --bs-btn-active-bg: var(--mt-brand-strong);
+    --bs-btn-active-border-color: var(--mt-brand-strong);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--mt-brand);
+    --bs-btn-border-color: var(--mt-brand);
+    --bs-btn-hover-bg: var(--mt-brand);
+    --bs-btn-hover-border-color: var(--mt-brand);
+    --bs-btn-active-bg: var(--mt-brand-strong);
+    --bs-btn-active-border-color: var(--mt-brand-strong);
+}
+
+.text-primary { color: var(--mt-brand) !important; }
+
+/* ─── Общая типографика контента поста ─── */
+.prose {
+    font-size: 1.0625rem;
+    line-height: 1.75;
+}
+.prose :where(p, ul, ol, blockquote, pre, table, figure) { margin-bottom: 1rem; }
+.prose h2, .prose h3, .prose h4 { margin-top: 1.5rem; margin-bottom: .6rem; }
+.prose img { max-width: 100%; height: auto; border-radius: .5rem; }
+.prose blockquote {
+    border-left: 4px solid var(--mt-brand);
+    padding: .25rem 1rem;
+    color: var(--bs-secondary-color);
+    font-style: italic;
+}
+.prose pre {
+    background: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    padding: 1rem;
+    overflow-x: auto;
+}
+.prose code { font-family: var(--bs-font-monospace); font-size: .9em; }
+.prose table { width: 100%; border-collapse: collapse; }
+.prose td, .prose th { border: 1px solid var(--bs-border-color); padding: .5rem .75rem; }
+.prose figcaption { color: var(--bs-secondary-color); font-size: .85rem; text-align: center; margin-top: .25rem; }
+
+/* ─── Редактор поста ─── */
+.editorjs {
+    min-height: 420px;
+    /* Слева оставлено место под кнопки EditorJS «+» и «⋮»:
+       иначе они выходят за карточку и наезжают на боковое меню. */
+    padding: 1rem 1.25rem 1rem 4.25rem;
+    position: relative;
+    z-index: 2;
+}
+.editorjs .ce-block__content,
+.editorjs .ce-toolbar__content { max-width: 100%; }
+/* Тулбар и его всплывающее меню всегда поверх соседних блоков страницы */
+.editorjs .ce-toolbar,
+.editorjs .ce-popover,
+.editorjs .ce-inline-toolbar { z-index: 5; }
+
+/* ─── Метаданные поста ─── */
+.post-meta { color: var(--bs-secondary-color); font-size: .9rem; }
+
+/* ─── Теги --- */
+.tag-pill { text-decoration: none; }
+
+/* ─── Комментарии ─── */
+.comment-list { list-style: none; padding-left: 0; }
+.comment { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: 1rem 1.25rem; margin-bottom: .875rem; }
+.comment-head { display: flex; align-items: baseline; gap: .75rem; margin-bottom: .35rem; }
+.comment-author { font-weight: 600; }
+.comment-date { color: var(--bs-secondary-color); font-size: .85rem; }
+.comment-body { white-space: pre-line; }
+.comment-children { list-style: none; padding-left: 1.25rem; margin: .75rem 0 0; border-left: 2px solid var(--bs-border-color); }
+
+/* ─── Время чтения (плагин) ─── */
+.reading-time {
+    display: inline-block;
+    padding: .35rem .8rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    color: var(--bs-secondary-color);
+    font-size: .875rem;
+}
+.plugin-credit { text-align: center; color: var(--bs-secondary-color); font-size: .8rem; padding: .5rem 0; }
+
+/* ─── Админ-панель ─── */
+.admin-shell { min-height: 100vh; }
+.admin-sidebar .nav-link { color: rgba(255,255,255,.75); border-radius: .375rem; margin-bottom: .15rem; }
+.admin-sidebar .nav-link:hover { color: #fff; background: rgba(255,255,255,.08); }
+.admin-sidebar .nav-link.active { color: #fff; background: var(--mt-brand); }
+.admin-sidebar .nav-link.disabled { color: rgba(255,255,255,.35); }
+.admin-brand a { color: #fff; text-decoration: none; font-weight: 700; }
+
+/* ≥lg — постоянный сайдбар слева; <lg — offcanvas с гамбургером в шапке. */
+@media (min-width: 992px) {
+    .admin-sidebar.offcanvas-lg {
+        width: 235px !important;
+        flex: 0 0 235px;
+    }
+}
+@media (max-width: 991.98px) {
+    .admin-sidebar.offcanvas-lg {
+        --bs-offcanvas-width: 280px;
+        max-width: 85vw;
+    }
+}
+
+/* ─── Медиабиблиотека ─── */
+.media-tile img { width: 100%; height: 120px; object-fit: cover; }
+
+/* ─── Адаптивность админки ─── */
+@media (max-width: 768px) {
+    .admin-sidebar .nav-link { padding-top: .5rem; padding-bottom: .5rem; }
+}
+
+.pre-line { white-space: pre-line; }
+
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* ─── Блог: hero, избранный пост, карточки ─── */
+:root { --mt-heading-font: Georgia, "Times New Roman", "PT Serif", serif; }
+
+.blog-hero {
+    background: linear-gradient(135deg, rgba(var(--mt-brand-rgb), .12), rgba(var(--mt-brand-rgb), .03));
+    border: 1px solid rgba(var(--mt-brand-rgb), .18);
+}
+[data-bs-theme="dark"] .blog-hero {
+    background: linear-gradient(135deg, rgba(var(--mt-brand-rgb), .18), rgba(var(--mt-brand-rgb), .04));
+    border-color: rgba(var(--mt-brand-rgb), .28);
+}
+
+.featured-post h2 { font-family: var(--mt-heading-font); line-height: 1.15; }
+.post-title { font-family: var(--mt-heading-font); line-height: 1.15; }
+.prose h2, .prose h3 { font-family: var(--mt-heading-font); }
+
+.post-card { transition: transform .15s ease, box-shadow .15s ease; }
+.post-card:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(15, 23, 42, .10) !important; }
+
+.post-meta { letter-spacing: .04em; }
+
+/* ─── Обложки постов ─── */
+.card-cover { width: 100%; object-fit: cover; display: block; }
+.cover-featured { max-height: 360px; }
+.cover-card { height: 180px; }
+.cover-placeholder {
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mt-heading-font); font-size: 3rem; color: #fff;
+    background: linear-gradient(135deg, rgba(var(--mt-brand-rgb), .95), rgba(var(--mt-brand-rgb), .45));
+}
+.cover-placeholder.cover-featured { height: 220px; }
+.cover-placeholder.cover-card { height: 180px; }
+
+.post-cover { width:100%; max-height:420px; object-fit:cover; border-radius:.5rem; margin-bottom:1rem; }
+/* «Растянуть» в редакторе: картинка выходит за колонку текста */
+.prose figure.image-stretched,
+.post-content figure.image-stretched {
+    width: min(900px, calc(100vw - 40px));
+    max-width: none;
+    margin-left: 50%;
+    transform: translateX(-50%);
+}
+.prose figure.image-stretched img,
+.post-content figure.image-stretched img { width: 100%; }

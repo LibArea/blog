@@ -1,0 +1,114 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">{{ __('admin.menu_title') }}</h1>
+        <p class="text-secondary mb-0">{{ __('admin.menu_hint') }}</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('admin.menu_items') }}</h2>
+
+                {% if items is empty %}
+                    <p class="text-secondary mb-3">
+                        {{ __('admin.menu_empty') }}
+                    </p>
+                {% endif %}
+
+                {% for item in items %}
+                    <div class="border rounded p-3 mb-3">
+                        <form method="post" action="/admin/menu/{{ item.id }}" class="row g-2 align-items-end">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <div class="col-md-4">
+                                <label class="form-label small text-secondary mb-1" for="label-{{ item.id }}">{{ __('admin.menu_label') }}</label>
+                                <input type="text" class="form-control form-control-sm" id="label-{{ item.id }}"
+                                       name="label" maxlength="100" required value="{{ item.label|e('html') }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small text-secondary mb-1" for="url-{{ item.id }}">{{ __('admin.menu_url') }}</label>
+                                <input type="text" class="form-control form-control-sm" id="url-{{ item.id }}"
+                                       name="url" maxlength="255" value="{{ item.url|e('html') }}"
+                                       placeholder="{{ __('admin.menu_url_placeholder') }}">
+                            </div>
+                            <div class="col-md-2">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" id="active-{{ item.id }}"
+                                           name="is_active" value="1" {{ item.is_active ? 'checked' : '' }}>
+                                    <label class="form-check-label small" for="active-{{ item.id }}">{{ __('admin.menu_show') }}</label>
+                                </div>
+                            </div>
+                            <div class="col-md-2 text-md-end">
+                                <button type="submit" class="btn btn-sm btn-primary">{{ __('common.save') }}</button>
+                            </div>
+                        </form>
+
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <form method="post" action="/admin/menu/{{ item.id }}/move">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="direction" value="up">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('admin.menu_up') }}"
+                                        {{ loop.first ? 'disabled' : '' }}>↑</button>
+                            </form>
+                            <form method="post" action="/admin/menu/{{ item.id }}/move">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="direction" value="down">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('admin.menu_down') }}"
+                                        {{ loop.last ? 'disabled' : '' }}>↓</button>
+                            </form>
+                            <form method="post" action="/admin/menu/{{ item.id }}/delete"
+                                  onsubmit="return confirm('{{ __('admin.menu_delete_confirm', {label: item.label|e('js')}) }}');">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('admin.delete') }}</button>
+                            </form>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('admin.menu_add') }}</h2>
+
+                <form method="post" action="/admin/menu">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="new-label">{{ __('admin.menu_new_label') }}</label>
+                        <input type="text" class="form-control" id="new-label" name="label" maxlength="100" required
+                               placeholder="{{ __('admin.menu_new_label_placeholder') }}">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="new-url">{{ __('admin.menu_new_url') }}</label>
+                        <input type="text" class="form-control" id="new-url" name="url" maxlength="255"
+                               placeholder="{{ __('admin.menu_new_url_placeholder') }}">
+                        <div class="form-text">
+                            {{ __('admin.menu_new_url_hint')|raw }}
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">{{ __('common.add') }}</button>
+                </form>
+
+                <hr class="my-4">
+
+                <h3 class="h6 text-uppercase text-secondary mb-2">{{ __('admin.menu_where') }}</h3>
+                <p class="text-secondary small mb-2">
+                    {{ __('admin.menu_where_text')|raw }}
+                </p>
+                <p class="text-secondary small mb-0">
+                    {{ __('admin.menu_fallback') }}
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.media_title') }}</h1>
+
+<form id="media-upload" enctype="multipart/form-data" class="card mb-3" onsubmit="return false;">
+    <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+        <label class="btn btn-primary mb-0">
+            {{ __('admin.media_upload') }}
+            <input type="file" name="file" accept="image/*" hidden>
+        </label>
+        <span id="media-upload-status" class="text-secondary small">{{ __('admin.media_hint') }}</span>
+    </div>
+</form>
+
+{% if media %}
+    <div class="row g-3">
+        {% for m in media %}
+            <div class="col-6 col-md-4 col-lg-3">
+                <div class="card media-tile h-100">
+                    <a href="/{{ m.path|e('html') }}" target="_blank" rel="noopener">
+                        <img src="{{ image_path(m.path|e('html'), 480) }}" alt="{{ m.alt|default('')|e('html') }}" loading="lazy" decoding="async">
+                    </a>
+                    <div class="card-body p-2 d-flex justify-content-between align-items-center gap-2">
+                        <span class="text-secondary small text-truncate" title="{{ m.path|e('html') }}">
+                            {{ m.path|split('/')|last }}
+                            {% if m.width and m.height %}<span class="d-block">{{ m.width }}×{{ m.height }}{% if m.bytes %} · {{ (m.bytes / 1024)|round }} КБ{% endif %}</span>{% endif %}
+                        </span>
+                        <form method="post" action="/admin/media/delete" class="d-inline"
+                              onsubmit="return confirm('{{ __('admin.media_delete') }}');">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="id" value="{{ m.id }}">
+                            <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if hasMore %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/admin/media?page={{ page - 1 }}">{{ __('pager.prev') }}</a></li>
+                <li class="page-item disabled"><span class="page-link">{{ __('admin.media_page', {page: page}) }}</span></li>
+                <li class="page-item"><a class="page-link" href="/admin/media?page={{ page + 1 }}">{{ __('pager.next') }}</a></li>
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="alert alert-secondary">{{ __('admin.media_empty') }}</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/admin-media.js') }}?v={{ asset_version('js/admin-media.js') }}"></script>
+{% endblock %}

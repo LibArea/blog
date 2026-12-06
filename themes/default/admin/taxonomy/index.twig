@@ -1,0 +1,45 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">{{ title }}</h1>
+    <a href="{{ base }}/create" class="btn btn-primary btn-sm">{{ __('admin.tax_add') }}</a>
+</div>
+
+{% if items %}
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>{{ __('admin.th_title') }}</th>
+                        <th>{{ __('admin.th_slug') }}</th>
+                        <th>{{ __('admin.th_description') }}</th>
+                        <th>{{ __('admin.th_posts') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in items %}
+                        <tr>
+                            <td><a href="{{ base }}/{{ t.id }}/edit" class="fw-semibold text-decoration-none">{{ t.name|e('html') }}</a></td>
+                            <td><a href="{{ public_base }}/{{ t.slug }}" target="_blank" class="link-secondary text-decoration-none">{{ public_base }}/{{ t.slug|e('html') }}</a></td>
+                            <td class="text-secondary">{{ t.description|default('')|e('html') }}</td>
+                            <td>{{ t.cnt }}</td>
+                            <td class="text-end">
+                                <form method="post" action="{{ base }}/{{ t.id }}/delete" class="d-inline"
+                                      onsubmit="return confirm('{{ __('admin.tax_delete_confirm') }}');">
+                                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                    <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info">{{ __('admin.tax_none', {base: base})|raw }}</div>
+{% endif %}
+{% endblock %}

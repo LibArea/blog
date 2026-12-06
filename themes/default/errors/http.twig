@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{ current_locale|default('ru')|e('html') }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, noarchive">
+    <title>{{ code }}. {{ message|e('html') }}</title>
+    <style>
+        :root { --bg:#f6f3ee; --fg:#1c1b18; --brand:#b3541e; --muted:#6b6660; --border:#e3ddd3; }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg:#101214; --fg:#e6e2da; --brand:#d4895a; --muted:#9a948b; --border:#2b2f33; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+               background: var(--bg); color: var(--fg); line-height: 1.6; }
+        .wrap { max-width: 640px; padding: 24px; text-align: center; }
+        .code { font-size: 5rem; font-weight: 700; color: var(--brand); line-height: 1; margin: 0 0 .25em; }
+        .msg { font-size: 1.4rem; margin: 0 0 1.4em; }
+        .back a { color: var(--brand); text-decoration: none; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+        .back a:hover { border-color: var(--brand); }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="code">{{ code }}</div>
+        <div class="msg">{{ message|e('html') }}</div>
+        <div class="back"><a href="/">← {{ __('error.back_home') }}</a></div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ title }}</h1>
+
+<form method="post" action="{{ term is not null ? base ~ '/' ~ term.id : base }}" class="card">
+    <div class="card-body">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+        <div class="mb-3">
+            <label class="form-label" for="name">{{ __('admin.tax_name') }}</label>
+            <input type="text" id="name" name="name" class="form-control" required maxlength="100"
+                   value="{{ term.name|default('')|e('html') }}">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="slug">{{ __('admin.tax_slug_label') }}</label>
+            <div class="input-group">
+                <span class="input-group-text">{{ public_base }}/</span>
+                <input type="text" id="slug" name="slug" class="form-control"
+                       value="{{ term.slug|default('')|e('html') }}" placeholder="{{ __('admin.tax_slug_placeholder') }}">
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="description">{{ __('admin.tax_description_label') }}</label>
+            <input type="text" id="description" name="description" class="form-control" maxlength="255"
+                   value="{{ term.description|default('')|e('html') }}">
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{{ __('common.save') }}</button>
+            <a href="{{ base }}" class="btn btn-outline-secondary">{{ __('admin.cancel') }}</a>
+        </div>
+    </div>
+</form>
+{% endblock %}

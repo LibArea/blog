@@ -1,0 +1,47 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+{% set brand = setting('site.name', config('app.name', 'Мой блог')) %}
+{% set tagline = setting('design.greeting', setting('site.description', '')) %}
+{% if setting('design.show_masthead', '1') == '1' %}
+<header class="m-intro">
+    <h1 class="m-intro-title">{{ brand|e('html') }}</h1>
+    {% if tagline %}<div class="m-intro-text">{{ tagline|e('html')|nl2br }}</div>{% endif %}
+</header>
+{% endif %}
+{% if posts %}
+    {% for post in posts %}
+        <article class="m-post-item">
+            <h2 class="m-post-item-title">
+                <a href="/{{ post.slug }}">{{ post.title|e('html') }}</a>
+            </h2>
+            <div class="m-meta">
+                {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}
+                {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
+                <span> · {{ __('post.reading', {count: post.reading}) }}</span>
+            </div>
+            {% if post.cover_image %}
+                <a class="m-post-item-cover" href="/{{ post.slug }}">
+                    <img src="{{ image_path(post.cover_image, 1200) }}"
+                         {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 1200px) 1200px, 100vw"{% endif %}
+                         alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
+                </a>
+            {% endif %}
+            {% if post.excerpt %}
+                <p class="m-post-item-excerpt">{{ post.excerpt|e('html') }}</p>
+            {% endif %}
+            <a class="m-readmore" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
+        </article>
+    {% endfor %}
+
+    {% if pager.last_page > 1 %}
+        <nav class="m-pager">
+            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+        </nav>
+    {% endif %}
+{% else %}
+    <p class="m-empty">{{ __('home.no_posts') }}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,137 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+    <h1 class="h4 mb-0">{{ __('admin.posts_title') }} <span class="text-secondary fs-6">{{ __('admin.posts_found', {count: total}) }}</span></h1>
+</div>
+<p class="text-secondary small mb-3">
+    {{ __('admin.posts_hint') }}
+</p>
+
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+    <ul class="nav nav-pills flex-wrap gap-1">
+        <li class="nav-item"><a class="nav-link {{ status == 'all' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin{% if query %}?q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
+        <li class="nav-item"><a class="nav-link {{ status == 'published' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin?status=published{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
+        <li class="nav-item"><a class="nav-link {{ status == 'draft' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin?status=draft{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
+    </ul>
+
+    <form method="get" action="/admin" class="d-flex gap-2">
+        {% if status != 'all' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+        <input type="search" name="q" value="{{ query|e('html') }}" class="form-control form-control-sm"
+               placeholder="{{ __('admin.posts_search_placeholder') }}" aria-label="{{ __('admin.posts_search_aria') }}">
+        <button class="btn btn-outline-secondary btn-sm" type="submit">{{ __('admin.search') }}</button>
+        {% if query %}<a href="/admin{% if status != 'all' %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
+    </form>
+</div>
+
+{% if posts %}
+    <form method="post" action="/admin/posts/bulk" id="posts-bulk">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+        <input type="hidden" name="back" value="/admin{% if status != 'all' or query %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and query %}&{% endif %}{% if query %}q={{ query|url_encode }}{% endif %}{% endif %}">
+
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <label class="form-check-label small text-secondary" for="posts-select-all">
+                <input class="form-check-input me-1" type="checkbox" id="posts-select-all"> {{ __('admin.select_all') }}
+            </label>
+            <select name="action" class="form-select form-select-sm w-auto" required>
+                <option value="">{{ __('admin.bulk_action') }}</option>
+                <option value="publish">{{ __('admin.bulk_publish') }}</option>
+                <option value="draft">{{ __('admin.bulk_to_drafts') }}</option>
+                <option value="trash">{{ __('admin.bulk_to_trash') }}</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('admin.apply') }}</button>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th>{{ __('admin.th_title') }}</th>
+                            <th>{{ __('admin.th_visibility') }}</th>
+                            <th>{{ __('admin.th_author') }}</th>
+                            <th>{{ __('admin.th_publish') }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% set nowTs = 'now'|date('U') %}
+                        {% for post in posts %}
+                            {% set pubTs = post.published_at ? post.published_at|date('U') : null %}
+                            <tr>
+                                <td>
+                                    <input class="form-check-input posts-select" type="checkbox"
+                                           name="ids[]" value="{{ post.id }}" aria-label="{{ __('admin.select_post') }}">
+                                </td>
+                                <td>
+                                    <a href="/admin/posts/{{ post.id }}/edit" class="fw-semibold text-decoration-none">{{ post.title|e('html') }}</a>
+                                    <div class="text-secondary small">{{ post.slug|e('html') }}</div>
+                                </td>
+                                <td>
+                                    {% if post.status != 'published' %}
+                                        <span class="badge text-bg-secondary"><i class="bi bi-pencil me-1"></i>{{ __('admin.badge_draft') }}</span>
+                                    {% elseif pubTs is null %}
+                                        <span class="badge text-bg-warning" title="{{ __('admin.badge_hidden_no_date_title') }}"><i class="bi bi-eye-slash me-1"></i>{{ __('admin.badge_hidden_no_date') }}</span>
+                                    {% elseif pubTs > nowTs %}
+                                        <span class="badge text-bg-warning" title="{{ __('admin.badge_scheduled_title') }}"><i class="bi bi-clock me-1"></i>{{ __('admin.badge_scheduled') }}</span>
+                                    {% else %}
+                                        <span class="badge text-bg-success"><i class="bi bi-eye me-1"></i>{{ __('admin.badge_published') }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-secondary">{{ post.author_name|default('-')|e('html') }}</td>
+                                <td class="text-secondary small">
+                                    {% if post.published_at %}{{ post.published_at|date('d.m.Y H:i') }}{% else %}<span class="text-warning">—</span>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="/admin/posts/{{ post.id }}/edit" class="btn btn-sm btn-link p-0 me-2" title="{{ __('admin.edit') }}">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+                                    <button type="submit" form="post-delete-{{ post.id }}" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </form>
+
+    {# Отдельные формы удаления — вне формы массовых действий, чтобы не вкладывать формы. #}
+    {% for post in posts %}
+        <form method="post" action="/admin/posts/{{ post.id }}/delete" id="post-delete-{{ post.id }}" class="d-none"
+              onsubmit="return confirm('{{ __('admin.delete_post_confirm') }}');">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+        </form>
+    {% endfor %}
+
+    {% if page > 1 or hasMore %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}">
+                    <a class="page-link" href="/admin?page={{ page - 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a>
+                </li>
+                <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: page, last_page: last_page}) }}</span></li>
+                <li class="page-item {{ not hasMore ? 'disabled' : '' }}">
+                    <a class="page-link" href="/admin?page={{ page + 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a>
+                </li>
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="alert alert-info">
+        {% if query or status != 'all' %}
+            {{ __('admin.no_results')|raw }}
+        {% else %}
+            {{ __('admin.no_posts')|raw }}
+        {% endif %}
+    </div>
+{% endif %}
+
+<script src="{{ asset('js/admin-posts.js') }}?v={{ asset_version('js/admin-posts.js') }}"></script>
+{% endblock %}

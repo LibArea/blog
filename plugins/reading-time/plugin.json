@@ -1,0 +1,8 @@
+{
+    "name": "Время чтения",
+    "version": "1.0.0",
+    "description": "Показывает приблизительное время чтения в начале каждого поста (пример плагина на Hook API).",
+    "author": "Evg",
+    "class": "Plugins\\ReadingTime\\Plugin",
+    "file": "plugin.php"
+}

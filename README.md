@@ -10,13 +10,15 @@ A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an
 - MySQL 8+ (on OSPanel the host is `MySQL-8.2`)
 - Composer 2
 
+<img src="public/assets/images/blog-admin.png" alt="admin panel" width="820">
+
 ## Quick start
 
 ```bash
 # install dependencies
 composer install
 
-# database configuration: config/database-local.php (host, dbname, user, password)
+# database configuration: .env (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS)
 # migrations
 php vendor/bin/phinx migrate
 
@@ -78,10 +80,10 @@ php bin/install.php \
 ```
 
 Without arguments the wizard asks interactive questions. Requirements: PHP 8.2+, the pdo_mysql,
-mbstring, gd, fileinfo and exif extensions, and write access to `config/`, `storage/` and `public/uploads/`.
+mbstring, gd, fileinfo and exif extensions, and write access to `.env`, `storage/` and `public/uploads/`.
 
 After installation, **delete or block** `public/install.php` and `bin/install.php`.
-The database configuration is written to `config/database-local.php`, which must never be committed to git.
+The database configuration is written to `.env`, which must never be committed to git.
 
 ## Demo / dev credentials
 
@@ -119,7 +121,7 @@ themes/default/  theme Twig templates (public site + admin panel)
 themes/minimal/  minimal text theme
 plugins/         plugins (example: reading-time)
 public/          index.php entry point, assets/ (css, js, images), uploads/
-config/          main.php, database-local.php, system.php
+config/          main.php, database.php, system.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
 routes/map.php   routes (public ones + the /admin group with middleware)
 ```
@@ -206,8 +208,8 @@ and the database content.
 
 ## Publishing the repository
 
-- `config/database-local.php` and `storage/*` are not committed (see `.gitignore`);
-  a configuration example lives in `config/database-example.php.dist`.
+- `.env` and `storage/*` are not committed (see `.gitignore`);
+  a configuration example lives in `.env.example`.
 - `public/uploads/` is kept empty (`.gitsavethequeen`), uploaded files are ignored.
 - After cloning: `composer install` → the installer (web or `bin/install.php`).
 - Before publishing, delete or block `public/install.php` and `bin/install.php` on the production server.

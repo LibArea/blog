@@ -1,0 +1,42 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-3">{{ __('auth.login_title') }}</h1>
+
+                {% if error %}<div class="alert alert-danger">{{ error|e('html') }}</div>{% endif %}
+                {% if success %}<div class="alert alert-success">{{ success|e('html') }}</div>{% endif %}
+
+                <form method="post" action="/login">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="email">{{ __('auth.email') }}</label>
+                        <input type="email" id="email" name="email" class="form-control" required autofocus>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="password">{{ __('auth.password') }}</label>
+                        <input type="password" id="password" name="password" class="form-control" required>
+                    </div>
+
+                    {{ captcha_widget('login') }}
+
+                    <button type="submit" class="btn btn-primary w-100">{{ __('auth.login_submit') }}</button>
+                </form>
+
+                <p class="text-secondary small mt-3 mb-0">
+                    <a href="/forgot">{{ __('auth.forgot') }}</a>
+                </p>
+
+                {% if registration_enabled() %}
+                    <p class="text-secondary small mt-3 mb-0">{{ __('auth.no_account')|raw }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

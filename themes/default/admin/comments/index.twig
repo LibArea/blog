@@ -1,0 +1,79 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.comments_title') }}</h1>
+
+<ul class="nav nav-pills flex-wrap gap-1 mb-3">
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter is null or status_filter == '' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments">{{ __('admin.comments_all') }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'pending' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments?status=pending">{{ __('admin.comments_pending', {count: counts.pending|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'approved' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments?status=approved">{{ __('admin.comments_approved', {count: counts.approved|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'spam' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
+    </li>
+</ul>
+
+{% if comments %}
+    <div class="d-flex flex-column gap-2">
+        {% for c in comments %}
+            <div class="card border-start border-3 {{ c.status == 'approved' ? 'border-success' : (c.status == 'spam' ? 'border-danger' : 'border-warning') }}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <strong>{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}</strong>
+                            {% if c.author_email %}<span class="text-secondary small ms-2">{{ c.author_email|e('html') }}</span>{% endif %}
+                            <span class="text-secondary small ms-2">→
+                                {% if c.post_slug %}<a href="/{{ c.post_slug }}" target="_blank" class="link-secondary">{{ c.post_title|e('html') }}</a>{% else %}{{ __('admin.comment_post_deleted') }}{% endif %}
+                            </span>
+                        </div>
+                        <div class="text-nowrap">
+                            <span class="badge {{ c.status == 'approved' ? 'text-bg-success' : (c.status == 'spam' ? 'text-bg-danger' : 'text-bg-warning') }}">{{ c.status|e('html') }}</span>
+                            <span class="text-secondary small ms-2">{{ c.created_at|date('d.m.Y H:i') }}</span>
+                        </div>
+                    </div>
+                    <div class="pre-line mb-2">{{ c.content|e('html') }}</div>
+                    <div class="d-flex flex-wrap gap-3 align-items-center">
+                        {% if c.status != 'approved' %}
+                            <form method="post" action="/admin/comments/status" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ c.id }}">
+                                <input type="hidden" name="status" value="approved">
+                                <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-check2 me-1"></i>{{ __('admin.comment_approve') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if c.status != 'pending' %}
+                            <form method="post" action="/admin/comments/status" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ c.id }}">
+                                <input type="hidden" name="status" value="pending">
+                                <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-hourglass-split me-1"></i>{{ __('admin.comment_to_moderation') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if c.status != 'spam' %}
+                            <form method="post" action="/admin/comments/status" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ c.id }}">
+                                <input type="hidden" name="status" value="spam">
+                                <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-slash-circle me-1"></i>{{ __('admin.comment_mark_spam') }}</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="/admin/comments/delete" class="d-inline"
+                              onsubmit="return confirm('{{ __('admin.comment_delete_confirm') }}');">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="id" value="{{ c.id }}">
+                            <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash me-1"></i>{{ __('admin.delete') }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="alert alert-secondary">{{ __('admin.comments_none') }}</div>
+{% endif %}
+{% endblock %}

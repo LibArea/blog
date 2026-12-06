@@ -1,0 +1,160 @@
+{% set site_name = setting('site.name', config('app.name', 'Мой блог')) %}
+{% set site_description = setting('seo.description_default', setting('site.description', '')) %}
+{% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
+{% set title_template = setting('seo.title_template', '{title} — {site}') %}
+{% set seo_title_block = page_title == site_name
+    ? site_name
+    : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
+<!DOCTYPE html>
+<html lang="{{ current_locale|e('html') }}" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ seo_title_block|e('html') }}</title>
+    {% if setting('service.demo') == '1' %}<meta name="robots" content="noindex, nofollow">{% endif %}
+
+    {% set meta_description = seo.description is defined and seo.description is not empty
+        ? seo.description
+        : site_description %}
+    {% if meta_description is not empty %}
+        <meta name="description" content="{{ meta_description|e('html') }}">
+    {% endif %}
+
+    {% set og_title = seo.title is defined and seo.title is not empty ? seo.title : page_title %}
+    {% set og_image_path = seo.image is defined and seo.image is not empty
+        ? seo.image
+        : (post.cover_path is defined and post.cover_path ? image_path(post.cover_path, 1024) : null) %}
+    <link rel="canonical" href="{{ current_url() }}">
+    <meta property="og:site_name" content="{{ site_name|e('html') }}">
+    <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
+    <meta property="og:title" content="{{ og_title|e('html') }}">
+    <meta property="og:url" content="{{ current_url() }}">
+    {% if meta_description is not empty %}
+        <meta property="og:description" content="{{ meta_description|e('html') }}">
+    {% endif %}
+    {% if og_image_path %}
+        <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="{{ absolute_url(og_image_path) }}">
+    {% else %}
+        <meta name="twitter:card" content="summary">
+    {% endif %}
+    <meta name="twitter:title" content="{{ og_title|e('html') }}">
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
+
+    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/brand.css') }}?v={{ asset_version('css/brand.css') }}">
+    <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
+    {{ do_action('head.end') }}
+    <script type="application/ld+json">
+{% if post is defined and post %}
+{
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "headline": {{ og_title|json_encode|raw }},
+    "url": {{ current_url()|json_encode|raw }},
+    {% if post.published_at is defined and post.published_at %}"datePublished": {{ post.published_at|date('c')|json_encode|raw }},{% endif %}
+    {% if post.updated_at is defined and post.updated_at %}"dateModified": {{ post.updated_at|date('c')|json_encode|raw }},{% endif %}
+    "author": {
+        "@type": "Person",
+        "name": {{ (post.author_name is defined and post.author_name ? post.author_name : site_name)|json_encode|raw }}
+    },
+    "publisher": {
+        "@type": "Organization",
+        "name": {{ site_name|json_encode|raw }}
+    },
+    "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": {{ current_url()|json_encode|raw }}
+    }
+    {% if og_image_path %},
+    "image": {{ absolute_url(og_image_path)|json_encode|raw }}
+    {% endif %}
+}
+{% elseif title is defined and title == site_name %}
+{
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": {{ site_name|json_encode|raw }},
+    "url": {{ current_url()|json_encode|raw }}
+}
+{% endif %}
+</script>
+</head>
+<body class="d-flex flex-column min-vh-100 bg-body-tertiary">
+
+<nav class="navbar navbar-expand-lg bg-body border-bottom sticky-top">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/">{{ site_name|e('html') }}</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainnav" aria-label="{{ __('nav.menu') }}">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainnav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a class="nav-link" href="/">{{ __('nav.home') }}</a></li>
+                {% set menu = menu_items() %}
+                {% if menu is not empty %}
+                    {% for item in menu %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ item.url|e('html') }}"
+                               {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
+                        </li>
+                    {% endfor %}
+                {% else %}
+                    <li class="nav-item"><a class="nav-link" href="/search">{{ __('nav.search') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/archive">{{ __('nav.archive') }}</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/categories">{{ __('nav.categories') }}</a></li>
+                {% endif %}
+            </ul>
+            <ul class="navbar-nav align-items-lg-center gap-lg-2">
+                {% if auth.check() %}
+                    {% if auth.isAdmin() %}
+                        <li class="nav-item"><a class="nav-link" href="/admin">{{ __('nav.admin') }}</a></li>
+                    {% else %}
+                        <li class="nav-item"><a class="nav-link" href="/account">{{ __('nav.account') }}</a></li>
+                    {% endif %}
+                    <li class="nav-item"><a class="nav-link" href="/logout">{{ __('nav.logout') }}</a></li>
+                {% else %}
+                    {% if registration_enabled() %}
+                        <li class="nav-item"><a class="nav-link" href="/register">{{ __('nav.register') }}</a></li>
+                    {% endif %}
+                    <li class="nav-item"><a class="nav-link" href="/login">{{ __('nav.login') }}</a></li>
+                {% endif %}
+                <li class="nav-item">
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-lg-2" data-theme-toggle aria-label="{{ __('nav.theme') }}">{{ __('nav.theme') }}</button>
+                </li>
+                <li class="nav-item dropdown ms-lg-2">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false">{{ current_locale|upper|e('html') }}</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        {% for code in supported_locales %}
+                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="/lang/{{ code }}">{{ code == 'ru' ? __('nav.lang_ru') : __('nav.lang_en') }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4 flex-grow-1">
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="border-top py-3 mt-auto bg-body">
+    <div class="container d-flex justify-content-between flex-wrap gap-2 text-secondary small">
+        <div>
+            <span class="fw-semibold text-body">{{ site_name|e('html') }}</span> · © {{ 'now'|date('Y') }}
+        </div>
+        <div class="d-flex gap-3">
+            <a href="/categories" class="link-secondary text-decoration-none">{{ __('nav.categories') }}</a>
+            <a href="/archive" class="link-secondary text-decoration-none">{{ __('nav.archive') }}</a>
+        </div>
+    </div>
+</footer>
+
+<script src="{{ asset('js/vendor/bootstrap/bootstrap.bundle.min.js') }}?v={{ asset_version('js/vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+{% block scripts %}{% endblock %}
+{{ do_action('footer.end') }}
+</body>
+</html>

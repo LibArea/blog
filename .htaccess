@@ -1,0 +1,20 @@
+# Необязательный файл: нужен только если DocumentRoot нельзя переключить на public/.
+#
+# По умолчанию сайт должен открываться с корнем из папки public/ (так делает
+# OSPanel и любой нормально настроенный хостинг). Если такой возможности нет,
+# этот файл перенаправляет все запросы внутрь public/, и сайт работает от корня.
+#
+# Требуется: Apache + mod_rewrite + AllowOverride All (или хотя бы FileInfo).
+# На nginx .htaccess не работает — там нужен блок location с try_files.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Запросы внутрь public/ повторно не переписываем.
+    RewriteRule ^public/ - [L]
+
+    # Всё остальное уходит в public/: статика отдаётся как есть,
+    # остальное подхватывает public/.htaccess и index.php.
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

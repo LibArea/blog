@@ -1,0 +1,41 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-3">{{ __('auth.reset_title') }}</h1>
+
+                {% if invalid %}
+                    <div class="alert alert-danger">
+                        {{ __('auth.reset_invalid') }}
+                    </div>
+                    <a href="/forgot" class="btn btn-primary">{{ __('auth.reset_request') }}</a>
+                {% else %}
+                    {% if error %}
+                        <div class="alert alert-danger">{{ error|e('html') }}</div>
+                    {% endif %}
+
+                    <form method="post" action="/reset/{{ token|e('url') }}">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+                        <div class="mb-3">
+                            <label class="form-label" for="password">{{ __('auth.reset_password') }}</label>
+                            <input type="password" id="password" name="password" class="form-control" required autofocus>
+                            <div class="form-text">{{ __('auth.reset_hint') }}</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="password_confirmation">{{ __('auth.password_confirm') }}</label>
+                            <input type="password" id="password_confirmation" name="password_confirmation" class="form-control" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">{{ __('auth.reset_save') }}</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

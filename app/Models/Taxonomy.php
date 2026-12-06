@@ -1,0 +1,206 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Hleb\Base\Model;
+use Hleb\Static\DB;
+
+/**
+ * Таксономии: категории (taxonomy='category') и теги (taxonomy='tag').
+ */
+final class Taxonomy extends Model
+{
+    private const TAXONOMY = 'taxonomies';
+
+    public const CATEGORY = 'category';
+    public const TAG = 'tag';
+
+    /** Все элементы таксономии с количеством опубликованных постов. */
+    public static function all(string $taxonomy): array
+    {
+        $rows = DB::run(
+            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, COUNT(p.id) AS cnt
+             FROM `" . self::TAXONOMY . "` t
+             LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
+             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+                AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                AND p.`deleted_at` IS NULL
+             WHERE t.`taxonomy` = ?
+             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description
+             ORDER BY t.`name` ASC"
+        , [$taxonomy])->fetchAll();
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** Найти элемент таксономии по slug. */
+    public static function findBySlug(string $taxonomy, string $slug): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TAXONOMY . "`
+             WHERE `taxonomy` = ? AND `slug` = ? LIMIT 1",
+            [$taxonomy, $slug]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /** Опубликованные посты элемента таксономии. */
+    public static function posts(string $taxonomy, string $slug, int $limit, int $offset = 0): array
+    {
+        $rows = DB::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+             FROM `posts` p
+             JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+             JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             WHERE t.`taxonomy` = ? AND t.`slug` = ?
+               AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             ORDER BY p.`published_at` DESC
+             LIMIT ? OFFSET ?",
+            [$taxonomy, $slug, $limit, $offset]
+        )->fetchAll();
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** Число опубликованных постов элемента таксономии. */
+    public static function countPosts(string $taxonomy, string $slug): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(p.id)
+             FROM `posts` p
+             JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+             JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             WHERE t.`taxonomy` = ? AND t.`slug` = ?
+               AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL",
+            [$taxonomy, $slug]
+        )->fetchColumn();
+    }
+
+    /** Теги поста. */
+    public static function forPost(int $postId): array
+    {
+        $rows = DB::run(
+            "SELECT t.id, t.slug, t.name
+             FROM `" . self::TAXONOMY . "` t
+             JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
+             WHERE tr.`post_id` = ? AND t.`taxonomy` = 'tag'
+             ORDER BY t.`name` ASC",
+            [$postId]
+        )->fetchAll();
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /** Создать элемент таксономии, возвращает id. */
+    public static function createTaxonomy(string $taxonomy, string $name, ?string $slug = null, ?string $description = null): int
+    {
+        $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Post::makeSlug($name);
+
+        DB::run(
+            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`)
+             VALUES (?, ?, ?, ?)",
+            [$taxonomy, $name, $slug, $description]
+        );
+
+        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+    }
+
+    /** Найти термин по id. */
+    public static function find(int $id): ?array
+    {
+        $row = DB::run("SELECT * FROM `" . self::TAXONOMY . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /** Занят ли slug (исключая заданный id). */
+    public static function slugExists(string $slug, ?int $excludeId = null): bool
+    {
+        if ($excludeId !== null) {
+            $row = DB::run(
+                "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? AND `id` <> ? LIMIT 1",
+                [$slug, $excludeId]
+            )->fetch();
+        } else {
+            $row = DB::run(
+                "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? LIMIT 1",
+                [$slug]
+            )->fetch();
+        }
+
+        return is_array($row) && $row !== [];
+    }
+
+    /** Обновить термин. */
+    public static function updateTerm(int $id, string $name, string $slug, ?string $description): void
+    {
+        DB::run(
+            "UPDATE `" . self::TAXONOMY . "` SET `name` = ?, `slug` = ?, `description` = ? WHERE `id` = ?",
+            [$name, $slug, $description, $id]
+        );
+    }
+
+    /** Удалить термин вместе со связями с постами. */
+    public static function deleteTerm(int $id): void
+    {
+        DB::run("DELETE FROM `term_relationships` WHERE `taxonomy_id` = ?", [$id]);
+        DB::run("DELETE FROM `" . self::TAXONOMY . "` WHERE `id` = ?", [$id]);
+    }
+
+    /** Найти все термины поста с типом таксономии. */
+    public static function forPostAllTypes(int $postId): array
+    {
+        $rows = DB::run(
+            "SELECT t.id, t.taxonomy, t.name
+             FROM `" . self::TAXONOMY . "` t
+             JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
+             WHERE tr.`post_id` = ?
+             ORDER BY t.`taxonomy` ASC, t.`name` ASC",
+            [$postId]
+        )->fetchAll();
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * Категория для набора постов: [post_id => ['name'=>..,'slug'=>..]].
+     *
+     * @param array<int> $postIds
+     */
+    public static function categoryForPosts(array $postIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $in = implode(',', $ids);
+        $rows = DB::run(
+            "SELECT tr.`post_id`, t.`name`, t.`slug`
+             FROM `term_relationships` tr
+             JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             WHERE t.`taxonomy` = 'category' AND tr.`post_id` IN ($in)
+             ORDER BY t.`name` ASC"
+        )->fetchAll();
+
+        $map = [];
+        foreach ((array) $rows as $r) {
+            $pid = (int) $r['post_id'];
+            if (!isset($map[$pid])) {
+                $map[$pid] = ['name' => (string) $r['name'], 'slug' => (string) $r['slug']];
+            }
+        }
+
+        return $map;
+    }
+}

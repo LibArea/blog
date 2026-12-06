@@ -1,0 +1,19 @@
+{
+    "name": "Default",
+    "slug": "default",
+    "version": "1.0.0",
+    "author": "MyBlog",
+    "description": "Редакционная тема по умолчанию: светлый и тёмный режим, крупная типографика, карточки записей и адаптивная шапка.",
+    "templates": [
+        "layout",
+        "index",
+        "post",
+        "page",
+        "search",
+        "archive",
+        "category",
+        "tag",
+        "author",
+        "comments"
+    ]
+}

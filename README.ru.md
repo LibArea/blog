@@ -10,13 +10,17 @@
 - MySQL 8+ (в OSPanel: host `MySQL-8.2`)
 - Composer 2
 
+
+<img src="public/assets/images/blog-admin.png" alt="Админ-панель блога" width="820">
+
+
 ## Быстрый старт
 
 ```bash
 # установка зависимостей
 composer install
 
-# конфигурация БД: config/database-local.php (host, dbname, user, password)
+# конфигурация БД: .env (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS)
 # миграции
 php vendor/bin/phinx migrate
 
@@ -78,10 +82,10 @@ php bin/install.php \
 ```
 
 Без аргументов мастер задаст вопросы. Требования: PHP 8.2+, расширения pdo_mysql, mbstring,
-gd, fileinfo, exif, права на запись в `config/`, `storage/`, `public/uploads/`.
+gd, fileinfo, exif, права на запись в `.env`, `storage/`, `public/uploads/`.
 
 После установки **удалите или закройте** `public/install.php` и `bin/install.php`.
-Конфигурация БД пишется в `config/database-local.php`, этот файл не должен попадать в git.
+Конфигурация БД пишется в `.env`, этот файл не должен попадать в git.
 
 ## Данные для входа (демо / dev)
 
@@ -119,7 +123,7 @@ themes/default/  Twig-шаблоны темы (публичная часть + �
 themes/minimal/  минимальная текстовая тема
 plugins/         плагины (пример: reading-time)
 public/          точка входа index.php, assets/ (css, js, images), uploads/
-config/          main.php, database-local.php, system.php
+config/          main.php, database.php, system.php (доступы к БД — в .env)
 app/Bootstrap/Http/ErrorContent.php  страницы ошибок (рендер из themes/{active}/errors/http.twig)
 routes/map.php   маршруты (публичные + группа /admin с middleware)
 ```
@@ -203,8 +207,8 @@ php bin/demo-reset.php --email=admin@example.com --password=DemoPass12345 --site
 
 ## Публикация репозитория
 
-- `config/database-local.php` и `storage/*` в репозиторий не попадают (см. `.gitignore`);
-  пример конфигурации — `config/database-example.php.dist`.
+- `.env` и `storage/*` в репозиторий не попадают (см. `.gitignore`);
+  пример конфигурации — `.env.example`.
 - Каталог `public/uploads/` хранится пустым (файл `.gitsavethequeen`), загруженные файлы игнорируются.
 - После клонирования: `composer install` → установщик (веб или `bin/install.php`).
 - Перед публикацией удалите или закройте `public/install.php` и `bin/install.php` на рабочем сервере.

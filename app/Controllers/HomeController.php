@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Models\Post;
+use App\Models\Settings;
+use App\Models\Taxonomy;
+use App\Services\I18n\TranslatorService;
+use Hleb\Base\Controller;
+use Hleb\Static\Cookies;
+use Hleb\Static\Redirect;
+use Hleb\Static\Request;
+
+class HomeController extends Controller
+{
+    /** Перевод строки интерфейса. */
+    private function t(string $key, array $params = []): string
+    {
+        return TranslatorService::instance()->t($key, $params);
+    }
+
+    /**
+     * Главная страница: лента опубликованных записей.
+     */
+    public function index(): string
+    {
+        $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
+        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $offset = ($page - 1) * $perPage;
+
+        $posts = Post::decorate(Post::latestPublished($perPage, $offset));
+        $total = Post::countPublished();
+
+        return $this->container->viewFinder()->render('index', [
+            'title' => app_name(),
+            'posts' => $posts,
+            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'pager' => [
+                'page' => $page,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+                'total' => $total,
+            ],
+        ]);
+    }
+
+    /**
+     * Заглушка режима обслуживания (service.maintenance).
+     */
+    public function maintenance(): string
+    {
+        return $this->container->viewFinder()->render('maintenance', [
+            'title' => $this->t('home.maintenance_title'),
+        ]);
+    }
+
+    /**
+     * Переключение языка интерфейса.
+     *
+     * Устанавливает cookie выбора языка и перенаправляет обратно на ту же
+     * страницу (или на главную, если реферер вне текущего хоста).
+     */
+    public function switchLanguage(string $code): never
+    {
+        $locale = in_array($code, TranslatorService::SUPPORTED, true)
+            ? $code
+            : TranslatorService::DEFAULT;
+
+        Cookies::set(
+            TranslatorService::COOKIE,
+            $locale,
+            ['path' => '/', 'httponly' => true, 'samesite' => 'Lax'],
+        );
+
+        $base = \App\Services\Http\Url::base();
+        $referer = Request::getSingleHeader('Referer')->asString();
+        if ($referer !== null && $referer !== '' && str_starts_with($referer, $base)) {
+            Redirect::to($referer);
+        }
+
+        Redirect::to('/');
+    }
+}

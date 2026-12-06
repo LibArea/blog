@@ -1,0 +1,384 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
+
+{% set tab = tab|default('site') %}
+{% set tab = tab in ['site', 'design', 'comments', 'media', 'seo', 'captcha', 'mail', 'service'] ? tab : 'site' %}
+
+<ul class="nav nav-pills flex-wrap gap-1 mb-3">
+    <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'design' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=design">{{ __('settings.tab_design') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'seo' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=seo">{{ __('settings.tab_seo') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'captcha' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=captcha">{{ __('settings.tab_captcha') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'mail' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=mail">{{ __('settings.tab_mail') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'service' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=service">{{ __('settings.tab_service') }}</a></li>
+</ul>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" action="/admin/settings">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <input type="hidden" name="section" value="{{ tab }}">
+
+            {% if tab == 'site' %}
+                <div class="mb-3">
+                    <label class="form-label" for="site_name">{{ __('settings.site_name') }}</label>
+                    <input type="text" id="site_name" name="site_name" class="form-control" maxlength="150"
+                           value="{{ values['site.name']|e('html') }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="site_description">{{ __('settings.site_desc') }}</label>
+                    <textarea id="site_description" name="site_description" class="form-control" rows="2"
+                              maxlength="255">{{ values['site.description']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.site_desc_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="posts_per_page">{{ __('settings.posts_per_page') }}</label>
+                    <input type="number" id="posts_per_page" name="posts_per_page" class="form-control"
+                           min="1" max="100" value="{{ values['site.posts_per_page']|e('html') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="default_lang">{{ __('settings.default_lang') }}</label>
+                    <select id="default_lang" name="default_lang" class="form-select">
+                        {% for code, name in languages %}
+                            <option value="{{ code }}" {{ values['site.default_lang'] == code ? 'selected' : '' }}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">{{ __('settings.default_lang_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="registration_enabled" name="registration_enabled"
+                           value="1" {{ values['site.registration_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="registration_enabled">{{ __('settings.registration_enabled') }}</label>
+                </div>
+
+            {% elseif tab == 'design' %}
+                <div class="mb-3">
+                    <label class="form-label" for="theme">{{ __('settings.theme') }}</label>
+                    <select id="theme" name="theme" class="form-select">
+                        {% for slug, t in themes %}
+                            <option value="{{ slug|e('html') }}" {{ slug == activeTheme ? 'selected' : '' }}>
+                                {{ t.name|e('html') }}{% if t.description is not empty %} — {{ t.description|e('html') }}{% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">
+                        {{ __('settings.theme_hint') }}
+                        {% if themes is empty %}{{ __('settings.theme_missing') }}{% endif %}
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="design_accent">{{ __('settings.accent_color') }}</label>
+                        <input type="color" id="design_accent" name="design_accent" class="form-control form-control-color"
+                               value="{{ values['design.accent']|e('html') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="design_font">{{ __('settings.header_font') }}</label>
+                        <select id="design_font" name="design_font" class="form-select">
+                            <option value="serif" {{ values['design.font'] == 'serif' ? 'selected' : '' }}>{{ __('settings.font_serif') }}</option>
+                            <option value="sans" {{ values['design.font'] == 'sans' ? 'selected' : '' }}>{{ __('settings.font_sans') }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="design_width">{{ __('settings.column_width') }}</label>
+                        <select id="design_width" name="design_width" class="form-select">
+                            <option value="narrow" {{ values['design.width'] == 'narrow' ? 'selected' : '' }}>{{ __('settings.width_narrow') }}</option>
+                            <option value="normal" {{ values['design.width'] == 'normal' ? 'selected' : '' }}>{{ __('settings.width_normal') }}</option>
+                            <option value="wide" {{ values['design.width'] == 'wide' ? 'selected' : '' }}>{{ __('settings.width_wide') }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="design_show_cover" name="design_show_cover"
+                           value="1" {{ values['design.show_cover'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="design_show_cover">{{ __('settings.show_cover') }}</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="design_show_progress" name="design_show_progress"
+                           value="1" {{ values['design.show_progress'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="design_show_progress">{{ __('settings.show_progress') }}</label>
+                </div>
+
+                <hr class="my-4">
+
+                <h3 class="h6 text-uppercase text-secondary mb-3">{{ __('settings.header_main') }}</h3>
+
+                <div class="mb-3">
+                    <label class="form-label" for="design_header">{{ __('settings.header_variant') }}</label>
+                    <select id="design_header" name="design_header" class="form-select">
+                        <option value="split" {{ values['design.header'] == 'split' ? 'selected' : '' }}>{{ __('settings.header_split') }}</option>
+                        <option value="centered" {{ values['design.header'] == 'centered' ? 'selected' : '' }}>{{ __('settings.header_centered') }}</option>
+                        <option value="bare" {{ values['design.header'] == 'bare' ? 'selected' : '' }}>{{ __('settings.header_bare') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.header_menu_hint')|raw }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="design_greeting">{{ __('settings.greeting') }}</label>
+                    <textarea id="design_greeting" name="design_greeting" class="form-control" rows="3" maxlength="600"
+                              placeholder="{{ __('settings.greeting_placeholder') }}">{{ values['design.greeting']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.greeting_hint') }}</div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="design_show_masthead" name="design_show_masthead"
+                           value="1" {{ values['design.show_masthead'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="design_show_masthead">{{ __('settings.show_masthead') }}</label>
+                    <div class="form-text">{{ __('settings.show_masthead_hint') }}</div>
+                </div>
+
+                <div class="form-text mb-3">
+                    {{ __('settings.design_theme_hint') }}
+                </div>
+
+            {% elseif tab == 'comments' %}
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="comments_enabled" name="comments_enabled"
+                           value="1" {{ values['comments.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="comments_enabled">{{ __('settings.comments_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.comments_enabled_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="comments_moderation" name="comments_moderation"
+                           value="1" {{ values['comments.moderation'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="comments_moderation">{{ __('settings.comments_moderation') }}</label>
+                    <div class="form-text">{{ __('settings.comments_moderation_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="comments_guests" name="comments_guests"
+                           value="1" {{ values['comments.guests_allowed'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="comments_guests">{{ __('settings.comments_guests') }}</label>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="comments_min_length">{{ __('settings.comments_min_length') }}</label>
+                    <input type="number" id="comments_min_length" name="comments_min_length" class="form-control"
+                           min="1" max="500" value="{{ values['comments.min_length']|e('html') }}">
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="comments_mode">{{ __('settings.comments_mode') }}</label>
+                    <select id="comments_mode" name="comments_mode" class="form-select">
+                        <option value="threaded" {{ values['comments.mode'] == 'threaded' ? 'selected' : '' }}>{{ __('settings.comments_mode_threaded') }}</option>
+                        <option value="flat" {{ values['comments.mode'] == 'flat' ? 'selected' : '' }}>{{ __('settings.comments_mode_flat') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.comments_mode_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="comments_max_depth">{{ __('settings.comments_max_depth') }}</label>
+                    <input type="number" id="comments_max_depth" name="comments_max_depth" class="form-control"
+                           min="1" max="5" value="{{ values['comments.max_depth']|e('html') }}">
+                    <div class="form-text">
+                        {{ __('settings.comments_depth_hint') }}
+                    </div>
+                </div>
+
+            {% elseif tab == 'media' %}
+                <div class="mb-3">
+                    <label class="form-label" for="media_max_mb">{{ __('settings.media_max_mb') }}</label>
+                    <input type="number" id="media_max_mb" name="media_max_mb" class="form-control"
+                           min="1" max="64" value="{{ values['media.max_mb']|e('html') }}">
+                    <div class="form-text">{{ __('settings.media_max_mb_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="media_quality">{{ __('settings.media_quality') }}</label>
+                    <input type="number" id="media_quality" name="media_quality" class="form-control"
+                           min="40" max="95" value="{{ values['media.quality']|e('html') }}">
+                    <div class="form-text">{{ __('settings.media_quality_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'seo' %}
+                <div class="mb-3">
+                    <label class="form-label" for="seo_title_template">{{ __('settings.seo_title_template') }}</label>
+                    <input type="text" id="seo_title_template" name="seo_title_template" class="form-control"
+                           maxlength="120" value="{{ values['seo.title_template']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_title_template_hint')|raw }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_description_default">{{ __('settings.seo_description_default') }}</label>
+                    <textarea id="seo_description_default" name="seo_description_default" class="form-control" rows="2"
+                              maxlength="255">{{ values['seo.description_default']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.seo_description_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'captcha' %}
+                <div class="mb-3">
+                    <label class="form-label" for="captcha_provider">{{ __('settings.captcha_provider') }}</label>
+                    <select id="captcha_provider" name="captcha_provider" class="form-select">
+                        <option value="none" {{ values['captcha.provider'] == 'none' ? 'selected' : '' }}>{{ __('settings.captcha_off') }}</option>
+                        <option value="recaptcha" {{ values['captcha.provider'] == 'recaptcha' ? 'selected' : '' }}>{{ __('settings.captcha_recaptcha') }}</option>
+                        <option value="smartcaptcha" {{ values['captcha.provider'] == 'smartcaptcha' ? 'selected' : '' }}>{{ __('settings.captcha_smartcaptcha') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.captcha_provider_hint') }}</div>
+                </div>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.captcha_recaptcha') }}</legend>
+                    <div class="mb-2">
+                        <label class="form-label" for="captcha_recaptcha_site">{{ __('settings.captcha_recaptcha_site') }}</label>
+                        <input type="text" id="captcha_recaptcha_site" name="captcha_recaptcha_site" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.recaptcha_site']|e('html') }}">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="captcha_recaptcha_secret">{{ __('settings.captcha_recaptcha_secret') }}</label>
+                        <input type="text" id="captcha_recaptcha_secret" name="captcha_recaptcha_secret" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.recaptcha_secret']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.captcha_recaptcha_hint') }}</div>
+                </fieldset>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.captcha_smartcaptcha') }}</legend>
+                    <div class="mb-2">
+                        <label class="form-label" for="captcha_smartcaptcha_site">{{ __('settings.captcha_smartcaptcha_site') }}</label>
+                        <input type="text" id="captcha_smartcaptcha_site" name="captcha_smartcaptcha_site" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.smartcaptcha_site']|e('html') }}">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="captcha_smartcaptcha_secret">{{ __('settings.captcha_smartcaptcha_secret') }}</label>
+                        <input type="text" id="captcha_smartcaptcha_secret" name="captcha_smartcaptcha_secret" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.smartcaptcha_secret']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.captcha_smartcaptcha_hint') }}</div>
+                </fieldset>
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="captcha_register" name="captcha_register"
+                           value="1" {{ values['captcha.on_register'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_register">{{ __('settings.captcha_register') }}</label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="captcha_login" name="captcha_login"
+                           value="1" {{ values['captcha.on_login'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_login">{{ __('settings.captcha_login') }}</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="captcha_comment" name="captcha_comment"
+                           value="1" {{ values['captcha.on_comment'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_comment">{{ __('settings.captcha_comment') }}</label>
+                </div>
+
+            {% elseif tab == 'mail' %}
+                <div class="mb-3">
+                    <label class="form-label" for="mail_transport">{{ __('settings.mail_transport') }}</label>
+                    <select id="mail_transport" name="mail_transport" class="form-select">
+                        <option value="none" {{ values['mail.transport'] == 'none' ? 'selected' : '' }}>{{ __('settings.mail_none') }}</option>
+                        <option value="smtp" {{ values['mail.transport'] == 'smtp' ? 'selected' : '' }}>{{ __('settings.mail_smtp') }}</option>
+                        <option value="mail" {{ values['mail.transport'] == 'mail' ? 'selected' : '' }}>{{ __('settings.mail_mail') }}</option>
+                        <option value="log" {{ values['mail.transport'] == 'log' ? 'selected' : '' }}>{{ __('settings.mail_log') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.mail_transport_hint') }}</div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label" for="mail_host">{{ __('settings.mail_host') }}</label>
+                        <input type="text" id="mail_host" name="mail_host" class="form-control" maxlength="150"
+                               value="{{ values['mail.host']|e('html') }}" placeholder="smtp.yandex.ru">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="mail_port">{{ __('settings.mail_port') }}</label>
+                        <input type="number" id="mail_port" name="mail_port" class="form-control" min="1" max="65535"
+                               value="{{ values['mail.port']|e('html') }}">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="mail_secure">{{ __('settings.mail_secure') }}</label>
+                    <select id="mail_secure" name="mail_secure" class="form-select">
+                        <option value="tls" {{ values['mail.secure'] == 'tls' ? 'selected' : '' }}>{{ __('settings.mail_secure_tls') }}</option>
+                        <option value="ssl" {{ values['mail.secure'] == 'ssl' ? 'selected' : '' }}>{{ __('settings.mail_secure_ssl') }}</option>
+                        <option value="none" {{ values['mail.secure'] == 'none' ? 'selected' : '' }}>{{ __('settings.mail_secure_none') }}</option>
+                    </select>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_user">{{ __('settings.mail_user') }}</label>
+                        <input type="text" id="mail_user" name="mail_user" class="form-control" maxlength="150"
+                               autocomplete="off" value="{{ values['mail.user']|e('html') }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_pass">{{ __('settings.mail_pass') }}</label>
+                        <input type="text" id="mail_pass" name="mail_pass" class="form-control" maxlength="150"
+                               autocomplete="off" value="{{ values['mail.pass']|e('html') }}">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_from">{{ __('settings.mail_from') }}</label>
+                        <input type="email" id="mail_from" name="mail_from" class="form-control" maxlength="150"
+                               value="{{ values['mail.from']|e('html') }}" placeholder="blog@example.com">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_from_name">{{ __('settings.mail_from_name') }}</label>
+                        <input type="text" id="mail_from_name" name="mail_from_name" class="form-control" maxlength="150"
+                               value="{{ values['mail.from_name']|e('html') }}" placeholder="My Blog">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_notify_email">{{ __('settings.mail_notify_email') }}</label>
+                        <input type="email" id="mail_notify_email" name="mail_notify_email" class="form-control" maxlength="150"
+                               value="{{ values['mail.notify_email']|e('html') }}">
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="mail_notify_comments" name="mail_notify_comments"
+                                   value="1" {{ values['mail.notify_comments'] == '1' ? 'checked' : '' }}>
+                            <label class="form-check-label" for="mail_notify_comments">{{ __('settings.mail_notify_comments') }}</label>
+                        </div>
+                    </div>
+                </div>
+
+            {% elseif tab == 'service' %}
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="maintenance" name="maintenance"
+                           value="1" {{ values['service.maintenance'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="maintenance">{{ __('settings.maintenance') }}</label>
+                    <div class="form-text">{{ __('settings.maintenance_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="demo" name="demo"
+                           value="1" {{ values['service.demo'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="demo">{{ __('settings.demo_mode') }}</label>
+                    <div class="form-text">
+                        {{ __('settings.demo_mode_hint')|raw }}
+                    </div>
+                </div>
+                <div class="alert alert-secondary mb-0">
+                    <div class="fw-semibold mb-1">{{ __('settings.backups_title') }}</div>
+                    <div class="small">{{ __('settings.backups_hint')|raw }}</div>
+                </div>
+            {% endif %}
+
+            <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check2 me-1"></i> {{ __('common.save') }}</button>
+        </form>
+
+        {% if tab == 'mail' %}
+            <hr class="my-4">
+            <h2 class="h6 mb-2">{{ __('settings.mail_test') }}</h2>
+            <form method="post" action="/admin/settings/mail-test" class="d-flex flex-wrap gap-2 align-items-end">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <div class="flex-grow-1" style="min-width:220px;">
+                    <label class="form-label" for="mail_test_email">{{ __('settings.mail_test_email') }}</label>
+                    <input type="email" id="mail_test_email" name="email" class="form-control"
+                           value="{{ values['mail.notify_email']|e('html') }}" placeholder="you@example.com">
+                </div>
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-send me-1"></i> {{ __('settings.mail_test_send') }}</button>
+            </form>
+            <div class="form-text">{{ __('settings.mail_test_hint') }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

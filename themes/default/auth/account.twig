@@ -1,0 +1,31 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8 col-lg-6">
+        <h1 class="h4 mb-3">{{ __('auth.account_title') }}</h1>
+
+        {% if user %}
+            <div class="card mb-3">
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">{{ __('auth.username') }}</dt><dd class="col-sm-8">{{ user.username|e('html') }}</dd>
+                        <dt class="col-sm-4">{{ __('auth.email') }}</dt><dd class="col-sm-8">{{ user.email|e('html') }}</dd>
+                        <dt class="col-sm-4">{{ __('auth.role') }}</dt><dd class="col-sm-8">{{ user.role|e('html') }}</dd>
+                        {% if user.created_at %}
+                            <dt class="col-sm-4">{{ __('auth.registered_at') }}</dt><dd class="col-sm-8">{{ user.created_at|date('d.m.Y') }}</dd>
+                        {% endif %}
+                    </dl>
+                </div>
+            </div>
+
+            <form method="post" action="/logout">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <button type="submit" class="btn btn-outline-secondary">{{ __('auth.logout') }}</button>
+            </form>
+        {% else %}
+            <div class="alert alert-secondary">{{ __('auth.not_logged_in')|raw }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

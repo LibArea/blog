@@ -1,0 +1,130 @@
+/* Палитра админ-панели: нейтральный slate + индиго-акцент.
+   Подключается только в админке (после brand.css), публичный бренд не меняется. */
+
+:root,
+[data-bs-theme="light"] {
+    --mt-brand: #4f46e5;          /* indigo 600 */
+    --mt-brand-rgb: 79, 70, 229;
+    --mt-brand-strong: #4338ca;   /* indigo 700 */
+
+    --bs-primary: #4f46e5;
+    --bs-primary-rgb: 79, 70, 229;
+    --bs-link-color: #4f46e5;
+    --bs-link-color-rgb: 79, 70, 229;
+    --bs-link-hover-color: #4338ca;
+
+    --bs-body-bg: #f1f5f9;        /* slate 100 — фон страницы */
+    --bs-body-color: #1e293b;     /* slate 800 */
+
+    --admin-sidebar-bg: #0f172a;  /* slate 900 */
+    --admin-sidebar-fg: rgba(226, 232, 240, .82);
+}
+
+[data-bs-theme="dark"] {
+    --mt-brand: #818cf8;          /* indigo 400 */
+    --mt-brand-rgb: 129, 140, 248;
+    --mt-brand-strong: #a5b4fc;
+
+    --bs-primary: #818cf8;
+    --bs-primary-rgb: 129, 140, 248;
+    --bs-link-color: #a5b4fc;
+    --bs-link-color-rgb: 165, 180, 252;
+    --bs-link-hover-color: #c7d2fe;
+
+    --bs-body-bg: #0b1220;
+    --bs-body-color: #e2e8f0;
+
+    --admin-sidebar-bg: #060b16;
+    --admin-sidebar-fg: rgba(226, 232, 240, .78);
+}
+
+/* Кнопки с акцентом индиго */
+.btn-primary {
+    --bs-btn-bg: #4f46e5;
+    --bs-btn-border-color: #4f46e5;
+    --bs-btn-hover-bg: #4338ca;
+    --bs-btn-hover-border-color: #4338ca;
+    --bs-btn-active-bg: #3730a3;
+    --bs-btn-active-border-color: #3730a3;
+}
+[data-bs-theme="dark"] .btn-primary {
+    --bs-btn-bg: #6366f1;
+    --bs-btn-border-color: #6366f1;
+    --bs-btn-hover-bg: #4f46e5;
+    --bs-btn-hover-border-color: #4f46e5;
+    color: #fff;
+}
+
+/* Сайдбар: профессиональный slate вместо чистого чёрного */
+.admin-sidebar {
+    background: var(--admin-sidebar-bg) !important;
+    color: var(--admin-sidebar-fg) !important;
+}
+
+.admin-sidebar .nav-link {
+    color: var(--admin-sidebar-fg) !important;
+}
+
+.admin-sidebar .nav-link:hover {
+    color: #fff !important;
+    background: rgba(148, 163, 184, .14);
+}
+
+.admin-sidebar .nav-link.active {
+    color: #fff !important;
+    background: #4f46e5 !important;
+}
+
+.admin-sidebar .link-light {
+    color: var(--admin-sidebar-fg) !important;
+}
+
+.admin-sidebar .link-light:hover {
+    color: #fff !important;
+}
+
+/* Верхняя панель */
+.navbar.sticky-top {
+    background: var(--bs-body-bg) !important;
+}
+
+/* Карточки — белые на slate-фоне, аккуратные границы */
+.card {
+    border-color: #e2e8f0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+[data-bs-theme="dark"] .card {
+    border-color: #1e293b;
+}
+
+/* Фоны страницы/секций под slate-палитру */
+[data-bs-theme="light"] {
+    --bs-tertiary-bg: #f1f5f9;
+    --bs-secondary-bg: #e2e8f0;
+}
+[data-bs-theme="dark"] {
+    --bs-tertiary-bg: #0b1220;
+    --bs-secondary-bg: #111a2b;
+}
+
+/* Поля ввода — белые на сером фоне (в тёмной теме — тёмные), не сливаются */
+.form-control,
+.form-select {
+    background-color: #ffffff;
+}
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #0b1220;
+    border-color: #1e293b;
+    color: #e2e8f0;
+}
+
+/* Карточки (включая блок редактора) — белые, шапки карточек — светло-серые */
+.card {
+    --bs-card-bg: #ffffff;
+    --bs-card-cap-bg: #f8fafc;
+}
+[data-bs-theme="dark"] .card {
+    --bs-card-bg: #0f172a;
+    --bs-card-cap-bg: #111a2b;
+}
