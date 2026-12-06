@@ -1,0 +1,368 @@
+**English** · [Русский](README.ru.md)
+
+# MyBlog (HLEB2)
+
+A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an EditorJS editor and a plugin system.
+
+## Requirements
+
+- PHP 8.2+ (extensions: pdo_mysql, mbstring, fileinfo, gd)
+- MySQL 8+ (on OSPanel the host is `MySQL-8.2`)
+- Composer 2
+
+## Quick start
+
+```bash
+# install dependencies
+composer install
+
+# database configuration: config/database-local.php (host, dbname, user, password)
+# migrations
+php vendor/bin/phinx migrate
+
+# local server
+php -S 127.0.0.1:8033 -t public bin/router.php
+```
+
+Open: http://127.0.0.1:8033
+Admin panel: http://127.0.0.1:8033/admin
+
+For OSPanel, create a virtual host with the document root set to `public/`.
+
+## Deployment: `public/` or the project root
+
+The right option is a **DocumentRoot pointing at `public/`**: only `index.php`, static assets
+and uploads are exposed, while `app/`, `config/`, `storage/` and `vendor/` stay unreachable.
+
+If the DocumentRoot cannot be changed (common on shared hosting), the repository root ships
+with an `.htaccess` that rewrites everything into `public/`:
+
+```apache
+RewriteEngine On
+RewriteBase /
+RewriteRule ^public/ - [L]
+RewriteRule ^(.*)$ public/$1 [L]
+```
+
+Things to keep in mind:
+
+- it only works on **Apache** with `mod_rewrite` enabled and `AllowOverride All`
+  (at least `FileInfo`); with `AllowOverride None` the file is ignored and the site will not load;
+- **on nginx `.htaccess` does nothing** — use a config block instead:
+  ```nginx
+  root /path/to/project/public;
+  index index.php;
+  location / { try_files $uri $uri/ /index.php?$query_string; }
+  ```
+- the protection relies on the rewrite moving `app/`, `config/` and `storage/` under `public/...`,
+  where they return 404; if the rewrite breaks, those directories may become accessible,
+  which is why a DocumentRoot on `public/` is still preferable.
+
+## Installing on a clean server
+
+There are two ways. Both create the database (if missing), run migrations, create an administrator
+and store the site settings. At the end `storage/installed.lock` appears, and the public site
+stops redirecting to the setup wizard.
+
+**Via the browser:** open http://your-site/install.php — requirement checks, database credentials,
+administrator account. While `storage/installed.lock` does not exist, every request is redirected
+to `install.php`.
+
+**From the console:**
+
+```bash
+php bin/install.php \
+  --host=localhost --port=3306 --name=myblog --user=root --pass= \
+  --email=admin@example.com --username=admin --password=Secret123 \
+  --site-name="My Blog" --site-description="Notes and articles"
+```
+
+Without arguments the wizard asks interactive questions. Requirements: PHP 8.2+, the pdo_mysql,
+mbstring, gd, fileinfo and exif extensions, and write access to `config/`, `storage/` and `public/uploads/`.
+
+After installation, **delete or block** `public/install.php` and `bin/install.php`.
+The database configuration is written to `config/database-local.php`, which must never be committed to git.
+
+## Demo / dev credentials
+
+| Role          | Email                | Password      |
+|---------------|----------------------|---------------|
+| **Admin**     | `admin@example.com`  | `Admin12345!` |
+| **Member**    | `member@example.com` | `member123`   |
+
+> ⚠️ These are test accounts for local development. **Change the passwords** (and remove the demo
+> accounts when going live) before publishing the site.
+
+`/admin` is available to the `admin` role only (enforced by the `AdminMiddleware`).
+
+## Features
+
+- Public site: home page with post cards (the card shows the post cover or, if absent, the
+  first image from the post body), posts (EditorJS), search, archive, categories, tags, comments.
+- Comments: threaded, with moderation (pending → approved) and a honeypot anti-spam field.
+- Admin panel: posts (CRUD), comments (moderation), categories and tags (CRUD), media (upload), site settings, plugins.
+- Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
+  with a `plugin.json` manifest and are toggled in `/admin/plugins`.
+- Security: strict session cookies (HttpOnly, SameSite=Lax, Secure in production), CSP,
+  X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS (over HTTPS), CSRF tokens.
+
+## Project structure
+
+```
+app/
+  Controllers/   Home, Auth, Blog, Admin, Seo
+  Middlewares/   AdminMiddleware
+  Models/        Post, User, Settings, Taxonomy, Comment, Media, MenuItem
+  Services/      Themes/*, Auth/*, Hooks/HookManager, Plugins/*, EditorJsRenderer, Images/*, Installer
+  Bootstrap/     container, events (security, plugin loading), .env loader
+themes/default/  theme Twig templates (public site + admin panel)
+themes/minimal/  minimal text theme
+plugins/         plugins (example: reading-time)
+public/          index.php entry point, assets/ (css, js, images), uploads/
+config/          main.php, database-local.php, system.php
+app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
+routes/map.php   routes (public ones + the /admin group with middleware)
+```
+
+## Comments: threading and replies
+
+Settings → Comments:
+
+- **Mode**: threaded (default) or flat — a single list without nesting.
+- **Maximum depth** (1–5, default 3): a reply deeper than the limit is attached to the last allowed
+  level instead of being dropped or creating a sixth level.
+- **Guests** can comment on the post itself only. The “Reply” button is shown to signed-in users only,
+  and the server still rejects a `parent_id` coming from a guest — the form cannot be bypassed.
+- In flat mode `parent_id` is ignored: all messages form a single list.
+
+The reply target is placed into the hidden `#comment-parent` field by `theme.js` (no inline JS,
+to stay CSP-clean), and a “Replying to …” notice with a cancel button appears next to the form.
+
+## Captcha
+
+Settings → Captcha. Two providers are supported:
+
+- **Google reCAPTCHA v2** — site key and secret key from the Google console;
+- **Yandex SmartCaptcha** — client key and server key from Yandex Cloud.
+
+Captcha is active only when a provider is selected and both of its keys are filled in.
+The “on registration”, “on login” and “on comment” switches decide where it is displayed and verified;
+only registration is enabled by default.
+
+Under the hood: `App\Services\Security\Captcha` renders the widget markup, verifies the token
+(`g-recaptcha-response` or `smart-token`) with a POST request to the provider (8 second timeout)
+and, when captcha is enabled, adds the provider domains to the CSP (`script-src`, `frame-src`,
+`connect-src`) dynamically — the strict policy of the rest of the site stays untouched.
+
+## Mail and password reset
+
+Settings → Mail. Transports: **SMTP** (STARTTLS/SSL, AUTH LOGIN), the built-in `mail()`,
+**logging** (handy during development) or “do not send”. The same tab holds the sender address
+and name, the notification email, the “new comment” email switch and a test-send button.
+
+What depends on mail:
+
+- **password reset** — the `/forgot` form sends a link to `/reset/{token}` (valid for 60 minutes,
+  single-use token stored as a hash, limited to 3 requests per hour per IP);
+- **comment notification** — a message to the configured address with a link to moderation.
+
+With `mail.transport = log`, messages are written to `storage/logs/mail.log`, so the whole flow
+can be tested without SMTP.
+
+## SEO: sitemap, RSS, robots
+
+- `/sitemap.xml` — home page, archive, categories, tags and all published posts with `lastmod`;
+- `/feed` — RSS 2.0 with the latest 20 posts;
+- `/robots.txt` — generated by the application: disallows `/admin`, `/install.php`, `/login`,
+  `/register`, `/search` and points to the sitemap. In demo and maintenance mode it returns a full `Disallow: /`;
+- in `<head>` — canonical, OpenGraph, Twitter Card and a `link rel=alternate` for RSS.
+
+The site URL used in those links comes from `APP_URL` in `.env` (or from the current request
+if the variable is not set).
+
+## Environment and debug mode
+
+- settings are read from `.env` (`app/Bootstrap/Env.php`), see `.env.example`;
+- **APP_DEBUG is off by default**; enable it in `.env` for local work;
+- with debug off and no `allowed.hosts` in the config the site returned 500 — `config/common.php`
+  now allows any host, and `allowed.hosts` can be tightened to your domain.
+
+## Demo stand
+
+To show the blog off, keep a separate copy of the site with its own database and its own `public/uploads`.
+
+1. Enable Service → Demo mode: the site emits `noindex, nofollow` (both in `<meta>` and in the
+   `X-Robots-Tag` header), and the admin panel shows a data-reset banner.
+2. Run from cron once a day:
+
+```bash
+php bin/demo-reset.php --email=admin@example.com --password=DemoPass12345 --site-name="Demo Blog"
+```
+
+The script deletes posts, comments, taxonomies, uploaded files, audit entries and rate limits,
+then creates 2 demo posts, 2 comments (one pending moderation), categories and a tag, and resets
+the demo admin password. **Warning:** run it on the demo copy only — it wipes `public/uploads`
+and the database content.
+
+## Publishing the repository
+
+- `config/database-local.php` and `storage/*` are not committed (see `.gitignore`);
+  a configuration example lives in `config/database-example.php.dist`.
+- `public/uploads/` is kept empty (`.gitsavethequeen`), uploaded files are ignored.
+- After cloning: `composer install` → the installer (web or `bin/install.php`).
+- Before publishing, delete or block `public/install.php` and `bin/install.php` on the production server.
+
+## Settings
+
+`/admin/settings` is split into tabs, each with its own form:
+
+| Tab           | What is configured                                              | What it affects                                    |
+|---------------|-----------------------------------------------------------------|----------------------------------------------------|
+| Site          | name, description, posts per page, registration                 | titles, feed, pagination                           |
+| Appearance    | theme, accent colour, heading font, column width, header, greeting, cover, reading progress | look of the public site |
+| Comments      | on/off, pre-moderation, guests, minimum length                  | the form on a post page and submission handling    |
+| Media         | upload size limit, WebP quality                                 | size checks and compression on upload              |
+| SEO           | `<title>` template (`{title}`, `{site}`), default description   | meta tags of every page                            |
+| Captcha       | provider and keys                                               | captcha display and verification                   |
+| Mail          | transport, SMTP, sender, notifications                          | password reset and comment emails                  |
+| Service       | maintenance mode, demo mode                                     | guests see a stub page, the admin sees the site    |
+
+Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `media.*`, `seo.*`,
+`captcha.*`, `mail.*` and `service.*` keys; the defaults live in `App\Models\Settings::DEFAULTS`.
+
+## Security
+
+- Headers and CSP are set in `public/index.php` (`script-src 'self'`, no CDN); the session is
+  HttpOnly + SameSite=Lax + Secure in production.
+- CSRF is verified in every POST form, and signing in calls `session_regenerate_id()`.
+- Passwords: `password_hash`, minimum length 8, letters and digits required, common passwords and
+  matches with the email/username are rejected (`App\Services\Security\PasswordPolicy`).
+- Rate limiting (`App\Services\Security\Throttle`, the `rate_limits` table): login — 10 attempts
+  per 10 minutes per IP, registration — 5 per hour, comments — 5 per 10 minutes. The login counter
+  resets after a successful sign-in.
+- Every admin action is written to the audit log (`audit_logs`, page `/admin/audit`): bans, roles,
+  post and comment deletions, settings, files.
+- Error redirects point to explicit URLs (`/login`, `/register`) rather than the Referer —
+  open redirects are closed.
+- Service directories (`app`, `config`, `db`, `routes`, `storage`, `vendor`) contain an `.htaccess`
+  with `Require all denied` in case the site is served from the project root instead of `public/`.
+
+## Themes and appearance
+
+Themes live in `themes/{slug}/` and contain `theme.json` (name, version, description) and Twig templates.
+The active theme is stored in the `site.theme` setting.
+
+- **Fallback:** if a theme lacks a template (admin panel, auth pages, errors), it is taken from
+  `themes/default/`. A new theme therefore only needs to override the public part — usually
+  `layout`, `index` and `blog/post`.
+- **Switching:** Settings → Appearance, a dropdown of installed themes (read from `themes/`).
+- **Appearance settings** (applied by themes that support them): accent colour, heading font
+  (serif/sans), column width (narrow/normal/wide), show cover, reading progress bar.
+- **Header and home page:** header variant (name on the left with the menu on the right; centred
+  with the menu below; name only, no menu), a greeting under the name, and whether the name and
+  greeting are shown on the home page.
+- **Menu:** header links are managed in Admin → Menu (see below).
+
+### Site menu
+
+Admin → Menu lets you define your own header links: label, URL (relative path or `https://`),
+visibility, and ordering with the up/down arrows.
+
+- Items are stored in the `menu_items` table, menu `main`.
+- The theme prints them in the header; if there are no items or all are hidden, it falls back to
+  the default links (“Archive”, “Categories”, “Search”).
+- The default theme always adds “Home”; in “Minimal” the site name plays that role.
+- RSS is not printed in the header: it stays in the footer and in `<link rel="alternate">`.
+
+### The “Minimal” theme
+
+A single-column text theme: white background, large typography, no cards or shadows.
+Text width is 620/720/820 px depending on the setting, serif headings by default, careful styling
+for quotes, code, tables and images, threaded comments, a reading progress bar and dark mode support.
+
+To build your own theme, copy `themes/minimal`, change `theme.json` and the styles — the remaining
+templates are inherited from the base theme.
+
+## Posts: search, filters, bulk actions
+
+The `/admin` list supports:
+
+- search by title, slug and excerpt;
+- status tabs with counters: all / published / drafts;
+- bulk actions via checkboxes: “Publish”, “Move to drafts”, “Move to trash”
+  (up to 200 posts per action, every action is written to the audit log).
+
+Bulk publishing fills in `published_at` when it was empty.
+
+## Revisions and autosave
+
+- Every time a post is saved, a snapshot (title, excerpt, content, SEO) is written to `post_revisions`.
+  The last 20 versions are kept, and consecutive duplicates are not created.
+- The post editing page has a “Revision history” block in the right sidebar with a “Restore” button.
+  The current state is snapshotted before restoring, so the action is reversible.
+- The editor sends a draft to `/admin/posts/{id}/autosave` every 30 seconds
+  (`post_autosaves` table, one row per post). The draft is cleared after a successful save.
+- If the autosaved draft is newer than the saved post, the editor shows a banner with a
+  “Show in editor” button that loads the content into EditorJS.
+
+## Users
+
+`/admin/users`: search by name, email and exact IP, role changes (`user` / `moderator` / `admin`),
+ban with duration and reason, unban, and soft deletion (the account is hidden and sign-in is blocked).
+A banned user cannot sign in, and a failed attempt does not reveal whether the account is banned.
+Operator mistakes are guarded against: you cannot ban or delete yourself, nor remove the role from
+the last administrator. The time, IP and registration source of the last sign-in are stored in
+`users.last_login_at` / `last_login_ip` / `registered_via`.
+
+Duplicate accounts are highlighted in the list: above each `last_login_ip` a small superscript badge
+shows how many accounts share that IP (only when the number is ≥ 2), and the IP links to a filtered
+list of those users (multi-account detection in one click).
+
+## Plugins
+
+A plugin is a `plugins/{slug}/` directory with a `plugin.json` manifest and a class extending
+`App\Services\Plugins\AbstractPlugin`. Extension points: the `post.content` and `post.title` filters;
+the `head.end`, `footer.end`, `post.saved` and `comment.created` actions; `do_action()` and
+`apply_filters()` are available in Twig. See `plugins/reading-time` for an example.
+
+## Frontend: Bootstrap 5 + EditorJS (fully local)
+
+- **Bootstrap 5.3** is bundled locally: `public/assets/css/vendor/bootstrap/bootstrap.min.css`,
+  `public/assets/js/vendor/bootstrap/bootstrap.bundle.min.js`. No external CDNs.
+- Every page (public and admin) is built from Bootstrap components
+  (navbar, container/row/col, card, table, form-control, btn, badge, alert, pagination, nav-pills).
+- Custom styles are a thin layer in `public/assets/css/brand.css` (brand CSS variables plus small
+  refinements: content typography, comments, the editor).
+- **EditorJS** and all of its tools are local: `public/assets/js/vendor/editorjs/*.js`
+  (header, paragraph, list, quote, code, checklist, table, image, delimiter).
+  Tool CSS is extracted into `public/assets/css/editor-tools.css`.
+- Light/dark switching goes through `data-bs-theme` (Bootstrap 5.3), see `public/assets/js/theme.js`.
+- The admin panel is responsive: below 992px the sidebar becomes an offcanvas (hamburger in the header),
+  at 992px and above it is the familiar 235px fixed sidebar; tables scroll inside `.table-responsive`.
+- The CSP no longer allows external CDNs: `script-src 'self'` (in debug mode `'unsafe-inline'`
+  is permitted for the framework’s debug panel).
+
+## Images: WebP and responsive sizes
+
+Uploads go through `App\Services\Images\ImageProcessor`:
+
+- everything is re-encoded to **WebP** (quality 82) — files are 3–10× lighter than the original JPG/PNG;
+- variants are generated at **480 / 1024 / 1600 px** width (aspect ratio preserved, no upscaling),
+  the base file being the largest: `<hash>.webp`, next to `<hash>-480.webp` and `<hash>-1024.webp`;
+- EXIF orientation is honoured (phone photos are not left sideways);
+- animated GIFs are not re-encoded (GD would lose the animation) — they are stored as is;
+- the limits are 12 MB and 40 megapixels to keep memory use sane.
+
+Templates use the `image_path(path, 480)` and `image_srcset(path)` helpers: the browser picks a
+suitable size via `srcset`/`sizes`, and images below the fold get `loading="lazy"`.
+The editor’s image block supports the “stretch” option — the picture extends beyond the text column
+(up to 900 px, nearly the full screen width on mobile).
+
+Re-process previously uploaded files (for example after migrating an old database):
+
+```bash
+php console optimize-images
+```
+
+The command converts every non-WebP `media` record, creates the variants, updates path and dimensions
+and removes the originals.

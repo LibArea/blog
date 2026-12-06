@@ -1,0 +1,58 @@
+{
+    "name": "libarea/blog",
+    "description": "Blog / mini-CMS built on the HLEB2 framework: Twig themes, EditorJS editor, plugin system, threaded comments, WebP image processing, admin panel.",
+    "type": "project",
+    "keywords": [
+        "cms",
+        "blog",
+        "hleb2",
+        "php",
+        "mysql",
+        "twig",
+        "editorjs",
+        "admin-panel",
+        "webp",
+        "plugins"
+    ],
+    "homepage": "https://libarea.ru",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Evgeny Konchik",
+            "email": "budo@narod.ru"
+        }
+    ],
+    "require": {
+        "php": ">=8.2.0",
+        "phphleb/framework": "^2.0.0",
+        "robmorgan/phinx": "^0.16.12",
+        "twig/twig": "^3.31"
+    },
+    "autoload": {
+        "classmap": [
+            "app/",
+            "vendor/phphleb"
+        ],
+        "psr-4": {
+            "Phphleb\\": "vendor/phphleb/",
+            "Hleb\\": "vendor/phphleb/framework/",
+            "App\\": "app/"
+        },
+        "exclude-from-classmap": [
+            "/storage/",
+            "/config/",
+            "/routes/",
+            "/vendor/phphleb/tests/",
+            "/vendor/phphleb/framework/Optional/",
+            "/vendor/phphleb/docs/match-directory"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true
+    },
+    "scripts": {
+        "post-create-project-cmd": [
+            "@php console project-setup-task --clear"
+        ]
+    }
+}
