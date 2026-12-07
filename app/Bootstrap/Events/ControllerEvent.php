@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Events;
 
+use App\Services\Cache\PageCache;
+use App\Services\Maintenance\Maintenance;
+use App\Services\Security\Csrf;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
 use Hleb\Static\Response;
@@ -12,18 +15,130 @@ use Hleb\Static\Response;
 final class ControllerEvent extends Event
 {
     /**
-     * Перед вызовом метода контроллера: загружаем активные плагины (однократно),
-     * чтобы их хуки были доступны во время обработки запроса.
+     * Перед вызовом метода контроллера.
+     *
+     * 1. Любое изменение данных (не GET) сбрасывает страничный кэш.
+     * 2. Загружаются активные плагины (однократно) — их хуки доступны в запросе.
+     * 3. В режиме обслуживания публичная часть закрывается заглушкой.
+     * 4. Для анонимного GET отдаётся готовая страница из кэша (или 304).
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            PageCache::flush();
+        }
+
         $this->container->plugins()->boot();
 
         if ($this->maintenanceBlocked()) {
             \Hleb\Static\Redirect::to('/maintenance');
         }
 
+        // Раз в сутки — чистка служебных таблиц и бэкап, чтобы это работало
+        // и без cron. Дорого только один раз в сутки, остальные вызовы дешёвые.
+        // Служебные адреса не трогаем: /cron запускает обслуживание сам,
+        // а /healthz должен отвечать быстро.
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        if (!str_starts_with($path, '/cron/') && $path !== '/healthz') {
+            (new Maintenance())->runIfDue();
+        }
+
+        if (PageCache::allowed()) {
+            $cached = PageCache::read(PageCache::key());
+            if ($cached !== null) {
+                $this->serveCached($cached);
+            }
+        }
+
         return $arguments;
+    }
+
+    /**
+     * После вызова контроллера: заголовки безопасности и сохранение
+     * анонимной HTML-страницы в кэш.
+     */
+    public function after(string $class, string $method, mixed &$result): void
+    {
+        $this->securityHeaders();
+
+        if (PageCache::allowed()
+            && session_status() !== PHP_SESSION_ACTIVE
+            && is_string($result)
+            && $result !== ''
+            && Response::getStatus() === 200
+            && $this->isHtmlResponse()
+        ) {
+            PageCache::write(PageCache::key(), $result);
+
+            // Токен формы живёт в cookie посетителя, а не в HTML: страницу
+            // можно отдавать из общего кэша.
+            Csrf::ensureCookie();
+
+            // Заголовки кэширования ставим уже на первом ответе, чтобы браузер
+            // мог перепроверять страницу по ETag там, где сервер его пропускает.
+            if ($this->isDebug()) {
+                Response::setHeader('X-Cache', 'miss');
+            }
+            Response::setHeader('ETag', PageCache::etag($result));
+            Response::setHeader('Cache-Control', 'private, max-age=' . PageCache::maxAge());
+        }
+    }
+
+    /**
+     * Отдача страницы из кэша.
+     *
+     * @param array{html:string,mtime:int} $cached
+     */
+    private function serveCached(array $cached): never
+    {
+        $etag = PageCache::etag($cached['html']);
+
+        $this->securityHeaders();
+
+        // У посетителя может не быть CSRF-cookie: страница из кэша общая,
+        // а токен формы привязан к конкретному браузеру.
+        Csrf::ensureCookie();
+
+        if ($this->isDebug()) {
+            header('X-Cache: hit');
+        }
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: private, max-age=' . PageCache::maxAge());
+        header('ETag: ' . $etag);
+        header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $cached['mtime']) . ' GMT');
+
+        $noneMatch = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($noneMatch !== '' && $noneMatch === $etag) {
+            http_response_code(304);
+            exit;
+        }
+
+        echo $cached['html'];
+        exit;
+    }
+
+    private function isDebug(): bool
+    {
+        return filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Ответ контроллера — HTML? Явно заданный Content-Type имеет приоритет,
+     * иначе считаем ответ страницей (обычные контроллеры возвращают строку).
+     */
+    private function isHtmlResponse(): bool
+    {
+        foreach (Response::getHeaders() as $name => $value) {
+            if (strcasecmp((string) $name, 'Content-Type') !== 0) {
+                continue;
+            }
+
+            $contentType = is_array($value) ? implode(';', $value) : (string) $value;
+
+            return str_contains(strtolower($contentType), 'text/html');
+        }
+
+        return true;
     }
 
     /**
@@ -61,7 +176,7 @@ final class ControllerEvent extends Event
     /**
      * Глобальная политика безопасности HTTP-заголовков.
      *
-     * Применяется к ответу каждого HTML-контроллера:
+     * Применяется к ответу каждого HTML-контроллера и к страницам из кэша:
      *   - X-Frame-Options: DENY            — запрет встраивания во фреймы (clickjacking)
      *   - X-Content-Type-Options: nosniff   — запрет переопределения MIME-типа
      *   - Referrer-Policy: strict-origin-when-cross-origin
@@ -69,7 +184,7 @@ final class ControllerEvent extends Event
      *   - Content-Security-Policy: CSP
      *   - HSTS (только по HTTPS)
      */
-    public function after(string $class, string $method, mixed &$result): void
+    private function securityHeaders(): void
     {
         $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
@@ -78,7 +193,7 @@ final class ControllerEvent extends Event
         Response::setHeader('X-Content-Type-Options', 'nosniff');
         Response::setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         Response::setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-        $debugOn = filter_var(getenv('APP_DEBUG') ?: 'true', FILTER_VALIDATE_BOOL);
+        $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
         $cspScriptSrc = $debugOn ? "'self' 'unsafe-inline'" : "'self'";
 
         // Домены капчи разрешаем, только если она настроена и включена.

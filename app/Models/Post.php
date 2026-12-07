@@ -6,18 +6,28 @@ namespace App\Models;
 
 use Hleb\Base\Model;
 use Hleb\Static\DB;
+use App\Services\Security\SigningKey;
 
 /**
  * Записи: посты и страницы.
  */
 final class Post extends Model
 {
-    private const TABLE = 'posts';
-
     private const PUBLIC_SELECT = "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
         FROM `posts` p
         LEFT JOIN `users` u ON u.`id` = p.`author_id`
         LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
+
+    /**
+     * Пути, занятые маршрутами приложения. Пост в корне (`/{slug}`) не может
+     * занимать их: иначе он недоступен, а сайт отдаёт чужую страницу.
+     */
+    private const RESERVED_SLUGS = [
+        'admin', 'login', 'logout', 'register', 'account', 'forgot', 'reset',
+        'search', 'archive', 'categories', 'category', 'tag', 'comment',
+        'feed', 'robots', 'sitemap', 'maintenance', 'lang', 'preview',
+        'install', 'assets', 'uploads', 'hlresource', 'index',
+    ];
 
     public static function countPublished(): int
     {
@@ -269,6 +279,27 @@ final class Post extends Model
     }
 
     /**
+     * Текст для полнотекстового индекса `posts.search_text`:
+     * заголовок и чистый текст блоков EditorJS.
+     */
+    public static function searchableText(string $title, ?string $contentJson): string
+    {
+        $parts = [];
+
+        $title = trim($title);
+        if ($title !== '') {
+            $parts[] = $title;
+        }
+
+        $text = self::plainText((string) $contentJson);
+        if ($text !== '') {
+            $parts[] = $text;
+        }
+
+        return trim(implode("\n", $parts));
+    }
+
+    /**
      * Путь первой картинки из текста поста (EditorJS-блок image) или null.
      *
      * Используется для карточки на главной: если у поста нет обложки (cover_id),
@@ -367,11 +398,56 @@ final class Post extends Model
             $post['cover_image'] = !empty($post['cover_path'])
                 ? $post['cover_path']
                 : self::firstContentImage($post['content_json'] ?? null);
-            $post['excerpt'] = self::cardExcerpt($post);
+            // Короткий анонс для карточек не затирает настоящий excerpt,
+            // который выводится лидом на странице записи.
+            $post['card_excerpt'] = self::cardExcerpt($post);
         }
         unset($post);
 
         return $posts;
+    }
+
+    /**
+     * Похожие записи: сначала по общим категориям и тегам, затем —
+     * последние опубликованные, если совпадений нет.
+     *
+     * @return array<int, array>
+     */
+    public static function related(int $postId, int $limit = 3): array
+    {
+        $rows = DB::run(
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`,
+                    COUNT(*) AS `shared`
+             FROM `term_relationships` tr1
+             JOIN `term_relationships` tr2
+               ON tr2.`taxonomy_id` = tr1.`taxonomy_id` AND tr2.`post_id` <> tr1.`post_id`
+             JOIN `posts` p ON p.`id` = tr2.`post_id`
+             WHERE tr1.`post_id` = ?
+               AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             GROUP BY p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`
+             ORDER BY `shared` DESC, p.`published_at` DESC
+             LIMIT ?",
+            [$postId, $limit]
+        )->fetchAll();
+
+        if (is_array($rows) && $rows !== []) {
+            return $rows;
+        }
+
+        $rows = DB::run(
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`
+             FROM `posts` p
+             WHERE p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL AND p.`id` <> ?
+             ORDER BY p.`published_at` DESC
+             LIMIT ?",
+            [$postId, $limit]
+        )->fetchAll();
+
+        return is_array($rows) ? $rows : [];
     }
 
     /**
@@ -526,9 +602,19 @@ final class Post extends Model
         return is_array($rows) ? $rows : [];
     }
 
-    /** Пост для редактирования в админке (включая неопубликованные). */
-    public static function findForEdit(int $id): ?array
+    /**
+     * Секретный токен превью черновика.
+     *
+     * Постоянный для пары (пост, ключ сайта): ссылку можно сохранить
+     * и отправить на вычитку, она не меняется от запроса к запросу.
+     */
+    public static function previewToken(int $id): string
     {
+        return substr(hash_hmac('sha256', 'preview:' . $id, SigningKey::get()), 0, 32);
+    }
+
+    /** Пост для редактирования в админке (включая неопубликованные). */
+    public static function findForEdit(int $id): ?array    {
         $row = DB::run(
             "SELECT p.*, m.`path` AS cover_path
              FROM `posts` p
@@ -540,22 +626,53 @@ final class Post extends Model
         return is_array($row) && $row !== [] ? $row : null;
     }
 
-    /** Занят ли slug (исключая заданный id). */
+    /**
+     * Занят ли slug (исключая заданный id).
+     *
+     * Посты в корзине тоже учитываются: индекс `slug` в таблице уникальный,
+     * и «свободный» по проверке slug уронил бы вставку на дубликате.
+     */
     public static function slugExists(string $slug, ?int $excludeId = null): bool
     {
-        if ($excludeId !== null) {
-            $row = DB::run(
-                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `id` <> ? AND `deleted_at` IS NULL LIMIT 1",
+        $row = $excludeId !== null
+            ? DB::run(
+                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `id` <> ? LIMIT 1",
                 [$slug, $excludeId]
-            )->fetch();
-        } else {
-            $row = DB::run(
-                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `deleted_at` IS NULL LIMIT 1",
+            )->fetch()
+            : DB::run(
+                "SELECT `id` FROM `posts` WHERE `slug` = ? LIMIT 1",
                 [$slug]
             )->fetch();
-        }
 
         return is_array($row) && $row !== [];
+    }
+
+    /**
+     * Свободный и допустимый slug записи.
+     *
+     * Транслитерирует источник, обходит системные пути и подбирает читаемый
+     * суффикс вместо случайного, чтобы адрес оставался предсказуемым.
+     */
+    public static function uniqueSlug(string $source, ?int $excludeId = null): string
+    {
+        $base = self::makeSlug($source);
+
+        if (in_array($base, self::RESERVED_SLUGS, true)) {
+            $base .= '-1';
+        }
+
+        $candidate = $base;
+        $suffix = 1;
+
+        while (self::slugExists($candidate, $excludeId)) {
+            $suffix++;
+            if ($suffix > 50) {
+                return $base . '-' . bin2hex(random_bytes(2));
+            }
+            $candidate = $base . '-' . $suffix;
+        }
+
+        return $candidate;
     }
 
     /**

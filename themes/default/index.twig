@@ -1,115 +1,47 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-{% set site_name_h = setting('site.name', config('app.name', 'Мой блог')) %}
-{% set site_desc = setting('site.description', '') %}
-
-<section class="blog-hero rounded-4 p-4 p-md-5 mb-4">
-    <h1 class="display-6 fw-bold mb-2">{{ site_name_h|e('html') }}</h1>
-    <p class="lead mb-0 text-body-secondary">{{ site_desc ?: __('home.hero_default') }}</p>
-</section>
-
-<div class="row g-4">
-    <div class="col-lg-8">
-        {% if posts %}
-            {% set featured = posts|first %}
-            <article class="card border-0 shadow-sm overflow-hidden mb-4">
-                {% if featured.cover_path %}
-                    <a href="/{{ featured.slug }}">
-                        <img src="{{ image_path(featured.cover_path, 1024) }}"
-                             {%- if image_srcset(featured.cover_path) %} srcset="{{ image_srcset(featured.cover_path) }}" sizes="(max-width: 991px) 100vw, 780px"{% endif %}
-                             class="card-cover cover-featured" alt="{{ featured.title|e('html') }}" fetchpriority="high" decoding="async">
-                    </a>
-                {% else %}
-                    <div class="cover-placeholder cover-featured">{{ featured.title|slice(0, 1)|upper }}</div>
-                {% endif %}
-                <div class="card-body p-4">
-                    <div class="post-meta text-uppercase small mb-2 d-flex flex-wrap gap-2">
-                        {% if featured.category_name %}
-                            <a href="/category/{{ featured.category_slug }}" class="text-decoration-none">{{ featured.category_name|e('html') }}</a>
-                            <span>·</span>
-                        {% endif %}
-                        {% if featured.published_at %}<span>{{ featured.published_at|date('d.m.Y') }}</span><span>·</span>{% endif %}
-                        <span>{{ __('post.reading_min', {count: featured.reading}) }}</span>
-                    </div>
-                    <h2 class="h2 mb-2">
-                        <a href="/{{ featured.slug }}" class="text-body text-decoration-none">{{ featured.title|e('html') }}</a>
-                    </h2>
-                    {% if featured.excerpt %}
-                        <p class="text-body-secondary mb-3">{{ featured.excerpt|e('html') }}</p>
-                    {% endif %}
-                    <a href="/{{ featured.slug }}" class="fw-semibold text-decoration-none">{{ __('post.read_more_arrow') }}</a>
-                </div>
-            </article>
-
-            {% if posts|length > 1 %}
-                <div class="row g-3">
-                    {% for post in posts|slice(1) %}
-                        <div class="col-md-6">
-                            <article class="card h-100 border-0 shadow-sm post-card overflow-hidden">
-                                {% if post.cover_path %}
-                                    <a href="/{{ post.slug }}"><img src="{{ image_path(post.cover_path, 480) }}"
-                                        {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 767px) 100vw, 380px"{% endif %}
-                                        class="card-cover cover-card" alt="{{ post.title|e('html') }}" loading="lazy" decoding="async"></a>
-                                {% else %}
-                                    <div class="cover-placeholder cover-card">{{ post.title|slice(0, 1)|upper }}</div>
-                                {% endif %}
-                                <div class="card-body">
-                                    <div class="post-meta text-uppercase small mb-1 d-flex flex-wrap gap-2">
-                                        {% if post.category_name %}
-                                            <a href="/category/{{ post.category_slug }}" class="text-decoration-none">{{ post.category_name|e('html') }}</a><span>·</span>
-                                        {% endif %}
-                                        <span>{{ __('post.reading', {count: post.reading}) }}</span>
-                                    </div>
-                                    <h3 class="h5 card-title mb-2">
-                                        <a href="/{{ post.slug }}" class="text-body text-decoration-none">{{ post.title|e('html') }}</a>
-                                    </h3>
-                                    {% if post.excerpt %}<p class="text-body-secondary small mb-0">{{ post.excerpt|e('html') }}</p>{% endif %}
-                                </div>
-                            </article>
-                        </div>
-                    {% endfor %}
-                </div>
-            {% endif %}
-
-            {% if pager.last_page > 1 %}
-                <nav class="mt-4">
-                    <ul class="pagination justify-content-center mb-0">
-                        <li class="page-item {{ pager.page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a></li>
-                        <li class="page-item disabled"><span class="page-link">{{ pager.page }} / {{ pager.last_page }}</span></li>
-                        <li class="page-item {{ pager.page >= pager.last_page ? 'disabled' : '' }}"><a class="page-link" href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a></li>
-                    </ul>
-                </nav>
-            {% endif %}
-        {% else %}
-            <div class="alert alert-secondary">{{ __('home.no_posts') }}</div>
-        {% endif %}
-    </div>
-
-    <aside class="col-lg-4">
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-body">
-                <h2 class="h6 text-uppercase text-body-secondary mb-3">{{ __('home.categories') }}</h2>
-                {% if categories %}
-                    <ul class="list-unstyled mb-0">
-                        {% for cat in categories %}
-                            <li class="d-flex justify-content-between align-items-center py-1">
-                                <a href="/category/{{ cat.slug }}" class="text-decoration-none">{{ cat.name|e('html') }}</a>
-                                <span class="badge text-bg-secondary rounded-pill">{{ cat.cnt }}</span>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% else %}
-                    <p class="text-body-secondary small mb-0">{{ __('home.no_categories') }}</p>
-                {% endif %}
+{% set brand = setting('site.name', config('app.name', 'Мой блог')) %}
+{% set tagline = setting('design.greeting', setting('site.description', '')) %}
+{% if setting('design.show_masthead', '1') == '1' %}
+<header class="m-intro">
+    <h1 class="m-intro-title">{{ brand|e('html') }}</h1>
+    {% if tagline %}<div class="m-intro-text">{{ tagline|e('html')|nl2br }}</div>{% endif %}
+</header>
+{% endif %}
+{% if posts %}
+    {% for post in posts %}
+        <article class="m-post-item">
+            <h2 class="m-post-item-title">
+                <a href="/{{ post.slug }}">{{ post.title|e('html') }}</a>
+            </h2>
+            <div class="m-meta">
+                {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}
+                {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
+                <span> · {{ __('post.reading', {count: post.reading}) }}</span>
             </div>
-        </div>
-        <div class="card border-0 shadow-sm">
-            <div class="card-body">
-                <h2 class="h6 text-uppercase text-body-secondary mb-2">{{ __('home.about_blog') }}</h2>
-                <p class="text-body-secondary small mb-0">{{ site_desc ?: __('home.about_text') }}</p>
-            </div>
-        </div>
-    </aside>
-</div>
+            {% if post.cover_image %}
+                <a class="m-post-item-cover" href="/{{ post.slug }}">
+                    <img src="{{ image_path(post.cover_image, 1200) }}"
+                         {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 1200px) 1200px, 100vw"{% endif %}
+                         alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
+                </a>
+            {% endif %}
+            {% if post.card_excerpt %}
+                <p class="m-post-item-excerpt">{{ post.card_excerpt|e('html') }}</p>
+            {% endif %}
+            <a class="m-readmore" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
+        </article>
+    {% endfor %}
+
+    {% if pager.last_page > 1 %}
+        <nav class="m-pager">
+            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+        </nav>
+    {% endif %}
+{% else %}
+    <p class="m-empty">{{ __('home.no_posts') }}</p>
+{% endif %}
 {% endblock %}

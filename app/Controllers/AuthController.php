@@ -10,8 +10,9 @@ use App\Services\I18n\TranslatorService;
 use App\Services\Security\Captcha;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\Throttle;
+use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
-use Hleb\Static\Csrf;
+use App\Services\Security\Csrf;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -44,6 +45,8 @@ final class AuthController extends Controller
      */
     public function loginForm(): string
     {
+        FrontSession::start();
+
         if ($this->service()->check()) {
             Redirect::to('/');
         }
@@ -112,6 +115,8 @@ final class AuthController extends Controller
      */
     public function registerForm(): string
     {
+        FrontSession::start();
+
         if (!$this->registrationEnabled()) {
             Redirect::to('/login');
         }
@@ -209,6 +214,8 @@ final class AuthController extends Controller
      */
     public function forgotForm(): string
     {
+        FrontSession::start();
+
         return $this->container->viewFinder()->render('auth/forgot', [
             'title' => $this->t('auth.title.forgot'),
             'csrf' => Csrf::token(),
@@ -267,6 +274,8 @@ final class AuthController extends Controller
      */
     public function resetForm(string $token): string
     {
+        FrontSession::start();
+
         $email = User::checkPasswordReset($token);
 
         if ($email === null) {

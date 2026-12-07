@@ -12,6 +12,7 @@ use Hleb\Static\Session;
 use Hleb\Static\Settings as HlebSettings;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
+use Twig\TwigFilter;
 use Twig\TwigFunction;
 
 /**
@@ -66,6 +67,46 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
         return self::$auth ??= new AuthService();
     }
 
+    public function getFilters(): array
+    {
+        return [
+            new TwigFilter('highlight', [self::class, 'highlight'], ['is_safe' => ['html']]),
+        ];
+    }
+
+    /**
+     * Подсветка поисковых совпадений: текст экранируется, найденные слова
+     * оборачиваются в <mark>. Возвращает безопасный HTML.
+     */
+    public static function highlight(?string $text, ?string $query): string
+    {
+        $escaped = htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $words = preg_split('/\s+/u', trim((string) $query), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = array_values(array_unique(array_filter(
+            $words,
+            static fn (string $word): bool => mb_strlen($word) >= 2
+        )));
+        $words = array_slice($words, 0, 8);
+
+        if ($words === []) {
+            return $escaped;
+        }
+
+        $parts = [];
+        foreach ($words as $word) {
+            // Слово экранируется так же, как текст, иначе кавычки не совпадут.
+            $parts[] = preg_quote(
+                htmlspecialchars(mb_substr($word, 0, 50), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                '/'
+            );
+        }
+
+        $result = preg_replace('/(' . implode('|', $parts) . ')/iu', '<mark>$1</mark>', $escaped);
+
+        return $result ?? $escaped;
+    }
+
     public function getFunctions(): array
     {
         return [
@@ -74,6 +115,19 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог')),
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
+            // Статика плагина: plugin_asset('ai-assistant', 'app.js') с версией файла.
+            new TwigFunction('plugin_asset', static function (string $slug, string $file): string {
+                $url = '/plugin/' . rawurlencode($slug) . '/assets/' . rawurlencode($file);
+                $manifest = BaseContainer::instance()->plugins()->manifest($slug);
+                $folder = $manifest['assets'] ?? null;
+                if ($manifest !== null && $folder !== null) {
+                    $path = $manifest['dir'] . '/' . $folder . '/' . $file;
+                    if (is_file($path)) {
+                        $url .= '?v=' . filemtime($path);
+                    }
+                }
+                return $url;
+            }),
             new TwigFunction('asset_version', static function (string $path): int {
                 $file = dirname(__DIR__, 3) . '/public/assets/' . ltrim($path, '/');
                 return is_file($file) ? (int) filemtime($file) : 0;
@@ -106,6 +160,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('captcha_enabled', static fn (string $form = 'register') => \App\Services\Security\Captcha::enabledFor($form)),
             new TwigFunction('captcha_widget', static fn (string $form = 'register') => \App\Services\Security\Captcha::widget($form), ['is_safe' => ['html']]),
             new TwigFunction('get_flash', static fn (string $key, $default = null) => Session::getFlash($key, $default)),
+            new TwigFunction('csrf_token', static fn (): string => \App\Services\Security\Csrf::token()),
             new TwigFunction('trash_count', static function (): int {
                 try {
                     return \App\Models\Post::countTrashed();

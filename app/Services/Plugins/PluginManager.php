@@ -17,10 +17,21 @@ use App\Services\I18n\TranslatorService;
  *   {
  *     "name": "Название",
  *     "version": "1.0.0",
+ *     "api": 1,                                 // версия API плагинов
  *     "description": "Описание",
  *     "author": "Автор",
- *     "class": "Plugins\\Slug\\Plugin",   // FQCN класса плагина
- *     "file": "plugin.php"                // файл с классом (по умолчанию plugin.php)
+ *     "class": "Plugins\\Slug\\Plugin",          // FQCN класса плагина
+ *     "file": "plugin.php",                     // файл с классом
+ *     "routes": "routes.php",                   // или {"file": "...", "admin": true}
+ *     "assets": "assets",                       // папка со статикой
+ *     "settings": {                             // страница настроек
+ *       "template": "settings.twig",            // необязательно
+ *       "fields": {
+ *         "model": {"type": "string", "label": "Модель", "default": ""},
+ *         "limit": {"type": "int", "label": "Лимит", "default": 2000, "min": 100, "max": 8000},
+ *         "on":    {"type": "bool", "label": "Включено", "default": true}
+ *       }
+ *     }
  *   }
  *
  * Список включённых плагинов хранится в настройке `plugins.enabled`
@@ -31,7 +42,15 @@ final class PluginManager
 {
     public const SETTING_KEY = 'plugins.enabled';
 
+    /** Версия API плагинов, поддерживаемая ядром. */
+    public const API = 1;
+
+    /** Типы полей настроек плагина. */
+    public const FIELD_TYPES = ['string', 'text', 'int', 'bool', 'select'];
+
     private readonly string $pluginsPath;
+
+    private readonly string $logFile;
 
     private bool $booted = false;
 
@@ -44,12 +63,13 @@ final class PluginManager
     public function __construct(private readonly HookManager $hooks)
     {
         $this->pluginsPath = dirname(__DIR__, 3) . '/plugins';
+        $this->logFile = dirname(__DIR__, 3) . '/storage/logs/plugins.log';
     }
 
     /**
      * Все найденные плагины (slug => манифест).
      *
-     * @return array<string, array{slug:string,name:string,version:string,description:string,author:string,class:string,file:string,dir:string}>
+     * @return array<string, array<string, mixed>>
      */
     public function all(): array
     {
@@ -67,26 +87,58 @@ final class PluginManager
                 continue;
             }
 
-            $data = json_decode((string) file_get_contents($manifestFile), true);
+            // BOM в начале файла ломает json_decode — типичная беда редакторов на Windows.
+            $raw = (string) file_get_contents($manifestFile);
+            if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+                $raw = substr($raw, 3);
+            }
+            $data = json_decode($raw, true);
             if (!is_array($data)) {
+                $this->error($slug, 'plugin.json не читается как JSON');
+
                 continue;
             }
 
-            $plugins[$slug] = [
-                'slug' => $slug,
-                'name' => trim((string) ($data['name'] ?? $slug)) ?: $slug,
-                'version' => trim((string) ($data['version'] ?? '')),
-                'description' => trim((string) ($data['description'] ?? '')),
-                'author' => trim((string) ($data['author'] ?? '')),
-                'class' => trim((string) ($data['class'] ?? '')),
-                'file' => trim((string) ($data['file'] ?? 'plugin.php')) ?: 'plugin.php',
-                'dir' => $dir,
-            ];
+            $plugins[$slug] = $this->normalize($slug, $dir, $data);
         }
 
-        uasort($plugins, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+        uasort($plugins, static fn (array $a, array $b): int => strcasecmp((string) $a['name'], (string) $b['name']));
 
         return self::$discovered = $plugins;
+    }
+
+    /**
+     * Манифест одного плагина или null, если он не найден.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function manifest(string $slug): ?array
+    {
+        return $this->all()[$slug] ?? null;
+    }
+
+    /**
+     * Группы маршрутов активных плагинов.
+     *
+     * @return array<int, array{slug:string,file:string,admin:bool}>
+     */
+    public function routeGroups(): array
+    {
+        $groups = [];
+
+        foreach ($this->enabled() as $slug) {
+            $manifest = $this->all()[$slug] ?? null;
+            if ($manifest === null) {
+                continue;
+            }
+            foreach ($manifest['routes'] ?? [] as $route) {
+                if (is_file($route['file'])) {
+                    $groups[] = ['slug' => $slug, 'file' => $route['file'], 'admin' => (bool) $route['admin']];
+                }
+            }
+        }
+
+        return $groups;
     }
 
     /** Список включённых slug-ов. */
@@ -162,14 +214,191 @@ final class PluginManager
         return $this->errors;
     }
 
+    /**
+     * Привести манифест к внутреннему виду и проверить секции.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private function normalize(string $slug, string $dir, array $data): array
+    {
+        $api = (int) ($data['api'] ?? self::API);
+        if ($api > self::API) {
+            $this->error($slug, sprintf('плагин требует API %d, ядро поддерживает %d', $api, self::API));
+        }
+
+        return [
+            'slug' => $slug,
+            'name' => trim((string) ($data['name'] ?? $slug)) ?: $slug,
+            'version' => trim((string) ($data['version'] ?? '')),
+            'description' => trim((string) ($data['description'] ?? '')),
+            'author' => trim((string) ($data['author'] ?? '')),
+            'class' => trim((string) ($data['class'] ?? '')),
+            'file' => trim((string) ($data['file'] ?? 'plugin.php')) ?: 'plugin.php',
+            'api' => $api,
+            'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
+            'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
+            'settings' => $this->normalizeSettings($slug, $dir, $data['settings'] ?? null),
+            'dir' => $dir,
+        ];
+    }
+
+    /**
+     * Секция routes: строка, объект {file, admin} или массив таких объектов.
+     *
+     * @return array<int, array{file:string,admin:bool}>
+     */
+    private function normalizeRoutes(string $slug, string $dir, mixed $raw): array
+    {
+        if ($raw === null || $raw === false || $raw === '') {
+            return [];
+        }
+
+        $items = is_array($raw) && array_is_list($raw) ? $raw : [$raw];
+        $routes = [];
+
+        foreach ($items as $item) {
+            $file = is_array($item) ? ($item['file'] ?? '') : $item;
+            $admin = is_array($item) ? (bool) ($item['admin'] ?? false) : false;
+
+            if (!is_string($file) || $file === '') {
+                $this->error($slug, 'секция routes без имени файла');
+
+                continue;
+            }
+
+            $path = $dir . '/' . ltrim($file, '/');
+            if (!is_file($path)) {
+                $this->error($slug, sprintf('файл маршрутов %s не найден', $file));
+
+                continue;
+            }
+
+            $routes[] = ['file' => $path, 'admin' => $admin];
+        }
+
+        return $routes;
+    }
+
+    /** Секция assets: имя папки со статикой. */
+    private function normalizeAssets(string $slug, string $dir, mixed $raw): ?string
+    {
+        if ($raw === null || $raw === false) {
+            return null;
+        }
+
+        $folder = is_string($raw) ? trim($raw, '/') : 'assets';
+        if ($folder === '') {
+            return null;
+        }
+
+        // glob отдаёт путь со смешанными разделителями, realpath — с системными:
+        // сравниваем уже нормализованные пути, иначе проверка вложенности врёт.
+        $base = realpath($dir) ?: $dir;
+        $path = realpath($base . DIRECTORY_SEPARATOR . $folder);
+        if ($path === false || !is_dir($path) || !str_starts_with($path, $base . DIRECTORY_SEPARATOR)) {
+            $this->error($slug, sprintf('папка статики %s не найдена', $folder));
+
+            return null;
+        }
+
+        return $folder;
+    }
+
+    /**
+     * Секция settings: шаблон формы и описание полей.
+     *
+     * @return array{template:?string,fields:array<string,array<string,mixed>>}|null
+     */
+    private function normalizeSettings(string $slug, string $dir, mixed $raw): ?array
+    {
+        if (!is_array($raw)) {
+            return null;
+        }
+
+        $template = isset($raw['template']) && is_string($raw['template']) && $raw['template'] !== ''
+            ? trim($raw['template'])
+            : null;
+
+        if ($template !== null && !is_file($dir . '/' . $template)) {
+            $this->error($slug, sprintf('шаблон настроек %s не найден', $template));
+            $template = null;
+        }
+
+        $fields = [];
+        foreach ((array) ($raw['fields'] ?? []) as $name => $field) {
+            $name = (string) $name;
+            if ($name === '' || !preg_match('/^[a-z0-9_]+$/i', $name) || !is_array($field)) {
+                $this->error($slug, sprintf('некорректное поле настроек «%s»', $name));
+
+                continue;
+            }
+
+            $type = (string) ($field['type'] ?? 'string');
+            if (!in_array($type, self::FIELD_TYPES, true)) {
+                $this->error($slug, sprintf('поле «%s»: неизвестный тип %s', $name, $type));
+                $type = 'string';
+            }
+
+            $options = [];
+            if ($type === 'select') {
+                foreach ((array) ($field['options'] ?? []) as $key => $label) {
+                    $options[(string) $key] = (string) $label;
+                }
+                if ($options === []) {
+                    $this->error($slug, sprintf('поле «%s»: для select нужны options', $name));
+                }
+            }
+
+            $fields[$name] = [
+                'type' => $type,
+                'label' => trim((string) ($field['label'] ?? $name)) ?: $name,
+                'help' => trim((string) ($field['help'] ?? '')),
+                'default' => $this->castField($type, $field['default'] ?? null),
+                'min' => isset($field['min']) ? (int) $field['min'] : null,
+                'max' => isset($field['max']) ? (int) $field['max'] : null,
+                'options' => $options,
+            ];
+        }
+
+        if ($template === null && $fields === []) {
+            $this->error($slug, 'секция settings пуста: нет ни шаблона, ни полей');
+
+            return null;
+        }
+
+        return ['template' => $template, 'fields' => $fields];
+    }
+
+    /** Привести значение поля к его типу для значения по умолчанию. */
+    private function castField(string $type, mixed $value): mixed
+    {
+        return match ($type) {
+            'int' => (int) $value,
+            'bool' => (bool) $value,
+            default => is_scalar($value) ? (string) $value : '',
+        };
+    }
+
     private function load(array $manifest): void
     {
         $file = $manifest['dir'] . '/' . $manifest['file'];
 
         if (!is_file($file)) {
-            $this->errors[] = TranslatorService::instance()->t('admin.plugin_err_file', ['slug' => $manifest['slug'], 'file' => $manifest['file']]);
+            $this->error($manifest['slug'], TranslatorService::instance()->t('admin.plugin_err_file', ['slug' => $manifest['slug'], 'file' => $manifest['file']]));
+
             return;
         }
+
+        if (str_starts_with((string) file_get_contents($file, false, null, 0, 3), "\xEF\xBB\xBF")) {
+            $this->error($manifest['slug'], 'файл ' . $manifest['file'] . ' начинается с BOM — удалите BOM, иначе PHP не выполнит его');
+
+            return;
+        }
+
+        // Автозагрузка классов плагина: пространство имён из манифеста
+        // (Plugins\AiAssistant\Plugin) закрепляется за его папкой.
+        $this->registerAutoload($manifest['class'], $manifest['dir']);
 
         try {
             require_once $file;
@@ -190,12 +419,66 @@ final class PluginManager
             $plugin->setMeta($manifest);
             $plugin->register();
         } catch (\Throwable $e) {
-            $this->errors[] = TranslatorService::instance()->t('admin.plugin_err_generic', ['slug' => $manifest['slug'], 'error' => $e->getMessage()]);
+            $this->error($manifest['slug'], $e->getMessage());
         }
+    }
+
+/** Зарегистрировать PSR-4-подобную автозагрузку классов плагина. */
+    private function registerAutoload(string $class, string $dir): void
+    {
+        $pos = strrpos($class, '\\');
+        if ($pos === false) {
+            return;
+        }
+
+        $prefix = substr($class, 0, $pos + 1);
+
+        spl_autoload_register(static function (string $name) use ($prefix, $dir): void {
+            if (!str_starts_with($name, $prefix)) {
+                return;
+            }
+
+            $relative = str_replace('\\', DIRECTORY_SEPARATOR, substr($name, strlen($prefix)));
+            $path = $dir . DIRECTORY_SEPARATOR . $relative . '.php';
+
+            if (is_file($path)) {
+                require_once $path;
+            }
+        });
     }
 
     private function saveEnabled(array $slugs): void
     {
         Settings::set(self::SETTING_KEY, json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE));
+
+        // Маршруты плагинов собираются из этого списка: без обновления
+        // кеша включённый плагин не начнёт отвечать на свои адреса.
+        $this->refreshRoutes();
+    }
+
+    /** Пометить маршруты устаревшими (HLEB пересоберёт их на следующем запросе). */
+    private function refreshRoutes(): void
+    {
+        $file = dirname(__DIR__, 3) . '/routes/plugins.php';
+        if (is_file($file)) {
+            @touch($file);
+        }
+    }
+
+    /** Записать ошибку плагина в админку и в лог. */
+    private function error(string $slug, string $message): void
+    {
+        $this->errors[] = sprintf('%s: %s', $slug, $message);
+
+        $dir = dirname($this->logFile);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        @file_put_contents(
+            $this->logFile,
+            sprintf("[%s] %s: %s\n", date('Y-m-d H:i:s'), $slug, $message),
+            FILE_APPEND | LOCK_EX
+        );
     }
 }

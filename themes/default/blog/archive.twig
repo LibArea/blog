@@ -1,42 +1,15 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<h1 class="h3 mb-4">{{ __('archive.title') }}</h1>
+<h1 class="m-page-title">{{ title|e('html') }}</h1>
 
-<div class="row g-4">
-    <aside class="col-md-4 col-lg-3">
-        <div class="list-group">
-            {% for m in months %}
-                <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
-                   href="/archive/{{ m.year }}/{{ '%02d'|format(m.month) }}">
-                    <span>{{ m.year }} / {{ m.month }}</span>
-                    <span class="badge text-bg-secondary">{{ m.cnt }}</span>
-                </a>
-            {% else %}
-                <div class="list-group-item text-secondary">{{ __('archive.no_posts') }}</div>
-            {% endfor %}
-        </div>
-    </aside>
-
-    <div class="col">
-        {% if year and month %}
-            <h2 class="h5 mb-3">{{ __('archive.by_month', {period: year ~ '/' ~ ('%02d'|format(month))}) }}</h2>
-        {% endif %}
-
-        {% if posts %}
-            <div class="list-group">
-                {% for post in posts %}
-                    <a href="/{{ post.slug }}" class="list-group-item list-group-item-action">
-                        <div class="fw-semibold">{{ post.title|e('html') }}</div>
-                        {% if post.published_at %}<div class="small text-secondary">{{ post.published_at|date('d.m.Y') }}</div>{% endif %}
-                    </a>
-                {% endfor %}
-            </div>
-        {% elseif year and month %}
-            <div class="alert alert-secondary">{{ __('archive.no_posts_month') }}</div>
-        {% else %}
-            <p class="text-secondary">{{ __('archive.pick_month') }}</p>
-        {% endif %}
+{% if months %}
+    <div class="m-archive-months">
+        {% for m in months %}
+            <a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>
+        {% endfor %}
     </div>
-</div>
+{% endif %}
+
+{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('search.no_posts_period')} %}
 {% endblock %}

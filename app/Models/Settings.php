@@ -52,7 +52,7 @@ final class Settings extends Model
         'mail.from_name' => '',
         'mail.notify_email' => '',
         'mail.notify_comments' => '1',
-        'site.theme' => 'minimal',
+        'site.theme' => 'default',
         'design.accent' => '#4f46e5',
         'design.font' => 'serif',
         'design.width' => 'normal',

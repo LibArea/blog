@@ -3,7 +3,11 @@
 use App\Controllers\AdminController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
+use App\Controllers\CronController;
+use App\Controllers\HealthController;
 use App\Controllers\HomeController;
+use App\Controllers\PluginAdminController;
+use App\Controllers\PluginAssetController;
 use App\Controllers\SeoController;
 use App\Middlewares\AdminMiddleware;
 
@@ -16,7 +20,15 @@ Route::get('/robots.txt', null)->controller(SeoController::class, 'robots');
 
 Route::get('/maintenance', null)->controller(HomeController::class, 'maintenance');
 
+// Служебные адреса.
+Route::get('/healthz', null)->controller(HealthController::class, 'index')->name('health');
+Route::get('/cron/{token}', null)->controller(CronController::class, 'maintenance')->name('cron');
+Route::get('/preview/{id}/{token}', null)->controller(BlogController::class, 'preview')->name('preview');
+
 Route::get('/lang/{code}', null)->controller(HomeController::class, 'switchLanguage')->name('lang');
+
+// Статика плагинов: plugins/ вне DocumentRoot, отдаём только объявленную папку assets.
+Route::get('/plugin/{slug}/assets/{file}', null)->controller(PluginAssetController::class, 'asset');
 
 Route::get('/forgot', null)->controller(AuthController::class, 'forgotForm');
 Route::post('/forgot', null)->controller(AuthController::class, 'forgot');
@@ -62,6 +74,9 @@ Route::toGroup()
     Route::get('/plugins', null)->controller(AdminController::class, 'plugins');
     Route::post('/plugins/activate', null)->controller(AdminController::class, 'activatePlugin');
     Route::post('/plugins/deactivate', null)->controller(AdminController::class, 'deactivatePlugin');
+    // Настройки плагина: общая страница для любого плагина с секцией settings.
+    Route::get('/plugins/{slug}', null)->controller(PluginAdminController::class, 'show');
+    Route::post('/plugins/{slug}', null)->controller(PluginAdminController::class, 'save');
 
     Route::get('/comments', null)->controller(AdminController::class, 'comments');
     Route::post('/comments/status', null)->controller(AdminController::class, 'commentStatus');
@@ -95,6 +110,7 @@ Route::toGroup()
     Route::post('/tags/{id}/delete', null)->controller(AdminController::class, 'tagDelete');
 
     Route::get('/audit', null)->controller(AdminController::class, 'audit');
+    Route::get('/status', null)->controller(AdminController::class, 'status');
     Route::post('/settings/mail-test', null)->controller(AdminController::class, 'mailTest');
 
     Route::get('/users', null)->controller(AdminController::class, 'users');
@@ -104,6 +120,9 @@ Route::toGroup()
     Route::post('/users/{id}/delete', null)->controller(AdminController::class, 'userDelete');
 
 Route::endGroup();
+
+// Маршруты активных плагинов (префикс /plugin/{slug}).
+require __DIR__ . '/plugins.php';
 
 // Отдельный пост — корневой путь /{slug}. Должен быть последним,
 // чтобы фиксированные маршруты обрабатывались с приоритетом.

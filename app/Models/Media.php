@@ -61,4 +61,25 @@ final class Media extends Model
     {
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
+
+    /**
+     * Сколько записей ссылаются на файл: обложкой или картинкой в тексте.
+     * Удалять файл, который где-то используется, нельзя.
+     */
+    public static function usedInPosts(int $id, string $path): int
+    {
+        $path = trim($path);
+        if ($path === '') {
+            return 0;
+        }
+
+        $like = '%' . addcslashes($path, "\\%_") . '%';
+
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `posts`
+             WHERE `deleted_at` IS NULL
+               AND (`cover_id` = ? OR `content_json` LIKE ? ESCAPE '\\\\')",
+            [$id, $like]
+        )->fetchColumn();
+    }
 }

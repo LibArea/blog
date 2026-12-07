@@ -21,6 +21,9 @@ final class EditorJsRenderer
 
     private const MAX_LIST_DEPTH = 5;
 
+    /** Порядковый номер заголовка в текущем документе (для анкоров оглавления). */
+    private int $headingIndex = 0;
+
     /**
      * @param string $json данные из колонки post.content_json
      */
@@ -31,6 +34,8 @@ final class EditorJsRenderer
         if (!is_array($data) || !isset($data['blocks']) || !is_array($data['blocks'])) {
             return '';
         }
+
+        $this->headingIndex = 0;
 
         $html = [];
 
@@ -57,6 +62,55 @@ final class EditorJsRenderer
         return implode("\n", $html);
     }
 
+    /**
+     * Заголовки документа для оглавления. Анкоры совпадают с id в render().
+     *
+     * @return array<int, array{anchor:string,text:string,level:int}>
+     */
+    public function headings(string $json): array
+    {
+        $data = json_decode($json, true);
+
+        if (!is_array($data) || !isset($data['blocks']) || !is_array($data['blocks'])) {
+            return [];
+        }
+
+        $items = [];
+        $index = 0;
+
+        foreach ($data['blocks'] as $block) {
+            if (!is_array($block) || (string) ($block['type'] ?? '') !== 'header') {
+                continue;
+            }
+
+            // Счётчик увеличивается на каждом заголовке — как и при рендере,
+            // иначе анкоры разъедутся с id в HTML.
+            $index++;
+
+            $d = is_array($block['data'] ?? null) ? $block['data'] : [];
+            $level = (int) ($d['level'] ?? 2);
+            $level = in_array($level, [1, 2, 3, 4, 5, 6], true) ? $level : 2;
+
+            $text = trim(html_entity_decode(
+                strip_tags((string) ($d['text'] ?? '')),
+                ENT_QUOTES | ENT_HTML5,
+                'UTF-8'
+            ));
+
+            if ($text === '') {
+                continue;
+            }
+
+            $items[] = [
+                'anchor' => 'sec-' . $index,
+                'text' => $text,
+                'level' => $level,
+            ];
+        }
+
+        return $items;
+    }
+
     private function renderBlock(string $type, array $d, array $tunes = []): ?string
     {
         switch ($type) {
@@ -68,8 +122,9 @@ final class EditorJsRenderer
             case 'header':
                 $level = (int) ($d['level'] ?? 2);
                 $level = in_array($level, [1, 2, 3, 4, 5, 6], true) ? $level : 2;
+                $anchor = 'sec-' . (++$this->headingIndex);
 
-                return "<h{$level}>" . $this->rich((string) ($d['text'] ?? '')) . "</h{$level}>";
+                return "<h{$level} id=\"{$anchor}\">" . $this->rich((string) ($d['text'] ?? '')) . "</h{$level}>";
 
             case 'list':
                 $style = ($d['style'] ?? 'unordered') === 'ordered' ? 'ordered' : 'unordered';
@@ -258,7 +313,7 @@ final class EditorJsRenderer
                 continue;
             }
 
-            if ($child->nodeType !== XML_ELEMENT_NODE) {
+            if (!$child instanceof \DOMElement) {
                 continue;
             }
 

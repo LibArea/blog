@@ -7,29 +7,30 @@ A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an
 ## Requirements
 
 - PHP 8.2+ (extensions: pdo_mysql, mbstring, fileinfo, gd)
-- MySQL 8+ (on OSPanel the host is `MySQL-8.2`)
-- Composer 2
+- MySQL 8+ or MariaDB 10.5+
+- Composer 2 — only when installing from source (the release archive already ships `vendor/`)
 
 <img src="public/assets/images/blog-admin.png" alt="admin panel" width="820">
 
-## Quick start
+## Install in three steps
+
+1. Unpack the archive into the site directory; DocumentRoot must point at `public/`.
+2. Open the site in a browser — it redirects to the `/install.php` wizard.
+3. Enter the database details and the administrator account.
+
+Migrations run inside PHP (no `exec()`, no console) and `.env` is generated automatically,
+including `APP_KEY` and the site URL. No shell, SSH or Composer required: the release
+archive already contains `vendor/`.
+
+### Installing from source (git clone)
 
 ```bash
-# install dependencies
 composer install
-
-# database configuration: .env (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS)
-# migrations
-php vendor/bin/phinx migrate
-
-# local server
 php -S 127.0.0.1:8033 -t public bin/router.php
 ```
 
-Open: http://127.0.0.1:8033
-Admin panel: http://127.0.0.1:8033/admin
-
-For OSPanel, create a virtual host with the document root set to `public/`.
+Open http://127.0.0.1:8033 — the same wizard follows. For OSPanel, create a virtual host
+with the document root set to `public/`.
 
 ## Deployment: `public/` or the project root
 
@@ -62,15 +63,17 @@ Things to keep in mind:
 
 ## Installing on a clean server
 
-There are two ways. Both create the database (if missing), run migrations, create an administrator
-and store the site settings. At the end `storage/installed.lock` appears, and the public site
-stops redirecting to the setup wizard.
+The wizard (`/install.php`) checks requirements, creates the database, runs migrations,
+creates the administrator and stores the settings. At the end `storage/installed.lock`
+appears, and the public site stops redirecting to the wizard.
 
-**Via the browser:** open http://your-site/install.php — requirement checks, database credentials,
-administrator account. While `storage/installed.lock` does not exist, every request is redirected
-to `install.php`.
+While the lock file does not exist, every request is redirected to `install.php`.
 
-**From the console:**
+Requirements: PHP 8.2+, the pdo_mysql, mbstring, gd, fileinfo and exif extensions, and write
+access to `.env`, `storage/` and `public/uploads/`. Database credentials and the administrator
+account are entered in the wizard.
+
+**With SSH** (optional):
 
 ```bash
 php bin/install.php \
@@ -79,22 +82,12 @@ php bin/install.php \
   --site-name="My Blog" --site-description="Notes and articles"
 ```
 
-Without arguments the wizard asks interactive questions. Requirements: PHP 8.2+, the pdo_mysql,
-mbstring, gd, fileinfo and exif extensions, and write access to `.env`, `storage/` and `public/uploads/`.
+After installation `public/install.php` may be deleted: the lock is in place and the wizard
+will not do anything again. Configuration lives in `.env`, which must never be committed to git.
 
-After installation, **delete or block** `public/install.php` and `bin/install.php`.
-The database configuration is written to `.env`, which must never be committed to git.
+## First login
 
-## Demo / dev credentials
-
-| Role          | Email                | Password      |
-|---------------|----------------------|---------------|
-| **Admin**     | `admin@example.com`  | `Admin12345!` |
-| **Member**    | `member@example.com` | `member123`   |
-
-> ⚠️ These are test accounts for local development. **Change the passwords** (and remove the demo
-> accounts when going live) before publishing the site.
-
+The administrator is created in the setup wizard — you choose the login and password.
 `/admin` is available to the `admin` role only (enforced by the `AdminMiddleware`).
 
 ## Features
@@ -117,9 +110,8 @@ app/
   Models/        Post, User, Settings, Taxonomy, Comment, Media, MenuItem
   Services/      Themes/*, Auth/*, Hooks/HookManager, Plugins/*, EditorJsRenderer, Images/*, Installer
   Bootstrap/     container, events (security, plugin loading), .env loader
-themes/default/  theme Twig templates (public site + admin panel)
-themes/minimal/  minimal text theme
-plugins/         plugins (example: reading-time)
+themes/default/  the only theme: public site, auth, errors, admin panel
+plugins/         plugins (example: footer-note)
 public/          index.php entry point, assets/ (css, js, images), uploads/
 config/          main.php, database.php, system.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
@@ -206,6 +198,25 @@ then creates 2 demo posts, 2 comments (one pending moderation), categories and a
 the demo admin password. **Warning:** run it on the demo copy only — it wipes `public/uploads`
 and the database content.
 
+## Maintenance
+
+Once a day the site cleans up service tables (`rate_limits`, `audit_logs`,
+stale autosaves), expired cache and old logs, and makes a backup into
+`storage/backups` (the last 7 are kept). It happens on the first visit after
+24 hours — nothing to configure.
+
+If you want to control the timing:
+
+- **URL cron** — works on any host whose cron can open a link:
+  `https://site/cron/<token>`. The token is shown in the admin “Status” page.
+- **from the console**: `php console maintenance`
+- **cleanup only, no backup**: `php console maintenance 0`
+
+A backup is `db.sql`, `.env`, `installed.lock` and every file from `uploads/`
+in a single `tar.gz`. Restore: `mysql ... < db.sql`, then unpack the archive
+into the project root. Readiness is checked by `php console doctor` or the
+“Status” page in the admin panel.
+
 ## Publishing the repository
 
 - `.env` and `storage/*` are not committed (see `.gitignore`);
@@ -273,17 +284,19 @@ visibility, and ordering with the up/down arrows.
 - Items are stored in the `menu_items` table, menu `main`.
 - The theme prints them in the header; if there are no items or all are hidden, it falls back to
   the default links (“Archive”, “Categories”, “Search”).
-- The default theme always adds “Home”; in “Minimal” the site name plays that role.
+- “Home” is added automatically when the menu has no custom first item.
 - RSS is not printed in the header: it stays in the footer and in `<link rel="alternate">`.
 
-### The “Minimal” theme
+### Theme
 
-A single-column text theme: white background, large typography, no cards or shadows.
-Text width is 620/720/820 px depending on the setting, serif headings by default, careful styling
-for quotes, code, tables and images, threaded comments, a reading progress bar and dark mode support.
+There is a single theme, `themes/default`: single-column text layout, large typography,
+no cards or shadows. Text width is 620/720/820 px depending on the setting, serif headings
+by default, careful styling for quotes, code, tables and images, threaded comments, a table
+of contents for long posts, a reading progress bar and dark mode support.
 
-To build your own theme, copy `themes/minimal`, change `theme.json` and the styles — the remaining
-templates are inherited from the base theme.
+To build your own theme, copy `themes/default` to `themes/name` and change `theme.json`
+and the styles. Templates missing from your theme (admin, auth, errors) are inherited
+from `themes/default`.
 
 ## Posts: search, filters, bulk actions
 
@@ -323,9 +336,12 @@ list of those users (multi-account detection in one click).
 ## Plugins
 
 A plugin is a `plugins/{slug}/` directory with a `plugin.json` manifest and a class extending
-`App\Services\Plugins\AbstractPlugin`. Extension points: the `post.content` and `post.title` filters;
-the `head.end`, `footer.end`, `post.saved` and `comment.created` actions; `do_action()` and
-`apply_filters()` are available in Twig. See `plugins/reading-time` for an example.
+`App\Services\Plugins\AbstractPlugin`. A plugin may declare its own routes (`/plugin/{slug}/...`),
+assets, a settings page in the admin panel, and extension points: the `post.content` and `post.title`
+filters; the `head.end`, `footer.end`, `post.saved`, `comment.created`, `admin.head`, `admin.footer`,
+`admin.post_edit.toolbar` and `admin.plugins.card_actions` actions. Twig provides `do_action()`,
+`apply_filters()` and `plugin_asset()`. See `plugins/footer-note` for an example and
+[docs/plugins.md](docs/plugins.md) for the full API reference.
 
 ## Frontend: Bootstrap 5 + EditorJS (fully local)
 
@@ -368,3 +384,7 @@ php console optimize-images
 
 The command converts every non-WebP `media` record, creates the variants, updates path and dimensions
 and removes the originals.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Version history is in [CHANGELOG.md](CHANGELOG.md).

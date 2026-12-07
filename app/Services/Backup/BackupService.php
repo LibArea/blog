@@ -1,0 +1,243 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Backup;
+
+use PDO;
+use Phar;
+use PharData;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Резервная копия: дамп базы, .env, признак установки и загруженные файлы.
+ *
+ * Архив кладётся в storage/backups, старые копии сверх лимита удаляются.
+ * Используется командой `php console backup` и ежедневным обслуживанием.
+ */
+final class BackupService
+{
+    public function __construct(private readonly string $root)
+    {
+    }
+
+    /**
+     * @return array{ok:bool,error?:string,path?:string,size?:int,tables?:int,rows?:int,files?:int,removed?:int}
+     */
+    public function create(int $keep = 7): array
+    {
+        $dir = $this->root . '/storage/backups';
+
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
+        }
+
+        if (!class_exists(PharData::class)) {
+            return ['ok' => false, 'error' => 'Расширение Phar недоступно — архив создать нельзя.'];
+        }
+
+        $dump = tempnam(sys_get_temp_dir(), 'mtdump');
+        if ($dump === false) {
+            return ['ok' => false, 'error' => 'Не удалось создать временный файл для дампа.'];
+        }
+
+        try {
+            [$tables, $rows] = $this->dumpDatabase($dump);
+        } catch (Throwable $e) {
+            @unlink($dump);
+
+            return ['ok' => false, 'error' => 'Дамп не сделан: ' . $e->getMessage()];
+        }
+
+        // Имя уникально в пределах секунды: два запуска подряд не должны
+        // перезаписывать (и тем более удалять) чужой архив.
+        $base = 'backup-' . date('Ymd-His');
+        $suffix = 1;
+        while (is_file($dir . '/' . $base . '.tar.gz')) {
+            $suffix++;
+            $base = 'backup-' . date('Ymd-His') . '-' . $suffix;
+        }
+        $tarPath = $dir . '/' . $base . '.tar';
+        $gzPath = $tarPath . '.gz';
+
+        try {
+            $archive = new PharData($tarPath);
+            $archive->addFile($dump, 'db.sql');
+
+            if (is_file($this->root . '/.env')) {
+                $archive->addFile($this->root . '/.env', '.env');
+            }
+            if (is_file($this->root . '/storage/installed.lock')) {
+                $archive->addFile($this->root . '/storage/installed.lock', 'installed.lock');
+            }
+
+            $files = $this->collectUploads($this->root . '/public/uploads');
+            foreach ($files as $relative => $absolute) {
+                $archive->addFile($absolute, $relative);
+            }
+
+            $archive->compress(Phar::GZ);
+            unset($archive);
+        } catch (Throwable $e) {
+            @unlink($dump);
+            @unlink($tarPath);
+            @unlink($gzPath);
+
+            return ['ok' => false, 'error' => 'Архив не создан: ' . $e->getMessage()];
+        }
+
+        @unlink($dump);
+        @unlink($tarPath);
+
+        $removed = $this->prune($dir, max(1, $keep));
+
+        return [
+            'ok' => true,
+            'path' => $gzPath,
+            'size' => is_file($gzPath) ? (int) filesize($gzPath) : 0,
+            'tables' => $tables,
+            'rows' => $rows,
+            'files' => count($files),
+            'removed' => $removed,
+        ];
+    }
+
+    /** Когда сделан последний бэкап (timestamp) или 0. */
+    public function lastBackupAt(): int
+    {
+        $newest = 0;
+        foreach (glob($this->root . '/storage/backups/backup-*.tar.gz') ?: [] as $file) {
+            $newest = max($newest, (int) filemtime($file));
+        }
+
+        return $newest;
+    }
+
+    public static function humanSize(int $bytes): string
+    {
+        if ($bytes >= 1048576) {
+            return round($bytes / 1048576, 1) . ' МБ';
+        }
+
+        return round($bytes / 1024, 1) . ' КБ';
+    }
+
+    /**
+     * @return array{0:int,1:int} [таблиц, строк]
+     */
+    private function dumpDatabase(string $file): array
+    {
+        $pdo = new PDO(
+            'mysql:host=' . (getenv('DB_HOST') ?: 'localhost')
+            . ';port=' . (getenv('DB_PORT') ?: '3306')
+            . ';dbname=' . (getenv('DB_NAME') ?: '')
+            . ';charset=utf8mb4',
+            (string) (getenv('DB_USER') ?: ''),
+            (string) (getenv('DB_PASS') ?: ''),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+        );
+
+        $fh = fopen($file, 'wb');
+        if ($fh === false) {
+            throw new RuntimeException('Не удалось открыть файл дампа.');
+        }
+
+        fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+
+        $tables = 0;
+        $rows = 0;
+
+        foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as $table) {
+            if (($table[1] ?? '') !== 'BASE TABLE') {
+                continue;
+            }
+
+            $name = (string) $table[0];
+            $quoted = '`' . str_replace('`', '``', $name) . '`';
+
+            $create = $pdo->query('SHOW CREATE TABLE ' . $quoted)->fetch(PDO::FETCH_NUM);
+            fwrite($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $create[1] . ";\n\n");
+
+            $buffer = [];
+            $statement = $pdo->query('SELECT * FROM ' . $quoted);
+
+            while ($row = $statement->fetch()) {
+                $values = [];
+                foreach ($row as $value) {
+                    if ($value === null) {
+                        $values[] = 'NULL';
+                    } elseif (is_int($value) || is_float($value)) {
+                        $values[] = (string) $value;
+                    } else {
+                        $values[] = $pdo->quote((string) $value);
+                    }
+                }
+
+                $buffer[] = '(' . implode(',', $values) . ')';
+                $rows++;
+
+                if (count($buffer) >= 100) {
+                    fwrite($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+                    $buffer = [];
+                }
+            }
+
+            if ($buffer !== []) {
+                fwrite($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+            }
+
+            fwrite($fh, "\n");
+            $tables++;
+        }
+
+        fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
+        fclose($fh);
+
+        return [$tables, $rows];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function collectUploads(string $uploadsDir): array
+    {
+        if (!is_dir($uploadsDir)) {
+            return [];
+        }
+
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($uploadsDir, RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+
+        foreach ($iterator as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+
+            $absolute = $file->getPathname();
+            $relative = 'uploads/' . str_replace('\\', '/', substr($absolute, strlen($uploadsDir) + 1));
+            $files[$relative] = $absolute;
+        }
+
+        return $files;
+    }
+
+    private function prune(string $dir, int $keep): int
+    {
+        $backups = glob($dir . '/backup-*.tar.gz') ?: [];
+        rsort($backups);
+
+        $removed = 0;
+        foreach (array_slice($backups, $keep) as $file) {
+            if (@unlink($file)) {
+                $removed++;
+            }
+        }
+
+        return $removed;
+    }
+}

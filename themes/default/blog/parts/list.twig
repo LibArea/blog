@@ -2,7 +2,7 @@
     <ul class="m-list">
         {% for post in posts %}
             <li>
-                <a href="/{{ post.slug }}">{{ post.title|e('html') }}</a>
+                <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
                 <span class="m-list-meta">
                     {% if post.published_at %}{{ post.published_at|date('d.m.Y') }}{% endif %}
                     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}

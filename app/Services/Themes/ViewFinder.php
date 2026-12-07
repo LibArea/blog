@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
+use App\Bootstrap\BaseContainer;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
@@ -21,7 +22,7 @@ final class ViewFinder
 {
     private Environment $twig;
 
-    public function __construct(private readonly ThemeManager $themes)
+    public function __construct(ThemeManager $themes)
     {
         $active = $themes->active();
         $default = $themes->path('default');
@@ -41,12 +42,25 @@ final class ViewFinder
 
         $loader = new FilesystemLoader($paths);
 
+        // Шаблоны плагинов: каждый плагин — свой namespace `@plugin-{slug}`,
+        // чтобы плагин мог отдать свою форму настроек, не трогая тему.
+        foreach (BaseContainer::instance()->plugins()->all() as $slug => $manifest) {
+            $dir = (string) ($manifest['dir'] ?? '');
+            if ($dir !== '' && is_dir($dir)) {
+                $loader->addPath($dir, 'plugin-' . $slug);
+            }
+        }
+
         // Кэш компилированных шаблонов — storage/cache/twig
         $cacheDir = dirname(__DIR__, 3) . '/storage/cache/twig';
 
+        $debug = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+
         $this->twig = new Environment($loader, [
             'cache' => is_dir($cacheDir) || @mkdir($cacheDir, 0755, true) ? $cacheDir : false,
-            'auto_reload' => true, // при разработке всегда перекомпиляция
+            // В production шаблоны не проверяются на изменения: каждый рендер
+            // иначе делает filemtime по всей цепочке шаблонов.
+            'auto_reload' => $debug,
             'strict_variables' => false,
         ]);
 

@@ -1,6 +1,0 @@
-{% extends 'layout.twig' %}
-
-{% block content %}
-<h1 class="m-page-title">{{ __('tag.title', {name: title|e('html')}) }}</h1>
-{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('tag.empty')} %}
-{% endblock %}

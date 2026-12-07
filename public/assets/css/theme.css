@@ -92,6 +92,18 @@ html { scroll-behavior: smooth; }
 }
 
 .m-nav a:hover { color: var(--m-text); }
+.m-nav-form { display: inline; margin: 0; }
+
+.m-nav-form button {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--m-muted);
+    cursor: pointer;
+}
+
+.m-nav-form button:hover { color: var(--m-text); }
 
 .m-theme-toggle {
     border: 0;
@@ -403,12 +415,17 @@ html { scroll-behavior: smooth; }
 }
 
 .m-comment-children {
+    margin-top: 14px;
     margin-left: 18px;
     padding-left: 14px;
     border-left: 1px solid var(--m-border);
 }
 
 .m-comment { margin-bottom: 20px; }
+
+.m-comment-children > .m-comment:last-child,
+.m-comment-list > .m-comment:last-child,
+.m-comment-children:last-child { margin-bottom: 0; }
 
 .m-comment-head {
     display: flex;
@@ -562,6 +579,14 @@ html { scroll-behavior: smooth; }
 .m-footer a { color: var(--m-muted); text-decoration: none; }
 .m-footer a:hover { color: var(--m-text); }
 
+.m-footer-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.m-footer-user { color: var(--m-muted); }
+
 /* Скрытая ловушка для спама */
 .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
@@ -569,6 +594,28 @@ html { scroll-behavior: smooth; }
 .m-body .card,
 .m-body .alert,
 .m-body .table { border-radius: 4px; }
+
+/* Кнопки и поля Bootstrap на страницах входа и ошибок — в цвет темы */
+.m-body .btn-primary {
+    --bs-btn-bg: var(--m-accent);
+    --bs-btn-border-color: var(--m-accent);
+    --bs-btn-hover-bg: color-mix(in srgb, var(--m-accent) 84%, #000);
+    --bs-btn-hover-border-color: color-mix(in srgb, var(--m-accent) 84%, #000);
+    --bs-btn-active-bg: color-mix(in srgb, var(--m-accent) 76%, #000);
+    --bs-btn-active-border-color: color-mix(in srgb, var(--m-accent) 76%, #000);
+    --bs-btn-disabled-bg: var(--m-accent);
+    --bs-btn-disabled-border-color: var(--m-accent);
+}
+
+.m-body .btn-link { color: var(--m-accent); }
+
+.m-body .form-control:focus,
+.m-body .form-select:focus {
+    border-color: var(--m-accent);
+    box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--m-accent) 20%, transparent);
+}
+
+.m-main .card a:not(.btn) { color: var(--m-accent); }
 
 @media (max-width: 640px) {
     .m-body { font-size: 16px; }
@@ -633,6 +680,20 @@ html { scroll-behavior: smooth; }
     gap: 14px;
 }
 
+.m-header-auth {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.m-header-auth a {
+    color: var(--m-muted);
+    text-decoration: none;
+}
+
+.m-header-auth a:hover { color: var(--m-text); }
+
 .m-lang {
     display: inline-flex;
     align-items: center;
@@ -667,6 +728,10 @@ html { scroll-behavior: smooth; }
     justify-content: center;
     flex-wrap: wrap;
     row-gap: 2px;
+}
+
+.m-header-centered .m-header-auth {
+    margin-left: 0;
 }
 
 .m-header-bare .m-header-inner {
@@ -712,4 +777,64 @@ html { scroll-behavior: smooth; }
     .m-content figure.image-stretched {
         width: calc(100vw - 24px);
     }
+}
+/* ── Оглавление статьи ── */
+.m-toc {
+    margin: 28px 0 8px;
+    padding: 18px 22px;
+    border: 1px solid var(--m-border);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--m-text) 3%, transparent);
+}
+
+.m-toc-title {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--m-muted);
+    margin-bottom: 8px;
+}
+
+.m-toc ol {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+.m-toc li { margin: 2px 0; }
+.m-toc a { color: var(--m-text); text-decoration: none; }
+.m-toc a:hover { color: var(--m-accent); text-decoration: underline; }
+.m-toc-l3 { margin-left: 14px; }
+.m-toc-l4, .m-toc-l5, .m-toc-l6 { margin-left: 28px; }
+
+/* ── Похожие записи ── */
+.m-related {
+    margin: 40px 0 0;
+    padding-top: 24px;
+    border-top: 1px solid var(--m-border);
+}
+
+.m-related-title { font-size: 1.1rem; margin: 0 0 12px; }
+.m-related ul { list-style: none; margin: 0; padding: 0; }
+.m-related li { padding: 6px 0; }
+.m-related a { color: var(--m-text); text-decoration: none; }
+.m-related a:hover { color: var(--m-accent); }
+
+/* ── Превью черновика ── */
+.m-preview-note {
+    margin: 16px 0 24px;
+    padding: 12px 16px;
+    border-left: 3px solid var(--m-accent);
+    background: color-mix(in srgb, var(--m-accent) 8%, transparent);
+    color: var(--m-text);
+    font-size: 14.5px;
+}
+
+/* ── Подсветка поиска ── */
+.m-body mark {
+    background: color-mix(in srgb, var(--m-accent) 22%, transparent);
+    color: inherit;
+    padding: 0 1px;
+    border-radius: 2px;
 }

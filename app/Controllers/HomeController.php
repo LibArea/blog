@@ -80,5 +80,7 @@ class HomeController extends Controller
         }
 
         Redirect::to('/');
+
+        exit;
     }
 }

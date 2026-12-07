@@ -25,7 +25,14 @@ final class AddPostFulltextSearch extends AbstractMigration
         }
 
         if (!$this->hasFulltextIndex('posts', 'search_text')) {
-            $this->execute('ALTER TABLE `posts` ADD FULLTEXT INDEX `ft_search_text` (`search_text`) WITH PARSER ngram');
+            try {
+                // MySQL 5.7+/8: ngram лучше работает с русским.
+                $this->execute('ALTER TABLE `posts` ADD FULLTEXT INDEX `ft_search_text` (`search_text`) WITH PARSER ngram');
+            } catch (\Throwable) {
+                // MariaDB и старые MySQL парсер ngram не знают — обычный FULLTEXT.
+                // Поиск всё равно работает, просто без частичных совпадений.
+                $this->execute('ALTER TABLE `posts` ADD FULLTEXT INDEX `ft_search_text` (`search_text`)');
+            }
         }
 
         $this->backfill();

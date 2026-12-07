@@ -144,7 +144,7 @@ final class TranslatorService
         if (is_string($raw) && str_contains($raw, '|')) {
             $forms = array_map('trim', explode('|', $raw));
 
-            return $forms === [] ? null : array_values($forms);
+            return array_values($forms);
         }
 
         if (is_array($raw)) {
@@ -189,19 +189,25 @@ final class TranslatorService
 
     private function detectLocale(): string
     {
-        $cookie = Cookies::get(self::COOKIE)->asString();
-        if ($cookie !== null && $cookie !== '' && in_array($cookie, self::SUPPORTED, true)) {
-            return $cookie;
-        }
+        // Вне HTTP-запроса (консоль, cron) ни cookie, ни заголовков нет:
+        // обращение к Request упало бы, поэтому язык берём по умолчанию.
+        try {
+            $cookie = Cookies::get(self::COOKIE)->asString();
+            if ($cookie !== null && $cookie !== '' && in_array($cookie, self::SUPPORTED, true)) {
+                return $cookie;
+            }
 
-        $accept = Request::getSingleHeader('Accept-Language')->asString();
-        if ($accept !== null && $accept !== '') {
-            foreach (explode(',', $accept) as $part) {
-                $base = strtolower(trim(explode(';', $part)[0]));
-                if ($base !== '' && in_array($base, self::SUPPORTED, true)) {
-                    return $base;
+            $accept = Request::getSingleHeader('Accept-Language')->asString();
+            if ($accept !== null && $accept !== '') {
+                foreach (explode(',', $accept) as $part) {
+                    $base = strtolower(trim(explode(';', $part)[0]));
+                    if ($base !== '' && in_array($base, self::SUPPORTED, true)) {
+                        return $base;
+                    }
                 }
             }
+        } catch (\Throwable) {
+            // Нет HTTP-контекста — работаем с языком по умолчанию.
         }
 
         return $this->defaultLocale();

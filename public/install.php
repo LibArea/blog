@@ -11,6 +11,9 @@ require __DIR__ . '/../app/Services/Installer.php';
 
 $installer = new Installer(dirname(__DIR__));
 
+ini_set('session.cookie_httponly', '1');
+ini_set('session.use_only_cookies', '1');
+ini_set('session.cookie_samesite', 'Lax');
 session_start();
 
 if (!isset($_SESSION['install_csrf'])) {
@@ -62,6 +65,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
                     (string) ($_POST['user'] ?? ''),
                     (string) ($_POST['pass'] ?? '')
                 );
+                // Миграции идут внутри PHP: на дешёвом хостинге 30 секунд
+                // по умолчанию может не хватить.
+                @set_time_limit(300);
                 $migration = $installer->migrate();
                 if (!$migration['ok']) {
                     $errors[] = 'Миграции не применились: ' . $migration['output'];

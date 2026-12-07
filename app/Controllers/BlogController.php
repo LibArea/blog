@@ -9,12 +9,14 @@ use App\Models\Post;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\Auth\AuthService;
+use App\Services\Cache\PageCache;
+use App\Services\EditorJsRenderer;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Captcha;
+use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Csrf;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -117,6 +119,9 @@ final class BlogController extends Controller
         $content = $hooks->applyFilters('post.content', Post::contentHtml($post), $post);
         $postTitle = (string) $hooks->applyFilters('post.title', (string) $post['title'], $post);
 
+        $rawContent = (string) ($post['content_json'] ?? '');
+        $renderer = new EditorJsRenderer();
+
         $approved = Comment::approvedForPost((int) $post['id']);
         $commentsMode = Settings::value('comments.mode') === 'flat' ? 'flat' : 'threaded';
         $canReply = (new AuthService())->check();
@@ -130,6 +135,8 @@ final class BlogController extends Controller
             'post' => $post,
             'post_title' => $postTitle,
             'content_html' => $content,
+            'toc' => $renderer->headings($rawContent),
+            'related' => Post::related((int) $post['id'], 3),
             'tags' => Taxonomy::forPost((int) $post['id']),
             'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
             'comments_flat' => $commentsMode === 'flat',
@@ -139,7 +146,53 @@ final class BlogController extends Controller
             'comments_enabled' => Settings::flag('comments.enabled'),
             'comments_guests' => Settings::flag('comments.guests_allowed'),
             'comments_moderation' => Settings::flag('comments.moderation'),
-            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /**
+     * Превью черновика по секретной ссылке: /preview/{id}/{token}.
+     *
+     * Ссылку можно отправить на вычитку до публикации. Токен производный
+     * от ключа сайта, поэтому постоянный и не требует полей в базе.
+     */
+    public function preview(int $id, string $token): string
+    {
+        $post = Post::findForEdit($id);
+
+        if ($post === null || !hash_equals(Post::previewToken($id), $token)) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        // Черновик не должен попадать ни в кэш, ни в поиск.
+        PageCache::disable();
+        $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->response()->setHeader('Cache-Control', 'no-store');
+
+        $post = Post::decorate([$post])[0];
+        $rawContent = (string) ($post['content_json'] ?? '');
+        $renderer = new EditorJsRenderer();
+
+        return $this->container->viewFinder()->render('blog/post', [
+            'title' => $this->t('post.preview_title'),
+            'seo' => [
+                'title' => $this->t('post.preview_title'),
+                'description' => '',
+            ],
+            'post' => $post,
+            'post_title' => (string) $post['title'],
+            'content_html' => $renderer->render($rawContent),
+            'toc' => $renderer->headings($rawContent),
+            'related' => [],
+            'tags' => Taxonomy::forPost((int) $post['id']),
+            'preview_mode' => true,
+            'comments' => [],
+            'comments_flat' => false,
+            'comments_can_reply' => false,
+            'comments_max_depth' => 1,
+            'comments_count' => 0,
+            'comments_enabled' => false,
+            'comments_guests' => false,
+            'comments_moderation' => false,
         ]);
     }
 

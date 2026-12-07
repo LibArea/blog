@@ -6,4 +6,9 @@
 
 define('HLEB_PUBLIC_DIR', realpath(__DIR__ . '/public'));
 
+// Те же переменные окружения, что и в веб-запросе: иначе консольные задачи
+// (миграции, cron, обслуживание) подключаются к другой базе из значений по умолчанию.
+require_once __DIR__ . '/app/Bootstrap/Env.php';
+\App\Bootstrap\Env::load(__DIR__ . '/.env');
+
 require realpath(__DIR__ . '/vendor/phphleb/framework/console.php');

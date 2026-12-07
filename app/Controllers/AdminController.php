@@ -15,10 +15,11 @@ use App\Models\Taxonomy;
 use App\Models\User;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
+use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Csrf;
+use App\Services\Security\Csrf;
 use Hleb\Static\DB;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -136,6 +137,7 @@ final class AdminController extends Controller
             'currentCover' => (int) ($post['cover_id'] ?? 0),
             'revisions' => PostRevision::forPost($id, 10),
             'autosave' => PostAutosave::get($id),
+            'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
         ]);
     }
 
@@ -534,6 +536,11 @@ final class AdminController extends Controller
         $item = $id > 0 ? Media::find($id) : null;
 
         if ($item !== null) {
+            if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
+                Session::setFlash('admin_error', $this->t('admin.file_in_use'));
+                Redirect::to('/admin/media');
+            }
+
             \App\Services\Images\ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
             Media::delete($id);
             Audit::log('media.delete', 'media', $id);
@@ -546,6 +553,39 @@ final class AdminController extends Controller
     /**
      * Журнал действий в админке.
      */
+    /**
+     * Состояние сайта: проверки готовности к работе в интернете.
+     */
+    public function status(): string
+    {
+        $checks = (new \App\Services\Health\Readiness())->checks();
+
+        $errors = 0;
+        $warnings = 0;
+
+        foreach ($checks as $check) {
+            if (!$check['ok']) {
+                if ($check['severity'] === 'error') {
+                    $errors++;
+                } else {
+                    $warnings++;
+                }
+            }
+        }
+
+        $maintenance = new Maintenance();
+
+        return $this->adminRender('admin/status/index', [
+            'title' => $this->t('status.title'),
+            'active' => 'status',
+            'checks' => $checks,
+            'errors' => $errors,
+            'warnings' => $warnings,
+            'cron_url' => '/cron/' . $maintenance->token(),
+            'cron_last' => $maintenance->lastRunAt(),
+        ]);
+    }
+
     public function audit(): string
     {
         $limit = 100;
@@ -622,7 +662,13 @@ final class AdminController extends Controller
             return;
         }
 
-        $days = $this->request()->post('days')->asPositiveInt();
+        $rawDays = trim((string) $this->request()->post('days')->asString());
+        if ($rawDays !== '' && (!ctype_digit($rawDays) || (int) $rawDays > 3650)) {
+            Session::setFlash('admin_error', $this->t('admin.invalid_ban_days'));
+            Redirect::to('/admin/users');
+        }
+
+        $days = (int) $rawDays;
         $reason = trim((string) $this->request()->post('reason')->asString());
         $me = (int) (new AuthService())->id();
         $user = User::findById($id);
@@ -1097,14 +1143,8 @@ final class AdminController extends Controller
             Redirect::to($id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
         }
 
-        // Slug из заголовка, если не задан; уникальность.
-        if ($slug === '') {
-            $slug = Post::makeSlug($title);
-        }
-        $slug = Post::makeSlug($slug);
-        if (Post::slugExists($slug, $id)) {
-            $slug = $slug . '-' . bin2hex(random_bytes(2));
-        }
+        // Slug из заголовка, если не задан; системные пути и уникальность.
+        $slug = Post::uniqueSlug($slug !== '' ? $slug : $title, $id);
 
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
         // Дата публикации: если не задана и статус "published" — публикация сейчас.

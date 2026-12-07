@@ -124,6 +124,7 @@ final class SeoController extends Controller
 
         return "User-agent: *\n"
             . "Disallow: /admin\n"
+            . "Disallow: /cron/\n"
             . "Disallow: /install.php\n"
             . "Disallow: /login\n"
             . "Disallow: /register\n"

@@ -10,10 +10,22 @@ AddDefaultCharset UTF-8
     RewriteRule ^ index.php [L]
 </IfModule>
 #Set caching on image files
-<ifModule mod_expires.c>
+<IfModule mod_expires.c>
     ExpiresActive On
     AddType image/x-icon .ico
     ExpiresByType image/x-icon "access plus 1 day"
     ExpiresByType image/svg "access plus 1 hour"
-</ifModule>
-
+</IfModule>
+# Статика с версией в адресе (?v=mtime) и файлы загрузок с хешем в имени
+# можно кэшировать надолго: их адрес меняется вместе с содержимым.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|webp|png|jpe?g|gif|svg|avif|woff2?|ico)$">
+        Header set Cache-Control "public, max-age=31536000"
+    </FilesMatch>
+</IfModule>
+# OSPanel/Apache может добавлять свои значения этих заголовков — фиксируем одно.
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

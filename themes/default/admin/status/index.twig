@@ -1,0 +1,56 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('status.title') }}</h1>
+
+{% if errors == 0 and warnings == 0 %}
+    <div class="alert alert-success d-flex align-items-center gap-2">
+        <i class="bi bi-check-circle"></i>
+        <div>{{ __('status.all_ok') }}</div>
+    </div>
+{% else %}
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        {% if errors > 0 %}
+            <span class="badge text-bg-danger">{{ __('status.errors', {count: errors}) }}</span>
+        {% endif %}
+        {% if warnings > 0 %}
+            <span class="badge text-bg-warning">{{ __('status.warnings', {count: warnings}) }}</span>
+        {% endif %}
+    </div>
+{% endif %}
+
+<ul class="list-group">
+    {% for check in checks %}
+        <li class="list-group-item d-flex gap-3 align-items-start">
+            {% if check.ok %}
+                <i class="bi bi-check-circle-fill text-success"></i>
+            {% elseif check.severity == 'error' %}
+                <i class="bi bi-x-circle-fill text-danger"></i>
+            {% else %}
+                <i class="bi bi-exclamation-triangle-fill text-warning"></i>
+            {% endif %}
+            <div>
+                <div class="fw-semibold">{{ check.label|e('html') }}</div>
+                {% if not check.ok and check.hint %}
+                    <div class="small text-secondary">{{ check.hint|e('html') }}</div>
+                {% endif %}
+            </div>
+        </li>
+    {% endfor %}
+</ul>
+
+<div class="card mt-4">
+    <div class="card-header fw-semibold">{{ __('status.cron_title') }}</div>
+    <div class="card-body">
+        <p class="mb-2">{{ __('status.cron_hint') }}</p>
+        <code class="d-block text-break mb-3">{{ cron_url }}</code>
+        <p class="small text-secondary mb-0">
+            {% if cron_last %}
+                {{ __('status.cron_last', {date: cron_last|date('d.m.Y H:i')}) }}
+            {% else %}
+                {{ __('status.cron_never') }}
+            {% endif %}
+        </p>
+    </div>
+</div>
+{% endblock %}

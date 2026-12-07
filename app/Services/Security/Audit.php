@@ -41,7 +41,7 @@ final class Audit
                     mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45),
                     mb_substr($action, 0, 100),
                     $description,
-                    explode('.', $action)[0] ?: 'general',
+                    explode('.', $action)[0],
                     $payload,
                 ]
             );

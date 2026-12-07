@@ -1,21 +1,18 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<h1 class="h3 mb-4">{{ __('categories.title') }}</h1>
+<h1 class="m-page-title">{{ __('categories.title') }}</h1>
 
 {% if categories %}
-    <div class="list-group">
-        {% for cat in categories %}
-            <a href="/category/{{ cat.slug }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2">
-                <span>
-                    <span class="fw-semibold">{{ cat.name|e('html') }}</span>
-                    {% if cat.description %}<span class="text-secondary small ms-2">{{ cat.description|e('html') }}</span>{% endif %}
-                </span>
-                <span class="badge text-bg-secondary">{{ cat.cnt }}</span>
-            </a>
+    <ul class="m-list">
+        {% for category in categories %}
+            <li>
+                <a href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                {% if category.description %}<span class="m-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
+            </li>
         {% endfor %}
-    </div>
+    </ul>
 {% else %}
-    <div class="alert alert-secondary">{{ __('categories.empty') }}</div>
+    <p class="m-empty">{{ __('categories.empty') }}</p>
 {% endif %}
 {% endblock %}

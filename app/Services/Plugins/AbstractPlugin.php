@@ -53,4 +53,14 @@ abstract class AbstractPlugin
     {
         $this->meta = $meta;
     }
+
+    /**
+     * Метаданные из манифеста (slug, name, version, dir и т.д.).
+     *
+     * @return array<string, mixed>
+     */
+    public function meta(): array
+    {
+        return $this->meta;
+    }
 }

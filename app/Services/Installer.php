@@ -7,8 +7,9 @@ require_once __DIR__ . '/../Bootstrap/Env.php';
 /**
  * Установщик блога: требования, подключение к БД, миграции, администратор, настройки.
  *
- * Класс намеренно не зависит от фреймворка и от базы — его используют и веб-мастер
- * (public/install.php), и CLI (bin/install.php).
+ * Класс намеренно не зависит от фреймворка (кроме автозагрузки зависимостей),
+ * чтобы работать до настройки приложения. Миграции выполняются внутри PHP
+ * через API Phinx — без exec() и консоли: на обычном хостинге это часто запрещено.
  */
 final class Installer
 {
@@ -95,9 +96,9 @@ final class Installer
         }
 
         $checks[] = [
-            'label' => 'vendor/ установлен',
+            'label' => 'Зависимости установлены',
             'ok' => is_file($this->root . '/vendor/autoload.php'),
-            'hint' => 'выполните composer install',
+            'hint' => 'нет vendor/ — возьмите релизный архив или выполните composer install',
         ];
 
         $checks[] = [
@@ -151,7 +152,9 @@ final class Installer
         }
     }
 
-    /** Записать доступы к БД в .env. */
+    /**
+     * Записать доступы к БД в .env и добавить недостающие служебные параметры.
+     */
     public function writeConfig(string $host, int $port, string $name, string $user, string $pass): void
     {
         $values = [
@@ -163,6 +166,7 @@ final class Installer
         ];
 
         $path = $this->root . '/.env';
+        $existing = [];
         $lines = [];
 
         if (is_file($path)) {
@@ -170,11 +174,26 @@ final class Installer
                 $trimmed = trim($line);
                 if ($trimmed !== '' && $trimmed[0] !== '#' && str_contains($trimmed, '=')) {
                     $key = trim(explode('=', $trimmed, 2)[0]);
+                    $existing[$key] = trim((string) substr($trimmed, strlen($key) + 1));
                     if (array_key_exists($key, $values)) {
                         continue;
                     }
                 }
                 $lines[] = $line;
+            }
+        }
+
+        // Ключ подписи: без него токены и ссылки превью не переживут перенос сайта.
+        if (($existing['APP_KEY'] ?? '') === '' || strlen((string) $existing['APP_KEY']) < 32) {
+            $values['APP_KEY'] = bin2hex(random_bytes(32));
+        }
+
+        // Адрес сайта: нужен для sitemap, RSS и OpenGraph вне HTTP-запроса.
+        $currentUrl = $existing['APP_URL'] ?? '';
+        if ($currentUrl === '' || $currentUrl === 'https://example.com') {
+            $url = $this->detectUrl();
+            if ($url !== '') {
+                $values['APP_URL'] = $url;
             }
         }
 
@@ -193,7 +212,13 @@ final class Installer
             throw new RuntimeException('Не удалось записать .env');
         }
 
-        $this->db = $values;
+        $this->db = [
+            'DB_HOST' => $host,
+            'DB_PORT' => (string) $port,
+            'DB_NAME' => $name,
+            'DB_USER' => $user,
+            'DB_PASS' => $pass,
+        ];
 
         foreach ($values as $key => $value) {
             putenv($key . '=' . $value);
@@ -211,48 +236,106 @@ final class Installer
         return $value;
     }
 
-    /** Выполнить миграции Phinx.
+    /** Адрес сайта по текущему запросу (в CLI — из APP_URL, если уже задан). */
+    private function detectUrl(): string
+    {
+        $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+
+        if ($host === '') {
+            return '';
+        }
+
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+
+        return ($https ? 'https' : 'http') . '://' . $host;
+    }
+
+    /**
+     * Выполнить миграции Phinx внутри PHP — без exec() и консоли.
      *
      * @return array{ok:bool,output:string}
      */
     public function migrate(): array
     {
-        $binPhinx = $this->root . '/vendor/bin/phinx';
-        if (!is_file($binPhinx)) {
-            return ['ok' => false, 'output' => 'Не найден vendor/bin/phinx. Выполните composer install.'];
+        return $this->migrateWith($this->db !== [] ? $this->db : $this->envDatabase());
+    }
+
+    /**
+     * @param array<string,string> $db
+     * @return array{ok:bool,output:string}
+     */
+    public function migrateWith(array $db): array
+    {
+        $autoload = $this->root . '/vendor/autoload.php';
+        if (!is_file($autoload)) {
+            return ['ok' => false, 'output' => 'Не найден vendor/autoload.php — возьмите релизный архив или выполните composer install.'];
         }
 
-        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($binPhinx) . ' migrate 2>&1';
-        $output = [];
-        $code = 1;
+        require_once $autoload;
 
-        if (function_exists('exec')) {
-            exec($cmd, $output, $code);
-        } elseif (function_exists('shell_exec')) {
-            $output = [(string) shell_exec($cmd)];
-            $code = str_contains(implode("\n", $output), 'All Done') ? 0 : 1;
-        } else {
-            return ['ok' => false, 'output' => 'На хостинге запрещены exec/shell_exec — выполните миграции вручную: php vendor/bin/phinx migrate'];
+        if (!is_dir($this->root . '/db/migrations')) {
+            return ['ok' => false, 'output' => 'Не найден каталог db/migrations.'];
         }
 
-        $text = trim(implode("\n", $output));
+        try {
+            $config = new \Phinx\Config\Config([
+                'paths' => [
+                    'migrations' => $this->root . '/db/migrations',
+                    'seeds' => $this->root . '/db/seeds',
+                ],
+                'environments' => [
+                    'default_migration_table' => 'phinxlog',
+                    'default_environment' => 'install',
+                    'install' => [
+                        'adapter' => 'mysql',
+                        'host' => $db['DB_HOST'] ?? 'localhost',
+                        'port' => (int) ($db['DB_PORT'] ?? 3306),
+                        'name' => $db['DB_NAME'] ?? '',
+                        'user' => $db['DB_USER'] ?? '',
+                        'pass' => $db['DB_PASS'] ?? '',
+                        'charset' => 'utf8mb4',
+                        'collation' => 'utf8mb4_unicode_ci',
+                    ],
+                ],
+            ]);
 
-        return ['ok' => $code === 0, 'output' => $text];
+            $output = new \Symfony\Component\Console\Output\BufferedOutput();
+            $manager = new \Phinx\Migration\Manager(
+                $config,
+                new \Symfony\Component\Console\Input\StringInput(''),
+                $output
+            );
+
+            $manager->migrate('install');
+
+            return ['ok' => true, 'output' => trim($output->fetch())];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'output' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @return array<string,string>
+     */
+    private function envDatabase(): array
+    {
+        \App\Bootstrap\Env::load($this->root . '/.env');
+
+        return [
+            'DB_HOST' => (string) (getenv('DB_HOST') ?: 'localhost'),
+            'DB_PORT' => (string) (getenv('DB_PORT') ?: '3306'),
+            'DB_NAME' => (string) (getenv('DB_NAME') ?: 'myblog'),
+            'DB_USER' => (string) (getenv('DB_USER') ?: 'root'),
+            'DB_PASS' => (string) (getenv('DB_PASS') === false ? '' : getenv('DB_PASS')),
+        ];
     }
 
     /** Подключение к уже настроенной базе (по значениям из .env). */
     public function pdo(): PDO
     {
         if ($this->db === []) {
-            \App\Bootstrap\Env::load($this->root . '/.env');
-
-            $this->db = [
-                'DB_HOST' => (string) (getenv('DB_HOST') ?: 'localhost'),
-                'DB_PORT' => (string) (getenv('DB_PORT') ?: '3306'),
-                'DB_NAME' => (string) (getenv('DB_NAME') ?: 'myblog'),
-                'DB_USER' => (string) (getenv('DB_USER') ?: 'root'),
-                'DB_PASS' => (string) (getenv('DB_PASS') === false ? '' : getenv('DB_PASS')),
-            ];
+            $this->db = $this->envDatabase();
         }
 
         $dsn = 'mysql:host=' . $this->db['DB_HOST']
@@ -340,6 +423,8 @@ final class Installer
             'site.description' => $siteDescription,
             'site.posts_per_page' => '10',
             'site.registration_enabled' => '1',
+            // Секретная ссылка обслуживания: /cron/{token}. Видна в админке.
+            'service.cron_token' => bin2hex(random_bytes(16)),
         ];
 
         $stmt = $pdo->prepare(

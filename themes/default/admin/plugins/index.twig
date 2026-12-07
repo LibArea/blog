@@ -34,6 +34,12 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">
+                                {{ do_action('admin.plugins.card_actions', p.slug) }}
+                                {% if p.settings %}
+                                    <a href="/admin/plugins/{{ p.slug|e('html') }}"
+                                       class="btn btn-sm btn-link p-0 text-secondary me-3"
+                                       title="{{ __('admin.plugin_settings') }}"><i class="bi bi-gear"></i></a>
+                                {% endif %}
                                 <form method="post"
                                       action="{{ p.slug in enabled ? '/admin/plugins/deactivate' : '/admin/plugins/activate' }}"
                                       class="d-inline">

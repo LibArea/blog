@@ -13,16 +13,20 @@ final class Url
 {
     public static function base(): string
     {
-        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
-        if ($fromEnv !== '') {
-            return rtrim($fromEnv, '/');
+        $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+
+        // Адрес берём из запроса: APP_URL — только запасной вариант для CLI и cron.
+        // Иначе canonical, sitemap и RSS указывают на хост из .env, а не на сайт.
+        if ($host !== '' && PHP_SAPI !== 'cli') {
+            $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+
+            return ($https ? 'https' : 'http') . '://' . $host;
         }
 
-        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
-        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
 
-        return ($https ? 'https' : 'http') . '://' . $host;
+        return $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
     }
 
     public static function absolute(string $path): string

@@ -3,6 +3,20 @@
 if (file_exists(__DIR__ . '/main-local.php')) { return (require __DIR__ . '/main-local.php');}
 
 /*
+ * Сессия стартует только там, где она действительно нужна:
+ *   - браузер уже прислал cookie сессии (посетитель авторизован);
+ *   - запрос не GET (формы и CSRF-проверки).
+ *
+ * Анонимный GET не получает PHPSESSID: страницу можно кэшировать и она
+ * не блокирует файл сессии. Страницы с формами (вход, статья с комментариями)
+ * запускают сессию сами — см. App\Services\Session\FrontSession.
+ */
+$sessionCookieName = (string) (ini_get('session.name') ?: 'PHPSESSID');
+$hasSessionCookie = !empty($_COOKIE[$sessionCookieName]) || !empty($_COOKIE['PHPSESSID']);
+$needsSession = $hasSessionCookie || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET';
+
+
+/*
  * This file contains user settings that can be overridden in modules when creating
  * a similar /modules/{module_name}/config/main.php file.
  * Here and in other custom files (see `custom.setting.files`) the substitution
@@ -87,7 +101,7 @@ return [
     │ Изначально: true
     │
     */
-    'session.enabled' => true,
+    'session.enabled' => $needsSession,
 
     /*
     ┌-----------------------------------------------------------------------------
@@ -124,31 +138,6 @@ return [
     │
     */
     'db.log.enabled' => false,
-
-    /*
-    │-----------------------------------------------------------------------------
-    │ User session cookie parameters
-    │-----------------------------------------------------------------------------
-    │
-    │ Setting parameters for session Cookie.
-    │ The values are similar to `options` in the PHP function setcookie().
-    │ ('expires', 'path', 'domain', 'secure', 'httponly', 'samesite')
-    │ The 'expires' parameter takes precedence over the max.session.lifetime value.
-    │ Default: [] (standard framework settings)
-    │
-    │
-    │-----------------------------------------------------------------------------
-    │ Параметры пользовательской сессионной Cookie
-    │-----------------------------------------------------------------------------
-    │
-    │ Установка параметров для сессионной Cookie.
-    │ Значения аналогично `options` в PHP функции setcookie().
-    │ ('expires', 'path', 'domain', 'secure', 'httponly', 'samesite')
-    │ Параметр 'expires' имеет приоритет выше, чем значение max.session.lifetime.
-    │ Изначально: [] (стандартные настройки фреймворка)
-    │
-    */
-    'session.options' => [],
 
     /*
      * If you need to add your own settings, you can assign them here.

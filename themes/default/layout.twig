@@ -5,6 +5,10 @@
 {% set seo_title_block = page_title == site_name
     ? site_name
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
+{% set accent = setting('design.accent', '#4f46e5') %}
+{% set font = setting('design.font', 'serif') %}
+{% set width = setting('design.width', 'normal') %}
+{% set header_variant = setting('design.header', 'split') %}
 <!DOCTYPE html>
 <html lang="{{ current_locale|e('html') }}" data-bs-theme="light">
 <head>
@@ -29,9 +33,7 @@
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
     <meta property="og:title" content="{{ og_title|e('html') }}">
     <meta property="og:url" content="{{ current_url() }}">
-    {% if meta_description is not empty %}
-        <meta property="og:description" content="{{ meta_description|e('html') }}">
-    {% endif %}
+    {% if meta_description is not empty %}<meta property="og:description" content="{{ meta_description|e('html') }}">{% endif %}
     {% if og_image_path %}
         <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
         <meta name="twitter:card" content="summary_large_image">
@@ -43,8 +45,11 @@
     <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
 
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/brand.css') }}?v={{ asset_version('css/brand.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ asset_version('css/theme.css') }}">
+    <style>:root { --m-accent: {{ accent|e('html') }}; }</style>
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
+    {% block head %}{% endblock %}
     {{ do_action('head.end') }}
     <script type="application/ld+json">
 {% if post is defined and post %}
@@ -81,80 +86,73 @@
 {% endif %}
 </script>
 </head>
-<body class="d-flex flex-column min-vh-100 bg-body-tertiary">
+<body class="m-body m-font-{{ font|e('html') }} m-width-{{ width|e('html') }}"
+      {% if setting('design.show_progress', '1') == '1' %}data-progress="1"{% endif %}>
 
-<nav class="navbar navbar-expand-lg bg-body border-bottom sticky-top">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="/">{{ site_name|e('html') }}</a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainnav" aria-label="{{ __('nav.menu') }}">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="mainnav">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item"><a class="nav-link" href="/">{{ __('nav.home') }}</a></li>
-                {% set menu = menu_items() %}
-                {% if menu is not empty %}
-                    {% for item in menu %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="{{ item.url|e('html') }}"
+{% if setting('design.show_progress', '1') == '1' %}
+    <div class="m-progress" aria-hidden="true"><span id="reading-progress"></span></div>
+{% endif %}
+
+<header class="m-header m-header-{{ header_variant }}">
+    <div class="m-wrap m-header-inner">
+        <a href="/" class="m-brand">{{ site_name|e('html') }}</a>
+        <div class="m-header-side">
+            {% if header_variant != 'bare' %}
+                <nav class="m-nav" aria-label="{{ __('nav.main_menu') }}">
+                    {% set items = menu_items() %}
+                    {% if items is not empty %}
+                        {% for item in items %}
+                            <a href="{{ item.url|e('html') }}"
                                {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li class="nav-item"><a class="nav-link" href="/search">{{ __('nav.search') }}</a></li>
-                    <li class="nav-item"><a class="nav-link" href="/archive">{{ __('nav.archive') }}</a></li>
-                    <li class="nav-item"><a class="nav-link" href="/categories">{{ __('nav.categories') }}</a></li>
-                {% endif %}
-            </ul>
-            <ul class="navbar-nav align-items-lg-center gap-lg-2">
-                {% if auth.check() %}
-                    {% if auth.isAdmin() %}
-                        <li class="nav-item"><a class="nav-link" href="/admin">{{ __('nav.admin') }}</a></li>
-                    {% else %}
-                        <li class="nav-item"><a class="nav-link" href="/account">{{ __('nav.account') }}</a></li>
-                    {% endif %}
-                    <li class="nav-item"><a class="nav-link" href="/logout">{{ __('nav.logout') }}</a></li>
-                {% else %}
-                    {% if registration_enabled() %}
-                        <li class="nav-item"><a class="nav-link" href="/register">{{ __('nav.register') }}</a></li>
-                    {% endif %}
-                    <li class="nav-item"><a class="nav-link" href="/login">{{ __('nav.login') }}</a></li>
-                {% endif %}
-                <li class="nav-item">
-                    <button type="button" class="btn btn-sm btn-outline-secondary ms-lg-2" data-theme-toggle aria-label="{{ __('nav.theme') }}">{{ __('nav.theme') }}</button>
-                </li>
-                <li class="nav-item dropdown ms-lg-2">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
-                            data-bs-toggle="dropdown" aria-expanded="false">{{ current_locale|upper|e('html') }}</button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        {% for code in supported_locales %}
-                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="/lang/{{ code }}">{{ code == 'ru' ? __('nav.lang_ru') : __('nav.lang_en') }}</a></li>
                         {% endfor %}
-                    </ul>
-                </li>
-            </ul>
+                    {% else %}
+                        <a href="/archive">{{ __('nav.archive') }}</a>
+                        <a href="/categories">{{ __('nav.categories') }}</a>
+                        <a href="/search">{{ __('nav.search') }}</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+            <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}">◐</button>
+            <span class="m-header-auth">
+                {% if auth.check() %}
+                    <a href="{{ auth.isAdmin() ? '/admin' : '/account' }}">{{ auth.isAdmin() ? __('nav.admin') : __('nav.cabinet') }}</a>
+                    <form method="post" action="/logout" class="m-nav-form">
+                        <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                        <button type="submit">{{ __('nav.logout') }}</button>
+                    </form>
+                {% else %}
+                    <a href="/login">{{ __('nav.login') }}</a>
+                {% endif %}
+            </span>
         </div>
     </div>
-</nav>
+</header>
 
-<main class="container py-4 flex-grow-1">
+<main class="m-wrap m-main">
     {% block content %}{% endblock %}
 </main>
 
-<footer class="border-top py-3 mt-auto bg-body">
-    <div class="container d-flex justify-content-between flex-wrap gap-2 text-secondary small">
-        <div>
-            <span class="fw-semibold text-body">{{ site_name|e('html') }}</span> · © {{ 'now'|date('Y') }}
-        </div>
-        <div class="d-flex gap-3">
-            <a href="/categories" class="link-secondary text-decoration-none">{{ __('nav.categories') }}</a>
-            <a href="/archive" class="link-secondary text-decoration-none">{{ __('nav.archive') }}</a>
-        </div>
+{{ do_action('footer.before') }}
+
+<footer class="m-footer">
+    <div class="m-wrap m-footer-inner">
+        <span>{{ site_name|e('html') }} · © {{ 'now'|date('Y') }}</span>
+        <span class="m-footer-links">
+            <span class="m-lang">
+                {% for code in supported_locales %}
+                    <a href="/lang/{{ code }}" class="{{ current_locale == code ? 'm-lang-active' : '' }}"
+                       aria-label="{{ code == 'ru' ? __('nav.lang_ru') : __('nav.lang_en') }}">{{ code|upper }}</a>
+                {% endfor %}
+            </span>
+            {% if auth.check() %}
+                <span class="m-footer-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</span>
+            {% endif %}
+            <a href="/feed">RSS</a>
+        </span>
     </div>
+    {{ do_action('footer.end') }}
 </footer>
 
-<script src="{{ asset('js/vendor/bootstrap/bootstrap.bundle.min.js') }}?v={{ asset_version('js/vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 {% block scripts %}{% endblock %}
-{{ do_action('footer.end') }}
 </body>
 </html>

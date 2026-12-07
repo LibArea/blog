@@ -87,7 +87,7 @@ final class ImageProcessor
         }
 
         // Анимированный GIF конвертировать нельзя: GD оставит только первый кадр.
-        if (($info['mime'] ?? '') === 'image/gif' && $this->isAnimatedGif($source)) {
+        if ($info['mime'] === 'image/gif' && $this->isAnimatedGif($source)) {
             return $this->storeOriginal($source, (int) $info[0], (int) $info[1], 'image/gif', 'gif');
         }
 
@@ -97,13 +97,10 @@ final class ImageProcessor
         }
 
         $src = $this->normalize($src);
-        $src = $this->applyExifOrientation($src, (string) ($info['mime'] ?? ''), $source);
+        $src = $this->applyExifOrientation($src, (string) $info['mime'], $source);
 
         $w = imagesx($src);
         $h = imagesy($src);
-        if ($w < 1 || $h < 1) {
-            throw new \RuntimeException('Некорректные размеры изображения.');
-        }
 
         $rel = 'uploads/' . date('Y/m');
         $abs = $this->publicDir . '/' . $rel;
