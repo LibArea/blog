@@ -66,6 +66,7 @@ Route::toGroup()
     Route::post('/posts/{id}/autosave', null)->controller(AdminController::class, 'autosave');
     Route::post('/posts/{id}/revisions/{revisionId}/restore', null)->controller(AdminController::class, 'restoreRevision');
     Route::post('/posts/{id}/delete', null)->controller(AdminController::class, 'destroy');
+    Route::get('/posts/{id}/markdown', null)->controller(AdminController::class, 'exportMarkdown');
 
     Route::get('/trash', null)->controller(AdminController::class, 'trash');
     Route::post('/trash/{id}/restore', null)->controller(AdminController::class, 'restorePost');
@@ -110,7 +111,11 @@ Route::toGroup()
     Route::post('/tags/{id}/delete', null)->controller(AdminController::class, 'tagDelete');
 
     Route::get('/audit', null)->controller(AdminController::class, 'audit');
+    Route::get('/theme-preview/{slug}', null)->controller(AdminController::class, 'themePreview');
+    Route::get('/content', null)->controller(AdminController::class, 'content');
     Route::get('/status', null)->controller(AdminController::class, 'status');
+    Route::post('/status/backup', null)->controller(AdminController::class, 'backupNow');
+    Route::get('/status/backup/{file}', null)->controller(AdminController::class, 'downloadBackup');
     Route::post('/settings/mail-test', null)->controller(AdminController::class, 'mailTest');
 
     Route::get('/users', null)->controller(AdminController::class, 'users');

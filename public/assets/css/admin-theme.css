@@ -128,3 +128,86 @@
     --bs-card-bg: #0f172a;
     --bs-card-cap-bg: #111a2b;
 }
+
+/* ── Выбор темы карточками ── */
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+}
+
+.theme-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 2px solid var(--bs-border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bs-body-bg);
+    cursor: pointer;
+    transition: border-color .12s ease, box-shadow .12s ease;
+}
+
+.theme-card:hover { border-color: #9ca3af; }
+
+.theme-card-input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Отметка выбора видна и без :has() */
+.theme-card-input:checked ~ .theme-card-body::after {
+    content: "✓";
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #4f46e5;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1;
+}
+
+.theme-card:has(.theme-card-input:checked) {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, .15);
+}
+
+.theme-card:has(.theme-card-input:focus-visible) {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.theme-card-media {
+    display: block;
+    background: #f3f4f6;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.theme-card-media img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 8 / 5;
+    object-fit: cover;
+}
+
+.theme-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px 12px;
+}
+
+.theme-card-name { font-weight: 600; font-size: 14px; }
+
+.theme-card-version { font-size: 11.5px; color: var(--bs-secondary-color); }
+
+.theme-card-desc { font-size: 12.5px; color: var(--bs-secondary-color); line-height: 1.4; }

@@ -131,6 +131,8 @@ final class BlogController extends Controller
             'seo' => [
                 'title' => (string) ($post['seo_title'] ?: $postTitle),
                 'description' => (string) ($post['seo_description'] ?: $post['excerpt']),
+                // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
+                'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\Post::firstContentImage($post['content_json'] ?? null) ?? '')),
             ],
             'post' => $post,
             'post_title' => $postTitle,
@@ -268,6 +270,20 @@ final class BlogController extends Controller
 
         if ($parentId === -1) {
             Session::setFlash('comment_error', $this->t('comment.guest_reply_forbidden'));
+            Redirect::to($back);
+        }
+
+        // Плагин может пометить комментарий спамом: true — не сохраняем.
+        $isSpam = (bool) $this->container->hooks()->applyFilters('comment.spam_check', false, [
+            'post_id' => (int) $post['id'],
+            'author_name' => $authorName,
+            'author_email' => $authorEmail,
+            'content' => $content,
+            'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+        ]);
+
+        if ($isSpam) {
+            Session::setFlash('comment_error', $this->t('comment.spam_rejected'));
             Redirect::to($back);
         }
 

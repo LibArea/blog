@@ -192,6 +192,13 @@ final class TranslatorService
         // Вне HTTP-запроса (консоль, cron) ни cookie, ни заголовков нет:
         // обращение к Request упало бы, поэтому язык берём по умолчанию.
         try {
+            // Сначала сырое значение: фреймворковая обёртка может не отдать cookie,
+            // выставленную обычным Set-Cookie (переключатель языка).
+            $raw = (string) ($_COOKIE[self::COOKIE] ?? '');
+            if (in_array($raw, self::SUPPORTED, true)) {
+                return $raw;
+            }
+
             $cookie = Cookies::get(self::COOKIE)->asString();
             if ($cookie !== null && $cookie !== '' && in_array($cookie, self::SUPPORTED, true)) {
                 return $cookie;

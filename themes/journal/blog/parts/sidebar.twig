@@ -1,0 +1,39 @@
+{% set cats = categories_list() %}
+{% set months = archive_months() %}
+
+<aside class="j-side" aria-label="{{ __('nav.sidebar') }}">
+    {% if cats is not empty %}
+        <section class="j-side-block">
+            <h2 class="j-side-title">{{ __('nav.categories') }}</h2>
+            <ul class="j-side-list">
+                {% for c in cats %}
+                    <li>
+                        <a href="/category/{{ c.slug }}">{{ c.name|e('html') }}</a>
+                        {% if c.cnt %}<span class="j-side-count">{{ c.cnt }}</span>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
+    {% if months is not empty %}
+        <section class="j-side-block">
+            <h2 class="j-side-title">{{ __('nav.archive') }}</h2>
+            <ul class="j-side-list">
+                {% for m in months %}
+                    <li>
+                        <a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>
+                        {% if m.cnt %}<span class="j-side-count">{{ m.cnt }}</span>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+
+    <section class="j-side-block">
+        <h2 class="j-side-title">{{ __('nav.subscribe') }}</h2>
+        <ul class="j-side-list">
+            <li><a href="/feed">RSS</a></li>
+        </ul>
+    </section>
+</aside>

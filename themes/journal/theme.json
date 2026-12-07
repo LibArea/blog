@@ -1,0 +1,17 @@
+{
+    "name": "Газета",
+    "slug": "journal",
+    "version": "1.0.0",
+    "author": "Evgeny Konchik",
+    "description": "Плотная двухколоночная тема: лента с обложками слева, боковая колонка с рубриками и архивом, липкое оглавление в записи.",
+    "templates": [
+        "layout",
+        "index",
+        "post",
+        "search",
+        "archive",
+        "category",
+        "tag",
+        "categories"
+    ]
+}

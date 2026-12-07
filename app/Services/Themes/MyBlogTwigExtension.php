@@ -116,6 +116,17 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
             // Статика плагина: plugin_asset('ai-assistant', 'app.js') с версией файла.
+            // Данные для боковой колонки темы: категории и месяцы архива.
+            new TwigFunction('categories_list', static function (): array {
+                static $cache = null;
+
+                return $cache ??= \App\Models\Taxonomy::all(\App\Models\Taxonomy::CATEGORY);
+            }),
+            new TwigFunction('archive_months', static function (): array {
+                static $cache = null;
+
+                return $cache ??= \App\Models\Post::archiveMonths();
+            }),
             new TwigFunction('plugin_asset', static function (string $slug, string $file): string {
                 $url = '/plugin/' . rawurlencode($slug) . '/assets/' . rawurlencode($file);
                 $manifest = BaseContainer::instance()->plugins()->manifest($slug);

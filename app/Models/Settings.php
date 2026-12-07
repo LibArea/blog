@@ -32,6 +32,7 @@ final class Settings extends Model
         'media.quality' => '82',
         'seo.title_template' => '{title} — {site}',
         'seo.description_default' => '',
+        'seo.og_image' => '',
         'service.maintenance' => '0',
         'service.demo' => '0',
         'captcha.provider' => 'none',

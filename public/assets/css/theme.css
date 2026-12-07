@@ -3,7 +3,8 @@
    ───────────────────────────────────────────────────────────── */
 
 :root {
-    --m-accent: #4f46e5;
+    --m-accent-base: #4f46e5;
+    --m-accent: var(--m-accent-base);
     --m-width: 720px;
     --m-text: #111827;
     --m-muted: #6b7280;
@@ -12,6 +13,8 @@
 }
 
 [data-bs-theme="dark"] {
+    /* На тёмном фоне исходный индиго даёт слабый контраст — осветляем. */
+    --m-accent: color-mix(in srgb, var(--m-accent-base) 58%, #ffffff);
     --m-text: #e5e7eb;
     --m-muted: #9ca3af;
     --m-border: #1f2937;
@@ -105,17 +108,46 @@ html { scroll-behavior: smooth; }
 
 .m-nav-form button:hover { color: var(--m-text); }
 
+/* Переключатель темы и иконка поиска — одинаковые квадраты 28×28. */
 .m-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 0;
+    border-radius: 4px;
     background: none;
     color: var(--m-muted);
     font-size: 15px;
-    cursor: pointer;
-    padding: 4px;
     line-height: 1;
+    cursor: pointer;
 }
 
-.m-theme-toggle:hover { color: var(--m-text); }
+.m-theme-toggle:hover {
+    color: var(--m-text);
+    background: color-mix(in srgb, var(--m-border) 60%, transparent);
+}
+
+/* Иконка-ссылка в шапке (поиск). */
+.m-icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    color: var(--m-muted);
+    font-size: 15px;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.m-icon-link:hover {
+    color: var(--m-text);
+    background: color-mix(in srgb, var(--m-border) 60%, transparent);
+}
 
 /* ── Прогресс чтения ── */
 .m-progress {
@@ -137,18 +169,19 @@ html { scroll-behavior: smooth; }
 }
 
 /* ── Основной блок ── */
-.m-main { padding: 40px 20px 64px; }
+.m-main { padding: 48px 20px 72px; }
 
 .m-page-title {
     font-size: clamp(1.6rem, 4vw, 2rem);
-    line-height: 1.25;
-    margin: 0 0 24px;
+    line-height: 1.22;
+    margin: 0 0 32px;
 }
 
 .m-title {
-    font-size: clamp(1.9rem, 5vw, 2.6rem);
-    line-height: 1.2;
-    margin: 12px 0 14px;
+    font-size: clamp(2rem, 5vw, 2.7rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    margin: 16px 0 16px;
 }
 
 .m-back {
@@ -161,16 +194,17 @@ html { scroll-behavior: smooth; }
 
 .m-meta,
 .m-list-meta {
-    font-size: 13.5px;
+    font-size: 12.5px;
     color: var(--m-muted);
-    letter-spacing: .01em;
+    text-transform: uppercase;
+    letter-spacing: .08em;
 }
 
 .m-meta a { color: var(--m-muted); text-decoration: none; }
 .m-meta a:hover { color: var(--m-text); }
 
 .m-post-item .m-meta {
-    margin: 2px 0 16px;
+    margin: 0 0 18px;
 }
 
 .m-lead {
@@ -189,8 +223,8 @@ html { scroll-behavior: smooth; }
 
 /* ── Список записей ── */
 .m-post-item {
-    padding: 0 0 32px;
-    margin-bottom: 32px;
+    padding: 0 0 40px;
+    margin-bottom: 40px;
     border-bottom: 1px solid var(--m-border);
 }
 
@@ -198,22 +232,25 @@ html { scroll-behavior: smooth; }
 
 .m-post-item-cover {
     display: block;
-    margin: 0 0 16px;
-    border-radius: 10px;
+    margin: 0 0 20px;
+    border-radius: 8px;
     overflow: hidden;
+    background: color-mix(in srgb, var(--m-border) 40%, transparent);
 }
 
 .m-post-item-cover img {
     display: block;
     width: 100%;
     height: auto;
+    aspect-ratio: 16 / 9;
     max-height: 420px;
     object-fit: cover;
 }
 
 .m-post-item-title {
-    font-size: clamp(1.35rem, 3.4vw, 1.65rem);
-    line-height: 1.3;
+    font-size: clamp(1.4rem, 3.6vw, 1.75rem);
+    line-height: 1.28;
+    letter-spacing: -0.015em;
     margin: 0 0 8px;
     font-weight: 650;
 }
@@ -231,7 +268,11 @@ html { scroll-behavior: smooth; }
 }
 
 .m-readmore {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 14px;
+    font-weight: 500;
     color: var(--m-accent);
     text-decoration: none;
 }
@@ -245,7 +286,7 @@ html { scroll-behavior: smooth; }
 }
 
 .m-list li {
-    padding: 14px 0;
+    padding: 16px 0;
     border-bottom: 1px solid var(--m-border);
 }
 
@@ -263,6 +304,10 @@ html { scroll-behavior: smooth; }
 .m-note {
     color: var(--m-muted);
     font-size: 15px;
+}
+
+.m-empty {
+    padding: 28px 0 8px;
 }
 
 /* ── Пагинация ── */
@@ -457,6 +502,27 @@ html { scroll-behavior: smooth; }
 
 .m-reply:hover { color: var(--m-accent); }
 
+/* Плашка «ответ на комментарий»: строка с именем и кнопкой отмены. */
+#comment-reply-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 12px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--m-accent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--m-border) 35%, transparent);
+    font-size: 14px;
+}
+
+#comment-reply-note b { color: var(--m-text); }
+
+#comment-reply-note .m-reply { margin-left: auto; }
+
+/* Служебные строки внутри формы комментария не липнут к полям. */
+.m-form > .m-note { margin: 0 0 14px; }
+
 .m-alert {
     padding: 10px 14px;
     border-radius: 4px;
@@ -586,6 +652,13 @@ html { scroll-behavior: smooth; }
 }
 
 .m-footer-user { color: var(--m-muted); }
+
+/* Навигация подвала: архив, категории и пользовательское меню. */
+.m-footer-nav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
 
 /* Скрытая ловушка для спама */
 .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
@@ -837,4 +910,47 @@ html { scroll-behavior: smooth; }
     color: inherit;
     padding: 0 1px;
     border-radius: 2px;
+}
+/* ── Полировка: состояния и мелочи ── */
+::selection {
+    background: color-mix(in srgb, var(--m-accent) 22%, transparent);
+}
+
+:focus-visible {
+    outline: 2px solid var(--m-accent);
+    outline-offset: 2px;
+}
+
+.m-content a:focus-visible,
+.m-post-item-title a:focus-visible,
+.m-readmore:focus-visible {
+    outline-offset: 3px;
+}
+
+/* Якоря заголовков не прячутся под липкой шапкой. */
+.m-content h2,
+.m-content h3,
+.m-content h4 {
+    scroll-margin-top: 88px;
+}
+
+.m-post-item-title a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.m-search input:focus-visible,
+.m-search button:focus-visible,
+.m-button:focus-visible {
+    outline-offset: 2px;
+    border-color: var(--m-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+    }
 }

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Тема Блог">
+  <rect width="800" height="500" fill="#ffffff"/>
+  <rect x="0" y="0" width="800" height="64" fill="#ffffff"/>
+  <line x1="0" y1="64" x2="800" y2="64" stroke="#e5e7eb"/>
+  <text x="40" y="40" font-family="Georgia, serif" font-size="20" font-weight="bold" fill="#111827">Блог</text>
+  <circle cx="712" cy="32" r="6" fill="none" stroke="#9ca3af" stroke-width="2"/>
+  <circle cx="744" cy="32" r="7" fill="#6b7280"/>
+  <text x="764" y="37" font-family="Arial, sans-serif" font-size="13" fill="#9ca3af">Вход</text>
+
+  <text x="140" y="130" font-family="Georgia, serif" font-size="34" font-weight="bold" fill="#111827">Мой блог</text>
+  <text x="140" y="158" font-family="Arial, sans-serif" font-size="14" fill="#9ca3af">Заметки о PHP и вёрстке</text>
+
+  <rect x="140" y="190" width="520" height="86" rx="4" fill="#eef1f5"/>
+  <text x="140" y="316" font-family="Georgia, serif" font-size="22" fill="#111827">HLEB2: лёгкий и без магии</text>
+  <text x="140" y="340" font-family="Arial, sans-serif" font-size="12" fill="#9ca3af">05.12.2026 · Новости · 2 мин</text>
+  <rect x="140" y="356" width="460" height="8" rx="4" fill="#e5e7eb"/>
+  <rect x="140" y="372" width="380" height="8" rx="4" fill="#e5e7eb"/>
+
+  <line x1="140" y1="404" x2="660" y2="404" stroke="#e5e7eb"/>
+  <text x="140" y="440" font-family="Georgia, serif" font-size="22" fill="#111827">Вторая запись</text>
+  <text x="140" y="464" font-family="Arial, sans-serif" font-size="12" fill="#9ca3af">05.12.2026 · Разработка · 1 мин</text>
+</svg>

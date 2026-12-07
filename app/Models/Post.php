@@ -71,6 +71,25 @@ final class Post extends Model
         return is_array($row) && $row !== [] ? $row : null;
     }
 
+    /**
+     * Запись по id без ограничений по статусу — для админки.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findById(int $id): ?array
+    {
+        $row = DB::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             WHERE p.`id` = ? AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
     public static function findPageBySlug(string $slug): ?array
     {
         $row = DB::run(

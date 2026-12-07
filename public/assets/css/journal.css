@@ -1,0 +1,429 @@
+/* ─────────────────────────────────────────────────────────────
+   Тема «Газета»: плотная двухколоночная вёрстка.
+   База (формы, комментарии, типографика кода) берётся из theme.css.
+   ───────────────────────────────────────────────────────────── */
+
+.j-body {
+    font-family: var(--j-serif);
+    --j-width: 1080px;
+    --j-gap: 48px;
+    --j-serif: Georgia, "Times New Roman", "PT Serif", serif;
+    --j-rule: 1px solid var(--m-border);
+}
+
+.j-wrap {
+    max-width: var(--j-width);
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+/* ── Шапка ── */
+.j-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--m-bg) 92%, transparent);
+    backdrop-filter: saturate(180%) blur(8px);
+    border-bottom: var(--m-border) solid 1px;
+    border-bottom: 1px solid var(--m-border);
+}
+
+.j-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 54px;
+}
+
+.j-brand {
+    font-family: var(--j-serif);
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--m-text);
+    text-decoration: none;
+}
+
+.j-header-side {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* ── Сетка ── */
+.j-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: var(--j-gap);
+    padding-top: 36px;
+    padding-bottom: 72px;
+    align-items: start;
+}
+
+.j-main { min-width: 0; }
+
+/* ── Заголовки страниц ── */
+.j-page-title {
+    font-family: var(--j-serif);
+    font-size: clamp(1.5rem, 3vw, 1.9rem);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    margin: 0 0 24px;
+    padding-bottom: 14px;
+    border-bottom: var(--j-rule);
+}
+
+/* ── Шапка блога ── */
+.j-masthead {
+    margin-bottom: 32px;
+    padding-bottom: 20px;
+    border-bottom: var(--j-rule);
+}
+
+.j-masthead-title {
+    font-family: var(--j-serif);
+    font-size: clamp(2.1rem, 5vw, 3rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+
+.j-masthead-text {
+    margin-top: 10px;
+    color: var(--m-muted);
+    font-size: 1.02rem;
+    max-width: 46em;
+}
+
+/* ── Ведущая запись ── */
+.j-lead { margin-bottom: 40px; }
+
+.j-lead-cover {
+    display: block;
+    margin-bottom: 18px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--m-border) 40%, transparent);
+}
+
+.j-lead-cover img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+}
+
+.j-lead-title {
+    font-family: var(--j-serif);
+    font-size: clamp(1.6rem, 4vw, 2.15rem);
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    margin: 8px 0 10px;
+}
+
+.j-lead-title a { color: var(--m-text); text-decoration: none; }
+.j-lead-title a:hover { color: var(--m-accent); }
+
+.j-lead-excerpt {
+    color: var(--m-muted);
+    font-size: 1.05rem;
+    margin: 0 0 12px;
+    max-width: 52em;
+}
+
+/* ── Рубрика-разделитель ── */
+.j-rubric {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 4px;
+}
+
+.j-rubric::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--m-border);
+}
+
+.j-rubric-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+}
+
+/* ── Карточки ленты ── */
+.j-list { list-style: none; margin: 0; padding: 0; }
+
+.j-card {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 20px;
+    padding: 22px 0;
+    border-bottom: var(--j-rule);
+    align-items: start;
+}
+
+.j-card:last-child { border-bottom: 0; }
+
+/* Без обложки текст занимает всю ширину, а не узкую первую колонку. */
+.j-card-no-thumb { grid-template-columns: minmax(0, 1fr); }
+
+.j-card-thumb {
+    display: block;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--m-border) 40%, transparent);
+}
+
+.j-card-thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+}
+
+.j-card-meta {
+    font-size: 12px;
+    color: var(--m-muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+}
+
+.j-card-meta a { color: var(--m-muted); text-decoration: none; }
+.j-card-meta a:hover { color: var(--m-text); }
+
+.j-card-title {
+    font-family: var(--j-serif);
+    font-size: 1.22rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    margin: 6px 0 6px;
+}
+
+.j-card-title a { color: var(--m-text); text-decoration: none; }
+.j-card-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.j-card-excerpt {
+    margin: 0;
+    color: var(--m-muted);
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+/* ── Боковая колонка ── */
+.j-side {
+    position: sticky;
+    top: 78px;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+}
+
+.j-side-block { border-top: 2px solid var(--m-text); padding-top: 10px; }
+
+.j-side-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--m-text);
+    margin: 0 0 10px;
+}
+
+.j-related .j-side-title { margin-top: 0; }
+
+.j-side-list { list-style: none; margin: 0; padding: 0; font-size: 14.5px; }
+
+.j-side-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px dotted var(--m-border);
+}
+
+.j-side-list li:last-child { border-bottom: 0; }
+
+.j-side-list a { color: var(--m-text); text-decoration: none; }
+.j-side-list a:hover { color: var(--m-accent); }
+
+.j-side-count { color: var(--m-muted); font-size: 12.5px; }
+
+/* ── Запись ── */
+.j-post-title {
+    font-family: var(--j-serif);
+    font-size: clamp(1.9rem, 4.2vw, 2.6rem);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin: 14px 0 12px;
+}
+
+.j-post-meta { padding-bottom: 16px; border-bottom: var(--j-rule); margin-bottom: 22px; }
+
+.j-cover {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 3px;
+    margin: 0 0 24px;
+}
+
+.j-post-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    margin-top: 8px;
+}
+
+.j-post-grid-with-toc { grid-template-columns: minmax(0, 1fr) 220px; }
+
+.j-content { font-size: 17.5px; }
+
+/* Код и поля ввода остаются моноширинными и системными. */
+.j-content code,
+.j-content pre,
+.j-body input,
+.j-body textarea,
+.j-body button,
+.j-body .m-button {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.j-toc {
+    position: sticky;
+    top: 78px;
+    align-self: start;
+    border-left: 2px solid var(--m-border);
+    padding-left: 16px;
+    font-size: 13.5px;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+}
+
+.j-toc-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--m-muted);
+    margin-bottom: 8px;
+}
+
+.j-toc ol { list-style: none; margin: 0; padding: 0; }
+
+.j-toc li { margin: 6px 0; line-height: 1.35; }
+
+.j-toc a { color: var(--m-muted); text-decoration: none; }
+.j-toc a:hover { color: var(--m-accent); }
+
+.j-toc-l3 { padding-left: 12px; }
+.j-toc-l4 { padding-left: 24px; }
+
+.j-related { margin-top: 44px; padding-top: 10px; border-top: 2px solid var(--m-text); }
+
+/* ── Архив ── */
+.j-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+.j-chips a {
+    padding: 3px 10px;
+    border: 1px solid var(--m-border);
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--m-muted);
+    text-decoration: none;
+}
+
+.j-chips a:hover { color: var(--m-text); border-color: var(--m-text); }
+
+/* ── Категории ── */
+.j-cat-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 28px;
+}
+
+.j-cat-grid > li { border-bottom: var(--j-rule); padding-bottom: 12px; }
+
+.j-cat-grid a {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--m-text);
+    text-decoration: none;
+    font-family: var(--j-serif);
+    font-size: 1.1rem;
+}
+
+.j-cat-grid a:hover { color: var(--m-accent); }
+
+.j-cat-desc { color: var(--m-muted); font-size: 14px; margin-top: 4px; }
+
+/* ── Подвал ── */
+.j-footer { margin-top: 0; }
+
+.j-footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+/* ── Адаптив ── */
+@media (max-width: 1000px) {
+    .j-shell {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 40px;
+        padding-top: 28px;
+    }
+
+    .j-side {
+        position: static;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+    }
+
+    .j-post-grid-with-toc { grid-template-columns: minmax(0, 1fr); }
+
+    .j-toc {
+        position: static;
+        order: -1;
+        max-height: none;
+        border-left: 0;
+        border-top: 2px solid var(--m-text);
+        border-bottom: 1px solid var(--m-border);
+        padding: 10px 0 14px;
+    }
+}
+
+@media (max-width: 640px) {
+    .j-card {
+        grid-template-columns: 112px minmax(0, 1fr);
+        gap: 14px;
+        padding: 18px 0;
+    }
+
+    .j-card-title { font-size: 1.08rem; }
+    .j-card-excerpt { display: none; }
+
+    .j-side { grid-template-columns: minmax(0, 1fr); }
+
+    .j-cat-grid { grid-template-columns: minmax(0, 1fr); }
+
+    .j-lead-cover img { aspect-ratio: 16 / 10; }
+}

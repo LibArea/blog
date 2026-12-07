@@ -1,0 +1,110 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.content_title') }}</h1>
+<p class="text-secondary">{{ __('admin.content_intro', {'count': report.total}) }}</p>
+
+{% if report.total == 0 %}
+    <div class="alert alert-info mb-0">{{ __('admin.content_no_posts')|raw }}</div>
+{% else %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ __('admin.content_no_cover') }}</span>
+            <span class="badge {{ report.without_cover|length ? 'text-bg-warning' : 'text-bg-success' }}">{{ report.without_cover|length }}</span>
+        </div>
+        {% if report.without_cover %}
+            <ul class="list-group list-group-flush">
+                {% for item in report.without_cover %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="card-body text-secondary small">{{ __('admin.content_all_ok') }}</div>
+        {% endif %}
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ __('admin.content_no_excerpt') }}</span>
+            <span class="badge {{ report.without_excerpt|length ? 'text-bg-warning' : 'text-bg-success' }}">{{ report.without_excerpt|length }}</span>
+        </div>
+        {% if report.without_excerpt %}
+            <ul class="list-group list-group-flush">
+                {% for item in report.without_excerpt %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="card-body text-secondary small">{{ __('admin.content_all_ok') }}</div>
+        {% endif %}
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ __('admin.content_no_category') }}</span>
+            <span class="badge {{ report.without_category|length ? 'text-bg-secondary' : 'text-bg-success' }}">{{ report.without_category|length }}</span>
+        </div>
+        {% if report.without_category %}
+            <ul class="list-group list-group-flush">
+                {% for item in report.without_category %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="card-body text-secondary small">{{ __('admin.content_all_ok') }}</div>
+        {% endif %}
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ __('admin.content_no_alt') }}</span>
+            <span class="badge {{ report.images_without_alt|length ? 'text-bg-warning' : 'text-bg-success' }}">{{ report.images_without_alt|length }}</span>
+        </div>
+        {% if report.images_without_alt %}
+            <ul class="list-group list-group-flush">
+                {% for item in report.images_without_alt %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <span class="small text-secondary">{{ __('admin.content_alt_count', {'count': item.count}) }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="card-body text-secondary small">{{ __('admin.content_alt_ok') }}</div>
+        {% endif %}
+    </div>
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ __('admin.content_broken') }}</span>
+            <span class="badge {{ report.broken|length ? 'text-bg-danger' : 'text-bg-success' }}">{{ report.broken|length }}</span>
+        </div>
+        {% if report.broken %}
+            <ul class="list-group list-group-flush">
+                {% for item in report.broken %}
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div>
+                                <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                                <div class="small text-secondary text-break">{{ item.url|e('html') }} — {{ item.reason|e('html') }}</div>
+                            </div>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div class="card-body text-secondary small">{{ __('admin.content_links_ok') }}</div>
+        {% endif %}
+    </div>
+
+    <p class="small text-secondary">{{ __('admin.content_external', {'count': report.external}) }}</p>
+{% endif %}
+{% endblock %}

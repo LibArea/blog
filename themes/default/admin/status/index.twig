@@ -53,4 +53,36 @@
         </p>
     </div>
 </div>
+<div class="card mt-4">
+    <div class="card-header fw-semibold">{{ __('status.backup_title') }}</div>
+    <div class="card-body">
+        <p class="mb-3">{{ __('status.backup_hint') }}</p>
+
+        <form method="post" action="/admin/status/backup" class="mb-3">
+            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-download me-1"></i> {{ __('status.backup_create') }}
+            </button>
+        </form>
+
+        {% if backups %}
+            <ul class="list-group list-group-flush">
+                {% for b in backups %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <div>
+                            <div class="fw-semibold small">{{ b.name|e('html') }}</div>
+                            <div class="small text-secondary">{{ b.time|date('d.m.Y H:i') }} · {{ (b.size / 1024)|round }} КБ</div>
+                        </div>
+                        <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-download"></i>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-secondary small mb-0">{{ __('status.backup_empty') }}</p>
+        {% endif %}
+    </div>
+</div>
+
 {% endblock %}

@@ -2,7 +2,7 @@
     "name": "Блог",
     "slug": "default",
     "version": "2.0.1",
-    "author": "MyBlog",
+    "author": "Evgeny Konchik",
     "description": "Основная тема: текстовая вёрстка в одну колонку, крупная типографика, светлый и тёмный режим, без карточек и украшений.",
     "templates": [
         "layout",

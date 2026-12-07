@@ -108,7 +108,7 @@ mkdir($temp, 0775, true);
 
 $copied = 0;
 
-foreach (['app', 'bin', 'config', 'db', 'plugins', 'public', 'routes', 'themes', 'vendor'] as $dir) {
+foreach (['app', 'bin', 'config', 'db', 'docs', 'plugins', 'public', 'routes', 'themes', 'vendor'] as $dir) {
     @mkdir($temp . '/' . $dir, 0775, true);
     $copied += copyTree($root . '/' . $dir, $temp . '/' . $dir, $dir);
 }

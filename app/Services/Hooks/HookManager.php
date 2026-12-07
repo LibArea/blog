@@ -54,7 +54,12 @@ final class HookManager
     {
         $list = $this->sorted($this->filters, $hook);
         foreach ($list as $handler) {
-            $value = ($handler['callback'])($value, ...$args);
+            try {
+                $value = ($handler['callback'])($value, ...$args);
+            } catch (\Throwable $e) {
+                // Плагин упал — оставляем прежнее значение и пишем в лог.
+                $this->failure($hook, $e);
+            }
         }
 
         return $value;
@@ -93,8 +98,27 @@ final class HookManager
     private function run(array &$store, string $hook, array $args): void
     {
         foreach ($this->sorted($store, $hook) as $handler) {
-            ($handler['callback'])(...$args);
+            try {
+                ($handler['callback'])(...$args);
+            } catch (\Throwable $e) {
+                $this->failure($hook, $e);
+            }
         }
+    }
+
+    /** Сбой обработчика: в лог, дальше страница работает без него. */
+    private function failure(string $hook, \Throwable $e): void
+    {
+        $dir = dirname(__DIR__, 3) . '/storage/logs';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        @file_put_contents(
+            $dir . '/plugins.log',
+            sprintf("[%s] хук %s: %s в %s:%d\n", date('Y-m-d H:i:s'), $hook, $e->getMessage(), $e->getFile(), $e->getLine()),
+            FILE_APPEND | LOCK_EX
+        );
     }
 
     /** Обработчики хука, отсортированные по приоритету (стабильно). */

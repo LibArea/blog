@@ -57,14 +57,24 @@
 
             {% elseif tab == 'design' %}
                 <div class="mb-3">
-                    <label class="form-label" for="theme">{{ __('settings.theme') }}</label>
-                    <select id="theme" name="theme" class="form-select">
+                    <div class="form-label">{{ __('settings.theme') }}</div>
+                    <div class="theme-grid">
                         {% for slug, t in themes %}
-                            <option value="{{ slug|e('html') }}" {{ slug == activeTheme ? 'selected' : '' }}>
-                                {{ t.name|e('html') }}{% if t.description is not empty %} — {{ t.description|e('html') }}{% endif %}
-                            </option>
+                            <label class="theme-card">
+                                <input type="radio" name="theme" value="{{ slug|e('html') }}"
+                                       class="theme-card-input" {{ slug == activeTheme ? 'checked' : '' }}>
+                                <span class="theme-card-media">
+                                    <img src="{{ t.preview ? '/admin/theme-preview/' ~ slug : asset('images/theme-placeholder.svg') }}"
+                                         alt="{{ t.name|e('html') }}" loading="lazy">
+                                </span>
+                                <span class="theme-card-body">
+                                    <span class="theme-card-name">{{ t.name|e('html') }}</span>
+                                    {% if t.version %}<span class="theme-card-version">v{{ t.version|e('html') }}</span>{% endif %}
+                                    {% if t.description %}<span class="theme-card-desc">{{ t.description|e('html') }}</span>{% endif %}
+                                </span>
+                            </label>
                         {% endfor %}
-                    </select>
+                    </div>
                     <div class="form-text">
                         {{ __('settings.theme_hint') }}
                         {% if themes is empty %}{{ __('settings.theme_missing') }}{% endif %}
@@ -201,6 +211,12 @@
                     <input type="text" id="seo_title_template" name="seo_title_template" class="form-control"
                            maxlength="120" value="{{ values['seo.title_template']|e('html') }}">
                     <div class="form-text">{{ __('settings.seo_title_template_hint')|raw }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_og_image">{{ __('settings.seo_og_image') }}</label>
+                    <input type="text" id="seo_og_image" name="seo_og_image" class="form-control"
+                           maxlength="255" value="{{ values['seo.og_image']|e('html') }}" placeholder="/assets/images/og.png">
+                    <div class="form-text">{{ __('settings.seo_og_image_hint')|raw }}</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="seo_description_default">{{ __('settings.seo_description_default') }}</label>

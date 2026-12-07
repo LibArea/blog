@@ -134,4 +134,5 @@
 {% endif %}
 
 <script src="{{ asset('js/admin-posts.js') }}?v={{ asset_version('js/admin-posts.js') }}"></script>
+{{ do_action('admin.dashboard.after') }}
 {% endblock %}

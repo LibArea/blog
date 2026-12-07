@@ -29,7 +29,7 @@ final class ThemeManager
     /**
      * Все установленные темы с корректным `theme.json`.
      *
-     * @return array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array}>
+     * @return array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array,preview:?string}>
      */
     public function themes(): array
     {
@@ -58,6 +58,7 @@ final class ThemeManager
                 'version' => trim((string) ($data['version'] ?? '')),
                 'author' => trim((string) ($data['author'] ?? '')),
                 'description' => trim((string) ($data['description'] ?? '')),
+                'preview' => $this->findPreview($directory, (string) ($data['preview'] ?? '')),
                 'templates' => is_array($data['templates'] ?? null) ? $data['templates'] : [],
             ];
         }
@@ -67,6 +68,32 @@ final class ThemeManager
         return self::$themesCache = $themes;
     }
 
+    /** Картинка-превью темы: из манифеста или стандартные имена в папке. */
+    private function findPreview(string $directory, string $declared): ?string
+    {
+        if ($declared !== '') {
+            $path = realpath($directory . '/' . ltrim($declared, '/'));
+
+            return $path !== false && is_file($path) && str_starts_with($path, (string) realpath($directory))
+                ? $path
+                : null;
+        }
+
+        foreach (['preview.svg', 'preview.png', 'preview.jpg', 'preview.webp', 'screenshot.png', 'screenshot.jpg'] as $name) {
+            $path = $directory . '/' . $name;
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+
+        return null;
+    }
+
+    /** Путь к картинке-превью темы (или null). */
+    public function previewPath(string $slug): ?string
+    {
+        return $this->themes()[$slug]['preview'] ?? null;
+    }
     public function exists(string $slug): bool
     {
         return isset($this->themes()[$slug]);

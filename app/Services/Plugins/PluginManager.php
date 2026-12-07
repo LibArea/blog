@@ -161,11 +161,22 @@ final class PluginManager
         return isset($this->all()[$slug]) && in_array($slug, $this->enabled(), true);
     }
 
-    /** Включить плагин. */
+    /** Включить плагин: сначала миграции, потом регистрация маршрутов и хуков. */
     public function activate(string $slug): bool
     {
-        if (!isset($this->all()[$slug])) {
+        $manifest = $this->all()[$slug] ?? null;
+        if ($manifest === null) {
             return false;
+        }
+
+        $migration = (new PluginMigrator(dirname(__DIR__, 3)))->run($slug, (string) $manifest['dir']);
+        if (!$migration['ok']) {
+            $this->error($slug, 'миграции не применены: ' . $migration['output']);
+
+            return false;
+        }
+        if ($migration['ran']) {
+            $this->log($slug, 'миграции применены');
         }
 
         $enabled = $this->enabled();
@@ -465,6 +476,20 @@ final class PluginManager
         }
     }
 
+    /** Записать событие плагина в лог. */
+    private function log(string $slug, string $message): void
+    {
+        $dir = dirname($this->logFile);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        @file_put_contents(
+            $this->logFile,
+            sprintf("[%s] %s: %s\n", date('Y-m-d H:i:s'), $slug, $message),
+            FILE_APPEND | LOCK_EX
+        );
+    }
     /** Записать ошибку плагина в админку и в лог. */
     private function error(string $slug, string $message): void
     {

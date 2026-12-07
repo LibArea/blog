@@ -1,0 +1,17 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<a href="/categories" class="m-back">{{ __('category.all') }}</a>
+<h1 class="j-page-title">{{ title|e('html') }}</h1>
+{% if category.description %}<p class="j-lead-excerpt">{{ category.description|e('html') }}</p>{% endif %}
+
+{% include 'blog/parts/cards.twig' with {posts: posts, empty_text: __('category.empty')} %}
+
+{% if pager.last_page > 1 %}
+    <nav class="m-pager">
+        {% if pager.page > 1 %}<a href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+        <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+        {% if pager.page < pager.last_page %}<a href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+    </nav>
+{% endif %}
+{% endblock %}

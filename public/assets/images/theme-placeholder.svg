@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Превью темы нет">
+  <rect width="800" height="500" fill="#f3f4f6"/>
+  <rect x="0.5" y="0.5" width="799" height="499" fill="none" stroke="#e5e7eb"/>
+  <g fill="none" stroke="#c7cbd1" stroke-width="2">
+    <rect x="300" y="180" width="200" height="120" rx="6"/>
+    <path d="M330 270l45-50 35 38 25-22 40 34"/>
+    <circle cx="350" cy="215" r="12"/>
+  </g>
+  <text x="400" y="340" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af">Превью нет</text>
+</svg>

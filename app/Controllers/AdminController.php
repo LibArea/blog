@@ -14,7 +14,11 @@ use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Services\Auth\AuthService;
+use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
+use App\Services\Markdown\EditorJsToMarkdown;
+use App\Services\Backup\BackupService;
+use App\Services\Content\ContentAudit;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
@@ -513,6 +517,8 @@ final class AdminController extends Controller
             'bytes' => $image['bytes'],
         ]);
 
+        $this->container->hooks()->doAction('media.uploaded', $id, $image);
+
         return $this->json([
             'success' => 1,
             'file' => [
@@ -575,6 +581,16 @@ final class AdminController extends Controller
 
         $maintenance = new Maintenance();
 
+        $backups = [];
+        foreach (glob(dirname(__DIR__, 2) . '/storage/backups/backup-*.tar.gz') ?: [] as $file) {
+            $backups[] = [
+                'name' => basename($file),
+                'size' => (int) filesize($file),
+                'time' => (int) filemtime($file),
+            ];
+        }
+        usort($backups, static fn (array $a, array $b): int => $b['time'] <=> $a['time']);
+
         return $this->adminRender('admin/status/index', [
             'title' => $this->t('status.title'),
             'active' => 'status',
@@ -583,6 +599,7 @@ final class AdminController extends Controller
             'warnings' => $warnings,
             'cron_url' => '/cron/' . $maintenance->token(),
             'cron_last' => $maintenance->lastRunAt(),
+            'backups' => $backups,
         ]);
     }
 
@@ -805,6 +822,131 @@ final class AdminController extends Controller
         ]);
     }
 
+    /** Создать резервную копию по кнопке (POST). */
+    public function backupNow(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_expired'));
+            Redirect::to('/admin/status');
+        }
+
+        $result = (new BackupService(dirname(__DIR__, 2)))->create();
+
+        if ($result['ok']) {
+            Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'] ?? '')]));
+        } else {
+            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error'] ?? 'неизвестная ошибка']));
+        }
+
+        Redirect::to('/admin/status');
+    }
+
+    /** Скачать готовый архив (GET). */
+    public function downloadBackup(string $file): string
+    {
+        $name = basename($file);
+
+        if (!preg_match('/^backup-[A-Za-z0-9._-]+\.tar\.gz$/', $name)) {
+            throw new Http404NotFoundException();
+        }
+
+        $path = dirname(__DIR__, 2) . '/storage/backups/' . $name;
+        if (!is_file($path)) {
+            throw new Http404NotFoundException();
+        }
+
+        BinaryResponse::send((string) file_get_contents($path), 'application/gzip', [
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Content-Length' => (string) filesize($path),
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+    /** Картинка-превью темы для выбора оформления (GET). */
+    public function themePreview(string $slug): string
+    {
+        $path = $this->container->themes()->previewPath($slug);
+
+        if ($path === null || !is_file($path)) {
+            throw new Http404NotFoundException();
+        }
+
+        $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'svg' => 'image/svg+xml',
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            default => null,
+        };
+
+        if ($mime === null) {
+            throw new Http404NotFoundException();
+        }
+
+        BinaryResponse::send((string) file_get_contents($path), $mime, ['Cache-Control' => 'public, max-age=3600']);
+    }
+    /** Отчёт по качеству контента (GET). */
+    public function content(): string
+    {
+        $report = (new ContentAudit())->report();
+
+        return $this->adminRender('admin/content/index', [
+            'title' => $this->t('admin.content_title'),
+            'active' => 'content',
+            'report' => $report,
+        ]);
+    }
+    /** Экспорт записи в Markdown (GET). */
+    public function exportMarkdown(string $id): string
+    {
+        $post = Post::findById((int) $id);
+        if ($post === null) {
+            throw new Http404NotFoundException();
+        }
+
+        $md = (new EditorJsToMarkdown())->convert((string) ($post['content_json'] ?? ''));
+
+        $category = '';
+        $tags = [];
+        foreach (Taxonomy::forPostAllTypes((int) $post['id']) as $term) {
+            if (($term['taxonomy'] ?? '') === 'category') {
+                $category = (string) $term['name'];
+            } elseif (($term['taxonomy'] ?? '') === 'tag') {
+                $tags[] = (string) $term['name'];
+            }
+        }
+
+        $quote = static fn (string $value): string => '"' . str_replace('"', '\\"', $value) . '"';
+
+        $front = ['---'];
+        $front[] = 'title: ' . $quote((string) $post['title']);
+        $front[] = 'slug: ' . (string) $post['slug'];
+        $front[] = 'date: ' . (string) ($post['published_at'] ?? '');
+        $front[] = 'status: ' . (string) $post['status'];
+        if ($category !== '') {
+            $front[] = 'category: ' . $quote($category);
+        }
+        if ($tags !== []) {
+            $front[] = 'tags: [' . implode(', ', array_map($quote, $tags)) . ']';
+        }
+        if (!empty($post['excerpt'])) {
+            $front[] = 'description: ' . $quote((string) $post['excerpt']);
+        }
+        if (!empty($post['cover_path'])) {
+            $front[] = 'cover: ' . $quote((string) $post['cover_path']);
+        }
+        $front[] = '---';
+
+        $document = implode("\n", $front)
+            . "\n\n# " . trim((string) $post['title']) . "\n\n"
+            . $md . "\n";
+
+        $slug = (string) $post['slug'] !== '' ? (string) $post['slug'] : 'post-' . $post['id'];
+
+        BinaryResponse::send($document, 'text/markdown; charset=utf-8', [
+            'Content-Disposition' => 'attachment; filename="' . $slug . '.md"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
     /** Сохранить настройки выбранного раздела (POST). */
     public function saveSettings(): void
     {
@@ -845,6 +987,7 @@ final class AdminController extends Controller
             'seo' => [
                 'seo.title_template' => mb_substr(trim((string) $this->request()->post('seo_title_template')->asString()), 0, 120),
                 'seo.description_default' => mb_substr(trim((string) $this->request()->post('seo_description_default')->asString()), 0, 255),
+                'seo.og_image' => mb_substr(trim((string) $this->request()->post('seo_og_image')->asString()), 0, 255),
             ],
             'service' => [
                 'service.maintenance' => $flag('maintenance'),

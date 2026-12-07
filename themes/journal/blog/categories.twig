@@ -1,0 +1,21 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="j-page-title">{{ __('categories.title') }}</h1>
+
+{% if categories %}
+    <ul class="j-cat-grid">
+        {% for category in categories %}
+            <li>
+                <a href="/category/{{ category.slug }}">
+                    <span class="j-cat-name">{{ category.name|e('html') }}</span>
+                    {% if category.cnt %}<span class="j-side-count">{{ category.cnt }}</span>{% endif %}
+                </a>
+                {% if category.description %}<div class="j-cat-desc">{{ category.description|e('html') }}</div>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="m-empty">{{ __('categories.empty') }}</p>
+{% endif %}
+{% endblock %}
