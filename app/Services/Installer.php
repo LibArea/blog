@@ -9,7 +9,7 @@ require_once __DIR__ . '/../Bootstrap/Env.php';
  *
  * Класс намеренно не зависит от фреймворка (кроме автозагрузки зависимостей),
  * чтобы работать до настройки приложения. Миграции выполняются внутри PHP
- * через API Phinx — без exec() и консоли: на обычном хостинге это часто запрещено.
+ * через phphleb/migration — без exec() и консоли: на обычном хостинге это часто запрещено.
  */
 final class Installer
 {
@@ -252,7 +252,7 @@ final class Installer
     }
 
     /**
-     * Выполнить миграции Phinx внутри PHP — без exec() и консоли.
+     * Выполнить миграции внутри PHP — без exec() и консоли.
      *
      * @return array{ok:bool,output:string}
      */
@@ -274,42 +274,29 @@ final class Installer
 
         require_once $autoload;
 
-        if (!is_dir($this->root . '/db/migrations')) {
+        $dir = $this->root . '/db/migrations';
+        if (!is_dir($dir)) {
             return ['ok' => false, 'output' => 'Не найден каталог db/migrations.'];
         }
 
         try {
-            $config = new \Phinx\Config\Config([
-                'paths' => [
-                    'migrations' => $this->root . '/db/migrations',
-                    'seeds' => $this->root . '/db/seeds',
-                ],
-                'environments' => [
-                    'default_migration_table' => 'phinxlog',
-                    'default_environment' => 'install',
-                    'install' => [
-                        'adapter' => 'mysql',
-                        'host' => $db['DB_HOST'] ?? 'localhost',
-                        'port' => (int) ($db['DB_PORT'] ?? 3306),
-                        'name' => $db['DB_NAME'] ?? '',
-                        'user' => $db['DB_USER'] ?? '',
-                        'pass' => $db['DB_PASS'] ?? '',
-                        'charset' => 'utf8mb4',
-                        'collation' => 'utf8mb4_unicode_ci',
-                    ],
-                ],
-            ]);
-
-            $output = new \Symfony\Component\Console\Output\BufferedOutput();
-            $manager = new \Phinx\Migration\Manager(
-                $config,
-                new \Symfony\Component\Console\Input\StringInput(''),
-                $output
+            $pdo = new \PDO(
+                'mysql:host=' . ($db['DB_HOST'] ?? 'localhost')
+                . ';port=' . (int) ($db['DB_PORT'] ?? 3306)
+                . ';dbname=' . ($db['DB_NAME'] ?? '')
+                . ';charset=utf8mb4',
+                (string) ($db['DB_USER'] ?? ''),
+                (string) ($db['DB_PASS'] ?? ''),
+                [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]
             );
 
-            $manager->migrate('install');
+            $migration = new \Phphleb\Migration\Src\Migration($pdo, 'migrations', $dir);
+            $applied = $migration->run();
 
-            return ['ok' => true, 'output' => trim($output->fetch())];
+            return [
+                'ok' => true,
+                'output' => $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied),
+            ];
         } catch (Throwable $e) {
             return ['ok' => false, 'output' => $e->getMessage()];
         }
