@@ -1,0 +1,56 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">{{ __('admin.pages_title') }}</h1>
+    <a href="/admin/pages/create" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-lg me-1"></i> {{ __('admin.page_new') }}
+    </a>
+</div>
+
+<p class="text-secondary small">{{ __('admin.pages_hint') }}</p>
+
+{% if pages %}
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>{{ __('admin.th_title') }}</th>
+                        <th>{{ __('admin.th_slug') }}</th>
+                        <th>{{ __('admin.th_status') }}</th>
+                        <th>{{ __('admin.th_updated') }}</th>
+                        <th>{{ __('admin.th_sitemap') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in pages %}
+                        <tr>
+                            <td class="fw-semibold">{{ p.title|e('html') }}</td>
+                            <td class="text-secondary">/{{ p.slug|e('html') }}</td>
+                            <td>
+                                {% if p.status == 'published' %}
+                                    <span class="badge text-bg-success">{{ __('admin.status_published') }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">{{ __('admin.status_draft') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-secondary small">{{ p.updated_at|date('d.m.Y H:i') }}</td>
+                            <td class="text-secondary small">
+                                {% if p.in_sitemap %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a href="/admin/pages/{{ p.id }}/edit" class="btn btn-sm btn-link p-0 me-3">{{ __('admin.edit') }}</a>
+                                <a href="/{{ p.slug }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info mb-0">{{ __('admin.pages_empty')|raw }}</div>
+{% endif %}
+{% endblock %}

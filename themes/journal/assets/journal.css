@@ -63,6 +63,12 @@
 
 .j-main { min-width: 0; }
 
+/* Страница записи — одна колонка по центру, без боковой панели. */
+.j-post-shell {
+    display: block;
+    max-width: 920px;
+}
+
 /* ── Заголовки страниц ── */
 .j-page-title {
     font-family: var(--j-serif);
@@ -322,6 +328,34 @@
 
 .j-toc a { color: var(--m-muted); text-decoration: none; }
 .j-toc a:hover { color: var(--m-accent); }
+
+/* Оглавление над текстом: не спорит с растянутыми картинками. */
+.j-toc-top {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border-left: 0;
+    border-top: 2px solid var(--m-text);
+    border-bottom: 1px solid var(--m-border);
+    padding: 12px 0 14px;
+    margin: 0 0 28px;
+}
+
+.j-toc-top ol { columns: 2; column-gap: 28px; }
+
+@media (max-width: 640px) {
+    .j-toc-top ol { columns: 1; }
+}
+
+/* «Растянутая» картинка центрируется по колонке статьи. */
+.j-content figure.image-stretched {
+    width: min(1000px, calc(100vw - 40px));
+    max-width: none;
+    /* Базовое правило центрирует через 50% + translate; здесь считаем иначе. */
+    transform: none;
+    margin-left: calc((100% - min(1000px, calc(100vw - 40px))) / 2);
+    border-radius: 3px;
+}
 
 .j-toc-l3 { padding-left: 12px; }
 .j-toc-l4 { padding-left: 24px; }

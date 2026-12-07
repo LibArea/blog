@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "api": 1,
     "description": "Добавляет строку над подвалом сайта. Текст задаётся на странице настроек плагина.",
-    "author": "MyBlog",
+    "author": "Evgeny Konchik",
     "class": "Plugins\\FooterNote\\Plugin",
     "settings": {
         "fields": {

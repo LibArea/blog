@@ -51,7 +51,7 @@
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ asset_version('css/theme.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <style>:root { --m-accent-base: {{ accent|e('html') }}; }</style>
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}

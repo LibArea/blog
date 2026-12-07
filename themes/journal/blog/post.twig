@@ -27,20 +27,18 @@
     <p class="j-lead-excerpt">{{ post.excerpt|e('html') }}</p>
 {% endif %}
 
-<div class="j-post-grid{% if toc is defined and toc|length >= 3 %} j-post-grid-with-toc{% endif %}">
-    <div class="m-content j-content">{{ content_html|raw }}</div>
+{% if toc is defined and toc|length >= 3 %}
+    <nav class="j-toc j-toc-top" aria-label="{{ __('post.toc') }}">
+        <div class="j-toc-title">{{ __('post.toc') }}</div>
+        <ol>
+            {% for item in toc %}
+                <li class="j-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
+            {% endfor %}
+        </ol>
+    </nav>
+{% endif %}
 
-    {% if toc is defined and toc|length >= 3 %}
-        <nav class="j-toc" aria-label="{{ __('post.toc') }}">
-            <div class="j-toc-title">{{ __('post.toc') }}</div>
-            <ol>
-                {% for item in toc %}
-                    <li class="j-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
-                {% endfor %}
-            </ol>
-        </nav>
-    {% endif %}
-</div>
+<div class="m-content j-content">{{ content_html|raw }}</div>
 
 {% if tags %}
     <div class="m-tags">
@@ -65,7 +63,13 @@
 {% include 'blog/parts/comments.twig' %}
 {% endblock %}
 
-{% block sidebar %}{% endblock %}
+{% block layout %}
+<div class="j-wrap j-post-shell">
+    <main class="j-main">
+        {{ block('content') }}
+    </main>
+</div>
+{% endblock %}
 
 {% block scripts %}
     <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>

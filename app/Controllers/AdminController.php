@@ -895,6 +895,183 @@ final class AdminController extends Controller
             'report' => $report,
         ]);
     }
+    /** Список публичных страниц. */
+    public function pagesList(): string
+    {
+        return $this->adminRender('admin/pages/index', [
+            'title' => $this->t('admin.pages_title'),
+            'active' => 'pages',
+            'pages' => Post::pages(),
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Форма новой страницы. */
+    public function pageCreate(): string
+    {
+        return $this->adminRender('admin/pages/edit', [
+            'title' => $this->t('admin.page_create_title'),
+            'active' => 'pages',
+            'page' => null,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Сохранить новую страницу. */
+    public function pageStore(): void
+    {
+        $data = $this->validatePageData();
+
+        $id = Post::createPost(array_merge($data, [
+            'type' => 'page',
+            'author_id' => (new AuthService())->id(),
+        ]));
+
+        $this->syncPageMenu($id, $data, null);
+
+        Audit::log('page.create', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_created'));
+        Redirect::to('/admin/pages/' . $id . '/edit');
+    }
+
+    /** Форма редактирования страницы. */
+    public function pageEdit(int $id): string
+    {
+        $page = Post::findForEdit($id);
+
+        if ($page === null || ($page['type'] ?? '') !== 'page') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        return $this->adminRender('admin/pages/edit', [
+            'title' => $this->t('admin.page_edit_title'),
+            'active' => 'pages',
+            'page' => $page,
+            'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Обновить страницу. */
+    public function pageUpdate(int $id): void
+    {
+        $page = Post::findForEdit($id);
+
+        if ($page === null || ($page['type'] ?? '') !== 'page') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $data = $this->validatePageData($id);
+
+        if ($data['content_json'] === null && (string) ($page['content_json'] ?? '') !== '') {
+            $data['content_json'] = $page['content_json'];
+        }
+
+        $oldSlug = (string) $page['slug'];
+        Post::updatePost($id, array_merge($data, ['type' => 'page']));
+        $this->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
+
+        Audit::log('page.update', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_saved'));
+        Redirect::to('/admin/pages/' . $id . '/edit');
+    }
+
+    /** Удалить страницу (в корзину). */
+    public function pageDestroy(int $id): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/pages');
+        }
+
+        $page = Post::findForEdit($id);
+        if ($page !== null) {
+            $item = MenuItem::findByUrl('/' . (string) $page['slug']);
+            if ($item !== null) {
+                MenuItem::delete((int) $item['id']);
+            }
+        }
+
+        Post::softDelete($id);
+        Audit::log('page.delete', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_deleted'));
+        Redirect::to('/admin/pages');
+    }
+
+    /**
+     * Держать пункт меню в соответствии с галкой «добавить в меню».
+     *
+     * @param array<string, mixed> $data
+     */
+    private function syncPageMenu(int $id, array $data, ?string $oldSlug): void
+    {
+        $slug = (string) ($data['slug'] ?? '');
+        if ($slug === '') {
+            return;
+        }
+
+        $url = '/' . $slug;
+        $wantsMenu = $this->request()->post('in_menu')->asString() === '1';
+
+        // Если адрес сменился, старый пункт меню надо либо переименовать, либо убрать.
+        $existing = MenuItem::findByUrl($url);
+        if ($existing === null && $oldSlug !== null) {
+            $existing = MenuItem::findByUrl('/' . $oldSlug);
+        }
+
+        if ($wantsMenu) {
+            $label = mb_substr((string) ($data['title'] ?? ''), 0, 100) ?: $slug;
+
+            if ($existing !== null) {
+                MenuItem::update((int) $existing['id'], $label, $url, (bool) $existing['is_active']);
+            } else {
+                MenuItem::create($label, $url);
+            }
+
+            return;
+        }
+
+        if ($existing !== null) {
+            MenuItem::delete((int) $existing['id']);
+        }
+    }
+    /**
+     * Проверка полей страницы.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatePageData(?int $id = null): array
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_expired'));
+            Redirect::to('/admin/pages');
+        }
+
+        $title = trim((string) $this->request()->post('title')->asString());
+        if ($title === '') {
+            Session::setFlash('admin_error', $this->t('admin.page_need_title'));
+            Redirect::to($id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
+        }
+
+        $slugText = trim((string) $this->request()->post('slug')->asString());
+        $slug = Post::uniqueSlug($slugText !== '' ? $slugText : $title, $id);
+
+        $status = (string) $this->request()->post('status')->asString();
+        $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
+
+        return [
+            'title' => mb_substr($title, 0, 200),
+            'slug' => $slug,
+            'excerpt' => null,
+            'content_json' => $this->contentJsonFromRequest(),
+            'cover_id' => null,
+            'seo_title' => null,
+            'seo_description' => null,
+            'in_sitemap' => $this->request()->post('in_sitemap')->asString() === '1' ? 1 : 0,
+            'status' => $status,
+            'published_at' => $status === 'published' ? date('Y-m-d H:i:s') : null,
+        ];
+    }
     /** Экспорт записи в Markdown (GET). */
     public function exportMarkdown(string $id): string
     {

@@ -615,6 +615,10 @@ final class Post extends Model
              WHERE `type` = 'post' AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL
+             UNION ALL
+             SELECT `slug`, `updated_at`, `published_at` FROM `posts`
+             WHERE `type` = 'page' AND `status` = 'published'
+               AND `in_sitemap` = 1 AND `deleted_at` IS NULL
              ORDER BY `published_at` DESC"
         )->fetchAll();
 
@@ -632,6 +636,22 @@ final class Post extends Model
         return substr(hash_hmac('sha256', 'preview:' . $id, SigningKey::get()), 0, 32);
     }
 
+    /**
+     * Публичные страницы для админки.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function pages(): array
+    {
+        $rows = DB::run(
+            "SELECT `id`, `title`, `slug`, `status`, `in_sitemap`, `updated_at`, `published_at`
+             FROM `posts`
+             WHERE `type` = 'page' AND `deleted_at` IS NULL
+             ORDER BY `updated_at` DESC"
+        )->fetchAll();
+
+        return (array) $rows;
+    }
     /** Пост для редактирования в админке (включая неопубликованные). */
     public static function findForEdit(int $id): ?array    {
         $row = DB::run(
@@ -708,8 +728,8 @@ final class Post extends Model
         DB::run(
             "INSERT INTO `posts`
              (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
-              `cover_id`, `author_id`, `seo_title`, `seo_description`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+              `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `published_at`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
                 $data['status'] ?? 'draft',
@@ -723,6 +743,7 @@ final class Post extends Model
                 $data['author_id'] ?? null,
                 $data['seo_title'] ?? null,
                 $data['seo_description'] ?? null,
+                (int) ($data['in_sitemap'] ?? 1),
                 $data['published_at'] ?? null,
             ]
         );
@@ -739,7 +760,7 @@ final class Post extends Model
         DB::run(
             "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
-                `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?,
+                `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?,
                 `published_at` = ?, `updated_at` = NOW()
              WHERE `id` = ?",
             [
@@ -754,6 +775,7 @@ final class Post extends Model
                 $data['cover_id'] ?? null,
                 $data['seo_title'] ?? null,
                 $data['seo_description'] ?? null,
+                (int) ($data['in_sitemap'] ?? 1),
                 $data['published_at'] ?? null,
                 $id,
             ]

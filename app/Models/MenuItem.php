@@ -44,6 +44,20 @@ final class MenuItem extends Model
         return is_array($rows) ? $rows : [];
     }
 
+    /**
+     * Пункт меню по адресу — для синхронизации со страницами.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findByUrl(string $url): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TABLE . "` WHERE `menu` = ? AND `url` = ? LIMIT 1",
+            [self::MENU, $url]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
     public static function find(int $id): ?array
     {
         $row = DB::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();

@@ -110,7 +110,8 @@ final class BlogController extends Controller
         $post = Post::findBySlug($slug);
 
         if ($post === null) {
-            throw new Http404NotFoundException($this->t('error.404.title'));
+            // Не запись — возможно, публичная страница (/pravila, /o-bloge).
+            return $this->renderPage($slug);
         }
 
         $post = Post::decorate([$post])[0];
@@ -151,6 +152,25 @@ final class BlogController extends Controller
         ]);
     }
 
+    /** Публичная страница: /{slug}, если записи с таким адресом нет. */
+    private function renderPage(string $slug): string
+    {
+        $page = Post::findPageBySlug($slug);
+
+        if ($page === null) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        return $this->container->viewFinder()->render('blog/page', [
+            'title' => (string) $page['title'],
+            'seo' => [
+                'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
+                'description' => (string) (($page['seo_description'] ?? '') !== '' ? $page['seo_description'] : ''),
+            ],
+            'page' => $page,
+            'content_html' => Post::contentHtml($page),
+        ]);
+    }
     /**
      * Превью черновика по секретной ссылке: /preview/{id}/{token}.
      *

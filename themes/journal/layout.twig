@@ -49,8 +49,9 @@
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
-    <link rel="stylesheet" href="{{ asset('css/theme.css') }}?v={{ asset_version('css/theme.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/journal.css') }}?v={{ asset_version('css/journal.css') }}">
+    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
+    <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('journal.css') }}">
     <style>:root { --m-accent-base: {{ accent|e('html') }}; }</style>
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
@@ -121,8 +122,18 @@
         <span>{{ site_name|e('html') }} · © {{ 'now'|date('Y') }}</span>
         <span class="m-footer-links">
             <span class="m-footer-nav">
-                <a href="/archive">{{ __('nav.archive') }}</a>
-                <a href="/categories">{{ __('nav.categories') }}</a>
+                {% set items = menu_items() %}
+                {% if items is not empty %}
+                    {% for item in items %}
+                        {% if item.url != '/search' %}
+                            <a href="{{ item.url|e('html') }}"
+                               {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    <a href="/archive">{{ __('nav.archive') }}</a>
+                    <a href="/categories">{{ __('nav.categories') }}</a>
+                {% endif %}
             </span>
             <span class="m-lang">
                 {% for code in supported_locales %}

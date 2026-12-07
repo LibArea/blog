@@ -8,6 +8,7 @@ use App\Controllers\HealthController;
 use App\Controllers\HomeController;
 use App\Controllers\PluginAdminController;
 use App\Controllers\PluginAssetController;
+use App\Controllers\ThemeAssetController;
 use App\Controllers\SeoController;
 use App\Middlewares\AdminMiddleware;
 
@@ -29,6 +30,9 @@ Route::get('/lang/{code}', null)->controller(HomeController::class, 'switchLangu
 
 // Статика плагинов: plugins/ вне DocumentRoot, отдаём только объявленную папку assets.
 Route::get('/plugin/{slug}/assets/{file}', null)->controller(PluginAssetController::class, 'asset');
+
+// Статика темы: themes/{slug}/assets, чтобы тема была одной папкой.
+Route::get('/theme-asset', null)->controller(ThemeAssetController::class, 'file');
 
 Route::get('/forgot', null)->controller(AuthController::class, 'forgotForm');
 Route::post('/forgot', null)->controller(AuthController::class, 'forgot');
@@ -112,6 +116,12 @@ Route::toGroup()
 
     Route::get('/audit', null)->controller(AdminController::class, 'audit');
     Route::get('/theme-preview/{slug}', null)->controller(AdminController::class, 'themePreview');
+    Route::get('/pages', null)->controller(AdminController::class, 'pagesList');
+    Route::get('/pages/create', null)->controller(AdminController::class, 'pageCreate');
+    Route::post('/pages', null)->controller(AdminController::class, 'pageStore');
+    Route::get('/pages/{id}/edit', null)->controller(AdminController::class, 'pageEdit');
+    Route::post('/pages/{id}', null)->controller(AdminController::class, 'pageUpdate');
+    Route::post('/pages/{id}/delete', null)->controller(AdminController::class, 'pageDestroy');
     Route::get('/content', null)->controller(AdminController::class, 'content');
     Route::get('/status', null)->controller(AdminController::class, 'status');
     Route::post('/status/backup', null)->controller(AdminController::class, 'backupNow');

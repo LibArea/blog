@@ -1,0 +1,22 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="j-post-title">{{ page.title|e('html') }}</h1>
+
+{% if page.updated_at %}
+    <div class="j-card-meta j-post-meta">
+        {{ __('page.updated') }}
+        <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date('d.m.Y') }}</time>
+    </div>
+{% endif %}
+
+<div class="m-content j-content">{{ content_html|raw }}</div>
+{% endblock %}
+
+{% block layout %}
+<div class="j-wrap j-post-shell">
+    <main class="j-main">
+        {{ block('content') }}
+    </main>
+</div>
+{% endblock %}
