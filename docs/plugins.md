@@ -155,27 +155,36 @@ Route::post('/check', null)->controller(CheckController::class, 'run');
 
 ## Миграции
 
-Если плагину нужны свои таблицы, положите файлы Phinx в `plugins/{slug}/migrations/`.
-Они применяются при включении плагина — до того, как он начнёт принимать запросы.
-У каждого плагина своя таблица учёта версий: `phinxlog_plugin_{slug}`, поэтому
-миграции плагинов не пересекаются с миграциями ядра.
+Если плагину нужны свои таблицы, положите миграции в `plugins/{slug}/migrations/`.
+Они применяются при включении плагина, до того как он начнёт принимать запросы.
+Формат — `phphleb/migration`: класс `Migration_<время>_<имя>` с методами `up()` и `down()`,
+где SQL задаётся через `addSql()`.
 
 ```php
 <?php
 
-use Phinx\Migration\AbstractMigration;
-
-final class CreateAiCache extends AbstractMigration
+class Migration_1733500000000_create_ai_cache extends \Phphleb\Migration\Src\StandardMigration
 {
-    public function change(): void
+    public function up(PDO $db): void
     {
-        $this->table('plugin_ai_cache')
-            ->addColumn('post_id', 'integer')
-            ->addColumn('payload', 'text', ['null' => true])
-            ->create();
+        $this->addSql("CREATE TABLE IF NOT EXISTS `plugin_ai_cache` (
+            `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+            `post_id` bigint unsigned NOT NULL,
+            `payload` text,
+            PRIMARY KEY (`id`),
+            KEY `post_id` (`post_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+
+    public function down(): void
+    {
+        $this->addSql("DROP TABLE IF EXISTS `plugin_ai_cache`");
     }
 }
 ```
+
+У каждого плагина своя таблица учёта версий: `migrations_plugin_{slug}`, поэтому
+миграции плагинов не пересекаются с миграциями ядра.
 
 Если миграция падает, плагин не включается, а причина попадает в
 `storage/logs/plugins.log` и на страницу «Плагины». Повторное включение

@@ -6,23 +6,29 @@ A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an
 
 ## Requirements
 
-- PHP 8.2+ (extensions: pdo_mysql, mbstring, fileinfo, gd)
+- PHP 8.2+ (extensions: pdo_mysql, mbstring, fileinfo, gd, exif)
 - MySQL 8+ or MariaDB 10.5+
-- Composer 2 — only when installing from source (the release archive already ships `vendor/`)
+- Composer 2 — the repository does not contain `vendor/`, dependencies are installed on setup
+- Write access to `storage/` (cache, logs, backups) and `public/uploads/`
+
+<img src="public/assets/images/blog-home.png" alt="blog home page" width="820">
 
 <img src="public/assets/images/blog-admin.png" alt="admin panel" width="820">
 
-## Install in three steps
+## Installing
 
-1. Unpack the archive into the site directory; DocumentRoot must point at `public/`.
-2. Open the site in a browser — it redirects to the `/install.php` wizard.
-3. Enter the database details and the administrator account.
+1. Get the sources: `git clone` or the repository archive.
+2. Install dependencies: `composer install --no-dev --optimize-autoloader`
+   (for development — `composer install`).
+3. Point the DocumentRoot at the `public/` directory.
+4. Create an empty MySQL database with the `utf8mb4` charset.
+5. Open the site in a browser — it redirects to the `/install.php` wizard;
+   enter the database details and the administrator account.
 
 Migrations run inside PHP (no `exec()`, no console) and `.env` is generated automatically,
-including `APP_KEY` and the site URL. No shell, SSH or Composer required: the release
-archive already contains `vendor/`.
+including `APP_KEY` and the site URL.
 
-### Installing from source (git clone)
+### Running locally
 
 ```bash
 composer install
@@ -221,7 +227,7 @@ into the project root. Readiness is checked by `php console doctor` or the
 
 - `.env` and `storage/*` are not committed (see `.gitignore`);
   a configuration example lives in `.env.example`.
-- `public/uploads/` is kept empty (`.gitsavethequeen`), uploaded files are ignored.
+- `public/uploads/` is kept empty (the `.gitkeep` placeholder), uploaded files are ignored.
 - After cloning: `composer install` → the installer (web or `bin/install.php`).
 - Before publishing, delete or block `public/install.php` and `bin/install.php` on the production server.
 
@@ -263,7 +269,8 @@ Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `media.
 ## Themes and appearance
 
 Themes live in `themes/{slug}/` and contain `theme.json` (name, version, description) and Twig templates.
-The active theme is stored in the `site.theme` setting.
+A theme changes the public part only: the admin panel, login and error pages stay the same
+until their templates are overridden inside the theme. The active theme is stored in the `site.theme` setting.
 
 - **Fallback:** if a theme lacks a template (admin panel, auth pages, errors), it is taken from
   `themes/default/`. A new theme therefore only needs to override the public part — usually
@@ -298,6 +305,24 @@ To build your own theme, copy `themes/default` to `themes/name` and change `them
 and the styles. Templates missing from your theme (admin, auth, errors) are inherited
 from `themes/default`.
 
+### Overriding the admin panel and service pages
+
+By default the admin panel, login and error pages come from `themes/default`. Any theme can replace
+a template by placing a file with the same path:
+
+```
+themes/mytheme/admin/layout.twig          — admin shell
+themes/mytheme/admin/posts/index.twig     — post list
+themes/mytheme/auth/login.twig            — login page
+themes/mytheme/errors/http.twig           — error page
+```
+
+Lookup order: active theme → `themes/default`. Engine files are never edited and user copies
+survive updates. If a theme has no such file, the base one is used.
+
+For small tweaks there is no need to copy templates: the admin exposes `admin.head`, `admin.footer`,
+`admin.post_edit.toolbar`, `admin.plugins.card_actions` and `admin.dashboard.after` hooks used by
+plugins (see [docs/plugins.md](docs/plugins.md)).
 ## Posts: search, filters, bulk actions
 
 The `/admin` list supports:
