@@ -31,7 +31,7 @@
             <button type="button" class="btn btn-sm btn-primary" id="autosave-apply">{{ __('admin.post_autosave_show') }}</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="autosave-dismiss">{{ __('admin.post_autosave_hide') }}</button>
         </div>
-        <script type="application/json" id="autosave-data">{{ autosave.content_json|default('null')|raw }}</script>
+        <script type="application/json" id="autosave-data">{{ autosave.content_json|default('null')|json_script }}</script>
     </div>
 {% endif %}
 
@@ -42,7 +42,7 @@
       data-autosave-url="{{ post is null ? '' : '/admin/posts/' ~ post.id ~ '/autosave' }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="content_json" id="content-json" value="">
-    <script type="application/json" id="initial-content">{{ post.content_json|default('{"time":0,"blocks":[]}')|raw }}</script>
+    <script type="application/json" id="initial-content">{{ post.content_json|default('{"time":0,"blocks":[]}')|json_script }}</script>
 
     <div class="row g-4">
         <div class="col-12 col-xl-8">
@@ -58,6 +58,14 @@
             {{ do_action('admin.post_edit.toolbar', post is defined ? post : null) }}
 
             <div class="card mb-4">
+                <div class="card-header d-flex flex-wrap gap-2 align-items-center py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="editor-insert-media">
+                        <i class="bi bi-image me-1"></i>{{ __('admin.editor_insert_media') }}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="editor-insert-gallery">
+                        <i class="bi bi-collection me-1"></i>{{ __('admin.editor_insert_gallery') }}
+                    </button>
+                </div>
                 <div class="card-body p-0">
                     <div id="editorjs" class="editorjs"></div>
                 </div>
@@ -111,16 +119,31 @@
 
             <div class="card mb-3">
                 <div class="card-header fw-semibold">{{ __('admin.post_cover_card') }}</div>
-                <div class="card-body">
-                    {% if post is not null and post.cover_path %}
-                        <img src="{{ image_path(post.cover_path, 480) }}" class="img-fluid rounded mb-2" alt="" loading="lazy">
-                    {% endif %}
-                    <select id="cover_id" name="cover_id" class="form-select">
-                        <option value="">{{ __('post.no_cover') }}</option>
-                        {% for m in mediaList|default([]) %}
-                            <option value="{{ m.id }}" {{ currentCover|default(0) == m.id ? 'selected' : '' }}>{{ m.path|split('/')|last }}</option>
-                        {% endfor %}
-                    </select>
+                <div class="card-body" id="cover-field" data-none-text="{{ t('admin.cover_none') }}">
+                    <input type="hidden" name="cover_id" id="cover_id" value="{{ currentCover|default(0) ?: '' }}">
+                    <div id="cover-preview" class="mb-2">
+                        {% if post is not null and post.cover_path %}
+                            <img src="{{ image_path(post.cover_path, 480) }}" class="img-fluid rounded" alt="" loading="lazy">
+                        {% else %}
+                            <div class="cover-placeholder">{{ __('admin.cover_none') }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="cover-choose">
+                            <i class="bi bi-images me-1"></i>{{ __('admin.cover_choose') }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="cover-clear">
+                            <i class="bi bi-x-circle me-1"></i>{{ __('admin.cover_remove') }}
+                        </button>
+                    </div>
+                    <noscript>
+                        <select name="cover_id" class="form-select mt-2">
+                            <option value="">{{ __('post.no_cover') }}</option>
+                            {% for m in mediaList|default([]) %}
+                                <option value="{{ m.id }}" {{ currentCover|default(0) == m.id ? 'selected' : '' }}>{{ m.path|split('/')|last }}</option>
+                            {% endfor %}
+                        </select>
+                    </noscript>
                     <div class="form-text">{{ __('admin.post_cover_hint')|raw }}</div>
                 </div>
             </div>
@@ -128,8 +151,10 @@
             <div class="card mb-3">
                 <div class="card-header fw-semibold">{{ __('admin.tags') }}</div>
                 <div class="card-body">
-                    <input type="text" id="tags" name="tags" class="form-control"
-                           value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="php, hleb2, блог">
+                    <div class="position-relative" data-tags-autocomplete data-fetch-url="/admin/tags/suggest">
+                        <input type="text" id="tags" name="tags" class="form-control" autocomplete="off"
+                               value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="php, hleb2, блог">
+                    </div>
                     <div class="form-text">{{ __('admin.post_tags_hint') }}</div>
                 </div>
             </div>
@@ -150,20 +175,49 @@
                 <div class="card mt-3">
                     <div class="card-header fw-semibold">{{ __('post.revisions') }}</div>
                     <div class="card-body">
-                        {% if revisions is not empty %}
+                        {% set autosaveFresh = autosave is not null and autosave.updated_at|date('U') > (post.updated_at|default('now')|date('U')) %}
+                        {% if revisions is not empty or autosaveFresh %}
                             <ul class="list-unstyled small mb-0">
-                                {% for rev in revisions %}
+                                {% if autosaveFresh %}
                                     <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
                                         <span>
+                                            <i class="bi bi-clock-history me-1"></i>{{ autosave.updated_at|date('d.m.Y H:i:s') }}
+                                            <span class="badge text-bg-info ms-1">{{ __('admin.revision_reason_autosave') }}</span>
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-link p-0" data-apply-autosave>
+                                            {{ __('admin.post_autosave_show') }}
+                                        </button>
+                                    </li>
+                                {% endif %}
+                                {% for rev in revisions %}
+                                    <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
+                                        <span class="text-truncate" style="max-width: 60%;">
                                             {{ rev.created_at|date('d.m.Y H:i:s') }}
                                             <span class="text-secondary">· {{ rev.username|default('—')|e('html') }}</span>
+                                            {% if rev.reason == 'restore' %}
+                                                <span class="badge text-bg-secondary ms-1">{{ __('admin.revision_reason_restore') }}</span>
+                                            {% endif %}
+                                            {% if rev.title %}<span class="d-block text-truncate">{{ rev.title|e('html') }}</span>{% endif %}
+                                            <span class="text-secondary">{{ rev.blocks }} {{ __('admin.revision_blocks') }} · {{ (rev.bytes / 1024)|round(1) }} КБ</span>
                                         </span>
-                                        <form method="post"
-                                              action="/admin/posts/{{ post.id }}/revisions/{{ rev.id }}/restore"
-                                              onsubmit="return confirm('{{ __('post.revisions.restore_confirm') }}');">
-                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                            <button type="submit" class="btn btn-sm btn-link p-0">{{ __('post.revisions.restore') }}</button>
-                                        </form>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <button type="button" class="btn btn-sm btn-link p-0"
+                                                    data-revision-preview="/admin/posts/{{ post.id }}/revisions/{{ rev.id }}/preview"
+                                                    data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
+                                                {{ __('admin.revision_view') }}
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-link p-0"
+                                                    data-revision-diff="/admin/posts/{{ post.id }}/revisions/{{ rev.id }}/diff"
+                                                    data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
+                                                {{ __('admin.revision_diff') }}
+                                            </button>
+                                            <form method="post"
+                                                  action="/admin/posts/{{ post.id }}/revisions/{{ rev.id }}/restore"
+                                                  onsubmit="return confirm('{{ __('post.revisions.restore_confirm') }}');">
+                                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                                <button type="submit" class="btn btn-sm btn-link p-0">{{ __('post.revisions.restore') }}</button>
+                                            </form>
+                                        </div>
                                     </li>
                                 {% endfor %}
                             </ul>
@@ -177,6 +231,23 @@
         </div>
     </div>
 </form>
+
+{% include 'admin/parts/media-picker.twig' %}
+
+<div class="modal fade" id="revision-preview" tabindex="-1" aria-labelledby="revision-preview-title" aria-hidden="true"
+     data-error-text="{{ t('admin.revision_view_error') }}">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6" id="revision-preview-title">{{ __('admin.revision_view_title') }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('admin.media_picker_close') }}"></button>
+            </div>
+            <div class="modal-body" id="revision-preview-body" data-loading="{{ t('admin.revision_view_loading') }}">
+                <div class="text-secondary small">{{ __('admin.revision_view_loading') }}</div>
+            </div>
+        </div>
+    </div>
+</div>
 
 {% if post is not null %}
 <form method="post" action="/admin/posts/{{ post.id }}/delete" class="mt-3"
@@ -199,4 +270,8 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
+    <script src="{{ asset('js/media-picker.js') }}?v={{ asset_version('js/media-picker.js') }}"></script>
+    <script src="{{ asset('js/admin-cover.js') }}?v={{ asset_version('js/admin-cover.js') }}"></script>
+    <script src="{{ asset('js/admin-revisions.js') }}?v={{ asset_version('js/admin-revisions.js') }}"></script>
+    <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
 {% endblock %}

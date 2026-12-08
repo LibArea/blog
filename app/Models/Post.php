@@ -489,6 +489,48 @@ final class Post extends Model
     }
 
     /**
+     * Ближайшие отложенные публикации (по дате), для блока на дашборде.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function scheduledUpcoming(int $days = 7, int $limit = 10): array
+    {
+        $days = max(1, min(60, $days));
+        $limit = max(1, min(50, $limit));
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT `id`, `type`, `title`, `slug`, `published_at`
+             FROM `posts`
+             WHERE `status` = 'published' AND `deleted_at` IS NULL
+               AND `published_at` IS NOT NULL AND `published_at` > NOW()
+               AND `published_at` <= DATE_ADD(NOW(), INTERVAL " . $days . " DAY)
+             ORDER BY `published_at` ASC
+             LIMIT " . $limit
+        )->fetchAll();
+
+        return $rows;
+    }
+    /**
+     * Короткий список записей и страниц для выпадающих списков в админке.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function titlesForSelect(int $limit = 100): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT `id`, `title`, `type`, `status`
+             FROM `posts`
+             WHERE `deleted_at` IS NULL
+             ORDER BY `updated_at` DESC, `id` DESC
+             LIMIT " . max(1, min(300, $limit))
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
      * Список постов для админки с поиском и фильтром по статусу.
      *
      * @return array<int, array>
@@ -521,18 +563,21 @@ final class Post extends Model
     /** Счётчики по статусам — для вкладок списка. */
     public static function adminCounts(): array
     {
-        $rows = DB::run(
-            "SELECT `status`, COUNT(*) AS cnt FROM `posts`
-             WHERE `type` = 'post' AND `deleted_at` IS NULL GROUP BY `status`"
-        )->fetchAll();
+        $row = DB::run(
+            "SELECT COUNT(*) AS `all`,
+                    COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
+                    COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
+                    COALESCE(SUM(`status` = 'published' AND `published_at` > NOW()), 0) AS `scheduled`
+             FROM `posts`
+             WHERE `type` = 'post' AND `deleted_at` IS NULL"
+        )->fetch();
 
-        $counts = ['all' => 0, 'published' => 0, 'draft' => 0];
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $counts[(string) $row['status']] = (int) $row['cnt'];
-            $counts['all'] += (int) $row['cnt'];
-        }
-
-        return $counts;
+        return [
+            'all' => (int) ($row['all'] ?? 0),
+            'published' => (int) ($row['published'] ?? 0),
+            'scheduled' => (int) ($row['scheduled'] ?? 0),
+            'draft' => (int) ($row['draft'] ?? 0),
+        ];
     }
 
     /** Массовая смена статуса. Возвращает число изменённых записей. */
@@ -563,9 +608,15 @@ final class Post extends Model
         $where = "WHERE p.`type` = 'post' AND p.`deleted_at` IS NULL";
         $params = [];
 
-        if (in_array($status, ['draft', 'published'], true)) {
+        if ($status === 'scheduled') {
+            $where .= ' AND p.`status` = ? AND p.`published_at` IS NOT NULL AND p.`published_at` > NOW()';
+            $params[] = 'published';
+        } elseif ($status === 'published') {
+            $where .= ' AND p.`status` = ? AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())';
+            $params[] = 'published';
+        } elseif ($status === 'draft') {
             $where .= ' AND p.`status` = ?';
-            $params[] = $status;
+            $params[] = 'draft';
         }
 
         $query = trim($query);
@@ -748,7 +799,7 @@ final class Post extends Model
             ]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     /** Обновить пост. */

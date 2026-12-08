@@ -19,6 +19,7 @@ use App\Services\I18n\TranslatorService;
 use App\Services\Markdown\EditorJsToMarkdown;
 use App\Services\Backup\BackupService;
 use App\Services\Content\ContentAudit;
+use App\Services\EditorJsRenderer;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
@@ -52,7 +53,7 @@ final class AdminController extends Controller
 
         $query = trim((string) $this->request()->get('q')?->asString() ?? '');
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
-        $status = in_array($status, ['all', 'published', 'draft'], true) ? $status : 'all';
+        $status = in_array($status, ['all', 'published', 'scheduled', 'draft'], true) ? $status : 'all';
 
         $posts = Post::adminList($query, $status, $limit, $offset);
         $total = Post::countAdmin($query, $status);
@@ -68,6 +69,7 @@ final class AdminController extends Controller
             'page' => $page,
             'last_page' => max(1, (int) ceil($total / $limit)),
             'hasMore' => count($posts) === $limit,
+            'scheduledUpcoming' => Post::scheduledUpcoming(7, 10),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -103,6 +105,7 @@ final class AdminController extends Controller
         $this->container->hooks()->doAction('post.saved', $id, $data, false);
 
         Session::setFlash('admin', $this->t('admin.post_created'));
+        $this->flashSchedule($data);
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
 
@@ -169,7 +172,7 @@ final class AdminController extends Controller
         // История версий: снимок сохранённого состояния + очистка автосохранения.
         $saved = Post::findForEdit($id);
         if ($saved !== null) {
-            PostRevision::snapshot($id, $saved, (new AuthService())->id());
+            PostRevision::snapshot($id, $saved, (new AuthService())->id(), 'save');
         }
         PostAutosave::clear($id);
 
@@ -178,6 +181,7 @@ final class AdminController extends Controller
         Audit::log('post.update', 'post', $id);
 
         Session::setFlash('admin', $this->t('admin.post_saved'));
+        $this->flashSchedule($data);
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
 
@@ -257,6 +261,97 @@ final class AdminController extends Controller
     /**
      * Восстановить версию поста из истории.
      */
+    /**
+     * Предпросмотр версии: отрендеренный HTML без записи в пост.
+     *
+     * Отдаётся через BinaryResponse, иначе отладочная панель дописывается
+     * в тело и фрагмент ломается.
+     */
+    public function revisionPreview(int $id, int $revisionId): string
+    {
+        $post = Post::findForEdit($id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $createdAt = (string) ($revision['created_at'] ?? '');
+        $title = (string) ($revision['title'] ?? '');
+        $excerpt = trim((string) ($revision['excerpt'] ?? ''));
+        $content = (new EditorJsRenderer())->render((string) ($revision['content_json'] ?? ''));
+
+        $html = '<div class="revision-preview">'
+            . '<div class="text-secondary small mb-2">'
+            . $e($this->t('admin.revision_view_meta', ['datetime' => $createdAt !== '' ? date('d.m.Y H:i:s', strtotime($createdAt)) : '—']))
+            . '</div>'
+            . '<h3 class="h5 mb-2">' . $e($title !== '' ? $title : $this->t('admin.revision_view_untitled')) . '</h3>'
+            . ($excerpt !== '' ? '<p class="text-secondary">' . $e($excerpt) . '</p>' : '')
+            . '<div class="m-content">' . $content . '</div>'
+            . '</div>';
+
+        BinaryResponse::send($html, 'text/html; charset=utf-8', ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Сравнение версии с текущим состоянием поста (HTML для модалки).
+     */
+    public function revisionDiff(int $id, int $revisionId): string
+    {
+        $post = Post::findForEdit($id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $rows = (new \App\Services\RevisionDiff())->compare($revision, $post);
+
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $labels = [
+            'added' => $this->t('admin.diff_added'),
+            'removed' => $this->t('admin.diff_removed'),
+            'changed' => $this->t('admin.diff_changed'),
+        ];
+        $badges = [
+            'added' => 'success',
+            'removed' => 'danger',
+            'changed' => 'warning',
+        ];
+
+        if ($rows === []) {
+            $html = '<div class="alert alert-secondary mb-0">' . $e($this->t('admin.diff_empty')) . '</div>';
+        } else {
+            $html = '<div class="list-group list-group-flush">';
+            foreach ($rows as $row) {
+                $type = (string) $row['type'];
+                $html .= '<div class="list-group-item px-0">'
+                    . '<div class="d-flex justify-content-between align-items-center mb-1">'
+                    . '<strong class="small">' . $e((string) $row['label']) . '</strong>'
+                    . '<span class="badge text-bg-' . ($badges[$type] ?? 'secondary') . '">' . $e($labels[$type] ?? $type) . '</span>'
+                    . '</div>';
+
+                if ((string) $row['from'] !== '') {
+                    $html .= '<div class="small text-danger text-break">− ' . $e((string) $row['from']) . '</div>';
+                }
+                if ((string) $row['to'] !== '') {
+                    $html .= '<div class="small text-success text-break">+ ' . $e((string) $row['to']) . '</div>';
+                }
+
+                $html .= '</div>';
+            }
+            $html .= '</div>';
+        }
+
+        BinaryResponse::send(
+            '<div class="revision-diff">' . $html . '</div>',
+            'text/html; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
     public function restoreRevision(int $id, int $revisionId): void
     {
         if (!$this->validCsrf('/admin/posts/' . $id . '/edit')) {
@@ -272,7 +367,7 @@ final class AdminController extends Controller
         }
 
         // Текущее состояние тоже сохраняем, чтобы восстановление было обратимым.
-        PostRevision::snapshot($id, $post, (new AuthService())->id());
+        PostRevision::snapshot($id, $post, (new AuthService())->id(), 'restore');
         Post::applyRevision($id, $revision);
 
         Audit::log('post.restore_revision', 'post', $id, ['revision' => $revisionId]);
@@ -445,6 +540,48 @@ final class AdminController extends Controller
         Redirect::to('/admin/comments');
     }
 
+    /** Изменить текст комментария. */
+    public function commentUpdate(): void
+    {
+        $status = trim((string) $this->request()->post('status')->asString());
+        $page = max(1, $this->request()->post('page')->asPositiveInt());
+
+        $back = '/admin/comments';
+        if (in_array($status, Comment::STATUSES, true)) {
+            $back .= '?status=' . rawurlencode($status);
+            if ($page > 1) {
+                $back .= '&page=' . $page;
+            }
+        } elseif ($page > 1) {
+            $back .= '?page=' . $page;
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to($back);
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+        $content = trim((string) $this->request()->post('content')->asString());
+
+        if ($id <= 0) {
+            Redirect::to($back);
+        }
+
+        $minLength = Settings::number('comments.min_length', 1, 500);
+        if (mb_strlen($content) < $minLength) {
+            Session::setFlash('admin_error', $this->t('admin.comment_edit_short'));
+            Redirect::to($back);
+        }
+
+        if (Comment::update($id, $content)) {
+            Audit::log('comment.update', 'comment', $id);
+            Session::setFlash('admin', $this->t('admin.comment_edited'));
+        }
+
+        Redirect::to($back);
+    }
+
     /** Удалить комментарий. */
     public function commentDelete(): void
     {
@@ -481,7 +618,67 @@ final class AdminController extends Controller
             'page' => $page,
             'hasMore' => Media::count() > $page * $limit,
             'csrf' => Csrf::token(),
+            'posts' => Post::titlesForSelect(100),
         ]);
+    }
+
+    /**
+     * Страница медиатеки для выбора обложки: JSON с миниатюрами.
+     *
+     * Ответ отдаётся через BinaryResponse: в режиме отладки фреймворк
+     * дописывает панель в тело GET-ответа и JSON перестаёт разбираться.
+     */
+    public function mediaPicker(): string
+    {
+        $tab = (string) ($this->request()->get('tab')?->asString() ?: 'recent');
+        $tab = in_array($tab, ['recent', 'all'], true) ? $tab : 'recent';
+
+        $query = $tab === 'all' ? trim((string) $this->request()->get('q')?->asString()) : '';
+        $requestedPage = (int) $this->request()->get('page')?->asPositiveInt();
+        $page = $tab === 'all' && $requestedPage > 0 ? $requestedPage : 1;
+        $limit = $tab === 'recent' ? 12 : 24;
+
+        if ($tab === 'recent') {
+            $rows = Media::all($limit);
+            $total = count($rows);
+            $pages = 1;
+        } else {
+            $rows = Media::search($query, $limit, ($page - 1) * $limit);
+            $total = Media::countSearch($query);
+            $pages = max(1, (int) ceil($total / $limit));
+        }
+
+        $items = [];
+
+        foreach ($rows as $media) {
+            $path = (string) ($media['path'] ?? '');
+            if ($path === '') {
+                continue;
+            }
+
+            $items[] = [
+                'id' => (int) $media['id'],
+                'path' => $path,
+                'name' => basename($path),
+                'alt' => (string) ($media['alt'] ?? ''),
+                'thumb' => \App\Services\Images\ImageProcessor::variantPath($path, 480),
+                'url' => '/' . ltrim($path, '/'),
+                'width' => (int) ($media['width'] ?? 0),
+                'height' => (int) ($media['height'] ?? 0),
+            ];
+        }
+
+        $json = $this->json([
+            'items' => $items,
+            'tab' => $tab,
+            'page' => $page,
+            'pages' => $pages,
+            'total' => $total,
+            'csrf' => Csrf::token(),
+            'upload_url' => '/admin/media/upload',
+        ]);
+
+        BinaryResponse::send($json, 'application/json; charset=utf-8', ['Cache-Control' => 'no-store']);
     }
 
     /**
@@ -556,9 +753,91 @@ final class AdminController extends Controller
         Redirect::to('/admin/media');
     }
 
-    /**
-     * Журнал действий в админке.
-     */
+    /** Обновить alt-текст медиафайла. */
+    public function updateMediaAlt(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/media');
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+        $alt = (string) $this->request()->post('alt')->asString();
+
+        if ($id > 0 && Media::updateAlt($id, $alt)) {
+            Audit::log('media.alt', 'media', $id);
+            Session::setFlash('admin', $this->t('admin.media_alt_saved'));
+        }
+
+        Redirect::to('/admin/media');
+    }
+
+    /** Удалить несколько медиафайлов сразу (используемые пропускаются). */
+    public function bulkDeleteMedia(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/media');
+        }
+
+        $raw = $this->request()->post('ids')->value();
+        $ids = is_array($raw) ? array_values(array_unique(array_map('intval', $raw))) : [];
+        $ids = array_values(array_filter($ids, static fn (int $id): bool => $id > 0));
+
+        $deleted = 0;
+        $skipped = 0;
+
+        foreach (array_slice($ids, 0, 200) as $id) {
+            $item = Media::find($id);
+            if ($item === null) {
+                continue;
+            }
+            if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
+                $skipped++;
+                continue;
+            }
+            \App\Services\Images\ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
+            Media::delete($id);
+            $deleted++;
+        }
+
+        if ($deleted > 0) {
+            Audit::log('media.bulk_delete', 'media', 0, ['deleted' => $deleted, 'skipped' => $skipped]);
+            Session::setFlash('admin', $this->t('admin.media_bulk_deleted', ['count' => $deleted]));
+        }
+
+        if ($skipped > 0) {
+            Session::setFlash('admin_error', $this->t('admin.media_bulk_skipped', ['count' => $skipped]));
+        }
+
+        Redirect::to('/admin/media');
+    }
+
+    /** Назначить медиафайл обложкой записи. */
+    public function setMediaCover(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/media');
+        }
+
+        $mediaId = $this->request()->post('media_id')->asPositiveInt();
+        $postId = $this->request()->post('post_id')->asPositiveInt();
+
+        $media = $mediaId > 0 ? Media::find($mediaId) : null;
+        $post = $postId > 0 ? Post::findById($postId) : null;
+
+        if ($media === null || $post === null) {
+            Session::setFlash('admin_error', $this->t('error.404.title'));
+            Redirect::to('/admin/media');
+        }
+
+        DB::run("UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW() WHERE `id` = ?", [$mediaId, $postId]);
+        Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
+
+        Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));
+        Redirect::to('/admin/media');
+    }
     /**
      * Состояние сайта: проверки готовности к работе в интернете.
      */
@@ -1069,7 +1348,7 @@ final class AdminController extends Controller
             'seo_description' => null,
             'in_sitemap' => $this->request()->post('in_sitemap')->asString() === '1' ? 1 : 0,
             'status' => $status,
-            'published_at' => $status === 'published' ? date('Y-m-d H:i:s') : null,
+            'published_at' => $this->publishedAtFromRequest($status),
         ];
     }
     /** Экспорт записи в Markdown (GET). */
@@ -1269,6 +1548,29 @@ final class AdminController extends Controller
         return $this->termIndex(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tags_title'), '/tag');
     }
 
+    /**
+     * Подсказки тегов для поля ввода (JSON).
+     */
+    public function tagsSuggest(): string
+    {
+        $query = trim((string) $this->request()->get('q')?->asString());
+
+        $items = [];
+        foreach (Taxonomy::suggestTags($query, 8) as $row) {
+            $items[] = [
+                'name' => (string) $row['name'],
+                'slug' => (string) $row['slug'],
+                'count' => (int) $row['cnt'],
+            ];
+        }
+
+        BinaryResponse::send(
+            $this->json(['items' => $items]),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
     /** Форма создания тега. */
     public function tagCreate(): string
     {
@@ -1440,9 +1742,50 @@ final class AdminController extends Controller
             return null;
         }
 
-        return $value;
+        // Нормализуем блоки до сохранения: неизвестные типы, опасные ссылки
+        // и служебные поля в базу не попадают.
+        return (new \App\Services\Content\EditorJsSanitizer())->sanitize($value);
     }
 
+    /**
+     * Дата публикации из формы: пустое значение при статусе «published» —
+     * публикация сейчас; будущая дата — запись в расписании.
+     */
+    private function publishedAtFromRequest(string $status): ?string
+    {
+        if ($status !== 'published') {
+            return null;
+        }
+
+        $input = trim((string) $this->request()->post('published_at')->asString());
+        if ($input === '') {
+            return date('Y-m-d H:i:s');
+        }
+
+        $timestamp = strtotime($input);
+
+        return $timestamp === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $timestamp);
+    }
+    /**
+     * Подсказка после сохранения, если публикация отложена на будущую дату.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function flashSchedule(array $data): void
+    {
+        if (($data['status'] ?? '') !== 'published' || empty($data['published_at'])) {
+            return;
+        }
+
+        $timestamp = strtotime((string) $data['published_at']);
+        if ($timestamp === false || $timestamp <= time()) {
+            return;
+        }
+
+        Session::setFlash('admin', $this->t('admin.post_scheduled_flash', [
+            'datetime' => date('d.m.Y H:i', $timestamp),
+        ]));
+    }
     private function validatePostData(?int $id = null): array
     {
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
@@ -1467,14 +1810,7 @@ final class AdminController extends Controller
         $slug = Post::uniqueSlug($slug !== '' ? $slug : $title, $id);
 
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
-        // Дата публикации: если не задана и статус "published" — публикация сейчас.
-        $publishedInput = isset($_POST['published_at']) ? trim((string) $_POST['published_at']) : '';
-        $publishedAt = null;
-        if ($publishedInput !== '') {
-            $publishedAt = $publishedInput;
-        } elseif ($status === 'published') {
-            $publishedAt = date('Y-m-d H:i:s');
-        }
+        $publishedAt = $this->publishedAtFromRequest($status);
 
         // Список тегов: строки через запятую.
         $tags = $tagsRaw === '' ? [] : array_values(array_filter(array_map(

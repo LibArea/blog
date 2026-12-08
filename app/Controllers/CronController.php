@@ -26,17 +26,21 @@ final class CronController extends Controller
         $maintenance = new Maintenance();
 
         if (!$maintenance->checkToken($token)) {
-            $this->response()->setStatus(404);
+            http_response_code(404);
 
-            return (string) json_encode(['ok' => false], JSON_UNESCAPED_SLASHES);
+            \App\Services\Http\BinaryResponse::send(
+                (string) json_encode(['ok' => false], JSON_UNESCAPED_SLASHES),
+                'application/json; charset=utf-8'
+            );
         }
 
         $report = $maintenance->run(true);
         $maintenance->touch();
 
-        return (string) json_encode(
-            ['ok' => true, 'report' => $report],
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        \App\Services\Http\BinaryResponse::send(
+            (string) json_encode(['ok' => true, 'report' => $report], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
         );
     }
 }

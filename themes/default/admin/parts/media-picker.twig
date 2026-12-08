@@ -1,0 +1,46 @@
+<div class="modal fade" id="media-picker" tabindex="-1" aria-labelledby="media-picker-title" aria-hidden="true"
+     data-fetch-url="/admin/media/picker" data-upload-url="/admin/media/upload" data-csrf="{{ csrf_token() }}">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6" id="media-picker-title">{{ __('admin.media_picker_title') }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('admin.media_picker_close') }}"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+                    <ul class="nav nav-pills gap-1" role="tablist">
+                        <li class="nav-item">
+                            <button type="button" class="nav-link active" data-picker-tab="recent">{{ __('admin.media_tab_recent') }}</button>
+                        </li>
+                        <li class="nav-item">
+                            <button type="button" class="nav-link bg-body-secondary" data-picker-tab="all">{{ __('admin.media_tab_all') }}</button>
+                        </li>
+                    </ul>
+                    <label class="btn btn-sm btn-outline-primary mb-0">
+                        <i class="bi bi-upload me-1"></i>{{ __('admin.media_upload_here') }}
+                        <input type="file" accept="image/*" data-picker-upload hidden>
+                    </label>
+                </div>
+                <div class="input-group mb-3 d-none" data-picker-search-wrap>
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="search" class="form-control" data-picker-search autocomplete="off"
+                           placeholder="{{ __('admin.media_picker_search') }}" aria-label="{{ __('admin.media_picker_search') }}">
+                </div>
+                <div class="media-picker-grid" data-picker-grid role="list"></div>
+                <div class="text-secondary small mt-3 d-none" data-picker-empty>{{ __('admin.media_picker_empty') }}</div>
+                <div class="text-secondary small mt-3 d-none" data-picker-status></div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-link px-0 d-none" data-picker-none>{{ __('admin.media_picker_none') }}</button>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="text-secondary small" data-picker-counter></span>
+                    <div class="btn-group">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-picker-prev disabled>{{ __('admin.media_picker_prev') }}</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-picker-next disabled>{{ __('admin.media_picker_next') }}</button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary d-none" data-picker-add>{{ __('admin.media_picker_add') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

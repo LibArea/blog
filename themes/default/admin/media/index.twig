@@ -15,24 +15,60 @@
 </form>
 
 {% if media %}
+    <form method="post" action="/admin/media/bulk-delete" id="media-bulk" class="d-flex flex-wrap gap-2 align-items-center mb-3"
+          onsubmit="return confirm('{{ __('admin.media_delete') }}');">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+        <label class="form-check-label small text-secondary" for="media-select-all">
+            <input class="form-check-input me-1" type="checkbox" id="media-select-all"> {{ __('admin.media_select_all') }}
+        </label>
+        <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('admin.media_bulk_delete') }}</button>
+    </form>
+
     <div class="row g-3">
         {% for m in media %}
             <div class="col-6 col-md-4 col-lg-3">
-                <div class="card media-tile h-100">
+                <div class="card media-tile h-100 position-relative">
+                    <input class="form-check-input media-select position-absolute top-0 start-0 m-2" type="checkbox"
+                           name="ids[]" value="{{ m.id }}" form="media-bulk" aria-label="{{ __('admin.select_post') }}">
                     <a href="/{{ m.path|e('html') }}" target="_blank" rel="noopener">
                         <img src="{{ image_path(m.path|e('html'), 480) }}" alt="{{ m.alt|default('')|e('html') }}" loading="lazy" decoding="async">
                     </a>
-                    <div class="card-body p-2 d-flex justify-content-between align-items-center gap-2">
-                        <span class="text-secondary small text-truncate" title="{{ m.path|e('html') }}">
+                    <div class="card-body p-2">
+                        <div class="text-secondary small text-truncate mb-2" title="{{ m.path|e('html') }}">
                             {{ m.path|split('/')|last }}
                             {% if m.width and m.height %}<span class="d-block">{{ m.width }}×{{ m.height }}{% if m.bytes %} · {{ (m.bytes / 1024)|round }} КБ{% endif %}</span>{% endif %}
-                        </span>
-                        <form method="post" action="/admin/media/delete" class="d-inline"
-                              onsubmit="return confirm('{{ __('admin.media_delete') }}');">
+                        </div>
+
+                        <form method="post" action="/admin/media/alt" class="d-flex gap-1 mb-2">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <input type="hidden" name="id" value="{{ m.id }}">
-                            <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}"><i class="bi bi-trash"></i></button>
+                            <input type="text" name="alt" class="form-control form-control-sm" maxlength="255"
+                                   value="{{ m.alt|default('')|e('html') }}" placeholder="{{ __('admin.media_alt') }}"
+                                   aria-label="{{ __('admin.media_alt') }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('admin.media_alt_save') }}">
+                                <i class="bi bi-check2"></i>
+                            </button>
                         </form>
+
+                        <div class="d-flex flex-wrap gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="/{{ m.path|e('html') }}"
+                                    title="{{ __('admin.media_copy_path') }}"><i class="bi bi-link-45deg"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-copy="{{ absolute_url('/' ~ m.path)|e('html') }}"
+                                    title="{{ __('admin.media_copy_url') }}"><i class="bi bi-globe2"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-copy-md="{{ ('![' ~ (m.alt|default('')) ~ '](/' ~ m.path ~ ')')|e('html') }}"
+                                    title="{{ __('admin.media_copy_md') }}"><i class="bi bi-markdown"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-cover-id="{{ m.id }}" data-bs-toggle="modal" data-bs-target="#media-cover"
+                                    title="{{ __('admin.media_make_cover') }}"><i class="bi bi-image"></i></button>
+                            <form method="post" action="/admin/media/delete" class="d-inline"
+                                  onsubmit="return confirm('{{ __('admin.media_delete') }}');">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ m.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ __('admin.delete') }}"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -48,6 +84,30 @@
             </ul>
         </nav>
     {% endif %}
+
+    <div class="modal fade" id="media-cover" tabindex="-1" aria-labelledby="media-cover-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" action="/admin/media/cover">
+                <div class="modal-header">
+                    <h2 class="modal-title h6" id="media-cover-title">{{ __('admin.media_make_cover') }}</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('admin.media_picker_close') }}"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                    <input type="hidden" name="media_id" id="media-cover-id" value="">
+                    <label class="form-label" for="media-cover-post">{{ __('admin.media_cover_choose_post') }}</label>
+                    <select class="form-select" id="media-cover-post" name="post_id" required>
+                        {% for p in posts|default([]) %}
+                            <option value="{{ p.id }}">{{ p.type == 'page' ? '— ' : '' }}{{ p.title|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">{{ __('admin.media_cover_apply') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
 {% else %}
     <div class="alert alert-secondary">{{ __('admin.media_empty') }}</div>
 {% endif %}

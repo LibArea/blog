@@ -7,6 +7,88 @@
         return el ? el.value : '';
     }
 
+    /* Блок «Галерея»: несколько изображений из медиатеки. */
+    class GalleryTool {
+        static get toolbox() {
+            return {
+                title: 'Галерея',
+                icon: '<svg width="17" height="15" viewBox="0 0 17 15" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="5.5" r="1.4" fill="currentColor"/><path d="M2 12l4-4 3 3 2-2 4 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            };
+        }
+
+        constructor({ data }) {
+            this.data = data && Array.isArray(data.images) ? { images: data.images } : { images: [] };
+        }
+
+        render() {
+            var self = this;
+            var wrap = document.createElement('div');
+            wrap.className = 'cdx-gallery';
+
+            var grid = document.createElement('div');
+            grid.className = 'cdx-gallery-grid';
+
+            function repaint() {
+                grid.textContent = '';
+                self.data.images.forEach(function (image) {
+                    var figure = document.createElement('figure');
+                    figure.className = 'cdx-gallery-item';
+
+                    var img = document.createElement('img');
+                    img.src = image.url;
+                    img.alt = image.alt || '';
+                    img.loading = 'lazy';
+
+                    var remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'cdx-gallery-remove';
+                    remove.setAttribute('aria-label', 'Убрать');
+                    remove.textContent = '×';
+                    remove.addEventListener('click', function () {
+                        self.data.images = self.data.images.filter(function (item) {
+                            return item !== image;
+                        });
+                        repaint();
+                    });
+
+                    figure.appendChild(img);
+                    figure.appendChild(remove);
+                    grid.appendChild(figure);
+                });
+            }
+
+            repaint();
+
+            var pick = document.createElement('button');
+            pick.type = 'button';
+            pick.className = 'btn btn-sm btn-outline-secondary mt-2';
+            pick.textContent = self.data.images.length ? 'Изменить набор' : 'Выбрать изображения';
+            pick.addEventListener('click', function () {
+                if (!window.MediaPicker) {
+                    return;
+                }
+                window.MediaPicker.open({
+                    mode: 'multiple',
+                    reset: true,
+                    onSelect: function (items) {
+                        self.data.images = items.map(function (item) {
+                            return { url: item.url, alt: item.alt || '' };
+                        });
+                        repaint();
+                    }
+                });
+            });
+
+            wrap.appendChild(grid);
+            wrap.appendChild(pick);
+
+            return wrap;
+        }
+
+        save() {
+            return { images: this.data.images };
+        }
+    }
     function init() {
         if (typeof EditorJS === 'undefined') {
             return;
@@ -42,7 +124,8 @@
                 code: { class: CodeTool },
                 checklist: { class: Checklist, inlineToolbar: true },
                 table: { class: Table, inlineToolbar: true },
-                delimiter: { class: Delimiter }
+                delimiter: { class: Delimiter },
+                gallery: { class: GalleryTool }
             },
             data: initialData,
             onChange: function () {
@@ -109,6 +192,45 @@
             });
         }
 
+        var insertMedia = document.getElementById('editor-insert-media');
+        if (insertMedia && window.MediaPicker) {
+            insertMedia.addEventListener('click', function () {
+                window.MediaPicker.open({
+                    mode: 'single',
+                    reset: true,
+                    onSelect: function (items) {
+                        var item = items && items[0];
+                        if (!item) {
+                            return;
+                        }
+                        editor.blocks.insert('image', {
+                            file: { url: item.url },
+                            caption: item.alt || ''
+                        });
+                    }
+                });
+            });
+        }
+
+        var insertGallery = document.getElementById('editor-insert-gallery');
+        if (insertGallery && window.MediaPicker) {
+            insertGallery.addEventListener('click', function () {
+                window.MediaPicker.open({
+                    mode: 'multiple',
+                    reset: true,
+                    onSelect: function (items) {
+                        if (!items || !items.length) {
+                            return;
+                        }
+                        editor.blocks.insert('gallery', {
+                            images: items.map(function (item) {
+                                return { url: item.url, alt: item.alt || '' };
+                            })
+                        });
+                    }
+                });
+            });
+        }
         initAutosave(editor, form, jsonField, token);
         initAutosaveBanner(editor);
     }

@@ -23,7 +23,7 @@ final class PostRevision extends Model
      * Дубликаты подряд не пишутся: если контент и заголовок не изменились с прошлой
      * версии, новая запись не создаётся.
      */
-    public static function snapshot(int $postId, array $post, ?int $userId): void
+    public static function snapshot(int $postId, array $post, ?int $userId, string $reason = 'save'): void
     {
         $last = DB::run(
             'SELECT `title`, `content_json` FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1',
@@ -39,11 +39,13 @@ final class PostRevision extends Model
             return;
         }
 
+        $reason = in_array($reason, ['save', 'restore', 'autosave'], true) ? $reason : 'save';
+
         DB::run(
             'INSERT INTO `' . self::TABLE . '`
                 (`post_id`, `title`, `excerpt`, `content_json`,
-                 `seo_title`, `seo_description`, `created_by`, `created_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+                 `seo_title`, `seo_description`, `created_by`, `reason`, `created_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [
                 $postId,
                 $title,
@@ -52,6 +54,7 @@ final class PostRevision extends Model
                 $post['seo_title'] ?? null,
                 $post['seo_description'] ?? null,
                 $userId,
+                $reason,
             ]
         );
 
@@ -62,7 +65,7 @@ final class PostRevision extends Model
     public static function forPost(int $postId, int $limit = self::KEEP): array
     {
         $rows = DB::run(
-            'SELECT r.`id`, r.`title`, r.`created_at`, u.`username`
+            'SELECT r.`id`, r.`title`, r.`content_json`, r.`reason`, r.`created_at`, u.`username`
              FROM `' . self::TABLE . '` r
              LEFT JOIN `users` u ON u.`id` = r.`created_by`
              WHERE r.`post_id` = ?
@@ -71,7 +74,21 @@ final class PostRevision extends Model
             [$postId, $limit]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        foreach ($rows as &$row) {
+            $raw = (string) ($row['content_json'] ?? '');
+            $data = json_decode($raw, true);
+            $row['blocks'] = is_array($data) && isset($data['blocks']) && is_array($data['blocks'])
+                ? count($data['blocks'])
+                : 0;
+            $row['bytes'] = strlen($raw);
+        }
+        unset($row);
+
+        return $rows;
     }
 
     public static function find(int $id): ?array

@@ -8,12 +8,30 @@
     {{ __('admin.posts_hint') }}
 </p>
 
+{% if scheduledUpcoming is not empty %}
+    <div class="card mb-3">
+        <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+            <span>{{ __('admin.scheduled_upcoming') }}</span>
+            <a href="/admin?status=scheduled" class="small link-secondary text-decoration-none">{{ __('admin.scheduled_all') }}</a>
+        </div>
+        <ul class="list-unstyled small mb-0 px-3 py-2">
+            {% for item in scheduledUpcoming %}
+                <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
+                    <a href="/admin/posts/{{ item.id }}/edit" class="text-decoration-none">{{ item.title|e('html') }}</a>
+                    <span class="text-secondary text-nowrap">{{ item.published_at|date('d.m.Y H:i') }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
     <ul class="nav nav-pills flex-wrap gap-1">
         <li class="nav-item"><a class="nav-link {{ status == 'all' ? 'active' : 'bg-body-secondary' }}"
                                 href="/admin{% if query %}?q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'published' ? 'active' : 'bg-body-secondary' }}"
                                 href="/admin?status=published{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
+        <li class="nav-item"><a class="nav-link {{ status == 'scheduled' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin?status=scheduled{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_scheduled', {count: counts.scheduled|default(0)}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'draft' ? 'active' : 'bg-body-secondary' }}"
                                 href="/admin?status=draft{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
     </ul>

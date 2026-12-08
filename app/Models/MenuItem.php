@@ -87,7 +87,7 @@ final class MenuItem extends Model
             [self::MENU, $label, $url, $next, $active ? 1 : 0]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS id")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     public static function update(int $id, string $label, string $url, bool $active): void

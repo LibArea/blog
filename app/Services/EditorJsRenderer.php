@@ -198,6 +198,39 @@ final class EditorJsRenderer
                     . ' alt="' . $caption . '" loading="lazy" decoding="async">'
                     . ($caption !== '' ? '<figcaption>' . $caption . '</figcaption>' : '') . '</figure>';
 
+            case 'gallery':
+                $images = [];
+                foreach ((array) ($d['images'] ?? []) as $image) {
+                    if (!is_array($image)) {
+                        continue;
+                    }
+                    $url = $this->cleanUrl((string) ($image['url'] ?? $image['file']['url'] ?? ''));
+                    if ($url === '') {
+                        continue;
+                    }
+                    $images[] = [
+                        'url' => $url,
+                        'alt' => $this->t(trim((string) ($image['alt'] ?? ''))),
+                    ];
+                }
+
+                if ($images === []) {
+                    return null;
+                }
+
+                $html = '<div class="m-gallery' . (count($images) > 1 ? ' m-gallery-grid' : '') . '">';
+                foreach (array_slice($images, 0, 24) as $image) {
+                    $src = ImageProcessor::variantPath($image['url'], 640);
+                    $srcset = ImageProcessor::srcset($image['url']);
+
+                    $html .= '<figure class="m-gallery-item"><img src="' . $src . '"'
+                        . ($srcset !== '' ? ' srcset="' . $srcset . '" sizes="(max-width: 767px) 100vw, 320px"' : '')
+                        . ' alt="' . $image['alt'] . '" loading="lazy" decoding="async">'
+                        . ($image['alt'] !== '' ? '<figcaption>' . $image['alt'] . '</figcaption>' : '')
+                        . '</figure>';
+                }
+
+                return $html . '</div>';
             case 'linkTool':
             case 'link':
                 $url = $this->cleanUrl((string) ($d['link'] ?? $d['url'] ?? ''));

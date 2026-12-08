@@ -31,7 +31,7 @@ final class Media extends Model
             ]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     /** Все медиа (для библиотеки), новые сверху. */
@@ -50,6 +50,49 @@ final class Media extends Model
         return (int) DB::run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
     }
 
+    /**
+     * Поиск по имени файла и alt — для выбора обложки.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function search(?string $query, int $limit = 24, int $offset = 0): array
+    {
+        [$where, $params] = self::searchWhere($query);
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT * FROM `" . self::TABLE . "`" . $where . " ORDER BY `id` DESC LIMIT ? OFFSET ?",
+            [...$params, $limit, $offset]
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    public static function countSearch(?string $query): int
+    {
+        [$where, $params] = self::searchWhere($query);
+
+        return (int) DB::run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
+    }
+
+    /**
+     * @return array{0: string, 1: array<int, string>}
+     */
+    private static function searchWhere(?string $query): array
+    {
+        $query = trim((string) $query);
+        if ($query === '') {
+            return ['', []];
+        }
+
+        $like = '%' . addcslashes($query, "\\%_") . '%';
+
+        return [
+            " WHERE (`path` LIKE ? ESCAPE '\\\\' OR `alt` LIKE ? ESCAPE '\\\\')",
+            [$like, $like],
+        ];
+    }
+
     public static function find(int $id): ?array
     {
         $row = DB::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
@@ -60,6 +103,21 @@ final class Media extends Model
     public static function delete(int $id): void
     {
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+    }
+
+    /** Обновить alt-текст файла. */
+    public static function updateAlt(int $id, ?string $alt): bool
+    {
+        if ($id <= 0) {
+            return false;
+        }
+
+        $alt = trim((string) $alt);
+        $alt = $alt === '' ? null : mb_substr($alt, 0, 255);
+
+        DB::run("UPDATE `" . self::TABLE . "` SET `alt` = ? WHERE `id` = ?", [$alt, $id]);
+
+        return true;
     }
 
     /**

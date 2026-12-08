@@ -20,9 +20,13 @@ $args = $argv;
 array_shift($args);
 $keepDev = in_array('--keep-dev', $args, true);
 $out = null;
+$versionArg = null;
 foreach ($args as $arg) {
     if (str_starts_with($arg, '--out=')) {
         $out = substr($arg, 6);
+    }
+    if (str_starts_with($arg, '--version=')) {
+        $versionArg = substr($arg, 10);
     }
 }
 
@@ -31,7 +35,10 @@ if (!class_exists(ZipArchive::class)) {
     exit(1);
 }
 
-$version = trim((string) @shell_exec('git describe --tags --always 2>NUL'));
+$version = trim($versionArg);
+if ($version === '') {
+    $version = trim((string) @shell_exec('git describe --tags --always 2>NUL'));
+}
 if ($version === '' || str_starts_with($version, 'fatal')) {
     $version = date('Y.m.d');
 }

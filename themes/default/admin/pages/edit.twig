@@ -13,7 +13,7 @@
 <form id="post-form" method="post" action="{{ page is null ? '/admin/pages' : '/admin/pages/' ~ page.id }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="content_json" id="content-json" value="">
-    <script type="application/json" id="initial-content">{{ page.content_json|default('{"time":0,"blocks":[]}')|raw }}</script>
+    <script type="application/json" id="initial-content">{{ page.content_json|default('{"time":0,"blocks":[]}')|json_script }}</script>
 
     <div class="row g-3">
         <div class="col-lg-8">
@@ -41,6 +41,11 @@
                         <option value="published" {{ page is null or page.status == 'published' ? 'selected' : '' }}>{{ __('admin.status_published') }}</option>
                         <option value="draft" {{ page is not null and page.status == 'draft' ? 'selected' : '' }}>{{ __('admin.status_draft') }}</option>
                     </select>
+
+                    <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
+                    <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-1"
+                           value="{{ page is not null and page.published_at ? page.published_at|date('Y-m-d\TH:i') : '' }}">
+                    <div class="form-text mb-3">{{ __('admin.page_publish_hint') }}</div>
 
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" role="switch" id="in_sitemap" name="in_sitemap" value="1"

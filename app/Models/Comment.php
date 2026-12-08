@@ -23,6 +23,9 @@ final class Comment extends Model
 
     public const STATUSES = [self::STATUS_PENDING, self::STATUS_APPROVED, self::STATUS_SPAM];
 
+    /** Предельная длина текста комментария. */
+    public const MAX_LENGTH = 5000;
+
     /** Одобренные комментарии поста (плоский список, по времени). */
     public static function approvedForPost(int $postId): array
     {
@@ -91,28 +94,25 @@ final class Comment extends Model
 
     /**
      * Глубина комментария: у корневого — 1, у ответа — на единицу больше.
+     *
+     * Один рекурсивный запрос вместо запроса на каждый уровень.
      */
     public static function depth(int $id): int
     {
-        $depth = 1;
-        $guard = 0;
-        $cursor = $id;
+        $depth = (int) DB::run(
+            "WITH RECURSIVE `chain` AS (
+                SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
+                UNION ALL
+                SELECT c.`id`, c.`parent_id`, `chain`.`depth` + 1
+                FROM `" . self::TABLE . "` c
+                JOIN `chain` ON c.`id` = `chain`.`parent_id`
+                WHERE `chain`.`depth` < 100
+            )
+            SELECT MAX(`depth`) FROM `chain`",
+            [$id]
+        )->fetchColumn();
 
-        while ($guard++ < 50) {
-            $row = DB::run(
-                "SELECT `parent_id` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
-                [$cursor]
-            )->fetch();
-
-            $parent = is_array($row) ? ($row['parent_id'] ?? null) : null;
-            if ($parent === null) {
-                break;
-            }
-            $depth++;
-            $cursor = (int) $parent;
-        }
-
-        return $depth;
+        return max(1, $depth);
     }
 
     /**
@@ -124,23 +124,20 @@ final class Comment extends Model
             return null;
         }
 
-        $current = $id;
-        $depth = self::depth($id);
+        $found = DB::run(
+            "WITH RECURSIVE `chain` AS (
+                SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
+                UNION ALL
+                SELECT c.`id`, c.`parent_id`, `chain`.`depth` + 1
+                FROM `" . self::TABLE . "` c
+                JOIN `chain` ON c.`id` = `chain`.`parent_id`
+                WHERE `chain`.`depth` < 100
+            )
+            SELECT `id` FROM `chain` WHERE `depth` = ? LIMIT 1",
+            [$id, $targetDepth]
+        )->fetchColumn();
 
-        while ($depth > $targetDepth) {
-            $row = DB::run(
-                "SELECT `parent_id` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
-                [$current]
-            )->fetch();
-
-            if (!is_array($row) || $row['parent_id'] === null) {
-                return null;
-            }
-            $current = (int) $row['parent_id'];
-            $depth--;
-        }
-
-        return $depth === $targetDepth ? $current : null;
+        return $found === false || $found === null ? null : (int) $found;
     }
 
     /** Создать комментарий, возвращает id. */
@@ -163,7 +160,7 @@ final class Comment extends Model
             ]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     /** Комментарии для админки (с заголовком поста), опционально по статусу. */
@@ -233,6 +230,23 @@ final class Comment extends Model
     {
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `parent_id` = ?", [$id]);
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+    }
+
+    /** Изменить текст комментария. */
+    public static function update(int $id, string $content): bool
+    {
+        $content = mb_substr(trim($content), 0, self::MAX_LENGTH);
+
+        if ($id <= 0 || $content === '') {
+            return false;
+        }
+
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `content` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$content, $id]
+        );
+
+        return true;
     }
 
     /** Количество комментариев поста (одобренных). */

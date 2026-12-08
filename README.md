@@ -101,7 +101,12 @@ The administrator is created in the setup wizard — you choose the login and pa
 - Public site: home page with post cards (the card shows the post cover or, if absent, the
   first image from the post body), posts (EditorJS), search, archive, categories, tags, comments.
 - Comments: threaded, with moderation (pending → approved) and a honeypot anti-spam field.
-- Admin panel: posts (CRUD), comments (moderation), categories and tags (CRUD), media (upload), site settings, plugins.
+- Admin panel: posts (CRUD), comments (moderation and text editing), categories and tags (CRUD, tag suggestions
+  with usage counts), media library (alt, link copying, bulk delete), site settings, plugins.
+- Media: shared picker with “Recent”/“All files” tabs, search and in-window upload; cover picking, inserting an
+  existing image into a post, gallery block.
+- Publishing: drafts, scheduled publishing (by `published_at`), “Scheduled this week” block on the dashboard.
+- Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
   with a `plugin.json` manifest and are toggled in `/admin/plugins`.
 - Security: strict session cookies (HttpOnly, SameSite=Lax, Secure in production), CSP,

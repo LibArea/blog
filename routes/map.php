@@ -68,6 +68,8 @@ Route::toGroup()
     Route::post('/posts/bulk', null)->controller(AdminController::class, 'bulk');
     Route::post('/posts/{id}', null)->controller(AdminController::class, 'update');
     Route::post('/posts/{id}/autosave', null)->controller(AdminController::class, 'autosave');
+    Route::get('/posts/{id}/revisions/{revisionId}/preview', null)->controller(AdminController::class, 'revisionPreview');
+    Route::get('/posts/{id}/revisions/{revisionId}/diff', null)->controller(AdminController::class, 'revisionDiff');
     Route::post('/posts/{id}/revisions/{revisionId}/restore', null)->controller(AdminController::class, 'restoreRevision');
     Route::post('/posts/{id}/delete', null)->controller(AdminController::class, 'destroy');
     Route::get('/posts/{id}/markdown', null)->controller(AdminController::class, 'exportMarkdown');
@@ -85,11 +87,16 @@ Route::toGroup()
 
     Route::get('/comments', null)->controller(AdminController::class, 'comments');
     Route::post('/comments/status', null)->controller(AdminController::class, 'commentStatus');
+    Route::post('/comments/update', null)->controller(AdminController::class, 'commentUpdate');
     Route::post('/comments/delete', null)->controller(AdminController::class, 'commentDelete');
 
     Route::get('/media', null)->controller(AdminController::class, 'media');
+    Route::get('/media/picker', null)->controller(AdminController::class, 'mediaPicker');
     Route::post('/media/upload', null)->controller(AdminController::class, 'uploadMedia');
     Route::post('/media/delete', null)->controller(AdminController::class, 'deleteMedia');
+    Route::post('/media/bulk-delete', null)->controller(AdminController::class, 'bulkDeleteMedia');
+    Route::post('/media/alt', null)->controller(AdminController::class, 'updateMediaAlt');
+    Route::post('/media/cover', null)->controller(AdminController::class, 'setMediaCover');
 
     Route::get('/settings', null)->controller(AdminController::class, 'settingsPage');
     Route::post('/settings', null)->controller(AdminController::class, 'saveSettings');
@@ -108,6 +115,7 @@ Route::toGroup()
     Route::post('/categories/{id}/delete', null)->controller(AdminController::class, 'categoryDelete');
 
     Route::get('/tags', null)->controller(AdminController::class, 'tags');
+    Route::get('/tags/suggest', null)->controller(AdminController::class, 'tagsSuggest');
     Route::get('/tags/create', null)->controller(AdminController::class, 'tagCreate');
     Route::post('/tags', null)->controller(AdminController::class, 'tagStore');
     Route::get('/tags/{id}/edit', null)->controller(AdminController::class, 'tagEdit');

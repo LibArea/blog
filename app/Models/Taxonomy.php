@@ -101,6 +101,41 @@ final class Taxonomy extends Model
         return is_array($rows) ? $rows : [];
     }
 
+    /**
+     * Подсказки тегов для поля ввода: существующие метки по вхождению строки.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function suggestTags(string $query, int $limit = 8): array
+    {
+        $query = trim($query);
+        if ($query === '') {
+            return [];
+        }
+
+        $like = '%' . addcslashes($query, "\\%_") . '%';
+        $limit = max(1, min(20, $limit));
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT t.`id`, t.`name`, t.`slug`, COUNT(p.`id`) AS `cnt`
+             FROM `" . self::TAXONOMY . "` t
+             LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
+             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+                AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                AND p.`deleted_at` IS NULL
+             WHERE t.`taxonomy` = ?
+               AND (t.`name` LIKE ? ESCAPE '\\\\' OR t.`slug` LIKE ? ESCAPE '\\\\')
+             GROUP BY t.`id`, t.`name`, t.`slug`
+             ORDER BY `cnt` DESC, t.`name` ASC
+             LIMIT " . $limit,
+            [self::TAG, $like, $like]
+        )->fetchAll();
+
+        return $rows;
+    }
+
     /** Создать элемент таксономии, возвращает id. */
     public static function createTaxonomy(string $taxonomy, string $name, ?string $slug = null, ?string $description = null): int
     {
@@ -112,7 +147,7 @@ final class Taxonomy extends Model
             [$taxonomy, $name, $slug, $description]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     /** Найти термин по id. */

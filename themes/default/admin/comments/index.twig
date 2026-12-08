@@ -62,11 +62,28 @@
                                 <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-slash-circle me-1"></i>{{ __('admin.comment_mark_spam') }}</button>
                             </form>
                         {% endif %}
+                        <button type="button" class="btn btn-sm btn-link p-0" data-bs-toggle="collapse"
+                                data-bs-target="#comment-edit-{{ c.id }}" aria-expanded="false"
+                                aria-controls="comment-edit-{{ c.id }}">
+                            <i class="bi bi-pencil me-1"></i>{{ __('admin.comment_edit') }}
+                        </button>
                         <form method="post" action="/admin/comments/delete" class="d-inline"
                               onsubmit="return confirm('{{ __('admin.comment_delete_confirm') }}');">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <input type="hidden" name="id" value="{{ c.id }}">
                             <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash me-1"></i>{{ __('admin.delete') }}</button>
+                        </form>
+                    </div>
+                    <div class="collapse mt-2" id="comment-edit-{{ c.id }}">
+                        <form method="post" action="/admin/comments/update">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="id" value="{{ c.id }}">
+                            <input type="hidden" name="status" value="{{ status_filter|default('')|e('html') }}">
+                            <input type="hidden" name="page" value="{{ page }}">
+                            <label class="form-label small text-secondary" for="comment-content-{{ c.id }}">{{ __('admin.comment_edit') }}</label>
+                            <textarea class="form-control mb-2" id="comment-content-{{ c.id }}" name="content" rows="4"
+                                      maxlength="5000" required>{{ c.content|e('html') }}</textarea>
+                            <button type="submit" class="btn btn-sm btn-primary">{{ __('admin.comment_save') }}</button>
                         </form>
                     </div>
                 </div>

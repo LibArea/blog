@@ -102,7 +102,7 @@ final class User extends Model
             ]
         );
 
-        return (int) DB::run("SELECT LAST_INSERT_ID() AS `id`")->fetch()['id'];
+        return (int) DB::getPdoInstance()->lastInsertId();
     }
 
     /** Отметить успешный вход. */

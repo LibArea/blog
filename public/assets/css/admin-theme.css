@@ -211,3 +211,113 @@
 .theme-card-version { font-size: 11.5px; color: var(--bs-secondary-color); }
 
 .theme-card-desc { font-size: 12.5px; color: var(--bs-secondary-color); line-height: 1.4; }
+/* Выбор обложки и медиатека в модальном окне */
+.cover-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 16 / 9;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: .5rem;
+    color: var(--bs-secondary-color);
+    font-size: 13px;
+    background: var(--bs-tertiary-bg);
+}
+
+.media-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: .5rem;
+}
+
+.media-picker-item {
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: .5rem;
+    background: var(--bs-tertiary-bg);
+    overflow: hidden;
+    cursor: pointer;
+    aspect-ratio: 1 / 1;
+}
+
+.media-picker-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.media-picker-item:hover,
+.media-picker-item:focus-visible {
+    border-color: var(--bs-primary);
+    outline: none;
+}
+
+.media-picker-item.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), .25);
+}
+
+/* Подсказки тегов */
+.tags-suggest {
+    display: block;
+    width: 100%;
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 1055;
+}
+
+.tags-suggest[hidden] { display: none; }
+
+.tags-suggest-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.tags-suggest-count {
+    font-size: 12px;
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+    border-radius: 10px;
+    padding: 0 8px;
+    line-height: 18px;
+}
+
+/* Блок «Галерея» в редакторе */
+.cdx-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+}
+
+.cdx-gallery-item {
+    position: relative;
+    margin: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bs-tertiary-bg);
+    aspect-ratio: 4 / 3;
+}
+
+.cdx-gallery-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cdx-gallery-remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    line-height: 1;
+    font-size: 14px;
+}

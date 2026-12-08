@@ -71,7 +71,31 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
     {
         return [
             new TwigFilter('highlight', [self::class, 'highlight'], ['is_safe' => ['html']]),
+            new TwigFilter('json_script', [self::class, 'jsonScript'], ['is_safe' => ['html']]),
         ];
+    }
+
+    /**
+     * JSON для вставки внутрь <script type="application/json">.
+     *
+     * Строка с JSON перекодируется, а символы <, >, &, кавычки заменяются
+     * на \u003C и т.п. Поэтому последовательность </script> в данных
+     * не разрывает тег и не превращается в исполняемый код.
+     */
+    public static function jsonScript(mixed $value): string
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            $value = is_array($decoded) ? $decoded : null;
+        }
+
+        $json = json_encode(
+            $value,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+
+        return $json === false ? 'null' : $json;
     }
 
     /**

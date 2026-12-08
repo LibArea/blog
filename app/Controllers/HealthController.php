@@ -36,11 +36,22 @@ final class HealthController extends Controller
             $this->response()->setStatus(503);
         }
 
-        return (string) json_encode([
+        // Состав проверок раскрываем только в отладке: в проде наружу
+        // уходит лишь общий статус, без деталей о правах на каталоги.
+        $debug = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+        $payload = [
             'status' => $ok ? 'ok' : 'fail',
-            'checks' => $checks,
             'time' => date('c'),
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ];
+        if ($debug) {
+            $payload['checks'] = $checks;
+        }
+
+        \App\Services\Http\BinaryResponse::send(
+            (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
     }
 
     private function databaseOk(): bool
