@@ -372,6 +372,10 @@ survive updates. If a theme has no such file, the base one is used.
 For small tweaks there is no need to copy templates: the admin exposes `admin.head`, `admin.footer`,
 `admin.post_edit.toolbar`, `admin.plugins.card_actions` and `admin.dashboard.after` hooks used by
 plugins (see [docs/plugins.md](docs/plugins.md)).
+
+The data model is described in [docs/database.md](docs/database.md): tables, relations,
+the `content_json` format and examples of inserting posts from a script.
+
 ## Posts: search, filters, bulk actions
 
 The `/admin` list supports:

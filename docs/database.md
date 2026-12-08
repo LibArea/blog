@@ -1,0 +1,297 @@
+# База данных
+
+Карта данных блога: какие таблицы есть, что в них лежит, какие связи и правила
+нельзя нарушать при прямых запросах и импорте.
+
+Источник правды — миграции в `db/migrations/`. Этот документ их не заменяет:
+если схема изменилась, правится и то, и другое.
+
+- Базовая схема: `db/migrations/Migration_20261207140000_create_schema.php`.
+- Применить миграции вручную: `php console migrate` (обычно это делает мастер установки).
+- Кодировка: `utf8mb4` / `utf8mb4_unicode_ci` у всех таблиц.
+
+## Состав
+
+Пятнадцать таблиц создаются миграциями проекта:
+
+| Таблица | Назначение |
+|---|---|
+| `users` | аккаунты: админы, модераторы, читатели |
+| `posts` | записи (`type = post`) и страницы (`type = page`) |
+| `comments` | комментарии с ответами |
+| `taxonomies` | категории и теги в одной таблице |
+| `term_relationships` | связь записей с категориями и тегами |
+| `media` | файлы медиатеки: обложки, картинки в тексте, аватары |
+| `post_revisions` | снимки версий записи |
+| `post_autosaves` | автосохранение редактора (одна строка на запись) |
+| `menu_items` | пункты меню |
+| `settings` | настройки в формате ключ → значение |
+| `audit_logs` | журнал действий в админке |
+| `rate_limits` | счётчики ограничения частоты запросов |
+| `user_bans` | блокировки пользователей |
+| `password_resets` | заявки на сброс пароля |
+| `reactions` | лайки и эмодзи-реакции к записям и комментариям |
+
+Плюс служебная `migrations` — её ведёт библиотека миграций, руками не трогать.
+
+## posts — записи и страницы
+
+| Поле | Что внутри |
+|---|---|
+| `id` | первичный ключ |
+| `type` | `post` (запись) или `page` (страница) |
+| `status` | `draft` или `published` |
+| `title` | заголовок, до 255 символов |
+| `slug` | адрес, до 191 символа, уникален глобально |
+| `excerpt` | краткое описание для карточек и SEO |
+| `content_json` | содержимое в формате EditorJS (см. ниже) |
+| `cover_id` | обложка, ссылка на `media.id` |
+| `author_id` | автор, ссылка на `users.id` |
+| `seo_title`, `seo_description` | переопределение метатегов |
+| `published_at` | дата публикации (`datetime`, может быть в будущем) |
+| `created_at`, `updated_at` | служебные отметки |
+| `deleted_at` | мягкое удаление: `NULL` — запись жива |
+| `search_text` | полнотекстовый индекс (`FULLTEXT` с парсером `ngram`) |
+| `reading_minutes` | время чтения в минутах |
+| `in_sitemap` | попадёт ли запись в `sitemap.xml` |
+| `comments_closed` | комментарии к записи закрыты |
+
+Правила:
+
+- **Отложенная публикация** — это `status = 'published'` и `published_at` в будущем.
+  Отдельного статуса `scheduled` нет: он вычисляется в запросах админки
+  (`app/Models/PostAdminQuery.php:130`).
+- **`search_text` и `reading_minutes` производные.** Их считают
+  `PostContent::searchableText()` (заголовок + текст блоков) и
+  `PostContent::readingForContent()` (1 минута на 180 слов, минимум 1).
+  Если заполнить их вручную неправильно, поиск и подпись «N мин» будут врать.
+  `Post::createPost()` и `Post::updatePost()` пересчитывают оба поля сами.
+- **`slug` уникален для всей таблицы**, а не в рамках типа. `Post::uniqueSlug()`
+  транслитерирует кириллицу, обходит занятые системные адреса (`admin`, `login`,
+  `tag`, `uploads` и т. п.) и добавляет `-2`, `-3` при совпадении.
+- **Удаление мягкое**: `Post::softDelete()` проставляет `deleted_at`,
+  `Post::restore()` снимает. `Post::forceDelete()` удаляет строку окончательно
+  и заодно чистит реакции.
+- Внешние ключи: `author_id → users.id` и `cover_id → media.id`, оба
+  `ON DELETE SET NULL` — удаление автора или файла не уносит запись.
+
+## content_json — формат содержимого
+
+Поле хранит JSON редактора EditorJS, а не HTML:
+
+```json
+{
+  "time": 1796692422552,
+  "blocks": [
+    {"type": "paragraph", "data": {"text": "Текст абзаца"}},
+    {"type": "header", "data": {"text": "Подзаголовок", "level": 2}}
+  ],
+  "version": ""
+}
+```
+
+Разрешённые типы блоков (`app/Services/Content/EditorJsSanitizer.php:24`) и их поля:
+
+| Тип | Данные |
+|---|---|
+| `paragraph`, `quote`, `code` | `text` |
+| `header` | `text`, `level` (1–6, по умолчанию 2) |
+| `list` | `style` (`ordered` / `unordered`), `items` (строки или `{content}`) |
+| `checklist` | `items`: `{text, checked}` |
+| `image` | `file.url`, `caption` |
+| `gallery` | `images`: `{url, alt}` |
+| `table` | `content` (массив строк), `withHeadings` |
+| `linkTool`, `link` | `link`, `meta: {title, description, image.url}` |
+| `delimiter` | без данных |
+
+Ограничения санитайзера: до 500 блоков, 20 000 символов на текстовый блок,
+до 24 картинок в галерее, до 100 строк и 20 колонок в таблице.
+
+Рендер в HTML — `app/Services/EditorJsRenderer.php`. В `paragraph.text`
+допускается inline-HTML (ссылки, `strong`, `em`), но не скрипты: всё, что
+сохраняется через админку, проходит санитайзер.
+
+Если импортируете старый HTML, разбирайте его на блоки: `<p>` → `paragraph`,
+`<h2>` → `header`, `<ul>/<ol>` → `list`, `<img>` → `image`, `<table>` → `table`.
+
+## taxonomies и term_relationships
+
+Категории и теги — одна таблица, различаются полем `taxonomy`:
+
+- `taxonomy = 'category'` — рубрики;
+- `taxonomy = 'tag'` — метки.
+
+Поля: `name` (до 100), `slug` (до 191, **уникален глобально**), `description`.
+Константы — `Taxonomy::CATEGORY` и `Taxonomy::TAG`.
+
+Связь с записями — `term_relationships(post_id, taxonomy_id)`, первичный ключ
+по паре, оба ключа `ON DELETE CASCADE`. Одна запись может иметь несколько
+категорий и тегов.
+
+Создание и привязка: `Taxonomy::createTaxonomy()` и
+`PostFormService::syncTaxonomies()` — второй умеет создавать тег по имени,
+если его ещё нет.
+
+## media — файлы
+
+| Поле | Что внутри |
+|---|---|
+| `disk` | хранилище, сейчас всегда `local` |
+| `user_id` | кто загрузил |
+| `purpose` | `post` (контент) или `avatar` |
+| `path` | путь относительно `public/`, уникален |
+| `mime`, `width`, `height`, `bytes` | параметры файла |
+| `alt` | альтернативный текст |
+
+Файлы лежат в `public/uploads/`:
+
+- посты — `uploads/posts/ГГГГ/ММ/`;
+- аватары — `uploads/users/avatars/{id}/`.
+
+Картинки сохраняются в WebP: базовый файл — самый крупный вариант,
+рядом `<hash>-480.webp` и `<hash>-1024.webp` (ширины 480/1024/1600,
+`ImageProcessor::WIDTHS`). В шаблонах варианты выбираются через
+`image_path(path, width)` и `image_srcset(path)`.
+
+Запись в медиатеку: `ImageProcessor::storeUpload()` (или `storeAvatar()`)
+готовит файл и возвращает размеры, затем `Media::create([...])` вставляет строку.
+Обложка записи — это `posts.cover_id`, картинки в тексте — URL в блоках
+`image`/`gallery`, отдельной связи с записью нет.
+
+Каталог `public/uploads` закрыт от исполнения файлов через `.htaccess`;
+не кладите туда ничего, кроме изображений, которые прошли обработку.
+
+## comments
+
+- `post_id` — обязательно, `parent_id` — для ответов (дерево через самоссылку).
+- `user_id` — автор-пользователь, для гостя `NULL` и заполнены `author_name`,
+  `author_email`.
+- `status`: `pending`, `approved`, `spam` (`Comment::STATUS_*`).
+- `content` — обычный текст (не HTML), при выводе экранируется шаблоном; длина ограничена `Comment::MAX_LENGTH`.
+- Удаление записи каскадно удаляет комментарии и их ответы.
+
+## reactions
+
+Полиморфная таблица: `target_type` (`post` или `comment`) + `target_id`.
+
+- `actor_key` — кто поставил: `u:{id}` для пользователя, `g:{hash}` для гостя
+  (`App\Services\Reactions\ActorKey`).
+- `kind` — вид реакции (`like`, `heart`, `fire`, `laugh`, `wow`, `sad`).
+- Уникальный ключ `uniq_actor(target_type, target_id, actor_key)` — одна реакция
+  на цель от одного посетителя: повторное нажатие снимает, другой вид заменяет.
+- `ON DELETE CASCADE` на запись/комментарий не настроен: реакции удаляются
+  кодом (`Reaction::clearFor()`), потому что цель полиморфная.
+
+## users
+
+- `role`: `user`, `moderator`, `admin`.
+- `is_active`: `1` — активен; `0` — не активирован (значение по умолчанию).
+- `email` уникален, `password` — хеш.
+- `notify_replies` — письма об ответах на комментарии.
+- `avatar_id` — ссылка на `media.id` без внешнего ключа (чтобы не плодить цикл).
+- `email_verified_at`, `email_verify_hash` — подтверждение адреса.
+- `privacy_accepted_at`, `privacy_accepted_ip` — согласие с политикой.
+- `deleted_at` — мягкое удаление.
+
+## Служебные таблицы
+
+- `settings` — `setting_key` (первичный ключ) и `setting_value` (текст).
+  Доступ: `Settings::value()`, `Settings::flag()`, `Settings::number()`,
+  `Settings::setMany()`. Ключи точечные: `site.name`, `comments.enabled`,
+  `reactions.guests`; значения по умолчанию — в `Settings::DEFAULTS`.
+- `post_revisions` — снимки записи, `reason`: `save`, `restore`, `autosave`.
+- `post_autosaves` — одна строка на запись, первичный ключ `post_id`.
+- `audit_logs` — действия в админке: `action`, `category`, `payload` (JSON),
+  `user_id` с `ON DELETE SET NULL`.
+- `rate_limits` — окно и счётчик запросов по `identifier` + `endpoint_action`.
+- `password_resets` — селектор и хеш токена, сам токен не хранится.
+- `user_bans` — история блокировок с `expires_at` и `unbanned_at`.
+
+В базе, где проект долго разрабатывался, могут остаться таблицы от прежних
+версий: `auth_attempts`, `banned_ips`, `user_meta`, `email_activations`,
+`remember_tokens`, `phinxlog`. Код их не использует, в чистой установке их нет —
+на схему блога они не влияют.
+
+## Как добавлять данные
+
+В примерах используются `App\Models\Post`, `App\Models\Taxonomy`, `App\Models\Media`
+и `Hleb\Static\DB`.
+
+### Запись с контентом
+
+```php
+use App\Models\Post;
+
+$id = Post::createPost([
+    'type' => 'post',
+    'status' => 'published',
+    'title' => 'Заголовок',
+    'slug' => Post::uniqueSlug('Заголовок'),
+    'excerpt' => 'Короткое описание',
+    'content_json' => $json,      // EditorJS-JSON, см. выше
+    'author_id' => $adminId,
+    'published_at' => date('Y-m-d H:i:s'),
+    'in_sitemap' => 1,
+]);
+```
+
+`createPost()` сам заполнит `search_text` и `reading_minutes`. Если контент
+пришёл извне, прогоните его через `App\Services\Content\EditorJsSanitizer`,
+иначе в базе окажутся блоки, которые рендерер не знает.
+
+### Категория и теги
+
+```php
+$categoryId = Taxonomy::createTaxonomy(Taxonomy::CATEGORY, 'Новости', 'news');
+$tagIds = [Taxonomy::createTaxonomy(Taxonomy::TAG, 'HLEB2', 'hleb2')];
+
+// Связи перезаписываются целиком — как это делает syncTaxonomies().
+DB::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$id]);
+foreach (array_merge([$categoryId], $tagIds) as $taxonomyId) {
+    DB::run(
+        "INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
+        [$id, $taxonomyId]
+    );
+}
+```
+
+В админке ту же работу делает `PostFormService::syncTaxonomies($postId, $categoryId, $tags)`:
+связи удаляются и вставляются заново, а тег по имени создаётся автоматически.
+Если вызываете сервис из скрипта, ему нужен объект запроса и замыкание-переводчик
+(см. `app/Controllers/Admin/PostController.php:36`) — в одноразовом импорте проще
+повторить эти две операции, как в примере выше.
+
+### Картинка
+
+```php
+$image = (new \App\Services\Images\ImageProcessor())->storeUpload($file);
+$mediaId = Media::create([
+    'purpose' => 'post',
+    'path' => $image['path'],
+    'mime' => $image['mime'],
+    'width' => $image['width'],
+    'height' => $image['height'],
+    'bytes' => $image['bytes'],
+    'alt' => 'Подпись',
+]);
+```
+
+`path` уникален: повторная вставка того же файла даст ошибку уникального ключа.
+
+### Что не делать
+
+- Не писать в `content_json` сырой HTML — рендерер ждёт JSON с блоками.
+- Не заполнять `search_text` и `reading_minutes` вручную — есть методы.
+- Не вставлять теги и категории прямыми `INSERT` в `taxonomies` без проверки
+  `slug`: он уникален глобально, а не в рамках `taxonomy`.
+- Не писать в `migrations` и `phinxlog`.
+- Не удалять строки из `media`, пока файл используется как обложка или аватар:
+  сначала проверьте `Media::usedInPosts()` и `Media::usedAsAvatar()`.
+
+## Проверка после импорта
+
+1. Число строк совпадает с источником: `SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL`.
+2. У опубликованных записей непустые `slug`, `search_text`, `reading_minutes`.
+3. У каждой записи есть автор и, если нужна, обложка: `author_id`, `cover_id`.
+4. Страницы открываются по адресам, `sitemap.xml` содержит нужные записи.
+5. Поиск находит текст из середины записи.

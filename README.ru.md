@@ -377,6 +377,10 @@ themes/mytheme/errors/http.twig           — страница ошибки
 Для мелких правок копировать шаблоны не нужно: в админке есть точки расширения
 `admin.head`, `admin.footer`, `admin.post_edit.toolbar`, `admin.plugins.card_actions`,
 `admin.dashboard.after` — их используют плагины (см. [docs/plugins.md](docs/plugins.md)).
+
+Данные описаны в [docs/database.md](docs/database.md): состав таблиц, связи, формат
+`content_json` и примеры добавления записей из скрипта.
+
 ## Страницы
 
 Постоянные тексты вне ленты: «О блоге», «Правила», «Контакты», «Политика».
