@@ -61,7 +61,7 @@
                                         {{ loop.last ? 'disabled' : '' }}>↓</button>
                             </form>
                             <form method="post" action="/admin/menu/{{ item.id }}/delete"
-                                  onsubmit="return confirm('{{ __('admin.menu_delete_confirm', {label: item.label|e('js')}) }}');">
+                                  data-confirm="{{ __('admin.menu_delete_confirm', {label: item.label|e('html_attr')}) }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('admin.delete') }}</button>
                             </form>

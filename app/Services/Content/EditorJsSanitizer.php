@@ -89,6 +89,14 @@ final class EditorJsSanitizer
             return null;
         }
 
+        // Пустой абзац или заголовок EditorJS при загрузке отбрасывает сам
+        // («saved data is invalid»), поэтому такие блоки не сохраняем.
+        if (in_array($type, ['paragraph', 'header', 'quote', 'code'], true)
+            && trim((string) ($clean['text'] ?? '')) === ''
+        ) {
+            return null;
+        }
+
         $out = ['type' => $type, 'data' => $clean];
 
         if (is_array($block['tunes'] ?? null)) {
@@ -204,10 +212,19 @@ final class EditorJsSanitizer
             return null;
         }
 
-        return [
+        $block = [
             'file' => ['url' => $url],
             'caption' => $this->text((string) ($data['caption'] ?? ''), self::MAX_CAPTION),
         ];
+
+        // Настройки блока изображения: инструмент хранит их в data, а не в tunes.
+        foreach (['stretched', 'withBorder', 'withBackground'] as $flag) {
+            if (!empty($data[$flag])) {
+                $block[$flag] = true;
+            }
+        }
+
+        return $block;
     }
 
     /**

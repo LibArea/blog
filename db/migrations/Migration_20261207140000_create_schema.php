@@ -16,7 +16,12 @@ final class Migration_20261207140000_create_schema extends StandardMigration
 {
     public function up(\PDO $db): void
     {
-        foreach ($this->tables() as $sql) {
+        // MariaDB не поддерживает парсер ngram: там FULLTEXT-индекс создаётся
+        // со встроенным парсером, а поиск идёт по словам.
+        $server = (string) $db->getAttribute(\PDO::ATTR_SERVER_VERSION);
+        $isMariaDb = stripos($server, 'mariadb') !== false;
+
+        foreach ($this->tables($isMariaDb) as $sql) {
             $this->addSql($sql);
         }
     }
@@ -28,10 +33,16 @@ final class Migration_20261207140000_create_schema extends StandardMigration
         }
     }
 
-    /** @return array<int, string> */
-    private function tables(): array
+    /**
+     * @return array<int, string>
+     */
+    private function tables(bool $isMariaDb = false): array
     {
-        return [
+        $fulltext = $isMariaDb
+            ? 'FULLTEXT KEY `ft_search_text` (`search_text`),'
+            : 'FULLTEXT KEY `ft_search_text` (`search_text`) /*!50100 WITH PARSER `ngram` */ ,';
+
+        $tables = [
             "CREATE TABLE IF NOT EXISTS `users` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `username` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -86,7 +97,7 @@ final class Migration_20261207140000_create_schema extends StandardMigration
   KEY `status` (`status`,`published_at`),
   KEY `author_id` (`author_id`),
   KEY `cover_id` (`cover_id`),
-  FULLTEXT KEY `ft_search_text` (`search_text`) /*!50100 WITH PARSER `ngram` */ ,
+  {{FULLTEXT}}
   CONSTRAINT `posts_ibfk_1` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `posts_ibfk_2` FOREIGN KEY (`cover_id`) REFERENCES `media` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
@@ -227,6 +238,11 @@ final class Migration_20261207140000_create_schema extends StandardMigration
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
         ];
+
+        return array_map(
+            static fn (string $sql): string => str_replace('{{FULLTEXT}}', $fulltext, $sql),
+            $tables
+        );
     }
 
     /** @return array<int, string> */

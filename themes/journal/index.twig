@@ -16,6 +16,12 @@
     {% set rest = posts|slice(1) %}
 
     <article class="j-lead">
+        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}</h2>
+        <div class="j-card-meta">
+            {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date('d.m.Y') }}</time>{% endif %}
+            {% if lead.category_name %} · <a href="/category/{{ lead.category_slug }}">{{ lead.category_name|e('html') }}</a>{% endif %}
+            {% if lead.reading %} · {{ __('post.reading', {count: lead.reading}) }}{% endif %}
+        </div>
         {% if lead.cover_image %}
             <a class="j-lead-cover" href="/{{ lead.slug }}" tabindex="-1" aria-hidden="true">
                 <img src="{{ image_path(lead.cover_image, 1024) }}"
@@ -23,12 +29,6 @@
                      alt="" fetchpriority="high" decoding="async">
             </a>
         {% endif %}
-        <div class="j-card-meta">
-            {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date('d.m.Y') }}</time>{% endif %}
-            {% if lead.category_name %} · <a href="/category/{{ lead.category_slug }}">{{ lead.category_name|e('html') }}</a>{% endif %}
-            {% if lead.reading %} · {{ __('post.reading', {count: lead.reading}) }}{% endif %}
-        </div>
-        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a></h2>
         {% if lead.card_excerpt %}
             <p class="j-lead-excerpt">{{ lead.card_excerpt|e('html') }}</p>
         {% endif %}

@@ -13,7 +13,7 @@
     {% for post in posts %}
         <article class="m-post-item">
             <h2 class="m-post-item-title">
-                <a href="/{{ post.slug }}">{{ post.title|e('html') }}</a>
+                <a href="/{{ post.slug }}">{{ post.title|e('html') }}</a>{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}
             </h2>
             <div class="m-meta">
                 {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}

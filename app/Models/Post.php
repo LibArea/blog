@@ -147,8 +147,8 @@ final class Post extends Model
         DB::run(
             "INSERT INTO `posts`
              (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
-              `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+              `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
                 $data['status'] ?? 'draft',
@@ -163,6 +163,7 @@ final class Post extends Model
                 $data['seo_title'] ?? null,
                 $data['seo_description'] ?? null,
                 (int) ($data['in_sitemap'] ?? 1),
+                (int) ($data['is_pinned'] ?? 0),
                 (int) ($data['comments_closed'] ?? 0),
                 $data['published_at'] ?? null,
             ]
@@ -180,7 +181,7 @@ final class Post extends Model
         DB::run(
             "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
-                `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `comments_closed` = ?,
+                `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
                 `published_at` = ?, `updated_at` = NOW()
              WHERE `id` = ?",
             [
@@ -196,6 +197,7 @@ final class Post extends Model
                 $data['seo_title'] ?? null,
                 $data['seo_description'] ?? null,
                 (int) ($data['in_sitemap'] ?? 1),
+                (int) ($data['is_pinned'] ?? 0),
                 (int) ($data['comments_closed'] ?? 0),
                 $data['published_at'] ?? null,
                 $id,

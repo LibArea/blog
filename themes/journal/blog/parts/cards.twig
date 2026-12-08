@@ -16,7 +16,7 @@
                         {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
                     </div>
                     <h2 class="j-card-title">
-                        <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
+                        <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% if post.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}
                     </h2>
                     {% if post.card_excerpt %}
                         <p class="j-card-excerpt">{{ post.card_excerpt|e('html') }}</p>

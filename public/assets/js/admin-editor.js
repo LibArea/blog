@@ -142,8 +142,17 @@
     class ListBlock extends EditorjsList {
         constructor(args) {
             var data = args && args.data ? args.data : {};
+            var items = normalizeListItems(data.items);
+
+            // EditorJS создаёт инструмент с пустыми данными, чтобы проверить
+            // обработку вставки. Список с items = [] на этом падает, поэтому
+            // подставляем один пустой пункт, а стиль задаём явно.
+            if (items.length === 0) {
+                items = [{ content: '', meta: {}, items: [] }];
+            }
+
             super(Object.assign({}, args, {
-                data: Object.assign({}, data, { items: normalizeListItems(data.items) })
+                data: Object.assign({ style: 'unordered' }, data, { items: items })
             }));
         }
     }

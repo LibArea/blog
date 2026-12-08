@@ -221,6 +221,7 @@ final class AuthController extends Controller
         return $this->container->viewFinder()->render('auth/account', [
             'title' => $this->t('auth.title.account'),
             'user' => $user,
+            'email_verified' => User::isEmailVerified($user),
             'avatar_path' => UserQuery::avatarPath((int) $user['id']),
             'csrf' => Csrf::token(),
         ]);

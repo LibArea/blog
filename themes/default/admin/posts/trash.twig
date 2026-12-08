@@ -33,7 +33,7 @@
                                     </button>
                                 </form>
                                 <form method="post" action="/admin/trash/{{ post.id }}/delete" class="d-inline"
-                                      onsubmit="return confirm('{{ __('admin.delete_forever_confirm') }}');">
+                                      data-confirm="{{ __('admin.delete_forever_confirm') }}">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     <button type="submit" class="btn btn-sm btn-outline-danger" title="{{ __('admin.delete_forever') }}">
                                         <i class="bi bi-trash me-1"></i>{{ __('admin.delete_forever') }}

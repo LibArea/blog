@@ -111,7 +111,7 @@
 
 .j-lead-cover {
     display: block;
-    margin-bottom: 18px;
+    margin: 14px 0 18px;
     border-radius: 3px;
     overflow: hidden;
     background: color-mix(in srgb, var(--m-border) 40%, transparent);
@@ -519,3 +519,15 @@
     border-color: var(--m-accent);
     background: color-mix(in srgb, var(--m-accent) 8%, transparent);
 }
+
+/* Метка «Закреплено» у записи. */
+.j-pinned {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: .58em;
+    line-height: 1;
+    vertical-align: super;
+    color: #dc2626;
+}
+
+.j-pinned i { vertical-align: 0; }

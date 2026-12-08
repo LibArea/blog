@@ -82,6 +82,7 @@ final class PostFormService
             'tags' => $tags,
             'seo_title' => trim((string) $this->request->post('seo_title')->asString()) ?: null,
             'seo_description' => trim((string) $this->request->post('seo_description')->asString()) ?: null,
+            'is_pinned' => $this->request->post('is_pinned')->asString() === '1' ? 1 : 0,
             'comments_closed' => $this->request->post('comments_closed')->asString() === '1' ? 1 : 0,
         ];
     }

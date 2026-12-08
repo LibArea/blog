@@ -333,7 +333,6 @@ html { scroll-behavior: smooth; }
 
 .m-content > * + * { margin-top: 1.15em; }
 
-.m-content p { margin: 0; }
 
 .m-content h2 {
     font-size: 1.5rem;
@@ -979,3 +978,15 @@ html { scroll-behavior: smooth; }
 .m-reaction-count { font-variant-numeric: tabular-nums; }
 .m-comment .m-reactions { margin-top: 6px; gap: 6px; }
 .m-comment .m-reaction { padding: 2px 8px; font-size: 12.5px; }
+
+/* Метка «Закреплено» у записи. */
+.m-pinned {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: .58em;
+    line-height: 1;
+    vertical-align: super;
+    color: #dc2626;
+}
+
+.m-pinned i { vertical-align: 0; }

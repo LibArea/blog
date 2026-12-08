@@ -165,6 +165,7 @@
 
 {% if setting('reactions.posts') == '1' or setting('reactions.comments') == '1' %}
     <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
+<script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
 {% endif %}
 
 {% block scripts %}{% endblock %}

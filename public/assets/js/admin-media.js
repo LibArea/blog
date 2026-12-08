@@ -42,6 +42,10 @@
             return;
         }
 
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+        });
+
         input.addEventListener('change', function () {
             if (!input.files || !input.files.length) {
                 return;

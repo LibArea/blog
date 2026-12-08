@@ -99,6 +99,9 @@
                                     {% else %}
                                         <span class="badge text-bg-success"><i class="bi bi-eye me-1"></i>{{ __('admin.badge_published') }}</span>
                                     {% endif %}
+                                    {% if post.is_pinned == 1 %}
+                                        <span class="badge text-bg-primary ms-1"><i class="bi bi-pin-angle me-1"></i>{{ __('admin.badge_pinned') }}</span>
+                                    {% endif %}
                                     {% if post.comments_closed == 1 %}
                                         <span class="badge text-bg-secondary ms-1"><i class="bi bi-lock me-1"></i>{{ __('admin.badge_comments_closed') }}</span>
                                     {% endif %}
@@ -126,7 +129,7 @@
     {# Отдельные формы удаления — вне формы массовых действий, чтобы не вкладывать формы. #}
     {% for post in posts %}
         <form method="post" action="/admin/posts/{{ post.id }}/delete" id="post-delete-{{ post.id }}" class="d-none"
-              onsubmit="return confirm('{{ __('admin.delete_post_confirm') }}');">
+              data-confirm="{{ __('admin.delete_post_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         </form>
     {% endfor %}

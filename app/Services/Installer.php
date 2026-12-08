@@ -128,8 +128,8 @@ final class Installer
      */
     public function testDatabase(string $host, int $port, string $name, string $user, string $pass, bool $create = true): array
     {
-        if ($name === '' || !preg_match('/^[A-Za-z0-9_]+$/', $name)) {
-            return ['ok' => false, 'error' => 'Имя базы: только латиница, цифры и подчёркивание.'];
+        if ($name === '' || strlen($name) > 64 || !preg_match('/^[A-Za-z0-9_][A-Za-z0-9_-]*$/', $name)) {
+            return ['ok' => false, 'error' => 'Имя базы: латиница, цифры, подчёркивание и дефис; до 64 символов.'];
         }
 
         try {
@@ -391,8 +391,8 @@ final class Installer
             }
 
             $pdo->prepare(
-                'INSERT INTO `users` (`username`, `email`, `password`, `role`, `is_active`, `created_at`, `updated_at`)
-                 VALUES (?, ?, ?, "admin", 1, NOW(), NOW())'
+                'INSERT INTO `users` (`username`, `email`, `password`, `role`, `is_active`, `email_verified_at`, `created_at`, `updated_at`)
+                 VALUES (?, ?, ?, "admin", 1, NOW(), NOW(), NOW())'
             )->execute([$username, $email, password_hash($password, PASSWORD_DEFAULT)]);
 
             $this->seedSettings($pdo, $siteName, $siteDescription);

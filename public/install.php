@@ -174,7 +174,7 @@ function e(string $value): string
                         <div class="col-12">
                             <label for="name" class="form-label">Имя базы данных</label>
                             <input class="form-control" id="name" name="name" value="<?= e($dbValues['name']) ?>" required>
-                            <div class="form-text">База будет создана, если её нет.</div>
+                            <div class="form-text">Латиница, цифры, подчёркивание и дефис. База будет создана, если её нет.</div>
                         </div>
                         <div class="col-12 col-md-6">
                             <label for="user" class="form-label">Пользователь</label>
@@ -219,11 +219,16 @@ function e(string $value): string
             <?php else: ?>
                 <ul class="list-group list-group-flush mb-3">
                     <?php foreach ($installer->requirements() as $check): ?>
-                        <li class="list-group-item d-flex justify-content-between align-items-center gap-3 px-0">
-                            <span><?= e($check['label']) ?></span>
-                            <span class="fw-semibold text-nowrap <?= $check['ok'] ? 'text-success' : 'text-danger' ?>">
-                                <?= $check['ok'] ? 'ок' : 'нет' ?><?= $check['hint'] !== '' ? ' · ' . e($check['hint']) : '' ?>
-                            </span>
+                        <li class="list-group-item px-0">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span><?= e($check['label']) ?></span>
+                                <span class="fw-semibold text-nowrap <?= $check['ok'] ? 'text-success' : 'text-danger' ?>">
+                                    <?= $check['ok'] ? 'ок' : 'нет' ?>
+                                </span>
+                            </div>
+                            <?php if ($check['hint'] !== ''): ?>
+                                <div class="small text-body-secondary text-break mt-1"><?= e($check['hint']) ?></div>
+                            <?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>

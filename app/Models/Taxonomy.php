@@ -62,7 +62,7 @@ final class Taxonomy extends Model
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
-             ORDER BY p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
              LIMIT ? OFFSET ?",
             [$taxonomy, $slug, $limit, $offset]
         )->fetchAll();

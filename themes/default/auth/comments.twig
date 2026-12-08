@@ -53,7 +53,7 @@
                                 </details>
 
                                 <form method="post" action="/account/comments/{{ c.id }}/delete"
-                                      onsubmit="return confirm('{{ __('auth.comment_delete_confirm')|e('js') }}');">
+                                      data-confirm="{{ __('auth.comment_delete_confirm')|e('html_attr') }}">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     <button class="btn btn-sm btn-outline-danger" type="submit"
                                             {{ c.replies_count > 0 ? 'disabled' : '' }}>{{ __('auth.comment_delete') }}</button>

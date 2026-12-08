@@ -39,8 +39,10 @@ final class BackupService
             return ['ok' => false, 'error' => 'Расширение Phar недоступно — архив создать нельзя.'];
         }
 
-        $dump = tempnam(sys_get_temp_dir(), 'mtdump');
-        if ($dump === false) {
+        // Дамп пишется рядом с архивом: на хостингах с open_basedir системный
+        // /tmp недоступен, и tempnam() оттуда падает с предупреждением.
+        $dump = $dir . '/.dump-' . bin2hex(random_bytes(6)) . '.sql';
+        if (@touch($dump) === false) {
             return ['ok' => false, 'error' => 'Не удалось создать временный файл для дампа.'];
         }
 

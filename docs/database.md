@@ -51,10 +51,11 @@
 | `published_at` | дата публикации (`datetime`, может быть в будущем) |
 | `created_at`, `updated_at` | служебные отметки |
 | `deleted_at` | мягкое удаление: `NULL` — запись жива |
-| `search_text` | полнотекстовый индекс (`FULLTEXT` с парсером `ngram`) |
+| `search_text` | полнотекстовый индекс `FULLTEXT` (`ngram` на MySQL, обычный парсер на MariaDB) |
 | `reading_minutes` | время чтения в минутах |
 | `in_sitemap` | попадёт ли запись в `sitemap.xml` |
 | `comments_closed` | комментарии к записи закрыты |
+| `is_pinned` | «закрепить»: запись идёт первой в списках |
 
 Правила:
 
@@ -72,6 +73,8 @@
 - **Удаление мягкое**: `Post::softDelete()` проставляет `deleted_at`,
   `Post::restore()` снимает. `Post::forceDelete()` удаляет строку окончательно
   и заодно чистит реакции.
+- **Закрепление** — это `is_pinned = 1`. Публичные списки (лента, рубрики, теги, архив)
+  сортируются как `is_pinned DESC, published_at DESC`; поиск остаётся по релевантности.
 - Внешние ключи: `author_id → users.id` и `cover_id → media.id`, оба
   `ON DELETE SET NULL` — удаление автора или файла не уносит запись.
 

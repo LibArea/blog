@@ -7,6 +7,7 @@ namespace App\Services\Comments;
 use App\Models\Comment;
 use App\Models\PostQuery;
 use App\Models\Settings;
+use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Http\Url;
@@ -95,7 +96,7 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('comment.reg_only')] + $result;
         }
 
-        if ($user !== null && empty($user['email_verified_at'])) {
+        if ($user !== null && !User::isEmailVerified($user)) {
             return ['status' => 'error', 'error' => ($this->t)('auth.email_not_verified')] + $result;
         }
 

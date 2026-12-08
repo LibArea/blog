@@ -34,7 +34,7 @@ final class PostQuery
              WHERE p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
-             ORDER BY p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
              LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
@@ -194,7 +194,7 @@ final class PostQuery
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
                AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
-             ORDER BY p.`published_at` DESC",
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC",
             [$year, $month]
         )->fetchAll();
 

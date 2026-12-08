@@ -68,10 +68,20 @@ final class User extends Model
         return (int) DB::getPdoInstance()->lastInsertId();
     }
 
-    /** Подтверждён ли email (для существующих аккаунтов — да).
-     * @param array<string, mixed> $user */
+    /**
+     * Подтверждён ли email.
+     *
+     * Администратору подтверждение не нужно: он сам ставит сайт и не может
+     * прислать себе письмо. Для остальных аккаунтов смотрится отметка.
+     *
+     * @param array<string, mixed> $user
+     */
     public static function isEmailVerified(array $user): bool
     {
+        if (($user['role'] ?? '') === 'admin') {
+            return true;
+        }
+
         return !empty($user['email_verified_at']);
     }
 

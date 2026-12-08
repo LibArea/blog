@@ -13,7 +13,7 @@
         {% endif %}
 
         {% if user %}
-        {% if user and not user.email_verified_at %}
+        {% if user and not email_verified %}
             <div class="alert alert-warning">
                 <p class="mb-2">{{ __('auth.verify_needed') }}</p>
                 <form method="post" action="/account/verify/resend" class="mb-0">
