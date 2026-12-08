@@ -4,12 +4,13 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'media', 'seo', 'captcha', 'mail', 'service'] ? tab : 'site' %}
+{% set tab = tab in ['site', 'design', 'comments', 'reactions', 'media', 'seo', 'captcha', 'mail', 'service'] ? tab : 'site' %}
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'design' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=design">{{ __('settings.tab_design') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'seo' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=seo">{{ __('settings.tab_seo') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'captcha' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=captcha">{{ __('settings.tab_captcha') }}</a></li>
@@ -280,8 +281,50 @@
                     <input class="form-check-input" type="checkbox" id="captcha_comment" name="captcha_comment"
                            value="1" {{ values['captcha.on_comment'] == '1' ? 'checked' : '' }}>
                     <label class="form-check-label" for="captcha_comment">{{ __('settings.captcha_comment') }}</label>
+                    <div class="form-text">{{ __('settings.captcha_comment_hint') }}</div>
                 </div>
 
+            {% elseif tab == 'reactions' %}
+                <p class="text-secondary small">{{ __('settings.reactions_hint') }}</p>
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="reactions_posts" name="reactions_posts"
+                           value="1" {{ values['reactions.posts'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="reactions_posts">{{ __('settings.reactions_posts') }}</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="reactions_comments" name="reactions_comments"
+                           value="1" {{ values['reactions.comments'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="reactions_comments">{{ __('settings.reactions_comments') }}</label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="reactions_mode">{{ __('settings.reactions_mode') }}</label>
+                    <select id="reactions_mode" name="reactions_mode" class="form-select">
+                        <option value="likes" {{ values['reactions.mode'] != 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
+                        <option value="reactions" {{ values['reactions.mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.reactions_mode_hint') }}</div>
+                </div>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.reactions_kinds') }}</legend>
+                    {% for kind in reactionKinds %}
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="checkbox" id="reactions_kind_{{ kind }}"
+                                   name="reactions_kinds[]" value="{{ kind }}"
+                                   {{ kind in values['reactions.kinds']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="reactions_kind_{{ kind }}">{{ __('reaction.kind_' ~ kind) }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.reactions_kinds_hint') }}</div>
+                </fieldset>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="reactions_guests" name="reactions_guests"
+                           value="1" {{ values['reactions.guests'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="reactions_guests">{{ __('settings.reactions_guests') }}</label>
+                </div>
             {% elseif tab == 'mail' %}
                 <div class="mb-3">
                     <label class="form-label" for="mail_transport">{{ __('settings.mail_transport') }}</label>

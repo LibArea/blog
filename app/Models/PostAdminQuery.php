@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Hleb\Static\DB;
+
+/**
+ * Админские выборки записей: списки, счётчики, корзина, отложенные публикации.
+ */
+final class PostAdminQuery
+{
+    /**
+     * Запись по id без ограничений по статусу — для админки.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findById(int $id): ?array
+    {
+        $row = DB::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             WHERE p.`id` = ? AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /** Пост для редактирования в админке (включая неопубликованные).
+     * @return array<string, mixed>|null */
+    public static function findForEdit(int $id): ?array
+    {
+        $row = DB::run(
+            "SELECT p.*, m.`path` AS cover_path
+             FROM `posts` p
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             WHERE p.`id` = ? AND p.`deleted_at` IS NULL LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Ближайшие отложенные публикации (по дате), для блока на дашборде.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function scheduledUpcoming(int $days = 7, int $limit = 10): array
+    {
+        $days = max(1, min(60, $days));
+        $limit = max(1, min(50, $limit));
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT `id`, `type`, `title`, `slug`, `published_at`
+             FROM `posts`
+             WHERE `status` = 'published' AND `deleted_at` IS NULL
+               AND `published_at` IS NOT NULL AND `published_at` > NOW()
+               AND `published_at` <= DATE_ADD(NOW(), INTERVAL " . $days . " DAY)
+             ORDER BY `published_at` ASC
+             LIMIT " . $limit
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Короткий список записей и страниц для выпадающих списков в админке.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function titlesForSelect(int $limit = 100): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT `id`, `title`, `type`, `status`
+             FROM `posts`
+             WHERE `deleted_at` IS NULL
+             ORDER BY `updated_at` DESC, `id` DESC
+             LIMIT " . max(1, min(300, $limit))
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Список постов для админки с поиском и фильтром по статусу.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function adminList(string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
+    {
+        [$where, $params] = self::adminWhere($query, $status);
+
+        $rows = DB::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             $where
+             ORDER BY p.`created_at` DESC, p.`id` DESC
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    public static function countAdmin(string $query = '', string $status = 'all'): int
+    {
+        [$where, $params] = self::adminWhere($query, $status);
+
+        return (int) DB::run("SELECT COUNT(*) FROM `posts` p $where", $params)->fetchColumn();
+    }
+
+    /** Счётчики по статусам — для вкладок списка.
+     * @return array<string, int> */
+    public static function adminCounts(): array
+    {
+        $row = DB::run(
+            "SELECT COUNT(*) AS `all`,
+                    COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
+                    COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
+                    COALESCE(SUM(`status` = 'published' AND `published_at` > NOW()), 0) AS `scheduled`
+             FROM `posts`
+             WHERE `type` = 'post' AND `deleted_at` IS NULL"
+        )->fetch();
+
+        return [
+            'all' => (int) ($row['all'] ?? 0),
+            'published' => (int) ($row['published'] ?? 0),
+            'scheduled' => (int) ($row['scheduled'] ?? 0),
+            'draft' => (int) ($row['draft'] ?? 0),
+        ];
+    }
+
+    /** @return array{0:string,1:array<int, string>} */
+    private static function adminWhere(string $query, string $status): array
+    {
+        $where = "WHERE p.`type` = 'post' AND p.`deleted_at` IS NULL";
+        $params = [];
+
+        if ($status === 'scheduled') {
+            $where .= ' AND p.`status` = ? AND p.`published_at` IS NOT NULL AND p.`published_at` > NOW()';
+            $params[] = 'published';
+        } elseif ($status === 'published') {
+            $where .= ' AND p.`status` = ? AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())';
+            $params[] = 'published';
+        } elseif ($status === 'draft') {
+            $where .= ' AND p.`status` = ?';
+            $params[] = 'draft';
+        }
+
+        $query = trim($query);
+        if ($query !== '') {
+            $like = '%' . $query . '%';
+            $where .= ' AND (p.`title` LIKE ? OR p.`excerpt` LIKE ? OR p.`slug` LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        return [$where, $params];
+    }
+
+    /**
+     * Публичные страницы для админки.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function pages(): array
+    {
+        $rows = DB::run(
+            "SELECT `id`, `title`, `slug`, `status`, `in_sitemap`, `updated_at`, `published_at`
+             FROM `posts`
+             WHERE `type` = 'page' AND `deleted_at` IS NULL
+             ORDER BY `updated_at` DESC"
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    /** Посты в корзине (мягко удалённые).
+     * @return array<int, array<string, mixed>> */
+    public static function trashed(int $limit = 100, int $offset = 0): array
+    {
+        $rows = DB::run(
+            "SELECT p.*, u.username AS author_name
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             WHERE p.`deleted_at` IS NOT NULL
+             ORDER BY p.`deleted_at` DESC
+             LIMIT ? OFFSET ?",
+            [$limit, $offset]
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    public static function countTrashed(): int
+    {
+        return (int) DB::run("SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL")->fetchColumn();
+    }
+}

@@ -1,6 +1,7 @@
-{% macro comment(c, can_reply) %}
+{% macro comment(c, can_reply, reactions) %}
 <li class="m-comment">
     <div class="m-comment-head">
+        {% if c.avatar_path %}<img class="m-comment-avatar" src="{{ image_path(c.avatar_path, 96) }}" alt="" width="32" height="32" loading="lazy">{% endif %}
         <span class="m-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
         <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
         {% if can_reply %}
@@ -10,9 +11,19 @@
         {% endif %}
     </div>
     <div class="m-comment-body">{{ c.content|e('html') }}</div>
+    {% if reactions.enabled and c.status == 'approved' %}
+        {% include 'blog/parts/reactions.twig' with {
+            'reactions_type': 'comment',
+            'reactions_id': c.id,
+            'reactions_counts': c.reaction_counts|default({}),
+            'reactions_actor': c.reaction_actor|default(null),
+            'reactions_kinds': reactions.kinds,
+            'reactions_enabled': true
+        } only %}
+    {% endif %}
     {% if c.children is not empty %}
         <ul class="m-comment-children">
-            {% for child in c.children %}{{ _self.comment(child, can_reply) }}{% endfor %}
+            {% for child in c.children %}{{ _self.comment(child, can_reply, reactions) }}{% endfor %}
         </ul>
     {% endif %}
 </li>
@@ -38,17 +49,29 @@
                             <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
                         </div>
                         <div class="m-comment-body">{{ c.content|e('html') }}</div>
+                        {% if comments_reactions|default(false) and c.status == 'approved' %}
+                            {% include 'blog/parts/reactions.twig' with {
+                                'reactions_type': 'comment',
+                                'reactions_id': c.id,
+                                'reactions_counts': c.reaction_counts|default({}),
+                                'reactions_actor': c.reaction_actor|default(null),
+                                'reactions_kinds': reaction_kinds|default(['like']),
+                                'reactions_enabled': true
+                            } only %}
+                        {% endif %}
                     </li>
                 {% endfor %}
             {% else %}
-                {% for c in comments %}{{ _self.comment(c, comments_can_reply) }}{% endfor %}
+                {% for c in comments %}{{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': reaction_kinds|default(['like'])}) }}{% endfor %}
             {% endif %}
         </ul>
     {% else %}
         <p class="m-empty">{{ __('comment.empty_min') }}</p>
     {% endif %}
 
-    {% if comments_enabled is defined and not comments_enabled %}
+    {% if comments_closed is defined and comments_closed %}
+        <p class="m-note">{{ __('comment.closed') }}</p>
+    {% elseif comments_enabled is defined and not comments_enabled %}
         <p class="m-note">{{ __('comment.disabled') }}</p>
     {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
         <p class="m-note">{{ __('comment.login_required_min') }}</p>
@@ -85,7 +108,9 @@
                 <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
             </div>
 
-            {{ captcha_widget('comment') }}
+            {% if not auth.check() %}
+                {{ captcha_widget('comment') }}
+            {% endif %}
 
             <button type="submit" class="m-button">{{ __('comment.submit') }}</button>
         </form>

@@ -93,6 +93,13 @@
                            value="{{ post is not null and post.published_at ? post.published_at|date('Y-m-d\\TH:i') : '' }}">
                     <div class="form-text mb-3">{{ __('admin.post_publish_now_hint') }}</div>
 
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="comments_closed" name="comments_closed" value="1"
+                               {{ post is not null and post.comments_closed == 1 ? 'checked' : '' }}>
+                        <label class="form-check-label" for="comments_closed">{{ __('admin.comments_closed') }}</label>
+                        <div class="form-text">{{ __('admin.comments_closed_hint') }}</div>
+                    </div>
+
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
                         <a href="/{{ post.slug }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}</a>

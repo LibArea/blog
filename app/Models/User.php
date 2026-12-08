@@ -8,7 +8,9 @@ use Hleb\Base\Model;
 use Hleb\Static\DB;
 
 /**
- * Пользователи блога.
+ * Пользователи блога: создание, роли, баны, пароль.
+ *
+ * Выборки — UserQuery.
  */
 final class User extends Model
 {
@@ -16,30 +18,6 @@ final class User extends Model
 
     /** Допустимые роли. */
     public const ROLES = ['user', 'moderator', 'admin'];
-
-    /** Найти активного пользователя по email. */
-    public static function findByEmail(string $email): ?array
-    {
-        $row = DB::run(
-            "SELECT * FROM `" . self::TABLE . "`
-             WHERE `email` = ? AND `deleted_at` IS NULL LIMIT 1",
-            [$email]
-        )->fetch();
-
-        return is_array($row) && $row !== [] ? $row : null;
-    }
-
-    /** Найти пользователя по id. */
-    public static function findById(int $id): ?array
-    {
-        $row = DB::run(
-            "SELECT * FROM `" . self::TABLE . "`
-             WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
-            [$id]
-        )->fetch();
-
-        return is_array($row) && $row !== [] ? $row : null;
-    }
 
     /** Проверить пароль хеша пользователя. */
     public static function verifyPassword(array $user, string $password): bool
@@ -71,21 +49,6 @@ final class User extends Model
         return in_array(self::role($user), ['moderator', 'admin'], true);
     }
 
-    /** Забанен ли пользователь (есть действующая запись в user_bans). */
-    public static function isBanned(int $userId): bool
-    {
-        $row = DB::run(
-            "SELECT `id` FROM `user_bans`
-             WHERE `user_id` = ?
-               AND `unbanned_at` IS NULL
-               AND (`expires_at` IS NULL OR `expires_at` > NOW())
-             LIMIT 1",
-            [$userId]
-        )->fetch();
-
-        return is_array($row) && $row !== [];
-    }
-
     /** Создать пользователя, возвращает id. */
     public static function create(array $data): int
     {
@@ -105,6 +68,77 @@ final class User extends Model
         return (int) DB::getPdoInstance()->lastInsertId();
     }
 
+    /** Подтверждён ли email (для существующих аккаунтов — да).
+     * @param array<string, mixed> $user */
+    public static function isEmailVerified(array $user): bool
+    {
+        return !empty($user['email_verified_at']);
+    }
+
+    /** Сбросить подтверждение email (например, при смене адреса). */
+    public static function resetEmailVerification(int $id): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NULL, `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
+            [$id]
+        );
+    }
+
+    /** Выдать токен подтверждения email, возвращает токен для ссылки. */
+    public static function issueEmailVerification(int $id): string
+    {
+        $token = bin2hex(random_bytes(24));
+
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `email_verify_hash` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [hash('sha256', $token), $id]
+        );
+
+        return $token;
+    }
+
+    /** Проверить токен и отметить email подтверждённым. */
+    public static function verifyEmailToken(int $id, string $token): bool
+    {
+        $row = DB::run(
+            "SELECT `email_verify_hash` FROM `" . self::TABLE . "` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$id]
+        )->fetch();
+
+        if (!is_array($row) || empty($row['email_verify_hash'])) {
+            return false;
+        }
+
+        if (!hash_equals((string) $row['email_verify_hash'], hash('sha256', $token))) {
+            return false;
+        }
+
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NOW(), `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
+            [$id]
+        );
+
+        return true;
+    }
+
+    /** Привязать аватар (id медиафайла) или снять его. */
+    public static function setAvatar(int $id, ?int $mediaId): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `avatar_id` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$mediaId, $id]
+        );
+    }
+
+    /** Включить/выключить письма об ответах на комментарии. */
+    public static function setNotifyReplies(int $id, bool $enabled): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `notify_replies` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$enabled ? 1 : 0, $id]
+        );
+    }
+
     /** Отметить успешный вход. */
     public static function touchLogin(int $id, ?string $ip = null): void
     {
@@ -114,80 +148,13 @@ final class User extends Model
         );
     }
 
-    /** Список пользователей для админки (с действующим баном и последним входом). */
-    public static function forAdmin(string $search = '', int $limit = 30, int $offset = 0): array
+    /** Обновить имя и email пользователя. */
+    public static function updateProfile(int $id, string $username, string $email): void
     {
-        [$where, $params] = self::searchClause($search);
-
-        $rows = DB::run(
-            "SELECT u.`id`, u.`username`, u.`email`, u.`role`, u.`is_active`,
-                    u.`created_at`, u.`last_login_at`, u.`last_login_ip`,
-                    u.`registered_via`,
-                    lb.`reason` AS `ban_reason`,
-                    lb.`expires_at` AS `ban_expires_at`,
-                    CASE WHEN lb.`id` IS NOT NULL THEN 1 ELSE 0 END AS `ban_active`,
-                    COALESCE(pc.`cnt`, 0) AS `posts_count`,
-                    COALESCE(ipc.`cnt`, 0) AS `ip_user_count`
-             FROM `" . self::TABLE . "` u
-             LEFT JOIN (
-                 SELECT b1.*
-                 FROM `user_bans` b1
-                 JOIN (
-                     SELECT `user_id`, MAX(`id`) AS `mid`
-                     FROM `user_bans`
-                     WHERE `unbanned_at` IS NULL
-                       AND (`expires_at` IS NULL OR `expires_at` > NOW())
-                     GROUP BY `user_id`
-                 ) b2 ON b2.`user_id` = b1.`user_id` AND b2.`mid` = b1.`id`
-             ) lb ON lb.`user_id` = u.`id`
-             LEFT JOIN (
-                 SELECT `author_id`, COUNT(*) AS `cnt`
-                 FROM `posts`
-                 WHERE `deleted_at` IS NULL
-                 GROUP BY `author_id`
-             ) pc ON pc.`author_id` = u.`id`
-             LEFT JOIN (
-                 SELECT `last_login_ip`, COUNT(*) AS `cnt`
-                 FROM `" . self::TABLE . "`
-                 WHERE `last_login_ip` IS NOT NULL AND `last_login_ip` <> '' AND `deleted_at` IS NULL
-                 GROUP BY `last_login_ip`
-             ) ipc ON ipc.`last_login_ip` = u.`last_login_ip`
-             $where
-             ORDER BY u.`id` ASC
-             LIMIT ? OFFSET ?",
-            array_merge($params, [$limit, $offset])
-        )->fetchAll();
-
-        return is_array($rows) ? $rows : [];
-    }
-
-    /** Сколько всего пользователей под фильтром. */
-    public static function countForAdmin(string $search = ''): int
-    {
-        [$where, $params] = self::searchClause($search);
-
-        return (int) DB::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` u $where",
-            $params
-        )->fetchColumn();
-    }
-
-    /** Сколько пользователей забанено сейчас (для бейджа в меню). */
-    public static function countBanned(): int
-    {
-        return (int) DB::run(
-            "SELECT COUNT(DISTINCT `user_id`) FROM `user_bans`
-             WHERE `unbanned_at` IS NULL AND (`expires_at` IS NULL OR `expires_at` > NOW())"
-        )->fetchColumn();
-    }
-
-    /** Сколько администраторов (защита от снятия последнего). */
-    public static function countAdmins(): int
-    {
-        return (int) DB::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "`
-             WHERE `role` = 'admin' AND `deleted_at` IS NULL AND `is_active` = 1"
-        )->fetchColumn();
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `username` = ?, `email` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [mb_substr($username, 0, 100), mb_substr($email, 0, 150), $id]
+        );
     }
 
     /** Сменить роль. */
@@ -242,7 +209,7 @@ final class User extends Model
     {
         DB::run(
             "UPDATE `" . self::TABLE . "`
-             SET `deleted_at` = NOW(), `is_active` = 0, `updated_at` = NOW() WHERE `id` = ?",
+             SET `deleted_at` = NOW(), `is_active` = 0, `avatar_id` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
         DB::run(
@@ -258,7 +225,7 @@ final class User extends Model
      */
     public static function createPasswordReset(string $email): ?string
     {
-        $user = self::findByEmail($email);
+        $user = UserQuery::findByEmail($email);
         if ($user === null) {
             return null;
         }
@@ -317,37 +284,5 @@ final class User extends Model
             'UPDATE `' . self::TABLE . '` SET `password` = ?, `updated_at` = NOW() WHERE `id` = ?',
             [password_hash($password, PASSWORD_DEFAULT), $id]
         );
-    }
-
-    /** @return array{0:string,1:array} */
-    private static function searchClause(string $search): array
-    {
-        $where = "WHERE u.`deleted_at` IS NULL";
-        $params = [];
-
-        $search = trim($search);
-        if ($search !== '') {
-            // Точное совпадение IP показываем как «с одним IP» (для кнопки «по IP»):
-            // здесь достаточно выбрать пользователей с равным last_login_ip.
-            if (filter_var($search, FILTER_VALIDATE_IP) !== false) {
-                $where .= " AND u.`last_login_ip` = ?";
-                $params = [$search];
-            } else {
-                $like = '%' . self::escapeLike($search) . '%';
-                $where .= " AND (u.`username` LIKE ? ESCAPE '\\\\' OR u.`email` LIKE ? ESCAPE '\\\\')";
-                $params = [$like, $like];
-            }
-        }
-
-        return [$where, $params];
-    }
-
-    /**
-     * Экранирует спецсимволы LIKE (%, _ и сам \), чтобы запрос
-     * «100%» искал дословно, а не как любую строку.
-     */
-    private static function escapeLike(string $value): string
-    {
-        return addcslashes($value, "\\%_");
     }
 }

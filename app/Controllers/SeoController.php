@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Post;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\Http\Url;
 use Hleb\Base\Controller;
+use App\Models\PostQuery;
+use App\Models\PostContent;
 
 /**
  * Машинно-читаемые адреса: sitemap.xml, RSS и robots.txt.
@@ -28,7 +29,7 @@ final class SeoController extends Controller
             ['loc' => Url::absolute('/categories'), 'priority' => '0.5', 'changefreq' => 'weekly'],
         ];
 
-        foreach (Post::sitemapEntries() as $row) {
+        foreach (PostQuery::sitemapEntries() as $row) {
             $urls[] = [
                 'loc' => Url::absolute('/' . $row['slug']),
                 'lastmod' => $row['updated_at'] ?? $row['published_at'] ?? null,
@@ -74,7 +75,7 @@ final class SeoController extends Controller
 
         $site = (string) Settings::value('site.name');
         $description = (string) Settings::value('site.description');
-        $posts = Post::latestPublished(20);
+        $posts = PostQuery::latestPublished(20);
 
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
             . '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">'
@@ -89,7 +90,7 @@ final class SeoController extends Controller
         foreach ($posts as $post) {
             $link = Url::absolute('/' . $post['slug']);
             $teaser = (string) ($post['excerpt'] ?? '');
-            $fullHtml = Post::contentHtml($post);
+            $fullHtml = PostContent::contentHtml($post);
             $body = $fullHtml !== '' ? $fullHtml : ($teaser !== '' ? ('<p>' . $this->e($teaser) . '</p>') : '');
 
             $xml .= '<item>'

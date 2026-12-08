@@ -2,15 +2,110 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-md-8 col-lg-6">
+    <div class="col-12">
         <h1 class="h4 mb-3">{{ __('auth.account_title') }}</h1>
 
+        {% if get_flash('account_success') %}
+            <div class="alert alert-success">{{ get_flash('account_success')|e('html') }}</div>
+        {% endif %}
+        {% if get_flash('account_error') %}
+            <div class="alert alert-danger">{{ get_flash('account_error')|e('html') }}</div>
+        {% endif %}
+
         {% if user %}
+        {% if user and not user.email_verified_at %}
+            <div class="alert alert-warning">
+                <p class="mb-2">{{ __('auth.verify_needed') }}</p>
+                <form method="post" action="/account/verify/resend" class="mb-0">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                    <button class="btn btn-sm btn-outline-dark" type="submit">{{ __('auth.verify_resend') }}</button>
+                </form>
+            </div>
+        {% endif %}
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('auth.avatar_title') }}</h2>
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        {% if avatar_path %}
+                            <img class="rounded-circle" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" style="object-fit: cover;">
+                        {% else %}
+                            <span class="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center" style="width: 72px; height: 72px;">
+                                <i class="bi bi-person" aria-hidden="true"></i>
+                            </span>
+                        {% endif %}
+                        <form method="post" action="/account/avatar" enctype="multipart/form-data" class="mb-0">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <div class="input-group input-group-sm">
+                                <input class="form-control" type="file" name="avatar" accept="image/*" required>
+                                <button class="btn btn-primary" type="submit">{{ __('auth.avatar_save') }}</button>
+                            </div>
+                        </form>
+                    </div>
+                    {% if avatar_path %}
+                        <form method="post" action="/account/avatar/remove" class="mb-0">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <button class="btn btn-sm btn-outline-danger" type="submit">{{ __('auth.avatar_remove') }}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('auth.profile_title') }}</h2>
+                    <form method="post" action="/account/profile">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                        <div class="mb-3">
+                            <label class="form-label" for="username">{{ __('auth.username') }}</label>
+                            <input class="form-control" id="username" name="username" value="{{ user.username|e('html') }}" required>
+                            <div class="form-text">{{ __('auth.profile_username_hint') }}</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="email">{{ __('auth.email') }}</label>
+                            <input class="form-control" id="email" name="email" type="email" value="{{ user.email|e('html') }}" required>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="notify_replies" name="notify_replies" value="1"
+                                   {{ user.notify_replies == 1 ? 'checked' : '' }}>
+                            <label class="form-check-label" for="notify_replies">{{ __('auth.notify_replies') }}</label>
+                            <div class="form-text">{{ __('auth.notify_replies_hint') }}</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="profile_current_password">{{ __('auth.current_password') }}</label>
+                            <input class="form-control" id="profile_current_password" name="current_password" type="password" autocomplete="current-password">
+                            <div class="form-text">{{ __('auth.current_password_hint') }}</div>
+                        </div>
+                        <button class="btn btn-primary" type="submit">{{ __('auth.save_profile') }}</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('auth.password_title') }}</h2>
+                    <form method="post" action="/account/password">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                        <div class="mb-3">
+                            <label class="form-label" for="password_current">{{ __('auth.current_password') }}</label>
+                            <input class="form-control" id="password_current" name="current_password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="password_new">{{ __('auth.reset_password') }}</label>
+                            <input class="form-control" id="password_new" name="password" type="password" autocomplete="new-password" required>
+                            <div class="form-text">{{ __('auth.reset_hint') }}</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="password_confirm">{{ __('auth.password_confirm') }}</label>
+                            <input class="form-control" id="password_confirm" name="password_confirmation" type="password" autocomplete="new-password" required>
+                        </div>
+                        <button class="btn btn-primary" type="submit">{{ __('auth.save_password') }}</button>
+                    </form>
+                </div>
+            </div>
+
             <div class="card mb-3">
                 <div class="card-body">
                     <dl class="row mb-0">
-                        <dt class="col-sm-4">{{ __('auth.username') }}</dt><dd class="col-sm-8">{{ user.username|e('html') }}</dd>
-                        <dt class="col-sm-4">{{ __('auth.email') }}</dt><dd class="col-sm-8">{{ user.email|e('html') }}</dd>
                         <dt class="col-sm-4">{{ __('auth.role') }}</dt><dd class="col-sm-8">{{ user.role|e('html') }}</dd>
                         {% if user.created_at %}
                             <dt class="col-sm-4">{{ __('auth.registered_at') }}</dt><dd class="col-sm-8">{{ user.created_at|date('d.m.Y') }}</dd>
@@ -18,6 +113,8 @@
                     </dl>
                 </div>
             </div>
+
+            <a class="btn btn-outline-secondary mb-3" href="/account/comments">{{ __('auth.my_comments') }}</a>
 
             <form method="post" action="/logout">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">

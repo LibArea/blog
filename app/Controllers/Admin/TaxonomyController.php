@@ -1,0 +1,334 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Post;
+use App\Models\Taxonomy;
+use App\Services\Http\BinaryResponse;
+use App\Services\Security\Audit;
+use App\Services\Security\Csrf;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Админка: категории и теги — списки, создание, правка, удаление,
+ * подсказки тегов для формы записи.
+ */
+final class TaxonomyController extends Controller
+{
+    use AdminHelpers;
+
+    /**
+     * Категории: список.
+     */
+    public function categories(): string
+    {
+        return $this->termIndex(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.categories_title'), '/category');
+    }
+
+
+
+
+
+
+    /** Форма создания категории. */
+    public function categoryCreate(): string
+    {
+        return $this->termForm(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.category_new_title'), '/category', null);
+    }
+
+
+
+
+
+
+    /** Сохранить новую категорию (POST). */
+    public function categoryStore(): void
+    {
+        $this->termStore(Taxonomy::CATEGORY, '/admin/categories');
+    }
+
+
+
+
+
+
+    /** Форма редактирования категории. */
+    public function categoryEdit(int $id): string
+    {
+        return $this->termForm(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.category_edit_title'), '/category', $id);
+    }
+
+
+
+
+
+
+    /** Обновить категорию (POST). */
+    public function categoryUpdate(int $id): void
+    {
+        $this->termUpdate(Taxonomy::CATEGORY, '/admin/categories', $id);
+    }
+
+
+
+
+
+
+    /** Удалить категорию (POST). */
+    public function categoryDelete(int $id): void
+    {
+        $this->termDelete(Taxonomy::CATEGORY, '/admin/categories', $id);
+    }
+
+
+
+
+
+
+    /**
+     * Теги: список.
+     */
+    public function tags(): string
+    {
+        return $this->termIndex(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tags_title'), '/tag');
+    }
+
+
+
+
+
+
+    /**
+     * Подсказки тегов для поля ввода (JSON).
+     */
+    public function tagsSuggest(): string
+    {
+        $query = trim((string) $this->request()->get('q')?->asString());
+
+        $items = [];
+        foreach (Taxonomy::suggestTags($query, 8) as $row) {
+            $items[] = [
+                'name' => (string) $row['name'],
+                'slug' => (string) $row['slug'],
+                'count' => (int) $row['cnt'],
+            ];
+        }
+
+        BinaryResponse::send(
+            $this->json(['items' => $items]),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+
+
+
+
+
+    /** Форма создания тега. */
+    public function tagCreate(): string
+    {
+        return $this->termForm(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tag_new_title'), '/tag', null);
+    }
+
+
+
+
+
+
+    /** Сохранить новый тег (POST). */
+    public function tagStore(): void
+    {
+        $this->termStore(Taxonomy::TAG, '/admin/tags');
+    }
+
+
+
+
+
+
+    /** Форма редактирования тега. */
+    public function tagEdit(int $id): string
+    {
+        return $this->termForm(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tag_edit_title'), '/tag', $id);
+    }
+
+
+
+
+
+
+    /** Обновить тег (POST). */
+    public function tagUpdate(int $id): void
+    {
+        $this->termUpdate(Taxonomy::TAG, '/admin/tags', $id);
+    }
+
+
+
+
+
+
+    /** Удалить тег (POST). */
+    public function tagDelete(int $id): void
+    {
+        $this->termDelete(Taxonomy::TAG, '/admin/tags', $id);
+    }
+
+
+
+
+
+
+    /** Список терминов таксономии. */
+    private function termIndex(string $type, string $base, string $active, string $title, string $publicBase): string
+    {
+        return $this->adminRender('admin/taxonomy/index', [
+            'title' => $title,
+            'active' => $active,
+            'base' => $base,
+            'public_base' => $publicBase,
+            'items' => Taxonomy::all($type),
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+
+
+
+    /** Форма создания/редактирования термина (id = null — создание). */
+    private function termForm(string $type, string $base, string $active, string $formTitle, string $publicBase, ?int $id): string
+    {
+        $term = null;
+        if ($id !== null) {
+            $term = Taxonomy::find($id);
+            if ($term === null || $term['taxonomy'] !== $type) {
+                throw new Http404NotFoundException($this->t('error.404.title'));
+            }
+        }
+
+        return $this->adminRender('admin/taxonomy/edit', [
+            'title' => $formTitle,
+            'active' => $active,
+            'base' => $base,
+            'public_base' => $publicBase,
+            'term' => $term,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+
+
+
+    /** Создать термин. */
+    private function termStore(string $type, string $base): void
+    {
+        $data = $this->validateTermData($base, null);
+        Taxonomy::createTaxonomy($type, $data['name'], $data['slug'], $data['description']);
+
+        Session::setFlash('admin', $this->t('admin.term_created'));
+        Redirect::to($base);
+    }
+
+
+
+
+
+
+    /** Обновить термин. */
+    private function termUpdate(string $type, string $base, int $id): void
+    {
+        $term = Taxonomy::find($id);
+        if ($term === null || $term['taxonomy'] !== $type) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $data = $this->validateTermData($base, $id);
+        Taxonomy::updateTerm($id, $data['name'], $data['slug'], $data['description']);
+
+        Session::setFlash('admin', $this->t('admin.term_saved'));
+        Redirect::to($base);
+    }
+
+
+
+
+
+
+    /** Удалить термин. */
+    private function termDelete(string $type, string $base, int $id): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to($base);
+        }
+
+        $term = Taxonomy::find($id);
+        if ($term !== null && $term['taxonomy'] === $type) {
+            Taxonomy::deleteTerm($id);
+            Session::setFlash('admin', $this->t('admin.term_deleted'));
+        }
+
+        Redirect::to($base);
+    }
+
+
+
+
+
+
+    /**
+     * Валидация данных термина таксономии из POST.
+     *
+     * @return array{name:string,slug:string,description:?string}
+     */
+    private function validateTermData(string $base, ?int $id): array
+    {
+        $formPath = $id === null ? $base . '/create' : $base . '/' . $id . '/edit';
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_expired'));
+            Redirect::to($base);
+        }
+
+        $name = trim((string) $this->request()->post('name')->asString());
+        $slug = trim((string) $this->request()->post('slug')->asString());
+        $description = trim((string) $this->request()->post('description')->asString());
+
+        if (mb_strlen($name) < 2) {
+            Session::setFlash('admin_error', $this->t('admin.name_min_length'));
+            Redirect::to($formPath);
+        }
+
+        $slug = Post::makeSlug($slug !== '' ? $slug : $name);
+        if (Taxonomy::slugExists($slug, $id)) {
+            Session::setFlash('admin_error', $this->t('admin.slug_taken'));
+            Redirect::to($formPath);
+        }
+
+        return [
+            'name' => mb_substr($name, 0, 100),
+            'slug' => mb_substr($slug, 0, 180),
+            'description' => $description === '' ? null : mb_substr($description, 0, 255),
+        ];
+    }
+
+    /**
+     * Валидация и сбор данных поста из POST.
+     *
+     * @return array{type:string,status:string,title:string,slug:string,excerpt:?string,
+     *              content_json:?string,published_at:?string,
+     *              category_id:?int,tags:array,seo_title:?string,seo_description:?string}
+     */
+}

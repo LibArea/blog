@@ -14,6 +14,7 @@ use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
+use App\Models\UserQuery;
 
 /**
  * Регистрирует глобальные функции Twig-тем:
@@ -161,7 +162,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('archive_months', static function (): array {
                 static $cache = null;
 
-                return $cache ??= \App\Models\Post::archiveMonths();
+                return $cache ??= \App\Models\PostQuery::archiveMonths();
             }),
             new TwigFunction('plugin_asset', static function (string $slug, string $file): string {
                 $url = '/plugin/' . rawurlencode($slug) . '/assets/' . rawurlencode($file);
@@ -210,7 +211,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('csrf_token', static fn (): string => \App\Services\Security\Csrf::token()),
             new TwigFunction('trash_count', static function (): int {
                 try {
-                    return \App\Models\Post::countTrashed();
+                    return \App\Models\PostAdminQuery::countTrashed();
                 } catch (\Throwable) {
                     return 0;
                 }
@@ -224,7 +225,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('banned_users_count', static function (): int {
                 try {
-                    return \App\Models\User::countBanned();
+                    return \App\Models\UserQuery::countBanned();
                 } catch (\Throwable) {
                     return 0;
                 }

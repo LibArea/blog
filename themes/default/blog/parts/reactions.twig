@@ -1,0 +1,19 @@
+{% if reactions_enabled %}
+    {% set emojis = {'like': '👍', 'heart': '❤️', 'fire': '🔥', 'laugh': '😂', 'wow': '😮', 'sad': '😢'} %}
+    <div class="m-reactions" data-reaction-box>
+        {% for kind in reactions_kinds %}
+            {% set count = reactions_counts[kind]|default(0) %}
+            {% set active = reactions_actor == kind %}
+            <button type="button"
+                    class="m-reaction{{ active ? ' is-active' : '' }}"
+                    data-reaction-type="{{ reactions_type }}"
+                    data-reaction-id="{{ reactions_id }}"
+                    data-reaction-kind="{{ kind }}"
+                    aria-pressed="{{ active ? 'true' : 'false' }}"
+                    title="{{ __('reaction.kind_' ~ kind) }}">
+                <span class="m-reaction-emoji" aria-hidden="true">{{ emojis[kind]|default('👍') }}</span>
+                <span class="m-reaction-count">{{ count }}</span>
+            </button>
+        {% endfor %}
+    </div>
+{% endif %}

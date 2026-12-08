@@ -21,6 +21,10 @@ final class ImageProcessor
     /** Максимальный размер файла по умолчанию, байт. */
     public const MAX_BYTES = 12 * 1024 * 1024;
 
+    /** Сторона квадратного аватара и его маленькой версии. */
+    public const AVATAR_SIZE = 512;
+    public const AVATAR_SMALL = 96;
+
     /** Предел по пикселям, чтобы не уронить память. */
     private const MAX_PIXELS = 40_000_000;
 
@@ -41,7 +45,31 @@ final class ImageProcessor
      * @return array{path:string,width:int,height:int,bytes:int,mime:string}
      * @throws \RuntimeException
      */
-    public function storeUpload(array $file): array
+    public function storeUpload(array $file, ?string $dir = null): array
+    {
+        $this->assertUpload($file);
+
+        return $this->convert($file['tmp_name'], $dir);
+    }
+
+    /**
+     * Загрузить аватар: квадратный кроп, 512 и 96 px, каталог пользователя.
+     *
+     * @param array<string, mixed> $file
+     * @return array{path:string,width:int,height:int,bytes:int,mime:string}
+     */
+    public function storeAvatar(array $file, int $userId): array
+    {
+        $this->assertUpload($file);
+
+        return $this->convertAvatar($file['tmp_name'], $userId);
+    }
+
+    /**
+     * @param array<string, mixed> $file
+     * @throws \RuntimeException
+     */
+    private function assertUpload(array $file): void
     {
         $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($error !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
@@ -51,14 +79,12 @@ final class ImageProcessor
         if ((int) ($file['size'] ?? 0) > $limitMb * 1024 * 1024) {
             throw new \RuntimeException('Файл больше ' . $limitMb . ' МБ.');
         }
-
-        return $this->convert($file['tmp_name']);
     }
 
     /**
      * Переобработать существующий файл (для миграции старых изображений).
      */
-    public function processFile(string $absPath): array
+    public function processFile(string $absPath, ?string $dir = null): array
     {
         if (!is_file($absPath)) {
             throw new \RuntimeException('Файл не найден: ' . $absPath);
@@ -67,7 +93,7 @@ final class ImageProcessor
             throw new \RuntimeException('Файл слишком большой для переобработки.');
         }
 
-        return $this->convert($absPath);
+        return $this->convert($absPath, $dir);
     }
 
     /**
@@ -76,7 +102,7 @@ final class ImageProcessor
      * @return array{path:string,width:int,height:int,bytes:int,mime:string}
      * @throws \RuntimeException
      */
-    private function convert(string $source): array
+    private function convert(string $source, ?string $dir = null): array
     {
         $info = @getimagesize($source);
         if ($info === false) {
@@ -88,7 +114,7 @@ final class ImageProcessor
 
         // Анимированный GIF конвертировать нельзя: GD оставит только первый кадр.
         if ($info['mime'] === 'image/gif' && $this->isAnimatedGif($source)) {
-            return $this->storeOriginal($source, (int) $info[0], (int) $info[1], 'image/gif', 'gif');
+            return $this->storeOriginal($source, (int) $info[0], (int) $info[1], 'image/gif', 'gif', $dir);
         }
 
         $src = @imagecreatefromstring((string) file_get_contents($source));
@@ -102,7 +128,7 @@ final class ImageProcessor
         $w = imagesx($src);
         $h = imagesy($src);
 
-        $rel = 'uploads/' . date('Y/m');
+        $rel = $this->resolveDir($dir);
         $abs = $this->publicDir . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
             throw new \RuntimeException('Не удалось создать папку загрузки.');
@@ -144,6 +170,22 @@ final class ImageProcessor
         ];
     }
 
+    /**
+     * Каталог загрузки: посты — uploads/posts/ГГГГ/ММ, аватары — uploads/users/avatars/{id}.
+     */
+    private function resolveDir(?string $dir): string
+    {
+        if ($dir !== null) {
+            $dir = trim($dir, '/');
+
+            if ($dir !== '') {
+                return $dir;
+            }
+        }
+
+        return 'uploads/posts/' . date('Y/m');
+    }
+
     /** Анимированный ли GIF (несколько кадров). */
     private function isAnimatedGif(string $source): bool
     {
@@ -154,13 +196,82 @@ final class ImageProcessor
     }
 
     /**
+     * Квадратный аватар: центр кропа, WebP 512 и 96.
+     *
+     * @return array{path:string,width:int,height:int,bytes:int,mime:string}
+     */
+    private function convertAvatar(string $source, int $userId): array
+    {
+        $info = @getimagesize($source);
+        if ($info === false) {
+            throw new \RuntimeException('Не удалось прочитать изображение.');
+        }
+        if ($info[0] * $info[1] > self::MAX_PIXELS) {
+            throw new \RuntimeException('Слишком большое разрешение изображения.');
+        }
+
+        $src = @imagecreatefromstring((string) file_get_contents($source));
+        if ($src === false) {
+            throw new \RuntimeException('Неподдерживаемый формат изображения.');
+        }
+
+        $src = $this->normalize($src);
+        $src = $this->applyExifOrientation($src, (string) $info['mime'], $source);
+
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $side = min($w, $h);
+        $x = (int) (($w - $side) / 2);
+        $y = (int) (($h - $side) / 2);
+
+        $square = imagecreatetruecolor($side, $side);
+        imagealphablending($square, false);
+        imagesavealpha($square, true);
+        $transparent = imagecolorallocatealpha($square, 0, 0, 0, 127);
+        imagefilledrectangle($square, 0, 0, $side, $side, $transparent);
+        imagecopy($square, $src, 0, 0, $x, $y, $side, $side);
+        imagedestroy($src);
+
+        $rel = 'uploads/users/avatars/' . $userId;
+        $abs = $this->publicDir . '/' . $rel;
+        if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
+            throw new \RuntimeException('Не удалось создать папку загрузки.');
+        }
+
+        $base = bin2hex(random_bytes(8));
+        $main = $this->resize($square, self::AVATAR_SIZE);
+        $baseName = $base . '.webp';
+        if (!imagewebp($main, $abs . '/' . $baseName, self::quality())) {
+            throw new \RuntimeException('Не удалось сохранить изображение.');
+        }
+        $width = imagesx($main);
+        $height = imagesy($main);
+        imagedestroy($main);
+
+        $small = $this->resize($square, self::AVATAR_SMALL);
+        imagewebp($small, $abs . '/' . $base . '-' . self::AVATAR_SMALL . '.webp', self::quality());
+        imagedestroy($small);
+        imagedestroy($square);
+
+        $path = $rel . '/' . $baseName;
+
+        return [
+            'path' => $path,
+            'width' => $width,
+            'height' => $height,
+            'bytes' => (int) @filesize($this->publicDir . '/' . $path),
+            'mime' => 'image/webp',
+        ];
+    }
+
+    /**
      * Сохранить файл без перекодирования (анимация GIF и подобное).
      *
      * @return array{path:string,width:int,height:int,bytes:int,mime:string}
      */
-    private function storeOriginal(string $source, int $width, int $height, string $mime, string $ext): array
+    private function storeOriginal(string $source, int $width, int $height, string $mime, string $ext, ?string $dir = null): array
     {
-        $rel = 'uploads/' . date('Y/m');
+        $rel = $this->resolveDir($dir);
         $abs = $this->publicDir . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
             throw new \RuntimeException('Не удалось создать папку загрузки.');
@@ -283,7 +394,7 @@ final class ImageProcessor
             ? (string) HLEB_PUBLIC_DIR
             : dirname(__DIR__, 3) . '/public';
 
-        $candidates = $width <= 480 ? [480] : ($width <= 1024 ? [1024, 480] : []);
+        $candidates = array_merge([$width], $width <= 480 ? [480] : ($width <= 1024 ? [1024, 480] : []));
 
         foreach ($candidates as $w) {
             $candidate = preg_replace('/\.webp$/', '-' . $w . '.webp', $path);

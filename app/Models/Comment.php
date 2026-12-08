@@ -30,9 +30,10 @@ final class Comment extends Model
     public static function approvedForPost(int $postId): array
     {
         $rows = DB::run(
-            "SELECT c.*, u.username AS user_name
+            "SELECT c.*, u.username AS user_name, av.`path` AS avatar_path
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
+             LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
              WHERE c.`post_id` = ? AND c.`status` = ?
              ORDER BY c.`created_at` ASC, c.`id` ASC",
             [$postId, self::STATUS_APPROVED]
@@ -85,7 +86,7 @@ final class Comment extends Model
     public static function find(int $id): ?array
     {
         $row = DB::run(
-            "SELECT `id`, `post_id`, `parent_id`, `status` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+            "SELECT `id`, `post_id`, `parent_id`, `user_id`, `status` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
 
@@ -228,6 +229,12 @@ final class Comment extends Model
     /** Удалить комментарий и его ответы. */
     public static function delete(int $id): void
     {
+        $childIds = DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ?", [$id])->fetchAll(\PDO::FETCH_COLUMN);
+        Reaction::clearFor('comment', $id);
+        if (is_array($childIds) && $childIds !== []) {
+            Reaction::clearForMany('comment', array_map('intval', $childIds));
+        }
+
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `parent_id` = ?", [$id]);
         DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
@@ -247,6 +254,59 @@ final class Comment extends Model
         );
 
         return true;
+    }
+
+    /**
+     * Комментарии пользователя с заголовком записи и числом ответов.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function forUser(int $userId, int $limit = 20, int $offset = 0): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = DB::run(
+            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+                    (SELECT COUNT(*) FROM `" . self::TABLE . "` r WHERE r.`parent_id` = c.`id`) AS replies_count
+             FROM `" . self::TABLE . "` c
+             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             WHERE c.`user_id` = ?
+             ORDER BY c.`created_at` DESC, c.`id` DESC
+             LIMIT ? OFFSET ?",
+            [$userId, $limit, $offset]
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /** Сколько комментариев написал пользователь. */
+    public static function countForUser(int $userId): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ?",
+            [$userId]
+        )->fetchColumn();
+    }
+
+    /** Есть ли ответы на комментарий. */
+    public static function hasReplies(int $id): bool
+    {
+        $row = DB::run(
+            "SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ? LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return is_array($row) && $row !== [];
+    }
+
+    /** @return array<string, mixed>|null Свой комментарий по id. */
+    public static function findOwned(int $id, int $userId): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
+            [$id, $userId]
+        )->fetch();
+
+        return $row === false ? null : $row;
     }
 
     /** Количество комментариев поста (одобренных). */

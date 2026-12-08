@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Models\Comment;
+use App\Models\Media;
+use App\Models\Settings;
 use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
+use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
+use App\Services\Images\ImageProcessor;
+use App\Services\Security\Audit;
+use App\Services\Mail\Mailer;
 use App\Services\Security\Captcha;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\Throttle;
@@ -52,6 +60,8 @@ final class AuthController extends Controller
         }
 
         return $this->container->viewFinder()->render('auth/login', [
+            'hide_sidebar' => true,
+
             'title' => $this->t('auth.title.login'),
             'csrf' => Csrf::token(),
             'error' => Session::getFlash('form'),
@@ -126,6 +136,8 @@ final class AuthController extends Controller
         }
 
         return $this->container->viewFinder()->render('auth/register', [
+            'hide_sidebar' => true,
+
             'title' => $this->t('auth.title.register'),
             'csrf' => Csrf::token(),
             'error' => Session::getFlash('form'),
@@ -172,7 +184,7 @@ final class AuthController extends Controller
             $this->backWithError('password', $this->t('auth.password_mismatch'), '/register');
         }
 
-        if (User::findByEmail($email) !== null) {
+        if (UserQuery::findByEmail($email) !== null) {
             $this->backWithError('email', $this->t('auth.email_exists'), '/register');
         }
 
@@ -184,7 +196,11 @@ final class AuthController extends Controller
             'is_active' => 1,
         ]);
 
+        $token = User::issueEmailVerification($id);
+        $this->sendVerificationEmail($id, $email, $username, $token);
+
         $this->service()->login(['id' => $id, 'username' => $username, 'role' => 'user']);
+        Session::setFlash('account_success', $this->t('auth.verify_sent'));
 
         Redirect::to('/account');
     }
@@ -205,8 +221,411 @@ final class AuthController extends Controller
         return $this->container->viewFinder()->render('auth/account', [
             'title' => $this->t('auth.title.account'),
             'user' => $user,
+            'avatar_path' => UserQuery::avatarPath((int) $user['id']),
             'csrf' => Csrf::token(),
         ]);
+    }
+
+    /**
+     * Обновление имени и email из личного кабинета (POST).
+     */
+    public function profileUpdate(): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        // Проверка текущего пароля при смене email — не даём увести вход.
+        if (!Throttle::attempt('profile:' . Throttle::ip(), 10, 600)) {
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+        }
+
+        $username = trim((string) $this->request()->post('username')->asString());
+        $email = trim((string) $this->request()->post('email')->asString());
+        $current = (string) $this->request()->post('current_password')->asString();
+
+        if (mb_strlen($username) < 3 || mb_strlen($username) > 50) {
+            $this->backWithError('account_error', $this->t('auth.username_len'), '/account');
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->backWithError('account_error', $this->t('error.invalid_email'), '/account');
+        }
+
+        $oldEmail = (string) ($user['email'] ?? '');
+        $emailChanged = strcasecmp($email, $oldEmail) !== 0;
+
+        if ($emailChanged) {
+            if (!User::verifyPassword($user, $current)) {
+                $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
+            }
+
+            if (UserQuery::emailExists($email, (int) $user['id'])) {
+                $this->backWithError('account_error', $this->t('auth.email_exists'), '/account');
+            }
+        }
+
+        User::updateProfile((int) $user['id'], $username, $email);
+        User::setNotifyReplies((int) $user['id'], $this->request()->post('notify_replies')->asString() === '1');
+
+        if ($emailChanged) {
+            User::resetEmailVerification((int) $user['id']);
+            $verifyToken = User::issueEmailVerification((int) $user['id']);
+            $this->sendVerificationEmail((int) $user['id'], $email, $username, $verifyToken);
+            $this->sendEmailChangedNotice($oldEmail, $username, $email);
+        }
+        Audit::log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
+
+        Session::set('user_name', $username);
+        Session::setFlash('account_success', $this->t('auth.profile_saved'));
+        Redirect::to('/account');
+    }
+
+    /**
+     * Смена пароля из личного кабинета (POST).
+     */
+    public function passwordUpdate(): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        if (!Throttle::attempt('password:' . Throttle::ip(), 5, 600)) {
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+        }
+
+        $current = (string) $this->request()->post('current_password')->asString();
+        $new = (string) $this->request()->post('password')->asString();
+        $confirm = (string) $this->request()->post('password_confirmation')->asString();
+
+        if (!User::verifyPassword($user, $current)) {
+            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
+        }
+
+        $problem = PasswordPolicy::check($new, (string) ($user['email'] ?? ''), (string) ($user['username'] ?? ''));
+        if ($problem !== null) {
+            $this->backWithError('account_error', $problem, '/account');
+        }
+
+        if ($new !== $confirm) {
+            $this->backWithError('account_error', $this->t('auth.password_mismatch'), '/account');
+        }
+
+        User::setPassword((int) $user['id'], $new);
+        Audit::log('user.password', 'user', (int) $user['id']);
+        Session::setFlash('account_success', $this->t('auth.password_changed'));
+        Redirect::to('/account');
+    }
+
+    /** Период, в течение которого автор может править свой комментарий. */
+    private const COMMENT_EDIT_MINUTES = 15;
+
+    /**
+     * Мои комментарии: список, правка и удаление своих записей.
+     */
+    public function accountComments(): string
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $limit = 20;
+        $offset = ($page - 1) * $limit;
+        $total = Comment::countForUser((int) $user['id']);
+
+        return $this->container->viewFinder()->render('auth/comments', [
+            'title' => $this->t('auth.comments_title'),
+            'user' => $user,
+            'comments' => Comment::forUser((int) $user['id'], $limit, $offset),
+            'total' => $total,
+            'page' => $page,
+            'last_page' => max(1, (int) ceil($total / $limit)),
+            'csrf' => Csrf::token(),
+            'now' => time(),
+            'edit_window' => self::COMMENT_EDIT_MINUTES * 60,
+        ]);
+    }
+
+    /** Изменить текст своего комментария (POST). */
+    public function commentEdit(int $id): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
+        }
+
+        $comment = Comment::findOwned($id, (int) $user['id']);
+        if ($comment === null) {
+            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
+        }
+
+        if (!$this->commentWithinWindow($comment)) {
+            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
+        }
+
+        $content = trim((string) $this->request()->post('content')->asString());
+        $minLength = Settings::number('comments.min_length', 1, 500);
+        if (mb_strlen($content) < $minLength) {
+            $this->backWithError('account_error', $this->t('comment.too_short'), '/account/comments');
+        }
+
+        if (Comment::update($id, $content)) {
+            if (Settings::flag('comments.moderation') && ($comment['status'] ?? '') !== Comment::STATUS_PENDING) {
+                Comment::setStatus($id, Comment::STATUS_PENDING);
+            }
+            Audit::log('comment.update', 'comment', $id, ['by' => 'author']);
+            Session::setFlash('account_success', $this->t('auth.comment_updated'));
+        }
+
+        Redirect::to('/account/comments');
+    }
+
+    /** Удалить свой комментарий (POST). */
+    public function commentDelete(int $id): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
+        }
+
+        $comment = Comment::findOwned($id, (int) $user['id']);
+        if ($comment === null) {
+            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
+        }
+
+        if (!$this->commentWithinWindow($comment)) {
+            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
+        }
+
+        if (Comment::hasReplies($id)) {
+            $this->backWithError('account_error', $this->t('auth.comment_has_replies'), '/account/comments');
+        }
+
+        Comment::delete($id);
+        Audit::log('comment.delete', 'comment', $id, ['by' => 'author']);
+        Session::setFlash('account_success', $this->t('auth.comment_deleted'));
+        Redirect::to('/account/comments');
+    }
+
+    /** Можно ли ещё править комментарий по времени создания.
+     * @param array<string, mixed> $comment */
+    private function commentWithinWindow(array $comment): bool
+    {
+        $created = strtotime((string) ($comment['created_at'] ?? ''));
+        if ($created === false) {
+            return false;
+        }
+
+        return $created + self::COMMENT_EDIT_MINUTES * 60 >= time();
+    }
+
+    /**
+     * Подтверждение email по ссылке из письма (GET).
+     */
+    public function verifyEmail(int $id, string $token): void
+    {
+        $user = UserQuery::findById($id);
+        if ($user === null) {
+            $this->backWithError('account_error', $this->t('auth.verify_invalid'), '/login');
+        }
+
+        if (User::isEmailVerified($user)) {
+            Session::setFlash('account_success', $this->t('auth.verify_already'));
+            Redirect::to($this->service()->check() ? '/account' : '/login');
+        }
+
+        if (User::verifyEmailToken($id, $token)) {
+            Session::setFlash('account_success', $this->t('auth.verify_done'));
+        } else {
+            Session::setFlash('account_error', $this->t('auth.verify_invalid'));
+        }
+
+        Redirect::to($this->service()->check() ? '/account' : '/login');
+    }
+
+    /** Отправить письмо подтверждения повторно (POST). */
+    public function resendVerification(): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        if (!Throttle::attempt('verify:' . Throttle::ip(), 5, 3600)) {
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+        }
+
+        if (User::isEmailVerified($user)) {
+            $this->backWithError('account_error', $this->t('auth.verify_already'), '/account');
+        }
+
+        $token = User::issueEmailVerification((int) $user['id']);
+        $this->sendVerificationEmail((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
+        Session::setFlash('account_success', $this->t('auth.verify_sent'));
+        Redirect::to('/account');
+    }
+
+    /** Загрузить аватар из профиля (POST, multipart). */
+    public function avatarUpload(): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        $file = $_FILES['avatar'] ?? null;
+        if (!is_array($file)) {
+            $this->backWithError('account_error', $this->t('auth.avatar_missing'), '/account');
+        }
+
+        $image = null;
+
+        try {
+            $image = (new ImageProcessor())->storeAvatar($file, (int) $user['id']);
+        } catch (\Throwable $e) {
+            $this->backWithError('account_error', $e->getMessage(), '/account');
+            return;
+        }
+
+
+        $mediaId = Media::create([
+            'disk' => 'local',
+            'purpose' => 'avatar',
+            'user_id' => (int) $user['id'],
+            'path' => $image['path'],
+            'mime' => $image['mime'],
+            'width' => $image['width'],
+            'height' => $image['height'],
+            'bytes' => $image['bytes'],
+        ]);
+
+        $previousAvatar = (int) ($user['avatar_id'] ?? 0);
+        User::setAvatar((int) $user['id'], $mediaId);
+
+        if ($previousAvatar > 0 && $previousAvatar !== $mediaId) {
+            $this->deleteAvatarMedia($previousAvatar);
+        }
+        $this->container->hooks()->doAction('media.uploaded', $mediaId, $image);
+        Audit::log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
+        Session::setFlash('account_success', $this->t('auth.avatar_saved'));
+        Redirect::to('/account');
+    }
+
+    /** Снять аватар (POST). */
+    public function avatarRemove(): void
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        $previousAvatar = (int) ($user['avatar_id'] ?? 0);
+        User::setAvatar((int) $user['id'], null);
+
+        if ($previousAvatar > 0) {
+            $this->deleteAvatarMedia($previousAvatar);
+        }
+
+        Audit::log('user.avatar_removed', 'user', (int) $user['id']);
+        Session::setFlash('account_success', $this->t('auth.avatar_removed'));
+        Redirect::to('/account');
+    }
+
+    /** Письмо на старый адрес: email аккаунта изменён. */
+    private function sendEmailChangedNotice(string $oldEmail, string $username, string $newEmail): void
+    {
+        if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+            return;
+        }
+
+        try {
+            $name = htmlspecialchars($username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $new = htmlspecialchars($newEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $body = $this->t('auth.email_changed_intro', ['name' => $name, 'email' => $new])
+                . '<p>' . $this->t('auth.email_changed_note') . '</p>';
+
+            Mailer::send($oldEmail, $this->t('auth.email_changed_subject'), $body);
+        } catch (\Throwable) {
+            // Уведомление не должно мешать сохранению профиля.
+        }
+    }
+
+    /** Удалить медиафайл аватара, если он больше нигде не используется. */
+    private function deleteAvatarMedia(int $mediaId): void
+    {
+        $item = Media::find($mediaId);
+        if ($item === null) {
+            return;
+        }
+
+        $path = (string) ($item['path'] ?? '');
+        if (Media::usedInPosts($mediaId, $path) > 0) {
+            return;
+        }
+
+        ImageProcessor::deleteFiles($path);
+        Media::delete($mediaId);
+    }
+
+    /** Письмо со ссылкой подтверждения email. */
+    private function sendVerificationEmail(int $id, string $email, string $username, string $token): void
+    {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+            return;
+        }
+
+        try {
+            $link = Url::absolute('/verify-email/' . $id . '/' . $token);
+            $name = htmlspecialchars($username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $linkHtml = '<a href="' . htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'
+                . htmlspecialchars($this->t('auth.verify_mail_button'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                . '</a>';
+            $body = $this->t('auth.verify_mail_intro', ['name' => $name]) . '<p>' . $linkHtml . '</p>';
+
+            Mailer::send($email, $this->t('auth.verify_mail_subject'), $body);
+        } catch (\Throwable) {
+            // Письмо не должно мешать регистрации или смене профиля.
+        }
     }
 
     /**
@@ -217,6 +636,8 @@ final class AuthController extends Controller
         FrontSession::start();
 
         return $this->container->viewFinder()->render('auth/forgot', [
+            'hide_sidebar' => true,
+
             'title' => $this->t('auth.title.forgot'),
             'csrf' => Csrf::token(),
             'error' => Session::getFlash('form'),
@@ -280,6 +701,8 @@ final class AuthController extends Controller
 
         if ($email === null) {
             return $this->container->viewFinder()->render('auth/reset', [
+                'hide_sidebar' => true,
+
 'title' => $this->t('auth.title.reset'),
                 'csrf' => Csrf::token(),
                 'token' => $token,
@@ -289,6 +712,8 @@ final class AuthController extends Controller
         }
 
         return $this->container->viewFinder()->render('auth/reset', [
+                'hide_sidebar' => true,
+
             'title' => $this->t('auth.title.reset'),
             'csrf' => Csrf::token(),
             'token' => $token,
@@ -323,7 +748,7 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('auth.password_mismatch'), '/reset/' . $token);
         }
 
-        $user = User::findByEmail((string) $email);
+        $user = UserQuery::findByEmail((string) $email);
         if ($user === null) {
             $this->backWithError('form', $this->t('auth.user_not_found'), '/forgot');
         }

@@ -15,6 +15,8 @@ A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an
 
 <img src="public/assets/images/blog-admin.png" alt="admin panel" width="820">
 
+<img src="public/assets/images/blog-admin-reactions.png" alt="admin panel reactions" width="820">
+
 ## Installing
 
 1. Get the sources: `git clone` or the repository archive.
@@ -101,6 +103,12 @@ The administrator is created in the setup wizard — you choose the login and pa
 - Public site: home page with post cards (the card shows the post cover or, if absent, the
   first image from the post body), posts (EditorJS), search, archive, categories, tags, comments.
 - Comments: threaded, with moderation (pending → approved) and a honeypot anti-spam field.
+- Reader account: profile (name, email, password), avatar, “My comments” with editing and
+  deletion within 15 minutes, reply notifications by email.
+- Sign-up with email confirmation: an unconfirmed account cannot comment, the email can be
+  re-sent; existing accounts are treated as confirmed.
+- Comments can be closed for an individual post: old ones stay visible, new ones are rejected.
+- Reactions: a like or emoji reactions for posts and comments, enabled separately; guests optional.
 - Admin panel: posts (CRUD), comments (moderation and text editing), categories and tags (CRUD, tag suggestions
   with usage counts), media library (alt, link copying, bulk delete), site settings, plugins.
 - Media: shared picker with “Recent”/“All files” tabs, search and in-window upload; cover picking, inserting an
@@ -116,14 +124,14 @@ The administrator is created in the setup wizard — you choose the login and pa
 
 ```
 app/
-  Controllers/   Home, Auth, Blog, Admin, Seo
+  Controllers/   Home, Auth, Blog, Admin/*, Seo
   Middlewares/   AdminMiddleware
-  Models/        Post, User, Settings, Taxonomy, Comment, Media, MenuItem
+  Models/        Post (+ PostQuery, PostAdminQuery, PostContent), User (+ UserQuery), Settings, Taxonomy, Comment, Media, MenuItem
   Services/      Themes/*, Auth/*, Hooks/HookManager, Plugins/*, EditorJsRenderer, Images/*, Installer
   Bootstrap/     container, events (security, plugin loading), .env loader
 themes/default/  the only theme: public site, auth, errors, admin panel
 plugins/         plugins (example: footer-note)
-public/          index.php entry point, assets/ (css, js, images), uploads/
+public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
 routes/map.php   routes (public ones + the /admin group with middleware)
@@ -140,8 +148,29 @@ Settings → Comments:
   and the server still rejects a `parent_id` coming from a guest — the form cannot be bypassed.
 - In flat mode `parent_id` is ignored: all messages form a single list.
 
+Comments can be closed globally (Settings → Comments) or per post — the “Close comments”
+checkbox in the publishing card. Existing comments stay visible, the form is replaced with
+a “Comments are closed” notice, and the server rejects the POST even if the form is bypassed.
+Closed posts are marked with a badge in `/admin`.
+
 The reply target is placed into the hidden `#comment-parent` field by `theme.js` (no inline JS,
 to stay CSP-clean), and a “Replying to …” notice with a cancel button appears next to the form.
+
+## Reactions
+
+Settings → Reactions:
+
+- **Posts** and **comments** are enabled separately; both are off by default.
+- **Mode**: “likes” — a single button, or “reactions” — a choice of allowed emoji
+  (like, heart, fire, laugh by default).
+- **Allowed kinds** apply in reactions mode; each visitor has one reaction per target:
+  clicking again removes it, another kind replaces it.
+- **Guests** can react when allowed; when disabled, a guest click is rejected — sign-in is required.
+- Disabling hides the buttons but keeps existing reactions — they come back when enabled.
+  Switching “likes ↔ reactions” loses nothing either.
+
+Counters update without a reload via POST `/reactions/toggle` (CSRF header). Reactions are
+accepted only for published posts and approved comments; deleting a post or comment clears them.
 
 ## Captcha
 
@@ -151,8 +180,9 @@ Settings → Captcha. Two providers are supported:
 - **Yandex SmartCaptcha** — client key and server key from Yandex Cloud.
 
 Captcha is active only when a provider is selected and both of its keys are filled in.
-The “on registration”, “on login” and “on comment” switches decide where it is displayed and verified;
-only registration is enabled by default.
+The “on registration”, “on login” and “on comment” switches decide where it is displayed and verified.
+Comment captcha applies to guests only: signed-in users do not pass it.
+Only registration is enabled by default.
 
 Under the hood: `App\Services\Security\Captcha` renders the widget markup, verifies the token
 (`g-recaptcha-response` or `smart-token`) with a POST request to the provider (8 second timeout)
@@ -228,6 +258,19 @@ in a single `tar.gz`. Restore: `mysql ... < db.sql`, then unpack the archive
 into the project root. Readiness is checked by `php console doctor` or the
 “Status” page in the admin panel.
 
+## Tests
+
+```bash
+composer test      # PHPUnit
+composer stan      # PHPStan, level 6
+```
+
+Unit tests need no database. Integration tests (`tests/Integration`) start the built-in PHP
+server on a separate database: the project is copied to a temporary directory, installed via
+the wizard, then login, dashboard, tag suggestions, media picker, the “Scheduled” filter,
+revision diff, comment editing and `/healthz` are checked. A local MySQL is required; the tests
+are skipped without it. Settings come from `.env` and can be overridden with `TEST_DB_HOST`,
+`TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASS`.
 ## Publishing the repository
 
 - `.env` and `storage/*` are not committed (see `.gitignore`);
@@ -244,7 +287,8 @@ into the project root. Readiness is checked by `php console doctor` or the
 |---------------|-----------------------------------------------------------------|----------------------------------------------------|
 | Site          | name, description, posts per page, registration                 | titles, feed, pagination                           |
 | Appearance    | theme, accent colour, heading font, column width, header, greeting, cover, reading progress | look of the public site |
-| Comments      | on/off, pre-moderation, guests, minimum length                  | the form on a post page and submission handling    |
+| Comments      | on/off, pre-moderation, guests, minimum length                  | post page form, submission handling, per-post closing |
+| Reactions     | on/off per posts and comments, mode, kinds, guests               | buttons on posts and comments                   |
 | Media         | upload size limit, WebP quality                                 | size checks and compression on upload              |
 | SEO           | `<title>` template (`{title}`, `{site}`), default description   | meta tags of every page                            |
 | Captcha       | provider and keys                                               | captcha display and verification                   |
@@ -363,6 +407,29 @@ Duplicate accounts are highlighted in the list: above each `last_login_ip` a sma
 shows how many accounts share that IP (only when the number is ≥ 2), and the IP links to a filtered
 list of those users (multi-account detection in one click).
 
+## Reader account
+
+`/account` is the signed-in user’s profile: name and email, password change with the current
+password, avatar and the “notify me about replies” flag. Changing the email requires the
+current password, resets confirmation and sends a confirmation email to the new address,
+while the old address receives an “Account email changed” notice.
+
+**Email confirmation.** After sign-up a message with the `/verify-email/{id}/{token}` link is
+sent. Until confirmed, the account cannot comment; the profile shows a warning with a resend
+button (at most 5 emails per hour per address). Existing accounts are marked confirmed by
+the migration.
+
+**My comments** (`/account/comments`) lists the user’s comments with moderation status and a
+link to the post. A comment can be edited or deleted within 15 minutes after posting; after an
+edit it goes back to moderation. A comment with replies cannot be deleted.
+
+**Avatar** is centre-cropped to a square and stored in `public/uploads/users/avatars/{id}/` at
+512 and 96 px; the profile and comments use the 96 px version. When it is replaced, the old
+file is deleted unless it is used elsewhere.
+
+Profile, password and avatar actions are written to the audit log, and attempts are
+rate-limited.
+
 ## Plugins
 
 A plugin is a `plugins/{slug}/` directory with a `plugin.json` manifest and a class extending
@@ -400,6 +467,9 @@ Uploads go through `App\Services\Images\ImageProcessor`:
 - EXIF orientation is honoured (phone photos are not left sideways);
 - animated GIFs are not re-encoded (GD would lose the animation) — they are stored as is;
 - the limits are 12 MB and 40 megapixels to keep memory use sane.
+- post files live in `public/uploads/posts/YYYY/MM/`, avatars in `public/uploads/users/avatars/{id}/`;
+  the `uploads` folder denies script execution and listing via `.htaccess`;
+- avatars use their own pipeline: centre square crop, WebP at 512 and 96 px.
 
 Templates use the `image_path(path, 480)` and `image_srcset(path)` helpers: the browser picks a
 suitable size via `srcset`/`sizes`, and images below the fold get `loading="lazy"`.

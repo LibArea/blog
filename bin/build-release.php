@@ -35,7 +35,7 @@ if (!class_exists(ZipArchive::class)) {
     exit(1);
 }
 
-$version = trim($versionArg);
+$version = trim((string) $versionArg);
 if ($version === '') {
     $version = trim((string) @shell_exec('git describe --tags --always 2>NUL'));
 }
@@ -79,7 +79,10 @@ function copyTree(string $src, string $dst, string $rel): int
             continue;
         }
 
-        if (str_starts_with($path, 'public/uploads/') && $path !== 'public/uploads/.gitkeep') {
+        if (str_starts_with($path, 'public/uploads/')
+            && $path !== 'public/uploads/.gitkeep'
+            && $path !== 'public/uploads/.htaccess'
+        ) {
             continue;
         }
 
@@ -142,6 +145,9 @@ if (is_file($root . '/storage/.htaccess')) {
 }
 if (!is_file($temp . '/public/uploads/.gitkeep')) {
     file_put_contents($temp . '/public/uploads/.gitkeep', '');
+}
+if (is_file($root . '/public/uploads/.htaccess')) {
+    @copy($root . '/public/uploads/.htaccess', $temp . '/public/uploads/.htaccess');
 }
 
 $removedDev = 0;

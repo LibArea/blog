@@ -1,0 +1,89 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="h4 mb-3">{{ __('auth.comments_title') }}</h1>
+
+        {% if get_flash('account_success') %}
+            <div class="alert alert-success">{{ get_flash('account_success')|e('html') }}</div>
+        {% endif %}
+        {% if get_flash('account_error') %}
+            <div class="alert alert-danger">{{ get_flash('account_error')|e('html') }}</div>
+        {% endif %}
+
+        {% if comments is empty %}
+            <div class="alert alert-secondary">{{ __('auth.comments_empty') }}</div>
+        {% else %}
+            <p class="text-secondary small">{{ __('auth.comments_window') }}</p>
+
+            <div class="list-group mb-3">
+                {% for c in comments %}
+                    {% set editable = (c.created_at|date('U')) + edit_window >= now %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                {% if c.status == 'approved' %}
+                                    <span class="badge text-bg-success">{{ __('auth.comment_status_approved') }}</span>
+                                {% elseif c.status == 'pending' %}
+                                    <span class="badge text-bg-warning">{{ __('auth.comment_status_pending') }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">{{ __('auth.comment_status_spam') }}</span>
+                                {% endif %}
+                                <span class="text-secondary small">{{ c.created_at|date('d.m.Y H:i') }}</span>
+                            </div>
+                            {% if c.post_slug %}
+                                <a class="small" href="/{{ c.post_slug }}#comment-{{ c.id }}">
+                                    {{ c.post_title ?: c.post_slug }}
+                                </a>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-2" style="white-space: pre-line;">{{ c.content|e('html') }}</div>
+
+                        {% if editable %}
+                            <div class="d-flex gap-2 flex-wrap align-items-start">
+                                <details class="flex-grow-1">
+                                    <summary class="small">{{ __('auth.comment_edit') }}</summary>
+                                    <form method="post" action="/account/comments/{{ c.id }}/edit" class="mt-2">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        <textarea class="form-control mb-2" name="content" rows="3" required>{{ c.content|e('html') }}</textarea>
+                                        <button class="btn btn-sm btn-primary" type="submit">{{ __('auth.comment_save') }}</button>
+                                    </form>
+                                </details>
+
+                                <form method="post" action="/account/comments/{{ c.id }}/delete"
+                                      onsubmit="return confirm('{{ __('auth.comment_delete_confirm')|e('js') }}');">
+                                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                    <button class="btn btn-sm btn-outline-danger" type="submit"
+                                            {{ c.replies_count > 0 ? 'disabled' : '' }}>{{ __('auth.comment_delete') }}</button>
+                                </form>
+                            </div>
+
+                            {% if c.replies_count > 0 %}
+                                <div class="small text-secondary mt-2">{{ __('auth.comment_has_replies') }}</div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% if last_page > 1 %}
+                <nav class="d-flex justify-content-between align-items-center mb-3">
+                    {% if page > 1 %}
+                        <a class="btn btn-sm btn-outline-secondary" href="/account/comments?page={{ page - 1 }}">{{ __('pager.prev') }}</a>
+                    {% else %}
+                        <span></span>
+                    {% endif %}
+                    <span class="text-secondary small">{{ page }} / {{ last_page }}</span>
+                    {% if page < last_page %}
+                        <a class="btn btn-sm btn-outline-secondary" href="/account/comments?page={{ page + 1 }}">{{ __('pager.next') }}</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        {% endif %}
+
+        <a href="/account" class="btn btn-outline-secondary btn-sm">{{ __('auth.back_to_account') }}</a>
+    </div>
+</div>
+{% endblock %}

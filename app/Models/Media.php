@@ -18,10 +18,12 @@ final class Media extends Model
     {
         DB::run(
             "INSERT INTO `" . self::TABLE . "`
-             (`disk`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
+             (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
             [
                 $data['disk'] ?? 'local',
+                isset($data['user_id']) ? (int) $data['user_id'] : null,
+                $data['purpose'] ?? 'post',
                 $data['path'],
                 $data['mime'] ?? null,
                 $data['width'] ?? null,
@@ -124,6 +126,15 @@ final class Media extends Model
      * Сколько записей ссылаются на файл: обложкой или картинкой в тексте.
      * Удалять файл, который где-то используется, нельзя.
      */
+    /** Сколько пользователей используют файл как аватар. */
+    public static function usedAsAvatar(int $id): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `users` WHERE `avatar_id` = ? AND `deleted_at` IS NULL",
+            [$id]
+        )->fetchColumn();
+    }
+
     public static function usedInPosts(int $id, string $path): int
     {
         $path = trim($path);

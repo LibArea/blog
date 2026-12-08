@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Comments;
+
+use App\Models\Comment;
+use App\Models\PostQuery;
+use App\Models\Settings;
+use App\Models\UserQuery;
+use App\Services\Auth\AuthService;
+use App\Services\Http\Url;
+use App\Services\Hooks\HookManager;
+use App\Services\Mail\Mailer;
+use App\Services\Security\Captcha;
+use App\Services\Security\Csrf;
+use App\Services\Security\Throttle;
+use Hleb\Http404NotFoundException;
+use Hleb\Reference\RequestInterface;
+
+/**
+ * Приём комментариев: проверки, анти-спам, выбор родителя, сохранение
+ * и уведомление администратора.
+ */
+final class CommentService
+{
+    /** @var \Closure(string, array<string, mixed>=): string */
+    private \Closure $t;
+
+    /**
+     * @param \Closure(string, array<string, mixed>=): string $translator
+     */
+    public function __construct(
+        private readonly RequestInterface $request,
+        private readonly HookManager $hooks,
+        \Closure $translator,
+    ) {
+        $this->t = $translator;
+    }
+
+    /**
+     * Обработать отправку формы.
+     *
+     * @return array{status: 'ok'|'error'|'silent', error: ?string, slug: string, moderation: bool}
+     */
+    public function submit(): array
+    {
+        $slug = trim((string) $this->request->post('slug')->asString());
+
+        if (!Settings::flag('comments.enabled')) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.disabled'), 'slug' => $slug, 'moderation' => false];
+        }
+        $result = ['status' => 'silent', 'error' => null, 'slug' => $slug, 'moderation' => false];
+
+        if (!Csrf::validate($this->request->post('csrf')->asString())) {
+            return ['status' => 'error', 'error' => ($this->t)('error.session_expired')] + $result;
+        }
+
+        // Простейший анти-спам: скрытое поле-ловушка должно быть пустым.
+        if (trim((string) $this->request->post('website')->asString()) !== '') {
+            return $result;
+        }
+
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        // Капча — только гостям: вошедший пользователь уже подтвердил себя входом.
+        if ($user === null && Captcha::enabledFor('comment') && !Captcha::verify((string) $this->request->post(Captcha::fieldName())->asString())) {
+            return ['status' => 'error', 'error' => ($this->t)('error.not_robot')] + $result;
+        }
+
+        // Не больше 5 комментариев с одного адреса за 10 минут.
+        if (!Throttle::attempt('comment:' . Throttle::ip(), 5, 600)) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.too_many')] + $result;
+        }
+
+        $content = trim((string) $this->request->post('content')->asString());
+        $minLength = Settings::number('comments.min_length', 1, 500);
+        if (mb_strlen($content) < $minLength) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.too_short')] + $result;
+        }
+        $content = mb_substr($content, 0, Comment::MAX_LENGTH);
+
+        $post = PostQuery::findBySlug($slug);
+        if ($post === null) {
+            throw new Http404NotFoundException(($this->t)('error.404.title'));
+        }
+
+        if ((int) ($post['comments_closed'] ?? 0) === 1) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.closed'), 'slug' => $slug, 'moderation' => false];
+        }
+
+
+        if ($user === null && !Settings::flag('comments.guests_allowed')) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.reg_only')] + $result;
+        }
+
+        if ($user !== null && empty($user['email_verified_at'])) {
+            return ['status' => 'error', 'error' => ($this->t)('auth.email_not_verified')] + $result;
+        }
+
+        $authorName = $user['username'] ?? trim((string) $this->request->post('author_name')->asString());
+        $authorEmail = $user['email'] ?? trim((string) $this->request->post('author_email')->asString());
+
+        if ($authorName === '' || ($user === null && !filter_var($authorEmail, FILTER_VALIDATE_EMAIL))) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.need_name_email')] + $result;
+        }
+
+        // Где можно отвечать: гости пишут только в саму запись, ответы — для вошедших.
+        $parentId = $this->normalizeParent(
+            $this->request->post('parent_id')->asPositiveInt(),
+            (int) $post['id'],
+            $user !== null
+        );
+
+        if ($parentId === -1) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.guest_reply_forbidden')] + $result;
+        }
+
+        // Плагин может пометить комментарий спамом: true — не сохраняем.
+        $isSpam = (bool) $this->hooks->applyFilters('comment.spam_check', false, [
+            'post_id' => (int) $post['id'],
+            'author_name' => $authorName,
+            'author_email' => $authorEmail,
+            'content' => $content,
+            'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+        ]);
+
+        if ($isSpam) {
+            return ['status' => 'error', 'error' => ($this->t)('comment.spam_rejected')] + $result;
+        }
+
+        $moderation = Settings::flag('comments.moderation');
+
+        $commentId = Comment::create([
+            'post_id' => (int) $post['id'],
+            'parent_id' => $parentId > 0 ? $parentId : null,
+            'user_id' => $user['id'] ?? null,
+            'author_name' => mb_substr($authorName, 0, 100),
+            'author_email' => mb_substr((string) $authorEmail, 0, 150),
+            'content' => $content,
+            'status' => $moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED,
+            'ip_address' => $_SERVER['REMOTE_ADDR'] ?? null,
+            'user_agent' => mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
+        ]);
+
+        $this->hooks->doAction('comment.created', (int) $post['id'], $content);
+
+        $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
+
+        $this->notifyAdmin($post, $authorName, $content);
+
+        return [
+            'status' => 'ok',
+            'error' => null,
+            'slug' => $slug,
+            'moderation' => $moderation,
+        ];
+    }
+
+    /**
+     * Определить родителя нового комментария с учётом режима и глубины.
+     *
+     * @return int 0 — корневой комментарий, >0 — id родителя, -1 — действие запрещено
+     */
+    private function normalizeParent(int $parentId, int $postId, bool $isRegistered): int
+    {
+        if ($parentId <= 0) {
+            return 0;
+        }
+
+        // Обычный (плоский) режим — вся переписка одним списком.
+        if (Settings::value('comments.mode') === 'flat') {
+            return 0;
+        }
+
+        // Гости отвечают только на саму запись.
+        if (!$isRegistered) {
+            return -1;
+        }
+
+        $parent = Comment::find($parentId);
+        if ($parent === null || (int) $parent['post_id'] !== $postId) {
+            return 0;
+        }
+
+        $maxDepth = Settings::number('comments.max_depth', 1, 5);
+        $parentDepth = Comment::depth($parentId);
+
+        // Ответ глубже лимита крепим к последнему разрешённому уровню.
+        if ($parentDepth + 1 > $maxDepth) {
+            return Comment::ancestorAtDepth($parentId, $maxDepth - 1) ?? 0;
+        }
+
+        return $parentId;
+    }
+
+    /**
+     * Письмо автору родительского комментария о новом ответе.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function notifyReply(int $commentId, array $post, int $parentId, string $author, string $content, ?int $userId): void
+    {
+        if ($parentId <= 0) {
+            return;
+        }
+
+        $parent = Comment::find($parentId);
+        if ($parent === null) {
+            return;
+        }
+
+        $recipientId = (int) ($parent['user_id'] ?? 0);
+        if ($recipientId <= 0 || $recipientId === (int) ($userId ?? 0)) {
+            return;
+        }
+
+        $recipient = UserQuery::findById($recipientId);
+        if ($recipient === null) {
+            return;
+        }
+
+        $email = (string) ($recipient['email'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || (int) ($recipient['notify_replies'] ?? 1) !== 1) {
+            return;
+        }
+        if (!Mailer::configured()) {
+            return;
+        }
+
+        try {
+            $link = Url::absolute('/' . $post['slug'] . '#comment-' . $commentId);
+            $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+            $linkHtml = '<a href="' . htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'
+                . htmlspecialchars(($this->t)('comment.mail_reply_open'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                . '</a>';
+            $body = ($this->t)('comment.mail_reply_intro', ['title' => '«' . $title . '»'])
+                . '<p><b>' . $authorName . ':</b><br>' . $bodyText . '</p><p>' . $linkHtml . '</p>';
+            Mailer::send($email, ($this->t)('comment.mail_reply_subject'), $body);
+        } catch (\Throwable) {
+            // Уведомление не должно мешать публикации комментария.
+        }
+    }
+
+    /**
+     * Письмо администратору о новом комментарии (если почта настроена).
+     *
+     * @param array<string, mixed> $post
+     */
+    private function notifyAdmin(array $post, string $author, string $content): void
+    {
+        if (!Settings::flag('mail.notify_comments')) {
+            return;
+        }
+
+        $to = Settings::value('mail.notify_email');
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+            return;
+        }
+
+        try {
+            $link = Url::absolute('/admin/comments');
+            $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+            $linkHtml = '<a href="' . htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'
+                . htmlspecialchars(($this->t)('comment.mail_open_moderation'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                . '</a>';
+            $body = ($this->t)('comment.mail_intro', ['title' => '«' . $title . '»'])
+                . '<p><b>' . $authorName . ':</b><br>' . $bodyText . '</p><p>' . $linkHtml . '</p>';
+
+            Mailer::send($to, ($this->t)('comment.mail_subject'), $body);
+        } catch (\Throwable) {
+            // Уведомление не должно мешать публикации комментария.
+        }
+    }
+}

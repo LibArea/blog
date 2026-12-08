@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Hleb\Base\Model;
+use Hleb\Static\DB;
+
+/**
+ * Чтения по пользователям: поиск, списки админки, счётчики, баны.
+ */
+final class UserQuery extends Model
+{
+    private const TABLE = 'users';
+
+    /** Найти активного пользователя по email.
+     * @return array<string, mixed>|null */
+    public static function findByEmail(string $email): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TABLE . "`
+             WHERE `email` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$email]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /** Найти пользователя по id.
+     * @return array<string, mixed>|null */
+    public static function findById(int $id): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TABLE . "`
+             WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /** Путь к аватару пользователя (или null). */
+    public static function avatarPath(int $userId): ?string
+    {
+        $row = DB::run(
+            "SELECT m.`path` FROM `" . self::TABLE . "` u JOIN `media` m ON m.`id` = u.`avatar_id` WHERE u.`id` = ? LIMIT 1",
+            [$userId]
+        )->fetch();
+
+        if (!is_array($row) || empty($row['path'])) {
+            return null;
+        }
+
+        return (string) $row['path'];
+    }
+
+    /** Занят ли email другим пользователем. */
+    public static function emailExists(string $email, ?int $excludeId = null): bool
+    {
+        $row = $excludeId !== null
+            ? DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? AND `id` <> ? LIMIT 1", [$email, $excludeId])->fetch()
+            : DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? LIMIT 1", [$email])->fetch();
+
+        return is_array($row) && $row !== [];
+    }
+
+    /** Забанен ли пользователь (есть действующая запись в user_bans). */
+    public static function isBanned(int $userId): bool
+    {
+        $row = DB::run(
+            "SELECT `id` FROM `user_bans`
+             WHERE `user_id` = ?
+               AND `unbanned_at` IS NULL
+               AND (`expires_at` IS NULL OR `expires_at` > NOW())
+             LIMIT 1",
+            [$userId]
+        )->fetch();
+
+        return is_array($row) && $row !== [];
+    }
+
+    /** Список пользователей для админки (с действующим баном и последним входом).
+     * @return array<int, array<string, mixed>> */
+    public static function forAdmin(string $search = '', int $limit = 30, int $offset = 0): array
+    {
+        [$where, $params] = self::searchClause($search);
+
+        $rows = DB::run(
+            "SELECT u.`id`, u.`username`, u.`email`, u.`role`, u.`is_active`,
+                    u.`created_at`, u.`last_login_at`, u.`last_login_ip`,
+                    u.`registered_via`,
+                    lb.`reason` AS `ban_reason`,
+                    lb.`expires_at` AS `ban_expires_at`,
+                    CASE WHEN lb.`id` IS NOT NULL THEN 1 ELSE 0 END AS `ban_active`,
+                    COALESCE(pc.`cnt`, 0) AS `posts_count`,
+                    COALESCE(ipc.`cnt`, 0) AS `ip_user_count`
+             FROM `" . self::TABLE . "` u
+             LEFT JOIN (
+                 SELECT b1.*
+                 FROM `user_bans` b1
+                 JOIN (
+                     SELECT `user_id`, MAX(`id`) AS `mid`
+                     FROM `user_bans`
+                     WHERE `unbanned_at` IS NULL
+                       AND (`expires_at` IS NULL OR `expires_at` > NOW())
+                     GROUP BY `user_id`
+                 ) b2 ON b2.`user_id` = b1.`user_id` AND b2.`mid` = b1.`id`
+             ) lb ON lb.`user_id` = u.`id`
+             LEFT JOIN (
+                 SELECT `author_id`, COUNT(*) AS `cnt`
+                 FROM `posts`
+                 WHERE `deleted_at` IS NULL
+                 GROUP BY `author_id`
+             ) pc ON pc.`author_id` = u.`id`
+             LEFT JOIN (
+                 SELECT `last_login_ip`, COUNT(*) AS `cnt`
+                 FROM `" . self::TABLE . "`
+                 WHERE `last_login_ip` IS NOT NULL AND `last_login_ip` <> '' AND `deleted_at` IS NULL
+                 GROUP BY `last_login_ip`
+             ) ipc ON ipc.`last_login_ip` = u.`last_login_ip`
+             $where
+             ORDER BY u.`id` ASC
+             LIMIT ? OFFSET ?",
+            array_merge($params, [$limit, $offset])
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    /** Сколько всего пользователей под фильтром. */
+    public static function countForAdmin(string $search = ''): int
+    {
+        [$where, $params] = self::searchClause($search);
+
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` u $where",
+            $params
+        )->fetchColumn();
+    }
+
+    /** Сколько пользователей забанено сейчас (для бейджа в меню). */
+    public static function countBanned(): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(DISTINCT `user_id`) FROM `user_bans`
+             WHERE `unbanned_at` IS NULL AND (`expires_at` IS NULL OR `expires_at` > NOW())"
+        )->fetchColumn();
+    }
+
+    /** Сколько администраторов (защита от снятия последнего). */
+    public static function countAdmins(): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "`
+             WHERE `role` = 'admin' AND `deleted_at` IS NULL AND `is_active` = 1"
+        )->fetchColumn();
+    }
+
+    /** @return array{0:string,1:array<int, string>} */
+    private static function searchClause(string $search): array
+    {
+        $where = "WHERE u.`deleted_at` IS NULL";
+        $params = [];
+
+        $search = trim($search);
+        if ($search !== '') {
+            // Точное совпадение IP показываем как «с одним IP» (для кнопки «по IP»):
+            // здесь достаточно выбрать пользователей с равным last_login_ip.
+            if (filter_var($search, FILTER_VALIDATE_IP) !== false) {
+                $where .= " AND u.`last_login_ip` = ?";
+                $params = [$search];
+            } else {
+                $like = '%' . self::escapeLike($search) . '%';
+                $where .= " AND (u.`username` LIKE ? ESCAPE '\\\\' OR u.`email` LIKE ? ESCAPE '\\\\')";
+                $params = [$like, $like];
+            }
+        }
+
+        return [$where, $params];
+    }
+
+    /**
+     * Экранирует спецсимволы LIKE (%, _ и сам \), чтобы запрос
+     * «100%» искал дословно, а не как любую строку.
+     */
+    private static function escapeLike(string $value): string
+    {
+        return addcslashes($value, "\\%_");
+    }
+}

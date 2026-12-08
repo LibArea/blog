@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Comment;
+use App\Models\Settings;
+use App\Services\Security\Audit;
+use App\Services\Security\Csrf;
+use Hleb\Base\Controller;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Админка: список комментариев, модерация, правка текста, удаление.
+ */
+final class CommentController extends Controller
+{
+    use AdminHelpers;
+
+    /**
+     * Комментарии: список с фильтром по статусу.
+     */
+    public function comments(): string
+    {
+        $status = trim((string) $this->request()->get('status')?->asString() ?? '') ?: null;
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $limit = 50;
+        $offset = ($page - 1) * $limit;
+
+        return $this->adminRender('admin/comments/index', [
+            'title' => $this->t('admin.comments_title'),
+            'active' => 'comments',
+            'comments' => Comment::forAdmin($status, $limit, $offset),
+            'status_filter' => $status,
+            'counts' => Comment::counts(),
+            'page' => $page,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+    /** Изменить статус комментария (approve/pending/spam). */
+    public function commentStatus(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/comments');
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+        $status = trim((string) $this->request()->post('status')->asString());
+
+        if ($id > 0 && Comment::setStatus($id, $status)) {
+            Audit::log('comment.status', 'comment', $id, ['status' => $status]);
+            Session::setFlash('admin', $this->t('admin.comment_status_updated'));
+        }
+
+        Redirect::to('/admin/comments');
+    }
+
+
+
+    /** Изменить текст комментария. */
+    public function commentUpdate(): void
+    {
+        $status = trim((string) $this->request()->post('status')->asString());
+        $page = max(1, $this->request()->post('page')->asPositiveInt());
+
+        $back = '/admin/comments';
+        if (in_array($status, Comment::STATUSES, true)) {
+            $back .= '?status=' . rawurlencode($status);
+            if ($page > 1) {
+                $back .= '&page=' . $page;
+            }
+        } elseif ($page > 1) {
+            $back .= '?page=' . $page;
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to($back);
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+        $content = trim((string) $this->request()->post('content')->asString());
+
+        if ($id <= 0) {
+            Redirect::to($back);
+        }
+
+        $minLength = Settings::number('comments.min_length', 1, 500);
+        if (mb_strlen($content) < $minLength) {
+            Session::setFlash('admin_error', $this->t('admin.comment_edit_short'));
+            Redirect::to($back);
+        }
+
+        if (Comment::update($id, $content)) {
+            Audit::log('comment.update', 'comment', $id);
+            Session::setFlash('admin', $this->t('admin.comment_edited'));
+        }
+
+        Redirect::to($back);
+    }
+
+
+
+    /** Удалить комментарий. */
+    public function commentDelete(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/comments');
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+
+        if ($id > 0) {
+            Comment::delete($id);
+            Audit::log('comment.delete', 'comment', $id);
+            Session::setFlash('admin', $this->t('admin.comment_deleted'));
+        }
+
+        Redirect::to('/admin/comments');
+    }
+}

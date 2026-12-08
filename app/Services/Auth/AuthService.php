@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
 use Hleb\Base\Container;
 use Hleb\Static\Session;
@@ -48,7 +49,7 @@ final class AuthService extends Container
             return self::$current = null;
         }
 
-        $user = User::findById($id);
+        $user = UserQuery::findById($id);
         if ($user === null || !User::isActive($user)) {
             return self::$current = null;
         }
@@ -77,7 +78,7 @@ final class AuthService extends Container
      */
     public function attempt(string $email, string $password): array
     {
-        $user = User::findByEmail($email);
+        $user = UserQuery::findByEmail($email);
 
         if ($user === null || !User::verifyPassword($user, $password)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
@@ -87,7 +88,7 @@ final class AuthService extends Container
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_not_active')];
         }
 
-        if (User::isBanned((int) $user['id'])) {
+        if (UserQuery::isBanned((int) $user['id'])) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_banned')];
         }
 
@@ -107,7 +108,7 @@ final class AuthService extends Container
         Session::set(self::SESSION_ID, (int) $user['id']);
         Session::set('user_name', (string) $user['username']);
         Session::set('user_role', User::role($user));
-        Session::set('is_banned', User::isBanned((int) $user['id']));
+        Session::set('is_banned', UserQuery::isBanned((int) $user['id']));
 
         self::$loaded = false;
         self::$current = null;

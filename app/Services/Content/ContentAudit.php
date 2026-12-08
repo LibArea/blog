@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Post;
 use App\Models\Taxonomy;
 use Hleb\Static\DB;
+use App\Models\PostContent;
 
 /**
  * Отчёт по качеству контента: чего не хватает записям и куда ведут
@@ -71,7 +71,7 @@ final class ContentAudit
         foreach ($rows as $row) {
             $item = ['id' => (int) $row['id'], 'title' => (string) $row['title'], 'slug' => (string) $row['slug']];
 
-            $hasCover = !empty($row['cover_id']) || Post::firstContentImage($row['content_json'] ?? null) !== null;
+            $hasCover = !empty($row['cover_id']) || PostContent::firstContentImage($row['content_json'] ?? null) !== null;
             if (!$hasCover) {
                 $report['without_cover'][] = $item;
             }
@@ -109,7 +109,7 @@ final class ContentAudit
 /** Сколько картинок в тексте без alt (или с пустым alt). */
     private function imagesWithoutAlt(string $contentJson): int
     {
-        $html = Post::contentHtml(['content_json' => $contentJson]);
+        $html = PostContent::contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -134,7 +134,7 @@ final class ContentAudit
      */
     private function links(string $contentJson): array
     {
-        $html = Post::contentHtml(['content_json' => $contentJson]);
+        $html = PostContent::contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);

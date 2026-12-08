@@ -2,16 +2,168 @@
 (function () {
     'use strict';
 
+    function isRussianPage() {
+        return (document.documentElement.lang || '').toLowerCase().indexOf('ru') === 0;
+    }
+
+    function uiText(ru, en) {
+        return isRussianPage() ? ru : en;
+    }
+
     function csrfToken() {
         var el = document.querySelector('input[name="csrf"]');
         return el ? el.value : '';
+    }
+
+    /* Русские подписи интерфейса Editor.js и подключаемых блоков. */
+    var EDITOR_I18N = {
+        messages: {
+            ui: {
+                blockTunes: {
+                    toggler: {
+                        'Click to tune': 'Настройки блока',
+                        'or drag to move': 'или перетащите'
+                    }
+                },
+                inlineToolbar: {
+                    converter: { 'Convert to': 'Преобразовать в' }
+                },
+                toolbar: {
+                    toolbox: { Add: 'Добавить' }
+                },
+                popover: {
+                    Filter: 'Поиск',
+                    'Nothing found': 'Ничего не найдено',
+                    'Convert to': 'Преобразовать'
+                }
+            },
+            toolNames: {
+                Text: 'Текст',
+                Heading: 'Заголовок',
+                'Unordered List': 'Маркированный список',
+                'Ordered List': 'Нумерованный список',
+                Checklist: 'Чек-лист',
+                Quote: 'Цитата',
+                Code: 'Код',
+                Table: 'Таблица',
+                Image: 'Изображение',
+                Delimiter: 'Разделитель',
+                Bold: 'Жирный',
+                Italic: 'Курсив',
+                Link: 'Ссылка'
+            },
+            tools: {
+                header: {
+                    'Heading 2': 'Заголовок 2',
+                    'Heading 3': 'Заголовок 3',
+                    'Heading 4': 'Заголовок 4'
+                },
+                list: {
+                    'Unordered': 'Маркированный',
+                    'Ordered': 'Нумерованный',
+                    'Checklist': 'Чек-лист',
+                    'Start with': 'Начать с',
+                    'Counter type': 'Тип нумерации',
+                    'Numeric': 'Цифры',
+                    'Lower Roman': 'Строчные римские',
+                    'Upper Roman': 'Прописные римские',
+                    'Lower Alpha': 'Строчные буквы',
+                    'Upper Alpha': 'Прописные буквы'
+                },
+                quote: {
+                    'Enter a quote': 'Введите цитату',
+                    'Enter a caption': 'Введите подпись',
+                    'Align Left': 'По левому краю',
+                    'Align Center': 'По центру',
+                    'Align Right': 'По правому краю'
+                },
+                code: {
+                    'Enter a code': 'Введите код'
+                },
+                table: {
+                    'Add column to left': 'Добавить столбец слева',
+                    'Add column to right': 'Добавить столбец справа',
+                    'Delete column': 'Удалить столбец',
+                    'Add row above': 'Добавить строку выше',
+                    'Add row below': 'Добавить строку ниже',
+                    'Delete row': 'Удалить строку',
+                    'Heading': 'Заголовок',
+                    'With headings': 'С заголовками',
+                    'Without headings': 'Без заголовков',
+                    'Collapse': 'Свернуть',
+                    'Stretch': 'Растянуть'
+                },
+                image: {
+                    'Select an Image': 'Выбрать изображение',
+                    'Caption': 'Подпись',
+                    'Couldn’t upload image. Please try another.': 'Не удалось загрузить изображение. Попробуйте другое.',
+                    'With border': 'С рамкой',
+                    'Stretch image': 'Растянуть',
+                    'With background': 'С фоном',
+                    'With caption': 'С подписью'
+                }
+            },
+            blockTunes: {
+                delete: { 'Delete': 'Удалить', 'Click to delete': 'Удалить блок' },
+                moveUp: { 'Move up': 'Выше' },
+                moveDown: { 'Move down': 'Ниже' }
+            }
+        }
+    };
+
+    /* Списки из старых версий: элементы хранились как {content: ...}.
+       Приводим их к формату EditorjsList v2, иначе блок не отрисовывается. */
+    function normalizeListItems(items) {
+        if (!Array.isArray(items)) {
+            return [];
+        }
+
+        return items.map(function (item) {
+            if (typeof item === 'string') {
+                return item;
+            }
+            if (!item || typeof item !== 'object') {
+                return '';
+            }
+
+            var meta = item.meta && typeof item.meta === 'object' ? item.meta : {};
+            if (typeof item.checked === 'boolean') {
+                meta.checked = item.checked;
+            }
+
+            return {
+                content: String(item.content != null ? item.content : (item.text != null ? item.text : '')),
+                meta: meta,
+                items: normalizeListItems(item.items || [])
+            };
+        });
+    }
+
+    class ListBlock extends EditorjsList {
+        constructor(args) {
+            var data = args && args.data ? args.data : {};
+            super(Object.assign({}, args, {
+                data: Object.assign({}, data, { items: normalizeListItems(data.items) })
+            }));
+        }
+    }
+
+    /* Чек-лист отдельным блоком: у списка свой пункт «Чек-лист»,
+       поэтому подписываем этот вариант иначе. */
+    class ChecklistBlock extends Checklist {
+        static get toolbox() {
+            return {
+                title: uiText('Чек-лист (блок)', 'Checklist (block)'),
+                icon: Checklist.toolbox.icon
+            };
+        }
     }
 
     /* Блок «Галерея»: несколько изображений из медиатеки. */
     class GalleryTool {
         static get toolbox() {
             return {
-                title: 'Галерея',
+                title: uiText('Галерея', 'Gallery'),
                 icon: '<svg width="17" height="15" viewBox="0 0 17 15" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6" cy="5.5" r="1.4" fill="currentColor"/><path d="M2 12l4-4 3 3 2-2 4 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
             };
         }
@@ -42,7 +194,7 @@
                     var remove = document.createElement('button');
                     remove.type = 'button';
                     remove.className = 'cdx-gallery-remove';
-                    remove.setAttribute('aria-label', 'Убрать');
+                    remove.setAttribute('aria-label', uiText('Убрать', 'Remove'));
                     remove.textContent = '×';
                     remove.addEventListener('click', function () {
                         self.data.images = self.data.images.filter(function (item) {
@@ -62,7 +214,9 @@
             var pick = document.createElement('button');
             pick.type = 'button';
             pick.className = 'btn btn-sm btn-outline-secondary mt-2';
-            pick.textContent = self.data.images.length ? 'Изменить набор' : 'Выбрать изображения';
+            pick.textContent = self.data.images.length
+                ? uiText('Изменить набор', 'Change selection')
+                : uiText('Выбрать изображения', 'Select images');
             pick.addEventListener('click', function () {
                 if (!window.MediaPicker) {
                     return;
@@ -114,15 +268,20 @@
 
         var token = csrfToken();
 
+        // Подписи редактора — на языке страницы: для английской версии
+        // оставляем стандартные строки Editor.js.
+        var isRussian = (document.documentElement.lang || '').toLowerCase().indexOf('ru') === 0;
+
         var editorConfig = {
             holder: holder,
+            i18n: { messages: isRussian ? EDITOR_I18N.messages : {} },
             tools: {
-                header: { class: Header, config: { levels: [2, 3, 4], defaultLevel: 2 } },
-                paragraph: { class: Paragraph, inlineToolbar: true },
-                list: { class: EditorjsList, inlineToolbar: true },
+                header: { class: Header, config: { levels: [2, 3, 4], defaultLevel: 2, placeholder: isRussian ? 'Заголовок' : '' } },
+                paragraph: { class: Paragraph, inlineToolbar: true, config: { placeholder: isRussian ? 'Начните писать…' : '' } },
+                list: { class: ListBlock, inlineToolbar: true },
                 quote: { class: Quote, inlineToolbar: true },
                 code: { class: CodeTool },
-                checklist: { class: Checklist, inlineToolbar: true },
+                checklist: { class: ChecklistBlock, inlineToolbar: true },
                 table: { class: Table, inlineToolbar: true },
                 delimiter: { class: Delimiter },
                 gallery: { class: GalleryTool }

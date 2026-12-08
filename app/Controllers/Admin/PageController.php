@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\MenuItem;
+use App\Models\Post;
+use App\Services\Admin\PostFormService;
+use App\Services\Auth\AuthService;
+use App\Services\Security\Audit;
+use App\Services\Security\Csrf;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+use App\Models\PostAdminQuery;
+
+/**
+ * Админка: публичные страницы — список, создание, правка, удаление,
+ * синхронизация пункта меню и отложенная публикация.
+ */
+final class PageController extends Controller
+{
+    use AdminHelpers;
+
+    /** Разбор форм записи: валидация, таксономии, контент. */
+    private function forms(): PostFormService
+    {
+        return new PostFormService(
+            $this->request(),
+            fn (string $key, array $params = []): string => $this->t($key, $params)
+        );
+    }
+    /** Список публичных страниц. */
+    public function pagesList(): string
+    {
+        return $this->adminRender('admin/pages/index', [
+            'title' => $this->t('admin.pages_title'),
+            'active' => 'pages',
+            'pages' => PostAdminQuery::pages(),
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+
+
+    /** Форма новой страницы. */
+    public function pageCreate(): string
+    {
+        return $this->adminRender('admin/pages/edit', [
+            'title' => $this->t('admin.page_create_title'),
+            'active' => 'pages',
+            'page' => null,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+
+
+    /** Сохранить новую страницу. */
+    public function pageStore(): void
+    {
+        $data = $this->forms()->validatePageData();
+
+        $id = Post::createPost(array_merge($data, [
+            'type' => 'page',
+            'author_id' => (new AuthService())->id(),
+        ]));
+
+        $this->forms()->syncPageMenu($id, $data, null);
+
+        Audit::log('page.create', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_created'));
+        Redirect::to('/admin/pages/' . $id . '/edit');
+    }
+
+
+
+
+
+    /** Форма редактирования страницы. */
+    public function pageEdit(int $id): string
+    {
+        $page = PostAdminQuery::findForEdit($id);
+
+        if ($page === null || ($page['type'] ?? '') !== 'page') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        return $this->adminRender('admin/pages/edit', [
+            'title' => $this->t('admin.page_edit_title'),
+            'active' => 'pages',
+            'page' => $page,
+            'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+
+
+
+
+    /** Обновить страницу. */
+    public function pageUpdate(int $id): void
+    {
+        $page = PostAdminQuery::findForEdit($id);
+
+        if ($page === null || ($page['type'] ?? '') !== 'page') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $data = $this->forms()->validatePageData($id);
+
+        if ($data['content_json'] === null && (string) ($page['content_json'] ?? '') !== '') {
+            $data['content_json'] = $page['content_json'];
+        }
+
+        $oldSlug = (string) $page['slug'];
+        Post::updatePost($id, array_merge($data, ['type' => 'page']));
+        $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
+
+        Audit::log('page.update', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_saved'));
+        Redirect::to('/admin/pages/' . $id . '/edit');
+    }
+
+
+
+
+
+    /** Удалить страницу (в корзину). */
+    public function pageDestroy(int $id): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/pages');
+        }
+
+        $page = PostAdminQuery::findForEdit($id);
+        if ($page !== null) {
+            $item = MenuItem::findByUrl('/' . (string) $page['slug']);
+            if ($item !== null) {
+                MenuItem::delete((int) $item['id']);
+            }
+        }
+
+        Post::softDelete($id);
+        Audit::log('page.delete', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_deleted'));
+        Redirect::to('/admin/pages');
+    }
+
+
+
+
+
+}

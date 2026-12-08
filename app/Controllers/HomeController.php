@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Post;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\I18n\TranslatorService;
@@ -12,6 +11,8 @@ use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Redirect;
 use Hleb\Static\Request;
+use App\Models\PostQuery;
+use App\Models\PostContent;
 
 class HomeController extends Controller
 {
@@ -30,8 +31,8 @@ class HomeController extends Controller
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $offset = ($page - 1) * $perPage;
 
-        $posts = Post::decorate(Post::latestPublished($perPage, $offset));
-        $total = Post::countPublished();
+        $posts = PostContent::decorate(PostQuery::latestPublished($perPage, $offset));
+        $total = PostQuery::countPublished();
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),

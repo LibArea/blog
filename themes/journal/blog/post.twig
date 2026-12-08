@@ -41,10 +41,22 @@
 <div class="m-content j-content">{{ content_html|raw }}</div>
 
 {% if tags %}
-    <div class="m-tags">
-        {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
-    </div>
+    <aside class="j-tags" aria-labelledby="j-tags-label">
+        <span class="j-tags-label" id="j-tags-label">{{ __('post.tags') }}</span>
+        <ul class="j-tags-list">
+            {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">#{{ tag.name|e('html') }}</a></li>{% endfor %}
+        </ul>
+    </aside>
 {% endif %}
+
+{% include 'blog/parts/reactions.twig' with {
+    'reactions_type': 'post',
+    'reactions_id': post.id,
+    'reactions_counts': reaction_counts|default({}),
+    'reactions_actor': reaction_actor|default(null),
+    'reactions_kinds': reaction_kinds|default(['like']),
+    'reactions_enabled': reactions_enabled|default(false)
+} only %}
 
 {% if related is defined and related is not empty %}
     <section class="j-related">

@@ -40,8 +40,15 @@ class OptimizeImages extends Task
             }
 
             $abs = $publicDir . '/' . $path;
+
+            $avatarUserId = (int) DB::run(
+                'SELECT `id` FROM `users` WHERE `avatar_id` = ? LIMIT 1',
+                [(int) $row['id']]
+            )->fetchColumn();
+            $dir = $avatarUserId > 0 ? 'uploads/users/avatars/' . $avatarUserId : null;
+
             try {
-                $image = $processor->processFile($abs);
+                $image = $processor->processFile($abs, $dir);
             } catch (\Throwable $e) {
                 echo 'Ошибка #' . $row['id'] . ': ' . $e->getMessage() . PHP_EOL;
                 $failed++;
