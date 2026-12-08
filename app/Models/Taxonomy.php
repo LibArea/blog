@@ -102,6 +102,40 @@ final class Taxonomy extends Model
     }
 
     /**
+     * Теги для списка постов — ключ post_id => массив тегов [{id, slug, name}].
+     *
+     * @param array<int> $postIds
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public static function tagsForPosts(array $postIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $in = implode(',', $ids);
+        $rows = DB::run(
+            "SELECT tr.`post_id`, t.`id`, t.`slug`, t.`name`
+             FROM `term_relationships` tr
+             JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             WHERE t.`taxonomy` = 'tag' AND tr.`post_id` IN ($in)
+             ORDER BY t.`name` ASC"
+        )->fetchAll();
+
+        $map = [];
+        foreach ((array) $rows as $r) {
+            $map[(int) $r['post_id']][] = [
+                'id' => (int) $r['id'],
+                'slug' => (string) $r['slug'],
+                'name' => (string) $r['name'],
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
      * Подсказки тегов для поля ввода: существующие метки по вхождению строки.
      *
      * @return array<int, array<string, mixed>>

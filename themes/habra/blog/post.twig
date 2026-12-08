@@ -3,9 +3,10 @@
 {% set emojis = {'like': '👍', 'heart': '❤️', 'fire': '🔥', 'laugh': '😂', 'wow': '😮', 'sad': '😢'} %}
 
 {% macro comment(c, can_reply, reactions, emojis) %}
-<li class="h-comment">
+<li class="h-comment" id="comment-{{ c.id }}">
     <div class="h-comment-head">
         <span class="h-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
+        <a class="h-comment-permalink" href="#comment-{{ c.id }}" title="{{ __('comment.permalink') }}">#{{ c.id }}</a>
         <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
         {% if can_reply %}
             <button type="button" class="h-reply"
@@ -120,9 +121,10 @@
         <ul class="h-comment-list">
             {% if comments_flat %}
                 {% for c in comments %}
-                    <li class="h-comment">
+                    <li class="h-comment" id="comment-{{ c.id }}">
                         <div class="h-comment-head">
                             <span class="h-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
+                            <a class="h-comment-permalink" href="#comment-{{ c.id }}" title="{{ __('comment.permalink') }}">#{{ c.id }}</a>
                             <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
                         </div>
                         <div class="h-comment-body">{{ c.content|e('html') }}</div>
@@ -160,7 +162,7 @@
             <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
             <input type="hidden" name="parent_id" id="comment-parent" value="">
 
-            <div id="comment-reply-note" class="h-note" style="display:none">
+            <div id="comment-reply-note" class="h-note d-none">
                 {{ __('comment.reply_to') }} <b id="comment-reply-author"></b>
                 <button type="button" class="h-reply" id="comment-reply-cancel">{{ __('comment.cancel') }}</button>
             </div>

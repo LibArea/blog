@@ -203,6 +203,8 @@ final class PostContent
 
         $ids = array_map(static fn (array $p): int => (int) $p['id'], $posts);
         $categories = Taxonomy::categoryForPosts($ids);
+        $tags = Taxonomy::tagsForPosts($ids);
+        $comments = Comment::countApprovedForPosts($ids);
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
@@ -215,6 +217,8 @@ final class PostContent
             // Короткий анонс для карточек не затирает настоящий excerpt,
             // который выводится лидом на странице записи.
             $post['card_excerpt'] = self::cardExcerpt($post);
+            $post['tags'] = $tags[(int) $post['id']] ?? [];
+            $post['comments_count'] = $comments[(int) $post['id']] ?? 0;
         }
         unset($post);
 

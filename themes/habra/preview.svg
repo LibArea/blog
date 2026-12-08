@@ -1,15 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Тема Хабра — двухколоночный дизайн">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Тема Хабра — двухколоночный макет, светлый">
   <rect width="800" height="500" fill="#ffffff"/>
 
-  <!-- Верхняя панель: логотип по центру, вход слева, поиск справа -->
-  <text x="16" y="30" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#888888">войти зарегистрироваться</text>
-  <text x="400" y="40" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="30" font-weight="bold" fill="#8ac8e8">ХАБРАХАБР</text>
-  <rect x="640" y="18" width="130" height="20" fill="#ffffff" stroke="#d8d8d8"/>
-  <rect x="636" y="18" width="48" height="20" fill="#f6f6f6" stroke="#d8d8d8"/>
-  <text x="646" y="32" font-family="Verdana, Arial, sans-serif" font-size="11" fill="#333333">найти</text>
+  <!-- Верхняя панель: логотип слева, поиск рядом, вход справа -->
+  <text x="16" y="34" font-family="Verdana, Arial, sans-serif" font-size="26" font-weight="bold" fill="#8ac8e8">ХАБРАХАБР</text>
+  <rect x="210" y="18" width="150" height="22" fill="#ffffff" stroke="#d8d8d8"/>
+  <text x="218" y="33" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#888888">поиск по сайту</text>
+  <rect x="360" y="18" width="52" height="22" fill="#f6f6f6" stroke="#d8d8d8"/>
+  <text x="370" y="33" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">найти</text>
+  <text x="700" y="33" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#2f6bb0">войти зарегистрироваться</text>
+
+  <line x1="0" y1="52" x2="800" y2="52" stroke="#d8d8d8"/>
 
   <!-- Навигация -->
-  <line x1="0" y1="52" x2="800" y2="52" stroke="#d8d8d8"/>
   <text x="350" y="72" font-family="Verdana, Arial, sans-serif" font-size="14" fill="#333333">посты</text>
   <text x="410" y="72" font-family="Verdana, Arial, sans-serif" font-size="14" fill="#333333">блоги</text>
   <text x="474" y="72" font-family="Verdana, Arial, sans-serif" font-size="14" fill="#333333">люди</text>
@@ -23,44 +25,43 @@
   <text x="122" y="104" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Тематические</text>
   <text x="228" y="104" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Корпоративные</text>
   <text x="350" y="104" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Личные</text>
-  <rect x="0" y="112" width="560" height="2" fill="#e0741f"/>
+  <rect x="0" y="110" width="560" height="2" fill="#e0741f"/>
 
   <!-- Лента постов: категория → название -->
-  <text x="16" y="140" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#b45f06">Разработка</text>
-  <text x="112" y="140" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#e0741f">→</text>
-  <text x="140" y="140" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#111111">HLEB2: лёгкий и без магии</text>
+  <text x="16" y="140" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6DA3BD">Разработка</text>
+  <text x="112" y="140" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#767676">→</text>
+  <text x="140" y="140" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#767676">HLEB2: лёгкий и без магии</text>
   <rect x="140" y="150" width="380" height="5" rx="2" fill="#eeeeee"/>
   <rect x="140" y="161" width="330" height="5" rx="2" fill="#eeeeee"/>
   <text x="16" y="180" font-family="Verdana, Arial, sans-serif" font-size="11" fill="#888888">05.12.2026 · автор</text>
 
   <line x1="16" y1="192" x2="560" y2="192" stroke="#e0e0e0"/>
-  <text x="16" y="218" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#b45f06">Новости</text>
-  <text x="80" y="218" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#e0741f">→</text>
-  <text x="108" y="218" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#111111">Вторая запись блога</text>
+  <text x="16" y="218" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6DA3BD">Новости</text>
+  <text x="80" y="218" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#767676">→</text>
+  <text x="108" y="218" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#767676">Вторая запись блога</text>
   <rect x="108" y="228" width="300" height="5" rx="2" fill="#eeeeee"/>
   <text x="16" y="248" font-family="Verdana, Arial, sans-serif" font-size="11" fill="#888888">04.12.2026 · автор</text>
 
   <line x1="16" y1="260" x2="560" y2="260" stroke="#e0e0e0"/>
-  <text x="16" y="286" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#b45f06">Дизайн</text>
-  <text x="80" y="286" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#e0741f">→</text>
-  <text x="108" y="286" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#111111">Размышления о типографике</text>
+  <text x="16" y="286" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6DA3BD">Дизайн</text>
+  <text x="80" y="286" font-family="Verdana, Arial, sans-serif" font-size="14" font-weight="bold" fill="#767676">→</text>
+  <text x="108" y="286" font-family="Verdana, Arial, sans-serif" font-size="16" fill="#767676">Размышления о типографике</text>
   <text x="16" y="316" font-family="Verdana, Arial, sans-serif" font-size="11" fill="#888888">03.12.2026 · автор</text>
 
   <!-- Правая колонка: Прямой эфир -->
-  <rect x="580" y="90" width="204" height="360" fill="#ffffff" stroke="#d8d8d8"/>
-  <rect x="580" y="90" width="204" height="24" fill="#f6f6f6" stroke="#d8d8d8"/>
-  <text x="592" y="106" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#444444">Прямой эфир</text>
-  <text x="676" y="106" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#888888">↓</text>
-  <text x="592" y="132" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#b45f06">Разработка</text>
-  <text x="668" y="132" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#e0741f">→</text>
-  <text x="682" y="132" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Пост о PHP</text>
-  <text x="592" y="158" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#b45f06">Новости</text>
-  <text x="652" y="158" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#e0741f">→</text>
-  <text x="666" y="158" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Ещё запись</text>
-  <text x="592" y="184" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#b45f06">Дизайн</text>
-  <text x="648" y="184" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#e0741f">→</text>
-  <text x="662" y="184" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Заметка о вёрстке</text>
-  <text x="592" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#b45f06">Бизнес</text>
-  <text x="650" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#e0741f">→</text>
+  <rect x="580" y="90" width="204" height="360" fill="#f0f0e7"/>
+  <text x="592" y="110" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#444444">Прямой эфир</text>
+  <text x="676" y="110" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#888888">↓</text>
+  <text x="592" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Разработка</text>
+  <text x="668" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
+  <text x="682" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Пост о PHP</text>
+  <text x="592" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Новости</text>
+  <text x="652" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
+  <text x="666" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Ещё запись</text>
+  <text x="592" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Дизайн</text>
+  <text x="648" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
+  <text x="662" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Заметка о вёрстке</text>
+  <text x="592" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Бизнес</text>
+  <text x="650" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
   <text x="664" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Стартапы в IT</text>
 </svg>

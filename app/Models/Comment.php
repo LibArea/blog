@@ -43,6 +43,60 @@ final class Comment extends Model
     }
 
     /**
+     * Последние одобренные комментарии с данными поста и автора — для сайдбара.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function latestApproved(int $limit = 10): array
+    {
+        $rows = DB::run(
+            "SELECT c.`id`, c.`content`, c.`created_at`,
+                    u.`username` AS user_name,
+                    p.`slug` AS post_slug, p.`title` AS post_title
+             FROM `" . self::TABLE . "` c
+             LEFT JOIN `users` u ON u.`id` = c.`user_id`
+             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             WHERE c.`status` = ?
+               AND p.`deleted_at` IS NULL
+             ORDER BY c.`created_at` DESC, c.`id` DESC
+             LIMIT ?",
+            [self::STATUS_APPROVED, $limit]
+        )->fetchAll();
+
+        $rows = is_array($rows) ? $rows : [];
+
+        // Короткое превью по границе слова: убираем разметку и лишние пробелы,
+        // берём N слов и добавляем многоточие, если текст обрезан.
+        foreach ($rows as &$row) {
+            $row['preview'] = self::previewWords((string) ($row['content'] ?? ''), 8);
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /** Короткий текст без разметки: первые N слов, с многоточием при обрезке. */
+    private static function previewWords(string $text, int $words): string
+    {
+        $clean = trim(preg_replace('/\s+/u', ' ', strip_tags($text)) ?? '');
+
+        if ($clean === '') {
+            return '';
+        }
+
+        $parts = preg_split('/\s+/u', $clean);
+        if ($parts === false) {
+            return '';
+        }
+
+        if (count($parts) <= $words) {
+            return $clean;
+        }
+
+        return implode(' ', array_slice($parts, 0, $words)) . '…';
+    }
+
+    /**
      * Построить дерево из плоского списка комментариев (по parent_id).
      *
      * @return array<int, array> корневые узлы с вложенным ключом children
@@ -285,6 +339,36 @@ final class Comment extends Model
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ?",
             [$userId]
         )->fetchColumn();
+    }
+
+    /**
+     * Число одобренных комментариев для списка постов — для карточек.
+     *
+     * @param array<int> $postIds
+     * @return array<int, int> post_id => count
+     */
+    public static function countApprovedForPosts(array $postIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $in = implode(',', $ids);
+        $rows = DB::run(
+            "SELECT `post_id`, COUNT(*) AS `cnt`
+             FROM `" . self::TABLE . "`
+             WHERE `post_id` IN ($in) AND `status` = ?
+             GROUP BY `post_id`",
+            [self::STATUS_APPROVED]
+        )->fetchAll();
+
+        $map = [];
+        foreach ((array) $rows as $r) {
+            $map[(int) $r['post_id']] = (int) $r['cnt'];
+        }
+
+        return $map;
     }
 
     /** Есть ли ответы на комментарий. */

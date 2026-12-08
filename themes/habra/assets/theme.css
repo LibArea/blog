@@ -19,6 +19,10 @@
 
 * { box-sizing: border-box; }
 
+/* Вспомогательные классы (Bootstrap в этой теме не подключён) */
+.d-none { display: none !important; }
+.d-flex { display: flex; }
+
 body.habra {
     margin: 0;
     background: var(--hbar);
@@ -166,7 +170,6 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-post-photo img {
     display: block;
     width: 100%;
-    max-width: 640px;
     height: auto;
 }
 .h-post-photo:hover { opacity: 0.95; }
@@ -190,8 +193,36 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 .h-post-published { white-space: nowrap; }
 .h-post-author { white-space: nowrap; }
-.h-post-more { color: var(--hlink); margin-bottom: 10px;  display: block; }
+.h-post-comments {
+    white-space: nowrap;
+    color: var(--hlink);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+.h-post-more {
+    color: var(--hlink);
+    display: block;
+    margin: 2px 0 10px;
+}
 .h-post-more:hover { color: var(--hlink-hover); }
+
+/* Теги в карточке поста */
+.h-list-tags {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.h-list-tags li::before { content: ""; }
+.h-list-tags a {
+    font-size: 11.5px;
+    color: var(--hlink);
+}
+.h-list-tags a:hover { color: var(--hlink-hover); }
 
 /* ===== Сайдбар: «Прямой эфир» ===== */
 .h-box {
@@ -321,27 +352,48 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-related ul { list-style: none; padding: 0; }
 .h-related li { padding: 6px 0; border-bottom: 1px solid var(--hborder); }
 
-/* ===== Комментарии ===== */
+/* ===== Комментарии (древовидные, без рамок) ===== */
 .h-comments { margin-top: 18px; }
 .h-comments-title { font-size: 18px; color: #222; }
 .h-comment-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .h-comment {
-    padding: 10px 12px;
-    border: 1px solid var(--hborder);
-    background: #fff;
-    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-left: 2px solid transparent;
+    margin-bottom: 4px;
+    scroll-margin-top: 80px;
 }
+.h-comment:hover { background: #f7f7f4; }
 .h-comment-head {
     display: flex; align-items: center; gap: 10px;
     font-size: 12px; color: var(--hmuted);
-    margin-bottom: 6px;
+    margin-bottom: 3px;
 }
 .h-comment-author { font-weight: bold; color: var(--hlink); }
-.h-comment-body { font-size: 13px; }
-.h-comment-children {
-    list-style: none; margin: 10px 0 0; padding-left: 24px;
-    border-left: 2px solid var(--hborder);
+.h-comment-permalink {
+    color: var(--hmuted);
+    font-size: 11px;
+    text-decoration: none;
 }
+.h-comment-permalink:hover { color: var(--hlink); text-decoration: underline; }
+.h-comment:target {
+    background: #fff8dc;
+    border-left-color: var(--harrow);
+    animation: h-flash 2s ease-out;
+}
+.h-comment:target .h-comment-body { color: #333; }
+@keyframes h-flash {
+    0% { background: #ffea8a; }
+    100% { background: #fff8dc; }
+}
+.h-comment-body { font-size: 13px; color: var(--hfg); }
+.h-comment-children {
+    list-style: none;
+    margin: 6px 0 0;
+    padding-left: 10px;
+    border-left: 1px dotted var(--hborder);
+}
+.h-comment-children .h-comment { background: #fafaf7; }
+.h-comment-children .h-comment-children .h-comment { background: #fff; }
 .h-reply {
     background: none; border: none; padding: 0; cursor: pointer;
     color: var(--hlink); font-size: 12px;
@@ -405,11 +457,17 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     color: var(--hmuted);
 }
 .h-footer-inner {
-    max-width: 1080px; margin: 0 auto; padding: 0 16px;
+    max-width: 1134px; margin: 0 auto; padding: 0 8px;
     display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
 }
 .h-footer a { color: var(--hlink); }
 .h-lang-active { font-weight: bold; }
+.h-footer-links {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
 
 /* Пустое скрытое поле-ловушка против ботов */
 .hp-field {

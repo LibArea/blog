@@ -144,6 +144,7 @@ return [
     'comment.spam' => 'Spam',
     'comment.guest' => 'Guest',
     'comment.reply' => 'Reply',
+    'comment.permalink' => 'Link to comment',
     'comment.empty' => 'No comments yet. Be the first!',
     'comment.empty_min' => 'No comments yet.',
     'comment.disabled' => 'Comments are disabled.',

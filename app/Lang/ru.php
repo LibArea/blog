@@ -144,6 +144,7 @@ return [
     'comment.spam' => 'Спам',
     'comment.guest' => 'Гость',
     'comment.reply' => 'Ответить',
+    'comment.permalink' => 'Ссылка на комментарий',
     'comment.empty' => 'Пока нет комментариев. Будьте первым!',
     'comment.empty_min' => 'Пока нет комментариев.',
     'comment.disabled' => 'Комментарии отключены.',

@@ -164,6 +164,11 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                 return $cache ??= \App\Models\PostQuery::archiveMonths();
             }),
+            new TwigFunction('latest_comments', static function (int $limit = 10): array {
+                static $cache = null;
+
+                return $cache ??= \App\Models\Comment::latestApproved($limit);
+            }),
             new TwigFunction('plugin_asset', static function (string $slug, string $file): string {
                 $url = '/plugin/' . rawurlencode($slug) . '/assets/' . rawurlencode($file);
                 $manifest = BaseContainer::instance()->plugins()->manifest($slug);
