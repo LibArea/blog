@@ -1,0 +1,17 @@
+{
+    "name": "Хабра",
+    "slug": "habra",
+    "version": "1.0.0",
+    "author": "Evgeny Konchik",
+    "description": "Ранний дизайн Хабрахабра: 2 колоночный макет с «прямым эфиром».",
+    "templates": [
+        "layout",
+        "index",
+        "post",
+        "search",
+        "archive",
+        "category",
+        "tag",
+        "categories"
+    ]
+}

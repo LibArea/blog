@@ -44,7 +44,7 @@
     <aside class="j-tags" aria-labelledby="j-tags-label">
         <span class="j-tags-label" id="j-tags-label">{{ __('post.tags') }}</span>
         <ul class="j-tags-list">
-            {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">#{{ tag.name|e('html') }}</a></li>{% endfor %}
+            {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a></li>{% endfor %}
         </ul>
     </aside>
 {% endif %}

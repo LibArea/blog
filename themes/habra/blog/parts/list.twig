@@ -1,0 +1,17 @@
+﻿{% if posts %}
+    <ul class="h-list">
+        {% for post in posts %}
+            <li>
+                <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
+                {% if post.is_pinned == 1 %}<span class="h-pinned" title="{{ __('post.pinned') }}">★</span>{% endif %}
+                <span class="h-list-meta">
+                    {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
+                    {% if post.published_at %} · {{ post.published_at|date('d.m.Y') }}{% endif %}
+                    {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="h-empty">{{ empty_text|default(__('search.empty')) }}</p>
+{% endif %}

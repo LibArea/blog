@@ -1,0 +1,203 @@
+﻿{% extends 'layout.twig' %}
+
+{% set emojis = {'like': '👍', 'heart': '❤️', 'fire': '🔥', 'laugh': '😂', 'wow': '😮', 'sad': '😢'} %}
+
+{% macro comment(c, can_reply, reactions, emojis) %}
+<li class="h-comment">
+    <div class="h-comment-head">
+        <span class="h-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
+        <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
+        {% if can_reply %}
+            <button type="button" class="h-reply"
+                    data-reply-to="{{ c.id }}"
+                    data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __('comment.reply') }}</button>
+        {% endif %}
+    </div>
+    <div class="h-comment-body">{{ c.content|e('html') }}</div>
+    {% if reactions.enabled and c.status == 'approved' %}
+        {% include 'blog/parts/reactions.twig' with {
+            'reactions_type': 'comment',
+            'reactions_id': c.id,
+            'reactions_counts': c.reaction_counts|default({}),
+            'reactions_actor': c.reaction_actor|default(null),
+            'reactions_kinds': reactions.kinds,
+            'reactions_enabled': true
+        } only %}
+    {% endif %}
+    {% if c.children is not empty %}
+        <ul class="h-comment-children">
+            {% for child in c.children %}{{ _self.comment(child, can_reply, reactions, emojis) }}{% endfor %}
+        </ul>
+    {% endif %}
+</li>
+{% endmacro %}
+
+{% block content %}
+<article class="h-article">
+    <a href="/" class="h-back">← к ленте</a>
+
+    {% if preview_mode is defined and preview_mode %}
+        <div class="h-preview-note">{{ __('post.preview_banner') }}</div>
+    {% endif %}
+
+    <h1 class="h-title">{{ post_title|default(post.title)|e('html') }}</h1>
+
+    <div class="h-post-meta">
+        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}
+        {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}" class="h-meta-cat">{{ post.category_name|lower|e('html') }}</a>{% endif %}
+        {% if post.author_name %} · {{ post.author_name|e('html') }}{% endif %}
+        <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
+    </div>
+
+    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
+        <img class="h-cover"
+             src="{{ image_path(post.cover_path, 1024) }}"
+             {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 800px) 100vw, 720px"{% endif %}
+             alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
+    {% endif %}
+
+    {% if post.excerpt %}
+        <p class="h-lead">{{ post.excerpt|e('html') }}</p>
+    {% endif %}
+
+    {% if toc is defined and toc|length >= 3 %}
+        <nav class="h-toc" aria-label="{{ __('post.toc') }}">
+            <div class="h-toc-title">{{ __('post.toc') }}</div>
+            <ol>
+                {% for item in toc %}
+                    <li class="h-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
+                {% endfor %}
+            </ol>
+        </nav>
+    {% endif %}
+
+    <div class="h-content">{{ content_html|raw }}</div>
+
+    {% if reaction_kinds is defined %}
+        {% include 'blog/parts/reactions.twig' with {
+            'reactions_type': 'post',
+            'reactions_id': post.id,
+            'reactions_counts': reaction_counts|default({}),
+            'reactions_actor': reaction_actor|default(null),
+            'reactions_kinds': reaction_kinds,
+            'reactions_enabled': reactions_enabled|default(false)
+        } only %}
+    {% endif %}
+
+    {% if tags %}
+        <div class="h-tags">
+            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
+        </div>
+    {% endif %}
+</article>
+
+{% if related is defined and related is not empty %}
+    <section class="h-related">
+        <h2 class="h-related-title">{{ __('post.related') }}</h2>
+        <ul>
+            {% for item in related %}
+                <li>
+                    <a href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
+                    {% if item.published_at %}<span class="h-list-meta"> · {{ item.published_at|date('d.m.Y') }}</span>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+
+{% if not (preview_mode is defined and preview_mode) %}
+<section id="comments" class="h-comments">
+    <h2 class="h-comments-title">{{ __('comment.title') }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
+
+    {% if get_flash('comment_success') %}
+        <div class="h-alert h-alert-ok">{{ get_flash('comment_success')|e('html') }}</div>
+    {% endif %}
+    {% if get_flash('comment_error') %}
+        <div class="h-alert h-alert-error">{{ get_flash('comment_error')|e('html') }}</div>
+    {% endif %}
+
+    {% if comments is not empty %}
+        <ul class="h-comment-list">
+            {% if comments_flat %}
+                {% for c in comments %}
+                    <li class="h-comment">
+                        <div class="h-comment-head">
+                            <span class="h-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
+                            <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
+                        </div>
+                        <div class="h-comment-body">{{ c.content|e('html') }}</div>
+                        {% if comments_reactions|default(false) and c.status == 'approved' %}
+                            {% include 'blog/parts/reactions.twig' with {
+                                'reactions_type': 'comment',
+                                'reactions_id': c.id,
+                                'reactions_counts': c.reaction_counts|default({}),
+                                'reactions_actor': c.reaction_actor|default(null),
+                                'reactions_kinds': reaction_kinds|default(['like']),
+                                'reactions_enabled': true
+                            } only %}
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            {% else %}
+                {% for c in comments %}
+                    {{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': reaction_kinds|default(['like'])}, emojis) }}
+                {% endfor %}
+            {% endif %}
+        </ul>
+    {% else %}
+        <p class="h-empty">{{ __('comment.empty_min') }}</p>
+    {% endif %}
+
+    {% if comments_closed is defined and comments_closed %}
+        <p class="h-note">{{ __('comment.closed') }}</p>
+    {% elseif comments_enabled is defined and not comments_enabled %}
+        <p class="h-note">{{ __('comment.disabled') }}</p>
+    {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
+        <p class="h-note">{{ __('comment.login_required_min') }}</p>
+    {% else %}
+        <form method="post" action="/comment" class="h-form">
+            <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
+            <input type="hidden" name="parent_id" id="comment-parent" value="">
+
+            <div id="comment-reply-note" class="h-note" style="display:none">
+                {{ __('comment.reply_to') }} <b id="comment-reply-author"></b>
+                <button type="button" class="h-reply" id="comment-reply-cancel">{{ __('comment.cancel') }}</button>
+            </div>
+
+            {% if not auth.check() %}
+                <div class="h-form-row">
+                    <label>{{ __('comment.name') }}
+                        <input type="text" name="author_name" required maxlength="100">
+                    </label>
+                    <label>{{ __('comment.email') }}
+                        <input type="email" name="author_email" required>
+                    </label>
+                </div>
+            {% else %}
+                <p class="h-note">{{ __('comment.logged_in_as', {user: auth.user().username|default(__('nav.user'))}) }}</p>
+            {% endif %}
+
+            <label>{{ __('comment.message') }}
+                <textarea name="content" rows="4" required maxlength="5000"></textarea>
+            </label>
+
+            <div class="hp-field" aria-hidden="true">
+                <label for="website">Website</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+
+            {% if not auth.check() %}
+                {{ captcha_widget('comment') }}
+            {% endif %}
+
+            <button type="submit" class="h-button">{{ __('comment.submit') }}</button>
+        </form>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
+{% endblock %}

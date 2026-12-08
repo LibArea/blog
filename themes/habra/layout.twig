@@ -1,0 +1,150 @@
+﻿{% set site_name = setting('site.name', config('app.name', 'Хабрахабр')) %}
+{% set site_description = setting('seo.description_default', setting('site.description', '')) %}
+{% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
+{% set title_template = setting('seo.title_template', '{title} — {site}') %}
+{% set seo_title_block = page_title == site_name
+    ? site_name
+    : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
+<!DOCTYPE html>
+<html lang="{{ current_locale|e('html') }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ seo_title_block|e('html') }}</title>
+    {% if setting('service.demo') == '1' %}<meta name="robots" content="noindex, nofollow">{% endif %}
+
+    {% set meta_description = seo.description is defined and seo.description is not empty
+        ? seo.description
+        : site_description %}
+    {% if meta_description is not empty %}
+        <meta name="description" content="{{ meta_description|e('html') }}">
+    {% endif %}
+
+    {% set og_title = seo.title is defined and seo.title is not empty ? seo.title : page_title %}
+    {% set og_image_path = seo.image is defined and seo.image is not empty
+        ? seo.image
+        : (post.cover_path is defined and post.cover_path
+        ? image_path(post.cover_path, 1024)
+        : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
+    <link rel="canonical" href="{{ current_url() }}">
+    <meta property="og:site_name" content="{{ site_name|e('html') }}">
+    <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
+    <meta property="og:title" content="{{ og_title|e('html') }}">
+    <meta property="og:url" content="{{ current_url() }}">
+    {% if meta_description is not empty %}<meta property="og:description" content="{{ meta_description|e('html') }}">{% endif %}
+    {% if og_image_path %}
+        <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
+        <meta name="twitter:card" content="summary_large_image">
+    {% else %}
+        <meta name="twitter:card" content="summary">
+    {% endif %}
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
+
+    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
+    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
+
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
+    {% block head %}{% endblock %}
+    {{ do_action('head.end') }}
+</head>
+<body class="habra h-2col">
+
+{# ===== Верхняя панель: входные ссылки сверху, логотип по центру, поиск справа ===== #}
+<div class="h-util">
+    <div class="h-util-inner">
+    
+        <a href="/" class="h-logo" aria-label="{{ site_name|e('html') }}">
+            {{ site_name|e('html') }}
+        </a>
+        <form method="get" action="/search" class="h-search">
+            <input type="search" name="q" value="{{ query|default('')|e('html') }}" placeholder="поиск по сайту" aria-label="{{ __('search.aria') }}">
+            <button type="submit">найти</button>
+        </form>
+     <span class="h-auth-links">
+            {% if auth.check() %}
+                {% if auth.isAdmin() %}<a href="/admin" class="h-admin-link">админка</a><span class="h-sep">|</span>{% endif %}
+                <a href="/account" class="h-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</a>
+                <span class="h-sep">|</span>
+                <form method="post" action="/logout" class="h-inline-form">
+                    <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                    <button type="submit" class="h-text-btn">{{ __('nav.logout') }}</button>
+                </form>
+            {% else %}
+                <a href="/login">{{ __('nav.login') }}</a>
+                <span class="h-sep">|</span>
+                <a href="/register">{{ __('nav.register') }}</a>
+            {% endif %}
+        </span>
+    </div>
+</div>
+
+
+<div class="h-wrap {{ post is defined and post ? 'h-wrap--single' : '' }}">
+    <main class="h-main">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% if not (post is defined and post) %}
+    <aside class="h-side">
+        <div class="h-box h-live">
+            <div class="h-box-title">Прямой эфир <span class="h-caret">↓</span></div>
+            <div class="h-live-note">
+                {% if posts is defined and posts is not empty %}
+                    {% for p in posts|slice(0, 12) %}
+                        <a href="/{{ p.slug }}" class="h-live-item">
+                            {% if p.category_name %}<span class="h-live-cat">{{ p.category_name|e('html') }}</span> <span class="h-arrow">→</span>{% endif %}
+                            <span class="h-live-title">{{ p.title|e('html') }}</span>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <span class="h-live-empty">Активность скоро начнётся.</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="h-box h-comments-side">
+            <div class="h-box-title">Последние комментарии</div>
+            <div class="h-live-note">
+                {% set comments = latest_comments(8) %}
+                {% if comments is not empty %}
+                    {% for c in comments %}
+                        <a href="/{{ c.post_slug }}#comments" class="h-comment-item">
+                            <span class="h-comment-user">{{ c.user_name is not empty ? c.user_name|e('html') : 'гость' }}</span>
+                            <span class="h-arrow">→</span>
+                            <span class="h-comment-preview">{{ c.preview|default('')|e('html') }}</span>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    <span class="h-live-empty">Комментариев пока нет.</span>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+    {% endif %}
+</div>
+
+<footer class="h-footer">
+    <div class="h-footer-inner">
+        <span>{{ site_name|e('html') }} · © {{ 'now'|date('Y') }}</span>
+        <span class="h-footer-links">
+            {% for code in supported_locales %}
+                <a href="/lang/{{ code }}" class="{{ current_locale == code ? 'h-lang-active' : '' }}">{{ code|upper }}</a>
+            {% endfor %}
+            <a href="/feed">RSS</a>
+        </span>
+    </div>
+    {{ do_action('footer.end') }}
+</footer>
+
+{% if setting('reactions.posts') == '1' or setting('reactions.comments') == '1' %}
+    <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
+    <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
+    <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
+{% endif %}
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

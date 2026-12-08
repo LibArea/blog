@@ -1,0 +1,17 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+<a href="/categories" class="h-back">← все блоги</a>
+<div class="h-page-title">{{ title|e('html') }}</div>
+{% if category.description %}<p class="h-lead">{{ category.description|e('html') }}</p>{% endif %}
+
+{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('category.empty')} %}
+
+{% if pager.last_page > 1 %}
+    <nav class="h-pager">
+        {% if pager.page > 1 %}<a href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">← новые</a>{% endif %}
+        <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+        {% if pager.page < pager.last_page %}<a href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">старые →</a>{% endif %}
+    </nav>
+{% endif %}
+{% endblock %}

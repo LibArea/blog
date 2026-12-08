@@ -1,6 +1,6 @@
 **English** · [Русский](README.ru.md)
 
-# MyBlog (HLEB2)
+# Blog
 
 A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an EditorJS editor and a plugin system.
 
@@ -114,6 +114,8 @@ The administrator is created in the setup wizard — you choose the login and pa
 - Media: shared picker with “Recent”/“All files” tabs, search and in-window upload; cover picking, inserting an
   existing image into a post, gallery block.
 - Publishing: drafts, scheduled publishing (by `published_at`), “Scheduled this week” block on the dashboard.
+- Pinned posts: the “Pin this post” checkbox in the publish card moves a post to the top
+  of the feed, categories, tags and archive, with a “Pinned” label next to the title.
 - Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
   with a `plugin.json` manifest and are toggled in `/admin/plugins`.

@@ -1,0 +1,16 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+<article class="h-article">
+    <div class="h-page-title">{{ page.title|e('html') }}</div>
+
+    {% if page.updated_at %}
+        <div class="h-post-meta">
+            {{ __('page.updated') }}
+            <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date('d.m.Y') }}</time>
+        </div>
+    {% endif %}
+
+    <div class="h-content">{{ content_html|raw }}</div>
+</article>
+{% endblock %}

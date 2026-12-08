@@ -1,0 +1,443 @@
+﻿/* Тема «Хабра» — классический двухколоночный дизайн 2006–2010-х.
+   Белый фон, тонкие серые рамки, синие гиперссылки, плотная типографика.
+   Слева — лента постов и фильтры, справа — «Прямой эфир». */
+
+:root {
+    --hbar: #ffffff;
+    --hpanel: #f6f6f6;
+    --hborder: #d8d8d8;
+    --hfg: #333;
+    --hmuted: #888;
+    --hlink: #2f6bb0;
+    --hlink-hover: #c00;
+    --hcat: #6DA3BD;          /* категория — классический голубой Хабра */
+    --harrow: #e0741f;        /* акцент: активная вкладка, кнопки */
+    --hlogo: #444;         /* чертный логотип */
+    --hrow: #f0f0f0;
+    --hactive: #ebf3fb;
+}
+
+* { box-sizing: border-box; }
+
+body.habra {
+    margin: 0;
+    background: var(--hbar);
+    color: var(--hfg);
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+}
+
+a { color: var(--hlink); text-decoration: none; }
+a:hover { color: var(--hlink-hover); text-decoration: underline; }
+
+.h-sep { color: #bbb; }
+
+/* ===== Верхняя панель: логотип по центру ===== */
+.h-util {
+    border-bottom: 1px solid var(--hborder);
+    background: #fff;
+}
+.h-util-inner {
+    max-width: 1134px;
+    margin: 0 auto;
+    padding: 14px 16px 10px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: relative;
+}
+.h-auth-links {
+    font-size: 12px;
+    color: var(--hmuted);
+    white-space: nowrap;
+    margin-left: auto;
+}
+.h-user { font-weight: bold; }
+.h-admin-link { color: #b00; font-weight: bold; }
+.h-inline-form { display: inline; margin: 0; }
+.h-text-btn {
+    background: none; border: none; padding: 0; cursor: pointer;
+    color: var(--hlink); font: inherit;
+}
+.h-text-btn:hover { color: var(--hlink-hover); text-decoration: underline; }
+
+.h-logo {
+    color: var(--hlogo);
+    font-size: 21px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-shadow: 0 1px 0 #dce9f2;
+    text-decoration: none;
+}
+.h-logo:hover { color: var(--hlogo); text-decoration: none; }
+
+.h-search {
+    display: flex;
+    gap: 4px;
+	margin-left: 20px;
+}
+.h-search input {
+    border: 1px solid var(--hborder);
+    padding: 4px 8px;
+    font-size: 12px;
+    width: 160px;
+    background: #fff;
+}
+.h-search button {
+    border: 1px solid var(--hborder);
+    background: var(--hpanel);
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--hfg);
+}
+.h-search button:hover { background: var(--hactive); }
+
+/* ===== Макет: две колонки, основная слева ===== */
+.h-wrap {
+    max-width: 1152px;
+    margin: 0 auto;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 30px;
+    align-items: start;
+}
+.h-main { min-width: 0; }
+.h-side { min-width: 0; }
+
+/* Одна колонка: страница статьи и превью — без сайдбара, по центру */
+.h-wrap--single {
+    display: block;
+    max-width: 860px;
+}
+.h-wrap--single .h-main {
+    padding: 0 20px;
+}
+.h-wrap--single .h-article {
+    padding: 16px 4px;
+}
+
+/* ===== Пост в ленте: категория → название ===== */
+.h-post {
+    position: relative;
+    padding: 22px 4px;
+}
+
+
+.h-post-title {
+    font-size: 21px;
+    font-weight: normal;
+    line-height: 1.3;
+    margin: 0 0 8px;
+}
+.h-post-cat {
+    color: #6DA3BD;
+    font-weight: bold;
+}
+.h-post-cat:hover { color: #6DA3BD; text-decoration: underline; }
+.h-arw {
+    color: #767676;
+    font-weight: bold;
+    margin: 0 6px;
+}
+.h-post-link { color: #767676; }
+.h-post-link:hover { color: var(--hlink); text-decoration: underline; }
+
+/* Метка «Закреплено» у записи. */
+.j-pinned {
+    display: inline-block;
+    margin-left: 8px;
+    font-size: .58em;
+    line-height: 1;
+    vertical-align: super;
+    color: #dc2626;
+}
+
+.j-pinned i { vertical-align: 0; }
+
+
+/* Полное фото под заголовком, на всю ширину ленты */
+.h-post-photo {
+    display: block;
+    margin: 0 0 10px;
+}
+.h-post-photo img {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    height: auto;
+}
+.h-post-photo:hover { opacity: 0.95; }
+
+/* Текст поста в ленте */
+.h-post-content {
+    color: #333;
+    margin: 0 0 10px;
+}
+.h-post-content:empty { display: none; }
+
+/* Инфопанель внизу карточки */
+.h-infopanel {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--hmuted);
+    border-top: 1px dotted var(--hborder);
+    padding-top: 8px;
+}
+.h-post-published { white-space: nowrap; }
+.h-post-author { white-space: nowrap; }
+.h-post-more { color: var(--hlink); margin-bottom: 10px;  display: block; }
+.h-post-more:hover { color: var(--hlink-hover); }
+
+/* ===== Сайдбар: «Прямой эфир» ===== */
+.h-box {
+    background: #f0f0e7;
+}
+.h-box-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: #444;
+    padding: 7px 10px;
+    background: #f0f0e7;
+}
+.h-caret { color: #888; }
+.h-live-note { padding: 4px 0; }
+.h-live-item {
+    display: block;
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+.h-live-item:hover { background: #f1f1e8; text-decoration: none; }
+.h-live-cat { color: var(--hcat); font-weight: bold; }
+.h-arrow { color: #767676; }
+.h-live-title { color: var(--hfg); }
+.h-live-title:hover { color: var(--hlink); }
+.h-live-empty { color: var(--hmuted); font-size: 12px; display: block; padding: 8px 10px; }
+
+/* Последние комментарии в сайдбаре */
+.h-comments-side { margin-top: 16px; }
+.h-comment-item {
+    display: block;
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+.h-comment-item:hover { background: #f1f1e8; text-decoration: none; }
+.h-comment-user { color: #2f4f6b; font-weight: bold; }
+.h-comment-preview { color: var(--hmuted); }
+
+/* ===== Общий список ===== */
+.h-page-title { font-size: 22px; font-weight: bold; color: #111; margin: 4px 0 12px; }
+.h-list { list-style: none; margin: 0; padding: 0; }
+.h-list li { padding: 9px 2px; border-bottom: 1px solid var(--hborder); }
+.h-list a { font-size: 13px; }
+.h-list-meta { color: var(--hmuted); font-size: 12px; }
+.h-list-meta a { color: var(--hlink); }
+.h-back { font-size: 12px; display: inline-block; margin-bottom: 8px; }
+
+/* ===== Список месяцев ===== */
+.h-arch-months { margin-bottom: 10px; }
+.h-arch-months a { display: inline-block; margin: 0 8px 6px 0; }
+
+/* ===== Статья: категория → заголовок ===== */
+.h-article { max-width: 100%; }
+
+.h-post-meta { 
+  font-size: 12px;
+  color: var(--hmuted);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin-bottom: 20px;
+}
+
+.h-post-meta a { color: var(--hlink); }
+.h-meta-cat { color: inherit; }
+.h-meta-cat:hover { color: var(--hlink); }
+.h-title {
+    font-size: 24px;
+    line-height: 1.25;
+    margin: 8px 0 10px;
+    color: #111;
+    font-weight: normal;
+}
+.h-lead {
+    font-size: 14px; color: #555;
+    border-left: 3px solid var(--harrow);
+    padding-left: 12px;
+}
+.h-cover { display: block; max-width: 100%; margin: 14px 0; }
+ 
+.h-content img { max-width: 100%; height: auto; }
+
+.h-content > * + * {
+    margin-top: 1.15em;
+}
+
+
+.h-content li + li {
+    margin-top: .35em;
+}
+
+.h-content img,
+.h-content figure img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+}
+
+.h-content figure { margin: 1.6em 0; }
+
+.h-content figcaption {
+    font-size: 13px;
+    color: var(--hmuted);
+    margin-top: 8px;
+    text-align: center;
+}
+
+.h-tags { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+.h-tags a {
+    background: var(--hpanel);
+    border: 1px solid var(--hborder);
+    padding: 2px 8px; font-size: 12px;
+    color: var(--hlink);
+}
+.h-tags a:hover { color: var(--hlink-hover); }
+.h-toc {
+    background: var(--hpanel);
+    border: 1px solid var(--hborder);
+    padding: 10px 14px; margin: 12px 0; font-size: 13px;
+}
+.h-toc-title { font-weight: bold; margin-bottom: 6px; }
+.h-toc ol { margin: 0; padding-left: 20px; }
+.h-toc-l2 { margin-left: 10px; }
+
+.h-related { margin-top: 14px; }
+.h-related-title { font-size: 16px; color: #222; }
+.h-related ul { list-style: none; padding: 0; }
+.h-related li { padding: 6px 0; border-bottom: 1px solid var(--hborder); }
+
+/* ===== Комментарии ===== */
+.h-comments { margin-top: 18px; }
+.h-comments-title { font-size: 18px; color: #222; }
+.h-comment-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.h-comment {
+    padding: 10px 12px;
+    border: 1px solid var(--hborder);
+    background: #fff;
+    margin-bottom: 10px;
+}
+.h-comment-head {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 12px; color: var(--hmuted);
+    margin-bottom: 6px;
+}
+.h-comment-author { font-weight: bold; color: var(--hlink); }
+.h-comment-body { font-size: 13px; }
+.h-comment-children {
+    list-style: none; margin: 10px 0 0; padding-left: 24px;
+    border-left: 2px solid var(--hborder);
+}
+.h-reply {
+    background: none; border: none; padding: 0; cursor: pointer;
+    color: var(--hlink); font-size: 12px;
+}
+.h-reply:hover { color: var(--hlink-hover); text-decoration: underline; }
+
+/* ===== Формы ===== */
+.h-form { margin-top: 14px; }
+.h-form label { display: block; margin-bottom: 10px; font-size: 12px; }
+.h-form-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.h-form-row label { margin-bottom: 10px; }
+.h-form input[type="text"],
+.h-form input[type="email"],
+.h-form textarea {
+    width: 100%; padding: 6px 8px;
+    border: 1px solid var(--hborder);
+    font-family: inherit; font-size: 13px; margin-top: 3px;
+}
+.h-form textarea { resize: vertical; }
+.h-button {
+    background: var(--hlink);
+    color: #fff;
+    border: 1px solid #274e83;
+    padding: 7px 18px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.h-button:hover { background: #274e83; }
+.h-search-form { display: flex; gap: 6px; margin-bottom: 10px; }
+.h-search-form input {
+    flex: 0 1 320px; padding: 6px 8px;
+    border: 1px solid var(--hborder); font-size: 13px;
+}
+.h-search-form button {
+    border: 1px solid var(--hborder); background: var(--hpanel);
+    padding: 6px 14px; cursor: pointer;
+}
+.h-alert { padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+.h-alert-ok { background: #eaf6ea; border: 1px solid #bfe0bf; color: #2a6b2a; }
+.h-alert-error { background: #fdecec; border: 1px solid #f0bdbd; color: #922; }
+.h-note { color: var(--hmuted); font-size: 12px; }
+.h-empty { color: var(--hmuted); font-style: italic; }
+.h-preview-note {
+    background: #fff3cd; border: 1px solid #ffe69c; color: #664d03;
+    padding: 8px 12px; font-size: 13px; margin-bottom: 12px;
+}
+
+/* ===== Пагинация ===== */
+.h-pager {
+    display: flex; align-items: center; gap: 14px;
+    margin: 16px 0; font-size: 13px;
+}
+
+/* ===== Подвал ===== */
+.h-footer {
+    border-top: 1px solid var(--hborder);
+    background: var(--hpanel);
+    margin-top: 24px;
+    padding: 14px 0;
+    font-size: 12px;
+    color: var(--hmuted);
+}
+.h-footer-inner {
+    max-width: 1080px; margin: 0 auto; padding: 0 16px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.h-footer a { color: var(--hlink); }
+.h-lang-active { font-weight: bold; }
+
+/* Пустое скрытое поле-ловушка против ботов */
+.hp-field {
+    position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;
+}
+
+/* ── Реакции ── */
+.m-reactions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.m-reaction { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+              border: 1px solid var(--m-border); border-radius: 999px; background: transparent;
+              color: var(--m-muted); font-size: 13.5px; line-height: 1.4; cursor: pointer; }
+.m-reaction:hover { border-color: var(--m-accent); color: var(--m-text); }
+.m-reaction.is-active { border-color: var(--m-accent); color: var(--m-accent); }
+.m-reaction-emoji { font-size: 15px; line-height: 1; }
+.m-reaction-count { font-variant-numeric: tabular-nums; }
+.m-comment .m-reactions { margin-top: 6px; gap: 6px; }
+.m-comment .m-reaction { padding: 2px 8px; font-size: 12.5px; }
+
+/* ===== Адаптивность ===== */
+@media (max-width: 860px) {
+    .h-util-inner {
+        flex-wrap: wrap;
+    }
+    .h-auth-links { margin-left: 0; }
+    .h-search { flex: 1 1 100%; order: 3; }
+    .h-search input { flex: 1; width: auto; }
+    .h-wrap {
+        grid-template-columns: 1fr;
+    }
+    .h-side { order: 2; }
+}

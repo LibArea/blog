@@ -1,0 +1,18 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="h-page-title">{{ __('categories.title') }}</div>
+
+{% if categories %}
+    <ul class="h-list">
+        {% for category in categories %}
+            <li>
+                <a href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                {% if category.description %}<span class="h-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="h-empty">{{ __('categories.empty') }}</p>
+{% endif %}
+{% endblock %}

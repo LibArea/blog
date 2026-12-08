@@ -416,7 +416,7 @@
 .j-cat-desc { color: var(--m-muted); font-size: 14px; margin-top: 4px; }
 
 /* ── Подвал ── */
-.j-footer { margin-top: 0; }
+.j-footer { margin-top: 20px; }
 
 .j-footer-inner {
     display: flex;

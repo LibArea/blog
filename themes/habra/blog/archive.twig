@@ -1,0 +1,15 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="h-page-title">{{ title|e('html') }}</div>
+
+{% if months %}
+    <div class="h-arch-months">
+        {% for m in months %}
+            <a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>
+        {% endfor %}
+    </div>
+{% endif %}
+
+{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('search.no_posts_period')} %}
+{% endblock %}

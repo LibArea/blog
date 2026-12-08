@@ -1,0 +1,59 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+{% set brand = setting('site.name', config('app.name', 'Хабрахабр')) %}
+{% set tagline = setting('design.greeting', setting('site.description', '')) %}
+{% if setting('design.show_masthead', '1') == '1' and tagline %}
+    <div class="h-masthead">{{ tagline|e('html')|nl2br }}</div>
+{% endif %}
+
+
+{% if posts %}
+    {% for post in posts %}
+        <article class="h-post" id="post_{{ post.id }}">
+            <h2 class="h-post-title">
+                {% if post.category_name %}
+                    <a class="h-post-cat" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
+                    <span class="h-arw">→</span>
+                {% endif %}
+                <a href="/{{ post.slug }}" class="h-post-link">{{ post.title|e('html') }}</a>
+                {% if post.is_pinned == 1 %}<span class="j-pinned" title="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}
+            </h2>
+
+            {% if post.cover_image %}
+                <a class="h-post-photo" href="/{{ post.slug }}">
+                    <img src="{{ image_path(post.cover_image, 1024) }}"
+                         {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="100vw"{% endif %}
+                         alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
+                </a>
+            {% endif %}
+
+            {% if post.card_excerpt %}
+                <div class="h-post-content">{{ post.card_excerpt|e('html') }}</div>
+				
+				<a class="h-post-more" href="/{{ post.slug }}">Читать дальше →</a>
+            {% endif %}
+
+            <div class="h-infopanel">
+                <div class="h-post-published">
+                    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y H:i') }}</time>{% endif %}
+                </div>
+                {% if post.author_name %}
+                    <span class="h-post-author">{{ post.author_name|e('html') }}</span>
+                {% endif %}
+               
+            </div>
+        </article>
+    {% endfor %}
+
+    {% if pager.last_page > 1 %}
+        <nav class="h-pager">
+            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">← новые</a>{% endif %}
+            <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">старые →</a>{% endif %}
+        </nav>
+    {% endif %}
+{% else %}
+    <p class="h-empty">{{ __('home.no_posts') }}</p>
+{% endif %}
+{% endblock %}

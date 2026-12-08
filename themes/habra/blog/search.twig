@@ -1,0 +1,15 @@
+﻿{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="h-page-title">{{ __('search.title') }}</div>
+
+<form method="get" action="/search" class="h-search-form">
+    <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">
+    <button type="submit">{{ __('search.submit') }}</button>
+</form>
+
+{% if query %}
+    <p class="h-note">{{ __('search.found', {count: pager.total}) }}</p>
+    {% include 'blog/parts/list.twig' with {posts: results, empty_text: __('search.empty'), highlight_query: query} %}
+{% endif %}
+{% endblock %}
