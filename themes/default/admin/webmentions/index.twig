@@ -1,0 +1,83 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.webmentions_title') }}</h1>
+
+<div class="alert alert-light border small mb-3">
+    {{ __('admin.webmentions_intro') }}
+    <code>/webmention</code>
+</div>
+
+<ul class="nav nav-pills flex-wrap gap-1 mb-3">
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter is null or status_filter == '' ? 'active' : 'bg-body-secondary' }}" href="/admin/webmentions">{{ __('admin.comments_all') }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'pending' ? 'active' : 'bg-body-secondary' }}" href="/admin/webmentions?status=pending">{{ __('admin.webmentions_pending', {count: counts.pending|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'approved' ? 'active' : 'bg-body-secondary' }}" href="/admin/webmentions?status=approved">{{ __('admin.webmentions_approved', {count: counts.approved|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'rejected' ? 'active' : 'bg-body-secondary' }}" href="/admin/webmentions?status=rejected">{{ __('admin.webmentions_rejected', {count: counts.rejected|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {{ status_filter == 'spam' ? 'active' : 'bg-body-secondary' }}" href="/admin/webmentions?status=spam">{{ __('admin.webmentions_spam', {count: counts.spam|default(0)}) }}</a>
+    </li>
+</ul>
+
+{% if mentions %}
+    <div class="d-flex flex-column gap-2">
+        {% for m in mentions %}
+            <div class="card border-start border-3 {{ m.status == 'approved' ? 'border-success' : (m.status == 'spam' or m.status == 'rejected' ? 'border-danger' : 'border-warning') }}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <span class="badge text-bg-secondary me-1">{{ m.type|e('html') }}</span>
+                            <a href="{{ m.source|e('html') }}" target="_blank" rel="noopener nofollow" class="fw-semibold">{{ m.author_name is not empty ? m.author_name|e('html') : m.source|e('html') }}</a>
+                            <span class="text-secondary small ms-2">→
+                                {% if m.post_slug %}<a href="/{{ m.post_slug }}" target="_blank" class="link-secondary">{{ m.post_title|e('html') }}</a>{% else %}{{ __('admin.webmention_post_deleted') }}{% endif %}
+                            </span>
+                        </div>
+                        <div class="text-nowrap">
+                            <span class="badge {{ m.status == 'approved' ? 'text-bg-success' : (m.status == 'spam' or m.status == 'rejected' ? 'text-bg-danger' : 'text-bg-warning') }}">{{ m.status|e('html') }}</span>
+                            <span class="text-secondary small ms-2">{{ m.created_at|date_locale('short_time') }}</span>
+                        </div>
+                    </div>
+                    {% if m.content_text %}<div class="pre-line small text-secondary mb-2">{{ m.content_text|e('html') }}</div>{% endif %}
+                    <div class="text-secondary small mb-2">
+                        <span class="me-2">{{ __('admin.webmention_source') }}: <a href="{{ m.source|e('html') }}" target="_blank" rel="noopener nofollow">{{ m.source|e('html') }}</a></span>
+                        <span>{{ __('admin.webmention_target') }}: <a href="{{ m.target|e('html') }}" target="_blank" rel="noopener nofollow">{{ m.target|e('html') }}</a></span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 align-items-center">
+                        {% if m.status != 'approved' %}
+                            <form method="post" action="/admin/webmentions/status" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ m.id }}">
+                                <input type="hidden" name="status" value="approved">
+                                <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-check2 me-1"></i>{{ __('admin.webmention_approve') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if m.status != 'spam' %}
+                            <form method="post" action="/admin/webmentions/status" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="id" value="{{ m.id }}">
+                                <input type="hidden" name="status" value="spam">
+                                <button type="submit" class="btn btn-sm btn-link p-0"><i class="bi bi-slash-circle me-1"></i>{{ __('admin.comment_mark_spam') }}</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="/admin/webmentions/delete" class="d-inline"
+                              data-confirm="{{ __('admin.webmention_delete_confirm') }}">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="id" value="{{ m.id }}">
+                            <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash me-1"></i>{{ __('admin.delete') }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="alert alert-secondary">{{ __('admin.webmentions_none') }}</div>
+{% endif %}
+{% endblock %}

@@ -25,6 +25,7 @@
             <div class="admin-brand fs-5 mb-3 d-none d-lg-block"><a href="{{ auth.isAdmin() ? '/admin' : '/admin/comments' }}">{{ site_name|e('html') }}</a></div>
             <nav class="nav flex-column mb-auto">
                 <a class="nav-link {{ active is defined and active == 'comments' ? 'active' : '' }}" href="/admin/comments"><i class="bi bi-chat-dots me-2"></i>{{ __('admin.comments') }}{% set pc = pending_comments_count() %}{% if pc > 0 %} <span class="badge text-bg-warning ms-1">{{ pc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'webmentions' ? 'active' : '' }}" href="/admin/webmentions"><i class="bi bi-link-45deg me-2"></i>{{ __('admin.webmentions') }}{% set wc = pending_webmentions_count() %}{% if wc > 0 %} <span class="badge text-bg-warning ms-1">{{ wc }}</span>{% endif %}</a>
                 {% if auth.isAdmin() %}
                 <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="/admin"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="/admin/pages"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.pages') }}</a>
@@ -38,6 +39,7 @@
                 <a class="nav-link {{ active is defined and active == 'settings' ? 'active' : '' }}" href="/admin/settings"><i class="bi bi-gear me-2"></i>{{ __('admin.settings') }}</a>
                 <a class="nav-link {{ active is defined and active == 'audit' ? 'active' : '' }}" href="/admin/audit"><i class="bi bi-clock-history me-2"></i>{{ __('admin.audit') }}</a>
                 <a class="nav-link {{ active is defined and active == 'content' ? 'active' : '' }}" href="/admin/content"><i class="bi bi-clipboard-check me-2"></i>{{ __('admin.content') }}</a>
+                <a class="nav-link {{ active is defined and active == 'import' ? 'active' : '' }}" href="/admin/import"><i class="bi bi-box-arrow-in-down me-2"></i>{{ __('admin.import_title') }}</a>
                 <a class="nav-link {{ active is defined and active == 'status' ? 'active' : '' }}" href="/admin/status"><i class="bi bi-heart-pulse me-2"></i>{{ __('admin.status') }}</a>
                 {% endif %}
             </nav>

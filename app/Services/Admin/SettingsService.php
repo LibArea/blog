@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Models\Reaction;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Captcha;
+use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
 use Hleb\Reference\RequestInterface;
 
@@ -44,12 +45,48 @@ final class SettingsService
         return implode(',', $kinds === [] ? ['like'] : $kinds);
     }
 
+    /** Привести URL профиля к каноническому виду или вернуть пустую строку. */
+    private function normalizeProfileUrl(string $url): string
+    {
+        $url = trim($url);
+
+        if ($url === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            return '';
+        }
+
+        return mb_substr($url, 0, 500);
+    }
+
+    /** Разрешённый список ролей из чекбоксов. */
+    private function roleList(string $field, string $default): string
+    {
+        $raw = $this->request->post($field)->value();
+        $list = is_array($raw) ? $raw : [];
+        $roles = ['admin', 'moderator', 'user'];
+        $kept = [];
+        foreach ($list as $value) {
+            $value = (string) $value;
+            if (in_array($value, $roles, true) && !in_array($value, $kept, true)) {
+                $kept[] = $value;
+            }
+        }
+
+        return implode(',', $kept !== [] ? $kept : [$default]);
+    }
+
     /**
      * @return array{status: 'ok'|'error', error: ?string, section: string, values: array<string, string>}
      */
     public function collect(): array
     {
         $section = trim((string) $this->request->post('section')->asString());
+        // Старая вкладка «Капча» переехала в «Антиспам».
+        if ($section === 'captcha') {
+            $section = 'antispam';
+        }
 
         $flag = fn (string $name): string =>
             trim((string) $this->request->post($name)->asString()) === '1' ? '1' : '0';
@@ -97,7 +134,14 @@ final class SettingsService
                 'service.maintenance' => $flag('maintenance'),
                 'service.demo' => $flag('demo'),
             ],
-            'captcha' => [
+            'antispam' => [
+                'antispam.mode' => in_array($spamMode = trim((string) $this->request->post('antispam_mode')->asString()), SpamChecker::MODES, true) ? $spamMode : 'soft',
+                'antispam.honeypot' => $flag('antispam_honeypot'),
+                'antispam.min_seconds' => (string) max(0, min(60, $this->request->post('antispam_min_seconds')->asPositiveInt())),
+                'antispam.rate_count' => (string) max(1, min(100, $this->request->post('antispam_rate_count')->asPositiveInt() ?: 5)),
+                'antispam.rate_window' => (string) max(60, min(86400, $this->request->post('antispam_rate_window')->asPositiveInt() ?: 600)),
+                'antispam.max_links' => (string) max(0, min(20, $this->request->post('antispam_max_links')->asPositiveInt())),
+                'antispam.stopwords' => mb_substr(trim((string) $this->request->post('antispam_stopwords')->asString()), 0, 5000),
                 'captcha.provider' => in_array($provider = trim((string) $this->request->post('captcha_provider')->asString()), Captcha::PROVIDERS, true) ? $provider : 'none',
                 'captcha.recaptcha_site' => mb_substr(trim((string) $this->request->post('captcha_recaptcha_site')->asString()), 0, 150),
                 'captcha.recaptcha_secret' => mb_substr(trim((string) $this->request->post('captcha_recaptcha_secret')->asString()), 0, 150),
@@ -118,6 +162,19 @@ final class SettingsService
                 'mail.from_name' => mb_substr(trim((string) $this->request->post('mail_from_name')->asString()), 0, 150),
                 'mail.notify_email' => mb_substr(trim((string) $this->request->post('mail_notify_email')->asString()), 0, 150),
                 'mail.notify_comments' => $flag('mail_notify_comments'),
+            ],
+            'webmention' => [
+                'webmention.enabled' => $flag('webmention_enabled'),
+                'webmention.moderation' => $flag('webmention_moderation'),
+                'webmention.outgoing' => $flag('webmention_outgoing'),
+                'webmention.verify_source' => $flag('webmention_verify_source'),
+                'webmention.rate_count' => (string) max(1, min(100, $this->request->post('webmention_rate_count')->asPositiveInt() ?: 10)),
+                'webmention.rate_window' => (string) max(60, min(86400, $this->request->post('webmention_rate_window')->asPositiveInt() ?: 600)),
+                'webmention.mastodon_url' => $this->normalizeProfileUrl((string) $this->request->post('mastodon_url')->asString()),
+            ],
+            'auth' => [
+                'auth.totp_required_roles' => $this->roleList('totp_required_roles', 'admin'),
+                'auth.totp_allowed_roles' => $this->roleList('totp_allowed_roles', 'admin'),
             ],
             default => [],
         };

@@ -27,11 +27,11 @@
         : (post.cover_path is defined and post.cover_path
             ? image_path(post.cover_path, 1024)
             : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
-    <link rel="canonical" href="{{ current_url() }}">
+    <link rel="canonical" href="{{ canonical_url() }}">
     <meta property="og:site_name" content="{{ site_name|e('html') }}">
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
     <meta property="og:title" content="{{ og_title|e('html') }}">
-    <meta property="og:url" content="{{ current_url() }}">
+    <meta property="og:url" content="{{ canonical_url() }}">
     {% if meta_description is not empty %}<meta property="og:description" content="{{ meta_description|e('html') }}">{% endif %}
     {% if og_image_path %}
         <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
@@ -42,6 +42,9 @@
     {% endif %}
     <meta name="twitter:title" content="{{ og_title|e('html') }}">
     <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
+    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="/feed.json">
+    <link rel="webmention" href="/webmention">
+    {% if setting('webmention.mastodon_url') %}<link rel="me" href="{{ setting('webmention.mastodon_url')|e('html') }}">{% endif %}
     <link rel="icon" href="/favicon.ico" sizes="any">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
@@ -54,25 +57,8 @@
     <style>:root { --m-accent-base: {{ accent|e('html') }};{% for name, value in theme_tokens() %} --theme-{{ name }}: {{ value|e('html') }};{% endfor %} }</style>
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
-    {{ do_action('head.end') }}
-    <script type="application/ld+json">
-{% if post is defined and post %}
-{
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    "headline": {{ og_title|json_encode|raw }},
-    "url": {{ current_url()|json_encode|raw }},
-    {% if post.published_at is defined and post.published_at %}"datePublished": {{ post.published_at|date('c')|json_encode|raw }},{% endif %}
-    {% if post.updated_at is defined and post.updated_at %}"dateModified": {{ post.updated_at|date('c')|json_encode|raw }},{% endif %}
-    "author": {"@type": "Person", "name": {{ (post.author_name is defined and post.author_name ? post.author_name : site_name)|json_encode|raw }}},
-    "publisher": {"@type": "Organization", "name": {{ site_name|json_encode|raw }}},
-    "mainEntityOfPage": {"@type": "WebPage", "@id": {{ current_url()|json_encode|raw }}}
-    {% if og_image_path %}, "image": {{ absolute_url(og_image_path)|json_encode|raw }}{% endif %}
-}
-{% elseif title is defined and title == site_name %}
-{"@context": "https://schema.org", "@type": "WebSite", "name": {{ site_name|json_encode|raw }}, "url": {{ current_url()|json_encode|raw }}}
-{% endif %}
-    </script>
+{{ do_action('head.end') }}
+    <script type="application/ld+json">{{ seo_schema(post|default(null))|raw }}</script>
 </head>
 <body class="m-body j-body">
 <a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
@@ -144,6 +130,7 @@
                 {% endfor %}
             </span>
             <a href="/feed">RSS</a>
+                {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
         </span>
     </div>
     {{ do_action('footer.end') }}

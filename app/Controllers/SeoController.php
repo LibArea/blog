@@ -73,46 +73,183 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
 
+        return $this->rssChannel(
+            PostQuery::latestPublished(20),
+            [
+                'title' => (string) Settings::value('site.name'),
+                'link' => Url::absolute('/'),
+                'description' => (string) Settings::value('site.description'),
+                'self' => Url::absolute('/feed'),
+            ]
+        );
+    }
+
+    /**
+     * RSS конкретной категории: /category/{slug}/feed.
+     */
+    public function categoryFeed(string $slug): string
+    {
+        $category = Taxonomy::findBySlug(Taxonomy::CATEGORY, $slug);
+        if ($category === null) {
+            throw new \Hleb\Http404NotFoundException();
+        }
+
+        $this->response()->setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+
+        $site = (string) Settings::value('site.name');
+        $feedTitle = $site !== '' ? $site . ' — ' . (string) $category['name'] : (string) $category['name'];
+
+        return $this->rssChannel(
+            Taxonomy::posts(Taxonomy::CATEGORY, $slug, 20),
+            [
+                'title' => $feedTitle,
+                'link' => Url::absolute('/category/' . $slug),
+                'description' => (string) ($category['description'] ?: Settings::value('site.description')),
+                'self' => Url::absolute('/category/' . $slug . '/feed'),
+            ]
+        );
+    }
+
+    /**
+     * JSON Feed 1.1: /feed.json.
+     *
+     * @see https://www.jsonfeed.org/version/1.1/
+     */
+    public function feedJson(): string
+    {
+        $this->response()->setHeader('Content-Type', 'application/feed+json; charset=utf-8');
+
         $site = (string) Settings::value('site.name');
         $description = (string) Settings::value('site.description');
         $posts = PostQuery::latestPublished(20);
 
+        $items = [];
+        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
+        $tagsMap = Taxonomy::tagsForPosts($ids);
+
+        foreach ($posts as $post) {
+            $url = Url::absolute('/' . $post['slug']);
+
+            $item = [
+                'id' => $url,
+                'url' => $url,
+                'title' => (string) $post['title'],
+                'content_html' => $this->contentHtmlOrTeaser($post),
+                'date_published' => $this->iso((string) ($post['published_at'] ?? '')),
+            ];
+
+            $modified = (string) ($post['updated_at'] ?? '');
+            if ($modified !== '' && $modified !== (string) ($post['published_at'] ?? '')) {
+                $item['date_modified'] = $this->iso($modified);
+            }
+
+            $tags = $tagsMap[(int) ($post['id'] ?? 0)] ?? [];
+            if ($tags !== []) {
+                $item['tags'] = array_column($tags, 'name');
+            }
+
+            if (!empty($post['cover_path'])) {
+                $imageUrl = Url::absolute((string) $post['cover_path']);
+                $item['image'] = $imageUrl;
+                $item['attachments'][] = [
+                    'url' => $imageUrl,
+                    'mime_type' => $this->mimeFromPath((string) $post['cover_path']),
+                    'size_in_bytes' => null,
+                    'title' => (string) $post['title'],
+                ];
+            }
+
+            $items[] = $item;
+        }
+
+        $feed = [
+            'version' => 'https://jsonfeed.org/version/1.1',
+            'title' => $site,
+            'home_page_url' => Url::absolute('/'),
+            'feed_url' => Url::absolute('/feed.json'),
+            'language' => Settings::value('site.default_lang') ?: 'ru',
+            'description' => $description,
+            'items' => $items,
+        ];
+
+        return (string) json_encode(
+            $feed,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP
+        );
+    }
+
+    /** Общая генерация RSS-канала.
+     *
+     * @param array<int, array<string, mixed>> $posts
+     * @param array{title:string, link:string, description:string, self:string} $meta
+     */
+    private function rssChannel(array $posts, array $meta): string
+    {
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
             . '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">'
             . '<channel>'
-            . '<title>' . $this->e($site) . '</title>'
-            . '<link>' . $this->e(Url::absolute('/')) . '</link>'
-            . '<description>' . $this->e($description) . '</description>'
+            . '<title>' . $this->e($meta['title']) . '</title>'
+            . '<link>' . $this->e((string) $meta['link']) . '</link>'
+            . '<description>' . $this->e($meta['description']) . '</description>'
             . '<language>ru</language>'
             . '<lastBuildDate>' . date('c') . '</lastBuildDate>'
-            . '<atom:link href="' . $this->e(Url::absolute('/feed')) . '" rel="self" type="application/rss+xml"/>';
+            . '<atom:link href="' . $this->e((string) $meta['self']) . '" rel="self" type="application/rss+xml"/>';
 
         foreach ($posts as $post) {
-            $link = Url::absolute('/' . $post['slug']);
-            $teaser = (string) ($post['excerpt'] ?? '');
-            $fullHtml = PostContent::contentHtml($post);
-            $body = $fullHtml !== '' ? $fullHtml : ($teaser !== '' ? ('<p>' . $this->e($teaser) . '</p>') : '');
-
-            $xml .= '<item>'
-                . '<title>' . $this->e((string) $post['title']) . '</title>'
-                . '<link>' . $this->e($link) . '</link>'
-                . '<guid isPermaLink="true">' . $this->e($link) . '</guid>'
-                . '<pubDate>' . date('c', strtotime((string) ($post['published_at'] ?? 'now'))) . '</pubDate>';
-
-            if (!empty($post['cover_path'])) {
-                $imageUrl = Url::absolute($post['cover_path']);
-                $mime = $this->mimeFromPath((string) $post['cover_path']);
-                $xml .= '<enclosure url="' . $this->e($imageUrl) . '" type="' . $mime . '"/>'
-                    . '<media:content url="' . $this->e($imageUrl) . '" medium="image">'
-                    . '<media:title>' . $this->e((string) $post['title']) . '</media:title>'
-                    . '</media:content>';
-            }
-
-            $xml .= '<description>' . $this->cdata($body) . '</description>'
-                . '</item>';
+            $xml .= $this->rssItem($post);
         }
 
         return $xml . '</channel></rss>';
+    }
+
+    /** Один <item> RSS.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function rssItem(array $post): string
+    {
+        $link = Url::absolute('/' . $post['slug']);
+
+        $item = '<item>'
+            . '<title>' . $this->e((string) $post['title']) . '</title>'
+            . '<link>' . $this->e($link) . '</link>'
+            . '<guid isPermaLink="true">' . $this->e($link) . '</guid>'
+            . '<pubDate>' . date('c', strtotime((string) ($post['published_at'] ?? 'now'))) . '</pubDate>';
+
+        if (!empty($post['cover_path'])) {
+            $imageUrl = Url::absolute((string) $post['cover_path']);
+            $mime = $this->mimeFromPath((string) $post['cover_path']);
+            $item .= '<enclosure url="' . $this->e($imageUrl) . '" type="' . $mime . '"/>'
+                . '<media:content url="' . $this->e($imageUrl) . '" medium="image">'
+                . '<media:title>' . $this->e((string) $post['title']) . '</media:title>'
+                . '</media:content>';
+        }
+
+        return $item . '<description>' . $this->cdata($this->contentHtmlOrTeaser($post)) . '</description></item>';
+    }
+
+    /** Полный HTML поста либо анонс, если контента нет.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function contentHtmlOrTeaser(array $post): string
+    {
+        $fullHtml = PostContent::contentHtml($post);
+        if ($fullHtml !== '') {
+            return $fullHtml;
+        }
+
+        $teaser = (string) ($post['excerpt'] ?? '');
+
+        return $teaser !== '' ? ('<p>' . $this->e($teaser) . '</p>') : '';
+    }
+
+    /** Дата в атомарном формате; пустая строка для некорректного значения. */
+    private function iso(string $value): string
+    {
+        $ts = strtotime($value);
+
+        return $ts === false ? '' : date('c', $ts);
     }
 
     public function robots(): string

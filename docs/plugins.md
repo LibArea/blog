@@ -85,6 +85,9 @@ final class Plugin extends AbstractPlugin
 | `admin.plugins.card_actions` | строка плагина в списке | `$slug` |
 | `admin.dashboard.after` | конец списка записей в админке | — |
 | `media.uploaded` | после загрузки файла в медиатеку | `$id`, `$image` |
+| `post.content.before` | перед содержимым записи на странице поста | `$post` |
+| `post.content.after` | после содержимого записи на странице поста | `$post` |
+| `post.card.after` | после каждой карточки записи в ленте | `$post` |
 
 Фильтры (`apply_filters`):
 

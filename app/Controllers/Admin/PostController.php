@@ -12,6 +12,7 @@ use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
+use App\Services\Http\BinaryResponse;
 use App\Services\Markdown\EditorJsToMarkdown;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -103,7 +104,7 @@ final class PostController extends Controller
      */
     public function store(): void
     {
-        $data = $this->forms()->validatePostData();
+$data = $this->forms()->validatePostData();
 
         $authorId = (new AuthService())->id();
         $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
@@ -111,6 +112,10 @@ final class PostController extends Controller
         $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
 
         $this->container->hooks()->doAction('post.saved', $id, $data, false);
+
+        if (($data['status'] ?? '') === 'published') {
+            (new \App\Services\Webmention\WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
+        }
 
         Session::setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
@@ -191,6 +196,10 @@ final class PostController extends Controller
         PostAutosave::clear($id);
 
         $this->container->hooks()->doAction('post.saved', $id, $data, true);
+
+        if (($data['status'] ?? '') === 'published') {
+            (new \App\Services\Webmention\WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
+        }
 
         Audit::log('post.update', 'post', $id);
 
@@ -383,9 +392,6 @@ final class PostController extends Controller
             'Content-Disposition' => 'attachment; filename="' . $slug . '.md"',
             'Cache-Control' => 'no-store',
         ]);
-
-        // send() завершает выполнение; return нужен только для типа.
-        return $document;
     }
 
 

@@ -54,6 +54,28 @@
     </div>
 </div>
 <div class="card mt-4">
+    <div class="card-header fw-semibold">{{ __('status.cache_title') }}</div>
+    <div class="card-body">
+        <p class="mb-3">{{ __('status.cache_hint') }}</p>
+        <ul class="list-unstyled small text-secondary mb-3">
+            <li>{{ __('status.cache_pages') }}: {{ cache.pages.files }} · {{ (cache.pages.bytes / 1024)|round }} КБ</li>
+            <li>{{ __('status.cache_twig') }}: {{ cache.twig.files }} · {{ (cache.twig.bytes / 1024)|round }} КБ</li>
+            <li>{{ __('status.cache_routes') }}: {{ cache.routes.files }} · {{ (cache.routes.bytes / 1024)|round }} КБ</li>
+        </ul>
+        <form method="post" action="/admin/status/cache">
+            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="cache_routes" name="routes" value="1">
+                <label class="form-check-label" for="cache_routes">{{ __('status.cache_routes_include') }}</label>
+                <div class="form-text">{{ __('status.cache_routes_hint') }}</div>
+            </div>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-clockwise me-1"></i> {{ __('status.cache_clear') }}
+            </button>
+        </form>
+    </div>
+</div>
+<div class="card mt-4">
     <div class="card-header fw-semibold">{{ __('status.backup_title') }}</div>
     <div class="card-body">
         <p class="mb-3">{{ __('status.backup_hint') }}</p>

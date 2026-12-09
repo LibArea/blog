@@ -10,6 +10,7 @@ use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
+use Hleb\Static\DB;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 use App\Models\PostAdminQuery;
@@ -29,14 +30,18 @@ final class MediaController extends Controller
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $limit = 60;
         $offset = ($page - 1) * $limit;
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
+
+        $total = $query !== '' ? Media::countSearch($query) : Media::count();
 
         return $this->adminRender('admin/media/index', [
             'title' => $this->t('admin.media_title'),
             'active' => 'media',
-            'media' => Media::all($limit, $offset),
-            'total' => Media::count(),
+            'media' => $query !== '' ? Media::search($query, $limit, $offset) : Media::all($limit, $offset),
+            'total' => $total,
+            'query' => $query,
             'page' => $page,
-            'hasMore' => Media::count() > $page * $limit,
+            'hasMore' => $total > $page * $limit,
             'csrf' => Csrf::token(),
             'posts' => PostAdminQuery::titlesForSelect(100),
         ]);

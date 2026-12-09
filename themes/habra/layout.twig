@@ -27,11 +27,11 @@
         : (post.cover_path is defined and post.cover_path
         ? image_path(post.cover_path, 1024)
         : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
-    <link rel="canonical" href="{{ current_url() }}">
+    <link rel="canonical" href="{{ canonical_url() }}">
     <meta property="og:site_name" content="{{ site_name|e('html') }}">
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
     <meta property="og:title" content="{{ og_title|e('html') }}">
-    <meta property="og:url" content="{{ current_url() }}">
+    <meta property="og:url" content="{{ canonical_url() }}">
     {% if meta_description is not empty %}<meta property="og:description" content="{{ meta_description|e('html') }}">{% endif %}
     {% if og_image_path %}
         <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
@@ -40,6 +40,9 @@
         <meta name="twitter:card" content="summary">
     {% endif %}
     <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
+    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="/feed.json">
+    <link rel="webmention" href="/webmention">
+    {% if setting('webmention.mastodon_url') %}<link rel="me" href="{{ setting('webmention.mastodon_url')|e('html') }}">{% endif %}
 
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
 
@@ -48,6 +51,7 @@
 <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
+<script type="application/ld+json">{{ seo_schema(post|default(null))|raw }}</script>
 </head>
 <body class="habra h-2col"
       {% if setting('design.show_progress', '1') == '1' %}data-progress="1"{% endif %}>
@@ -133,6 +137,7 @@
             <a href="/lang/ru" class="{{ current_locale == 'ru' ? 'h-lang-active' : '' }}">RU</a>
             <a href="/lang/en" class="{{ current_locale == 'en' ? 'h-lang-active' : '' }}">EN</a>
             <a href="/feed">RSS</a>
+            {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
         </span>
     </div>
     {{ do_action('footer.end') }}

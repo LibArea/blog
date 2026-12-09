@@ -25,6 +25,7 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 use App\Models\Reaction;
 use App\Models\PostQuery;
+use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
 
@@ -174,7 +175,7 @@ final class BlogController extends Controller
             unset($c);
         }
 
-        return $this->container->viewFinder()->render('blog/post', [
+return $this->container->viewFinder()->render('blog/post', [
             'title' => (string) ($post['seo_title'] ?: $postTitle),
             'seo' => [
                 'title' => (string) ($post['seo_title'] ?: $postTitle),
@@ -188,6 +189,7 @@ final class BlogController extends Controller
             'toc' => $renderer->headings($rawContent),
             'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
             'tags' => Taxonomy::forPost((int) $post['id']),
+            'mentions' => \App\Models\Settings::flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
             'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
             'comments_flat' => $commentsMode === 'flat',
             'comments_can_reply' => $canReply,
@@ -270,6 +272,7 @@ final class BlogController extends Controller
             'comments_enabled' => false,
             'comments_guests' => false,
             'comments_moderation' => false,
+            'mentions' => [],
         ]);
     }
 

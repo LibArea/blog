@@ -1,5 +1,9 @@
 {% extends 'layout.twig' %}
 
+{% block head %}
+    <link rel="alternate" type="application/rss+xml" href="/category/{{ category.slug }}/feed" title="{{ title|e('html') }}">
+{% endblock %}
+
 {% block content %}
 <a href="/categories" class="m-back">{{ __('category.all') }}</a>
 <h1 class="j-page-title">{{ title|e('html') }}</h1>

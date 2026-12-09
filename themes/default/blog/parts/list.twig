@@ -8,6 +8,7 @@
                     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="m-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}
                 </span>
             </li>
+            {{ do_action('post.card.after', post is defined ? post : null) }}
         {% endfor %}
     </ul>
 {% else %}

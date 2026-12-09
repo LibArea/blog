@@ -3,16 +3,30 @@
 {% block content %}
 <h1 class="h4 mb-3">{{ __('admin.media_title') }}</h1>
 
+<form method="get" action="/admin/media" class="d-flex flex-wrap gap-2 mb-3" style="max-width: 520px;">
+    <input type="search" name="q" class="form-control" value="{{ query|default('')|e('html') }}"
+           placeholder="{{ __('admin.media_search') }}" aria-label="{{ __('admin.media_search') }}">
+    <button type="submit" class="btn btn-outline-secondary">{{ __('search.submit') }}</button>
+    {% if query is not empty %}
+        <a href="/admin/media" class="btn btn-link">{{ __('admin.media_search_reset') }}</a>
+    {% endif %}
+</form>
+
+
 <form id="media-upload" enctype="multipart/form-data" class="card mb-3">
     <div class="card-body d-flex align-items-center gap-3 flex-wrap">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         <label class="btn btn-primary mb-0">
             {{ __('admin.media_upload') }}
-            <input type="file" name="file" accept="image/*" hidden>
+            <input type="file" name="file" accept="image/*" multiple hidden>
         </label>
         <span id="media-upload-status" class="text-secondary small">{{ __('admin.media_hint') }}</span>
     </div>
 </form>
+
+{% if query is not empty and media is empty %}
+    <p class="text-secondary">{{ __('admin.media_search_empty') }}</p>
+{% endif %}
 
 {% if media %}
     <form method="post" action="/admin/media/bulk-delete" id="media-bulk" class="d-flex flex-wrap gap-2 align-items-center mb-3"
@@ -78,9 +92,9 @@
     {% if hasMore %}
         <nav class="mt-3">
             <ul class="pagination justify-content-center mb-0">
-                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/admin/media?page={{ page - 1 }}">{{ __('pager.prev') }}</a></li>
+                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/admin/media?page={{ page - 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a></li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.media_page', {page: page}) }}</span></li>
-                <li class="page-item"><a class="page-link" href="/admin/media?page={{ page + 1 }}">{{ __('pager.next') }}</a></li>
+                <li class="page-item"><a class="page-link" href="/admin/media?page={{ page + 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a></li>
             </ul>
         </nav>
     {% endif %}

@@ -99,12 +99,66 @@ final class AuthController extends Controller
 
         $result = $this->service()->attempt($email, $password);
 
+        if (!empty($result['need_2fa'])) {
+            Throttle::clear($throttleKey);
+            Redirect::to('/login/2fa');
+        }
+
         if (!$result['ok']) {
             $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), '/login');
         }
 
         Throttle::clear($throttleKey);
 
+        Redirect::to('/account');
+    }
+
+    /**
+     * Второй шаг входа: ввод TOTP-кода.
+     */
+    public function twoFactorForm(): string
+    {
+        FrontSession::start();
+
+        if (!$this->service()->hasPendingTwoFactor()) {
+            Redirect::to('/login');
+        }
+
+        return $this->container->viewFinder()->render('auth/two-factor', [
+            'hide_sidebar' => true,
+            'title' => $this->t('auth.title.two_factor'),
+            'csrf' => Csrf::token(),
+            'error' => Session::getFlash('form'),
+        ]);
+    }
+
+    /**
+     * Проверка TOTP-кода второго шага (POST).
+     */
+    public function twoFactor(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('form', $this->t('error.session_expired'), '/login/2fa');
+        }
+
+        if (!$this->service()->hasPendingTwoFactor()) {
+            Redirect::to('/login');
+        }
+
+        $code = trim((string) $this->request()->post('code')->asString());
+
+        // Ограничение попыток ввода кода.
+        if (!Throttle::attempt('2fa:' . Throttle::ip(), 5, 300)) {
+            $this->backWithError('form', $this->t('auth.too_many_login'), '/login/2fa');
+        }
+
+        $result = $this->service()->completeTwoFactor($code);
+
+        if (!$result['ok']) {
+            $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), '/login/2fa');
+        }
+
+        Throttle::clear('2fa:' . Throttle::ip());
         Redirect::to('/account');
     }
 
@@ -226,7 +280,117 @@ final class AuthController extends Controller
             'email_verified' => User::isEmailVerified($user),
             'avatar_path' => UserQuery::avatarPath((int) $user['id']),
             'csrf' => Csrf::token(),
+            'totp_enabled' => User::totpEnabled($user),
+            'totp_available' => in_array(User::role($user), $this->allowedTotpRoles(), true),
         ]);
+    }
+
+    /**
+     * Подготовить включение 2FA: сгенерировать секрет и recovery-коды.
+     * Секрет и коды держим в сессии до подтверждения.
+     */
+    public function twoFactorSetup(): string
+    {
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        if (!in_array(User::role($user), $this->allowedTotpRoles(), true)) {
+            Redirect::to('/account');
+        }
+
+        $secret = \App\Services\Security\Totp::generateSecret();
+        $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
+
+        Session::set('totp_setup_secret', $secret);
+        Session::set('totp_setup_recovery', array_column($recovery, 'plain'));
+
+        $siteName = (string) Settings::value('site.name');
+        $label = (string) ($user['username'] ?? 'admin');
+
+        return $this->container->viewFinder()->render('auth/totp-setup', [
+            'hide_sidebar' => true,
+            'title' => $this->t('auth.title.two_factor'),
+            'csrf' => Csrf::token(),
+            'secret' => $secret,
+            'otpauth' => \App\Services\Security\Totp::otpauthUri($label, $siteName, $secret),
+            'recovery' => array_column($recovery, 'plain'),
+            'error' => Session::getFlash('form'),
+        ]);
+    }
+
+    /**
+     * Подтвердить включение 2FA: проверить код, сохранить секрет и recovery.
+     */
+    public function twoFactorConfirm(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('form', $this->t('error.session_expired'), '/account');
+        }
+
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        $secret = (string) Session::get('totp_setup_secret');
+        $recoveryPlain = Session::get('totp_setup_recovery');
+        $code = trim((string) $this->request()->post('code')->asString());
+
+        if ($secret === '' || !is_array($recoveryPlain) || $recoveryPlain === []) {
+            Redirect::to('/account');
+        }
+
+        if (!\App\Services\Security\Totp::verify($secret, $code)) {
+            $this->backWithError('form', $this->t('auth.totp_invalid'), '/account/totp/setup');
+        }
+
+        // Сохраняем только хеши recovery-кодов.
+        $hashes = array_map(static fn (string $plain): string => hash('sha256', strtoupper($plain)), $recoveryPlain);
+
+        User::enableTotp((int) $user['id'], $secret, $hashes);
+
+        Session::set('totp_setup_secret', null);
+        Session::set('totp_setup_recovery', null);
+        Audit::log('auth.totp_enabled', 'user', (int) $user['id']);
+        Session::setFlash('form_success', $this->t('auth.totp_enabled_ok'));
+
+        Redirect::to('/account');
+    }
+
+    /**
+     * Отключить 2FA.
+     */
+    public function twoFactorDisable(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        User::disableTotp((int) $user['id']);
+        Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
+        Session::setFlash('form_success', $this->t('auth.totp_disabled_ok'));
+
+        Redirect::to('/account');
+    }
+
+    /**
+     * Роли, для которых доступно включение 2FA (из настроек админки).
+     *
+     * @return array<int, string>
+     */
+    private function allowedTotpRoles(): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) Settings::value('auth.totp_allowed_roles')))));
     }
 
     /**

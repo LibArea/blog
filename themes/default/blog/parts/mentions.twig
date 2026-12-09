@@ -1,0 +1,18 @@
+{% if mentions is defined and mentions is not empty %}
+    <section class="m-mentions" aria-label="{{ __('post.mentions') }}">
+        <h2 class="m-mentions-title">{{ __('post.mentions') }}</h2>
+        <ul class="m-mentions-list">
+            {% for m in mentions %}
+                <li class="m-mention">
+                    <a class="m-mention-source" href="{{ m.source|e('html') }}" target="_blank" rel="noopener nofollow">
+                        {{ m.author_name is not empty ? m.author_name|e('html') : m.source|e('html') }}
+                    </a>
+                    {% if m.content_text %}
+                        <p class="m-mention-text">{{ m.content_text|e('html') }}</p>
+                    {% endif %}
+                    <span class="m-mention-meta">{{ __('post.mention_' ~ m.type|default('mention'))|default(m.type) }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

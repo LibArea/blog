@@ -11,6 +11,7 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Http\BinaryResponse;
 use App\Services\Maintenance\Maintenance;
+use App\Services\System\CacheCleaner;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -64,6 +65,7 @@ final class SystemController extends Controller
             'cron_url' => '/cron/' . $maintenance->token(),
             'cron_last' => $maintenance->lastRunAt(),
             'backups' => $backups,
+            'cache' => CacheCleaner::stats(),
         ]);
     }
 
@@ -72,6 +74,29 @@ final class SystemController extends Controller
 
 
 
+
+    /** Очистить файловый кэш (POST). */
+    public function clearCache(): void
+    {
+        if (!$this->validCsrf('/admin/status')) {
+            return;
+        }
+
+        $withRoutes = (string) $this->request()->post('routes')->asString() === '1';
+        $result = CacheCleaner::clear($withRoutes);
+
+        Audit::log('system.cache_clear', 'settings', null, [
+            'files' => $result['files'],
+            'dirs' => $result['dirs'],
+        ]);
+
+        Session::setFlash('admin', $this->t('status.cache_cleared', [
+            'files' => $result['files'],
+            'mb' => number_format($result['bytes'] / 1048576, 1, '.', ' '),
+        ]));
+
+        Redirect::to('/admin/status');
+    }
 
     public function audit(): string
     {

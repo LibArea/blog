@@ -202,7 +202,7 @@ final class Comment extends Model
             "INSERT INTO `" . self::TABLE . "`
              (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
               `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, NOW()), COALESCE(?, NOW()))",
             [
                 $data['post_id'],
                 $data['parent_id'] ?? null,
@@ -213,6 +213,8 @@ final class Comment extends Model
                 $data['status'] ?? self::STATUS_PENDING,
                 $data['ip_address'] ?? null,
                 $data['user_agent'] ?? null,
+                $data['created_at'] ?? null,
+                $data['updated_at'] ?? null,
             ]
         );
 

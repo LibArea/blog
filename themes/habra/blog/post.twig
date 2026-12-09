@@ -87,7 +87,9 @@
         </nav>
     {% endif %}
 
+    {{ do_action('post.content.before', post is defined ? post : null) }}
     <div class="h-content">{{ content_html|raw }}</div>
+    {{ do_action('post.content.after', post is defined ? post : null) }}
 
     {% if reaction_kinds is defined %}
         {% include 'blog/parts/reactions.twig' with {
@@ -148,6 +150,7 @@
             <input type="hidden" name="csrf" value="" data-csrf="cookie">
             <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
             <input type="hidden" name="parent_id" id="comment-parent" value="">
+            <input type="hidden" name="comment_started" value="{{ 'now'|date('U') }}">
 
             <div id="comment-reply-note" class="h-reply-note d-none">
                 <span class="h-reply-note-text">{{ __('comment.reply_to') }} <b id="comment-reply-author"></b></span>
@@ -171,10 +174,12 @@
                 <textarea name="content" rows="4" required maxlength="5000"></textarea>
             </label>
 
+            {% if setting('antispam.honeypot', '1') == '1' %}
             <div class="hp-field" aria-hidden="true">
                 <label for="website">Website</label>
                 <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
             </div>
+            {% endif %}
 
             {% if not auth.check() %}
                 {{ captcha_widget('comment') }}
@@ -185,6 +190,8 @@
     {% endif %}
 </section>
 {% endif %}
+
+{% include 'blog/parts/mentions.twig' %}
 
 {% if related is defined and related is not empty %}
     <section class="h-related">

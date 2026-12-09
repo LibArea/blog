@@ -19,6 +19,9 @@ final class AuthService extends Container
 {
     public const SESSION_ID = 'user_id';
 
+    /** Сессионный маркер: id пользователя, ожидающего второй шаг 2FA. */
+    public const SESSION_PENDING_2FA = 'pending_2fa_user_id';
+
     /** Текущий пользователь (кэш на запрос) или null. */
     private static ?array $current = null;
 
@@ -74,7 +77,7 @@ final class AuthService extends Container
     /**
      * Войти: проверить учётные данные и установить сессию.
      *
-     * @return array{ok:bool, error?:string}
+     * @return array{ok:bool, error?:string, need_2fa?:bool}
      */
     public function attempt(string $email, string $password): array
     {
@@ -92,10 +95,100 @@ final class AuthService extends Container
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_banned')];
         }
 
+        // 2FA: если пользователь обязан/захочет ввести код — не входим сразу,
+        // а запоминаем и ждём второй шаг.
+        if ($this->totpRequiredFor($user)) {
+            Session::set(self::SESSION_PENDING_2FA, (int) $user['id']);
+
+            return ['ok' => false, 'need_2fa' => true];
+        }
+
         User::touchLogin((int) $user['id'], $_SERVER['REMOTE_ADDR'] ?? null);
         $this->login($user);
 
         return ['ok' => true];
+    }
+
+    /**
+     * Требуется ли пользователю пройти TOTP при входе (включена 2FA и роль разрешена).
+     *
+     * @param array<string, mixed> $user
+     */
+    public function totpRequiredFor(array $user): bool
+    {
+        if (!User::totpEnabled($user)) {
+            return false;
+        }
+
+        $role = User::role($user);
+        $allowed = $this->allowedRoles();
+
+        return in_array($role, $allowed, true);
+    }
+
+    /** Роли, для которых 2FA активна (из настроек).
+     *
+     * @return array<int, string>
+     */
+    public function allowedRoles(): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) \App\Models\Settings::value('auth.totp_allowed_roles')))));
+    }
+
+    /**
+     * Проверить TOTP-код или recovery-код для пользователя из pending-состояния.
+     *
+     * @return array{ok:bool, error?:string}
+     */
+    public function completeTwoFactor(string $code): array
+    {
+        $id = (int) Session::get(self::SESSION_PENDING_2FA);
+        if ($id <= 0) {
+            return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
+        }
+
+        $user = UserQuery::findById($id);
+        if ($user === null || !User::totpEnabled($user)) {
+            return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
+        }
+
+        $secret = User::totpSecret($user);
+        $recovery = User::totpRecovery($user);
+
+        if ($secret !== null && \App\Services\Security\Totp::verify($secret, $code)) {
+            $this->clearPending();
+            User::touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
+            $this->login($user);
+
+            return ['ok' => true];
+        }
+
+        if ($recovery !== []) {
+            [$left, $ok] = \App\Services\Security\Totp::verifyAndConsumeRecovery($recovery, $code);
+            if ($ok) {
+                User::setTotpRecovery($id, $left);
+                $this->clearPending();
+                User::touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
+                $this->login($user);
+
+                return ['ok' => true];
+            }
+        }
+
+        return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.totp_invalid')];
+    }
+
+    /** Есть ли ожидающий второй шаг. */
+    public function hasPendingTwoFactor(): bool
+    {
+        $id = (int) Session::get(self::SESSION_PENDING_2FA);
+
+        return $id > 0;
+    }
+
+    private function clearPending(): void
+    {
+        Session::set(self::SESSION_PENDING_2FA, null);
     }
 
     /** Установить сессию для данного пользователя (без проверки учётных данных). */

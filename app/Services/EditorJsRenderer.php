@@ -146,7 +146,10 @@ final class EditorJsRenderer
                 return '<blockquote>' . $text . ($caption !== '' ? '<cite>' . $caption . '</cite>' : '') . '</blockquote>';
 
             case 'code':
-                return '<pre><code>' . $this->t((string) ($d['code'] ?? '')) . '</code></pre>';
+                return '<pre><code>' . $this->t((string) ($d['code'] ?? $d['text'] ?? '')) . '</code></pre>';
+
+            case 'delimiter':
+                return '<hr>';
 
             case 'checklist':
                 $items = is_array($d['items'] ?? null) ? $d['items'] : [];

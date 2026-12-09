@@ -85,6 +85,7 @@ final class Audit
             'comment.delete' => $t('audit.comment_delete'),
             'media.delete' => $t('audit.media_delete'),
             'settings.save' => $t('audit.settings_save'),
+            'system.cache_clear' => $t('audit.cache_clear'),
             'plugin.activate' => $t('audit.plugin_activate'),
             'plugin.deactivate' => $t('audit.plugin_deactivate'),
             default => $action,

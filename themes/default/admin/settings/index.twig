@@ -4,17 +4,19 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'reactions', 'media', 'seo', 'captcha', 'mail', 'service'] ? tab : 'site' %}
+{% set tab = tab in ['site', 'design', 'comments', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'] ? tab : 'site' %}
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'antispam' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=antispam">{{ __('settings.tab_antispam') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'seo' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=seo">{{ __('settings.tab_seo') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'captcha' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=captcha">{{ __('settings.tab_captcha') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'mail' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=mail">{{ __('settings.tab_mail') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'service' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=service">{{ __('settings.tab_service') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'webmention' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=webmention">{{ __('settings.tab_webmention') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'auth' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=auth">{{ __('settings.tab_auth') }}</a></li>
 </ul>
 
 <div class="card">
@@ -131,7 +133,59 @@
                     <div class="form-text">{{ __('settings.seo_description_hint') }}</div>
                 </div>
 
-            {% elseif tab == 'captcha' %}
+            {% elseif tab == 'antispam' %}
+                <h3 class="h6">{{ __('settings.antispam_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="antispam_mode">{{ __('settings.antispam_mode') }}</label>
+                    <select id="antispam_mode" name="antispam_mode" class="form-select">
+                        <option value="off" {{ values['antispam.mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.antispam_mode_off') }}</option>
+                        <option value="soft" {{ values['antispam.mode'] == 'soft' ? 'selected' : '' }}>{{ __('settings.antispam_mode_soft') }}</option>
+                        <option value="strict" {{ values['antispam.mode'] == 'strict' ? 'selected' : '' }}>{{ __('settings.antispam_mode_strict') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.antispam_mode_hint') }}</div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="antispam_honeypot" name="antispam_honeypot"
+                           value="1" {{ values['antispam.honeypot'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="antispam_honeypot">{{ __('settings.antispam_honeypot') }}</label>
+                    <div class="form-text">{{ __('settings.antispam_honeypot_hint') }}</div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_min_seconds">{{ __('settings.antispam_min_seconds') }}</label>
+                        <input type="number" id="antispam_min_seconds" name="antispam_min_seconds" class="form-control"
+                               min="0" max="60" value="{{ values['antispam.min_seconds']|e('html') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_rate_count">{{ __('settings.antispam_rate_count') }}</label>
+                        <input type="number" id="antispam_rate_count" name="antispam_rate_count" class="form-control"
+                               min="1" max="100" value="{{ values['antispam.rate_count']|e('html') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_rate_window">{{ __('settings.antispam_rate_window') }}</label>
+                        <input type="number" id="antispam_rate_window" name="antispam_rate_window" class="form-control"
+                               min="60" max="86400" value="{{ values['antispam.rate_window']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.antispam_rate_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="antispam_max_links">{{ __('settings.antispam_max_links') }}</label>
+                    <input type="number" id="antispam_max_links" name="antispam_max_links" class="form-control"
+                           min="0" max="20" value="{{ values['antispam.max_links']|e('html') }}">
+                    <div class="form-text">{{ __('settings.antispam_max_links_hint') }}</div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" for="antispam_stopwords">{{ __('settings.antispam_stopwords') }}</label>
+                    <textarea id="antispam_stopwords" name="antispam_stopwords" class="form-control" rows="4"
+                              maxlength="5000">{{ values['antispam.stopwords']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.antispam_stopwords_hint') }}</div>
+                </div>
+
+                <h3 class="h6">{{ __('settings.antispam_captcha_heading') }}</h3>
                 <div class="mb-3">
                     <label class="form-label" for="captcha_provider">{{ __('settings.captcha_provider') }}</label>
                     <select id="captcha_provider" name="captcha_provider" class="form-select">
@@ -323,6 +377,80 @@
                 <div class="alert alert-secondary mb-0">
                     <div class="fw-semibold mb-1">{{ __('settings.backups_title') }}</div>
                     <div class="small">{{ __('settings.backups_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'webmention' %}
+                <p class="text-secondary small">{{ __('settings.webmention_hint') }}</p>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="webmention_enabled" name="webmention_enabled"
+                           value="1" {{ values['webmention.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="webmention_enabled">{{ __('settings.webmention_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.webmention_enabled_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="webmention_moderation" name="webmention_moderation"
+                           value="1" {{ values['webmention.moderation'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="webmention_moderation">{{ __('settings.webmention_moderation') }}</label>
+                    <div class="form-text">{{ __('settings.webmention_moderation_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="webmention_outgoing" name="webmention_outgoing"
+                           value="1" {{ values['webmention.outgoing'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="webmention_outgoing">{{ __('settings.webmention_outgoing') }}</label>
+                    <div class="form-text">{{ __('settings.webmention_outgoing_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="webmention_verify_source" name="webmention_verify_source"
+                           value="1" {{ values['webmention.verify_source'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="webmention_verify_source">{{ __('settings.webmention_verify_source') }}</label>
+                    <div class="form-text">{{ __('settings.webmention_verify_source_hint') }}</div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label" for="webmention_rate_count">{{ __('settings.webmention_rate_count') }}</label>
+                        <input type="number" id="webmention_rate_count" name="webmention_rate_count" class="form-control"
+                               min="1" max="100" value="{{ values['webmention.rate_count']|e('html') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="webmention_rate_window">{{ __('settings.webmention_rate_window') }}</label>
+                        <input type="number" id="webmention_rate_window" name="webmention_rate_window" class="form-control"
+                               min="60" max="86400" value="{{ values['webmention.rate_window']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.webmention_rate_hint') }}</div>
+                </div>
+
+                <hr>
+                <h3 class="h6">{{ __('settings.webmention_fediverse_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="mastodon_url">{{ __('settings.webmention_mastodon_url') }}</label>
+                    <input type="url" id="mastodon_url" name="mastodon_url" class="form-control" maxlength="500"
+                           value="{{ values['webmention.mastodon_url']|e('html') }}" placeholder="https://mastodon.social/@you">
+                    <div class="form-text">{{ __('settings.webmention_mastodon_url_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'auth' %}
+                <p class="text-secondary small">{{ __('settings.totp_hint') }}</p>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('settings.totp_required') }}</label>
+                    {% for role in authRoles %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="totp_required_{{ role.key }}" name="totp_required_roles[]"
+                                   value="{{ role.key }}" {{ role.key in values['auth.totp_required_roles']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="totp_required_{{ role.key }}">{{ role.name }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.totp_required_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('settings.totp_allowed') }}</label>
+                    {% for role in authRoles %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="totp_allowed_{{ role.key }}" name="totp_allowed_roles[]"
+                                   value="{{ role.key }}" {{ role.key in values['auth.totp_allowed_roles']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="totp_allowed_{{ role.key }}">{{ role.name }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.totp_allowed_hint') }}</div>
                 </div>
             {% endif %}
 

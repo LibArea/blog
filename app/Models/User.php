@@ -49,6 +49,91 @@ final class User extends Model
         return in_array(self::role($user), ['moderator', 'admin'], true);
     }
 
+    /** Включена ли 2FA у пользователя.
+     *
+     * @param array<string, mixed> $user
+     */
+    public static function totpEnabled(array $user): bool
+    {
+        return (int) ($user['totp_enabled'] ?? 0) === 1
+            && !empty($user['totp_secret']);
+    }
+
+    /** Текущий секрет TOTP (расшифрованный) или null.
+     *
+     * @param array<string, mixed> $user
+     */
+    public static function totpSecret(array $user): ?string
+    {
+        $stored = $user['totp_secret'] ?? '';
+        if ($stored === '') {
+            return null;
+        }
+
+        $secret = \App\Services\Security\Totp::decrypt((string) $stored);
+
+        return $secret !== '' ? $secret : null;
+    }
+
+    /** Сохранить включение 2FA: секрет + recovery-хеши.
+     *
+     * @param array<int, string> $recoveryHashes
+     */
+    public static function enableTotp(int $id, string $secret, array $recoveryHashes): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `totp_enabled` = 1, `totp_secret` = ?, `totp_recovery` = ?, `updated_at` = NOW()
+             WHERE `id` = ?",
+            [
+                \App\Services\Security\Totp::encrypt($secret),
+                (string) json_encode($recoveryHashes, JSON_UNESCAPED_UNICODE),
+                $id,
+            ]
+        );
+    }
+
+    /** Отключить 2FA. */
+    public static function disableTotp(int $id): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `totp_enabled` = 0, `totp_secret` = NULL, `totp_recovery` = NULL, `updated_at` = NOW()
+             WHERE `id` = ?",
+            [$id]
+        );
+    }
+
+    /** Хеши recovery-кодов пользователя (массив) или пустой массив.
+     *
+     * @param array<string, mixed> $user
+     * @return array<int, string>
+     */
+    public static function totpRecovery(array $user): array
+    {
+        $raw = (string) ($user['totp_recovery'] ?? '');
+        if ($raw === '') {
+            return [];
+        }
+
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /** Заменить набор recovery-хешей.
+     *
+     * @param array<int, string> $hashes
+     */
+    public static function setTotpRecovery(int $id, array $hashes): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `totp_recovery` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [(string) json_encode($hashes, JSON_UNESCAPED_UNICODE), $id]
+        );
+    }
+
     /** Создать пользователя, возвращает id. */
     public static function create(array $data): int
     {

@@ -14,6 +14,7 @@ use App\Services\Http\Url;
 use App\Services\Hooks\HookManager;
 use App\Services\Mail\Mailer;
 use App\Services\Security\Captcha;
+use App\Services\Security\SpamChecker;
 use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use Hleb\Http404NotFoundException;
@@ -57,8 +58,9 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('error.session_expired')] + $result;
         }
 
-        // Простейший анти-спам: скрытое поле-ловушка должно быть пустым.
-        if (trim((string) $this->request->post('website')->asString()) !== '') {
+        // Скрытое поле-ловушка: заполнено — точно бот.
+        $honeypot = trim((string) $this->request->post('website')->asString());
+        if (Settings::flag('antispam.honeypot') && $honeypot !== '') {
             return $result;
         }
 
@@ -70,8 +72,10 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('error.not_robot')] + $result;
         }
 
-        // Не больше 5 комментариев с одного адреса за 10 минут.
-        if (!Throttle::attempt('comment:' . Throttle::ip(), 5, 600)) {
+        // Лимит частоты: настраивается в разделе «Антиспам».
+        $rateCount = Settings::number('antispam.rate_count', 1, 100);
+        $rateWindow = Settings::number('antispam.rate_window', 60, 86400);
+        if (!Throttle::attempt('comment:' . Throttle::ip(), $rateCount, $rateWindow)) {
             return ['status' => 'error', 'error' => ($this->t)('comment.too_many')] + $result;
         }
 
@@ -131,9 +135,23 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('comment.spam_rejected')] + $result;
         }
 
+        // Эвристики антиспама: ловушка, скорость заполнения, ссылки, стоп-слова.
+        $started = $this->request->post('comment_started')->asPositiveInt();
+        $spam = SpamChecker::check([
+            'content' => $content,
+            'is_guest' => $user === null,
+            'seconds' => $started > 0 ? max(0, time() - $started) : null,
+            'honeypot' => $honeypot,
+            'links' => SpamChecker::linkCount($content),
+        ]);
+
         // Премодерация нужна для гостей: у авторизованных есть аккаунт,
         // их проще забанить, чем проверять каждое сообщение вручную.
-        $moderation = $user === null && Settings::flag('comments.moderation');
+        $moderation = $spam['verdict'] !== SpamChecker::HAM
+            || ($user === null && Settings::flag('comments.moderation'));
+        $status = $spam['verdict'] === SpamChecker::SPAM
+            ? Comment::STATUS_SPAM
+            : ($moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED);
 
         $commentId = Comment::create([
             'post_id' => (int) $post['id'],
@@ -142,16 +160,18 @@ final class CommentService
             'author_name' => mb_substr($authorName, 0, 100),
             'author_email' => mb_substr((string) $authorEmail, 0, 150),
             'content' => $content,
-            'status' => $moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED,
+            'status' => $status,
             'ip_address' => $_SERVER['REMOTE_ADDR'] ?? null,
             'user_agent' => mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
         ]);
 
-        $this->hooks->doAction('comment.created', (int) $post['id'], $content);
+        if ($status !== Comment::STATUS_SPAM) {
+            $this->hooks->doAction('comment.created', (int) $post['id'], $content);
 
-        $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
+            $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
 
-        $this->notifyAdmin($post, $authorName, $content);
+            $this->notifyAdmin($post, $authorName, $content);
+        }
 
         return [
             'status' => 'ok',

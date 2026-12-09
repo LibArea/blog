@@ -46,4 +46,30 @@ final class Url
 
         return self::absolute($path);
     }
+
+    /**
+     * Адрес для canonical/og:url: путь плюс только значимый для индексации
+     * query-параметр — пагинация `page`. Все отслеживающие параметры
+     * (utm_*, gclid, fbclid, ysclid, q и пр.) отбрасываются, а страницы
+     * пагинации кэнонизируются сами на себя, а не на первую.
+     */
+    public static function canonical(): string
+    {
+        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+        $parts = (array) parse_url($uri);
+        $path = isset($parts['path']) && $parts['path'] !== '' ? (string) $parts['path'] : '/';
+
+        $keep = [];
+        if (!empty($parts['query'])) {
+            parse_str((string) $parts['query'], $query);
+            $page = (int) ($query['page'] ?? 0);
+            if ($page > 1) {
+                $keep['page'] = $page;
+            }
+        }
+
+        $url = self::absolute($path);
+
+        return $keep !== [] ? $url . '?' . http_build_query($keep) : $url;
+    }
 }

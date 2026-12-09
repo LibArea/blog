@@ -27,6 +27,10 @@ final class SettingsController extends Controller
     public function settingsPage(): string
     {
         // Оформление переехало на отдельную страницу.
+        if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'captcha') {
+            Redirect::to('/admin/settings?tab=antispam');
+        }
+
         if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'design') {
             Redirect::to('/admin/themes#design');
         }
@@ -42,6 +46,11 @@ final class SettingsController extends Controller
             ],
             'tab' => (string) ($this->request()->get('tab')?->asString() ?: 'site'),
             'reactionKinds' => Reaction::KINDS,
+            'authRoles' => [
+                ['key' => 'admin', 'name' => $this->t('role.admin')],
+                ['key' => 'moderator', 'name' => $this->t('role.moderator')],
+                ['key' => 'user', 'name' => $this->t('role.user')],
+            ],
         ]);
     }
 
@@ -55,7 +64,7 @@ final class SettingsController extends Controller
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'comments', 'reactions', 'media', 'seo', 'captcha', 'mail', 'service'], true);
+        return in_array($tab, ['site', 'comments', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'], true);
     }
 
     public function saveSettings(): void

@@ -92,7 +92,7 @@ final class EditorJsSanitizer
         // Пустой абзац или заголовок EditorJS при загрузке отбрасывает сам
         // («saved data is invalid»), поэтому такие блоки не сохраняем.
         if (in_array($type, ['paragraph', 'header', 'quote', 'code'], true)
-            && trim((string) ($clean['text'] ?? '')) === ''
+            && trim((string) ($clean['text'] ?? $clean['code'] ?? '')) === ''
         ) {
             return null;
         }
@@ -125,6 +125,10 @@ final class EditorJsSanitizer
     {
         if ($type === 'delimiter') {
             return [];
+        }
+
+        if ($type === 'code') {
+            return ['code' => $this->text((string) ($data['code'] ?? $data['text'] ?? ''), self::MAX_TEXT)];
         }
 
         $out = ['text' => $this->text((string) ($data['text'] ?? ''), self::MAX_TEXT)];

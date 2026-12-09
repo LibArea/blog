@@ -64,7 +64,29 @@ final class Maintenance
             $report['backup'] = $result['ok'] ? $result : ['ok' => false, 'error' => $result['error'] ?? ''];
         }
 
+        $report['webmentions'] = $this->dispatchWebmentions();
+
         return $report;
+    }
+
+    /**
+     * Отправить накопившиеся исходящие Webmention (очередь).
+     *
+     * Возвращает статистику, чтобы её можно было посмотреть в отчёте обслуживания.
+     *
+     * @return array{sent:int, errors:int}
+     */
+    private function dispatchWebmentions(): array
+    {
+        try {
+            if (!Settings::flag('webmention.outgoing')) {
+                return ['sent' => 0, 'errors' => 0];
+            }
+
+            return (new \App\Services\Webmention\WebmentionOutgoingService())->dispatchPending(10);
+        } catch (Throwable) {
+            return ['sent' => 0, 'errors' => 0];
+        }
     }
 
     /** Пора ли выполнять обслуживание. */

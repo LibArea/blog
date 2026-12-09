@@ -111,6 +111,7 @@
             <input type="hidden" name="csrf" value="" data-csrf="cookie">
             <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
             <input type="hidden" name="parent_id" id="comment-parent" value="">
+            <input type="hidden" name="comment_started" value="{{ 'now'|date('U') }}">
 
             <div id="comment-reply-note" class="m-note d-none">
                 {{ __('comment.reply_to') }} <b id="comment-reply-author"></b>
@@ -134,10 +135,12 @@
                 <textarea name="content" rows="4" required maxlength="5000"></textarea>
             </label>
 
+            {% if setting('antispam.honeypot', '1') == '1' %}
             <div class="hp-field" aria-hidden="true">
                 <label for="website">Website</label>
                 <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
             </div>
+            {% endif %}
 
             {% if not auth.check() %}
                 {{ captcha_widget('comment') }}

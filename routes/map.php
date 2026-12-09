@@ -6,8 +6,10 @@ use App\Controllers\Admin\PostController;
 use App\Controllers\Admin\TaxonomyController;
 use App\Controllers\Admin\MediaController;
 use App\Controllers\Admin\CommentController;
+use App\Controllers\Admin\WebmentionAdminController;
 use App\Controllers\Admin\RevisionController;
 use App\Controllers\Admin\SettingsController;
+use App\Controllers\Admin\ImportController;
 use App\Controllers\Admin\ThemeController;
 use App\Controllers\Admin\SystemController;
 use App\Controllers\Admin\UserController;
@@ -21,6 +23,7 @@ use App\Controllers\PluginAdminController;
 use App\Controllers\PluginAssetController;
 use App\Controllers\ThemeAssetController;
 use App\Controllers\SeoController;
+use App\Controllers\WebmentionController;
 use App\Middlewares\AdminMiddleware;
 
 Route::get('/', null)->controller(HomeController::class, 'index')->name('homepage');
@@ -28,7 +31,10 @@ Route::get('/', null)->controller(HomeController::class, 'index')->name('homepag
 // Блог: поиск, архив, категории, теги.
 Route::get('/sitemap.xml', null)->controller(SeoController::class, 'sitemap');
 Route::get('/feed', null)->controller(SeoController::class, 'feed');
+Route::get('/feed.json', null)->controller(SeoController::class, 'feedJson');
 Route::get('/robots.txt', null)->controller(SeoController::class, 'robots');
+Route::get('/webmention', null)->controller(WebmentionController::class, 'endpoint');
+Route::post('/webmention', null)->controller(WebmentionController::class, 'endpoint');
 
 Route::get('/maintenance', null)->controller(HomeController::class, 'maintenance');
 
@@ -54,6 +60,7 @@ Route::get('/search', null)->controller(BlogController::class, 'search')->name('
 Route::get('/archive', null)->controller(BlogController::class, 'archive')->name('archive');
 Route::get('/archive/{year}/{month?}', null)->controller(BlogController::class, 'archive');
 Route::get('/categories', null)->controller(BlogController::class, 'categories')->name('categories');
+Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed');
 Route::get('/category/{slug}', null)->controller(BlogController::class, 'category');
 Route::get('/tag/{slug}', null)->controller(BlogController::class, 'tag');
 Route::post('/comment', null)->controller(BlogController::class, 'storeComment')->name('comment.store');
@@ -76,7 +83,12 @@ Route::post('/account/comments/{id}/delete', null)->controller(AuthController::c
 Route::get('/verify-email/{id}/{token}', null)->controller(AuthController::class, 'verifyEmail');
 Route::post('/account/verify/resend', null)->controller(AuthController::class, 'resendVerification');
 Route::post('/account/avatar', null)->controller(AuthController::class, 'avatarUpload');
-Route::post('/account/avatar/remove', null)->controller(AuthController::class, 'avatarRemove');
+    Route::post('/account/avatar/remove', null)->controller(AuthController::class, 'avatarRemove');
+    Route::get('/account/totp/setup', null)->controller(AuthController::class, 'twoFactorSetup');
+    Route::post('/account/totp/confirm', null)->controller(AuthController::class, 'twoFactorConfirm');
+    Route::post('/account/totp/disable', null)->controller(AuthController::class, 'twoFactorDisable');
+    Route::get('/login/2fa', null)->controller(AuthController::class, 'twoFactorForm');
+    Route::post('/login/2fa', null)->controller(AuthController::class, 'twoFactor');
 
 // Админ-панель (только администратор). Вся группа под префиксом /admin
 // и одним middleware доступа.
@@ -113,6 +125,10 @@ Route::toGroup()
     Route::post('/comments/update', null)->controller(CommentController::class, 'commentUpdate');
     Route::post('/comments/delete', null)->controller(CommentController::class, 'commentDelete');
 
+    Route::get('/webmentions', null)->controller(WebmentionAdminController::class, 'index');
+    Route::post('/webmentions/status', null)->controller(WebmentionAdminController::class, 'status');
+    Route::post('/webmentions/delete', null)->controller(WebmentionAdminController::class, 'delete');
+
     Route::get('/media', null)->controller(MediaController::class, 'media');
     Route::get('/media/picker', null)->controller(MediaController::class, 'mediaPicker');
     Route::post('/media/upload', null)->controller(MediaController::class, 'uploadMedia');
@@ -120,6 +136,9 @@ Route::toGroup()
     Route::post('/media/bulk-delete', null)->controller(MediaController::class, 'bulkDeleteMedia');
     Route::post('/media/alt', null)->controller(MediaController::class, 'updateMediaAlt');
     Route::post('/media/cover', null)->controller(MediaController::class, 'setMediaCover');
+
+    Route::get('/import', null)->controller(ImportController::class, 'index');
+    Route::post('/import', null)->controller(ImportController::class, 'upload');
 
     Route::get('/settings', null)->controller(SettingsController::class, 'settingsPage');
     Route::post('/settings', null)->controller(SettingsController::class, 'saveSettings');
@@ -161,6 +180,8 @@ Route::toGroup()
     Route::get('/content', null)->controller(SystemController::class, 'content');
     Route::get('/status', null)->controller(SystemController::class, 'status');
     Route::post('/status/backup', null)->controller(SystemController::class, 'backupNow');
+    Route::post('/status/cache', null)->controller(SystemController::class, 'clearCache');
+
     Route::get('/status/backup/{file}', null)->controller(SystemController::class, 'downloadBackup');
     Route::post('/settings/mail-test', null)->controller(SettingsController::class, 'mailTest');
 

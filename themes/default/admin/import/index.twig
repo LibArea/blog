@@ -1,0 +1,34 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-1">{{ __('admin.import_title') }}</h1>
+<p class="text-secondary small mb-3">{{ __('admin.import_hint') }}</p>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="post" action="/admin/import" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <label class="form-label" for="wxr">{{ __('admin.import_file') }}</label>
+            <div class="d-flex flex-wrap align-items-start gap-2">
+                <input class="form-control flex-grow-1" style="max-width: 460px;" type="file"
+                       id="wxr" name="wxr" accept=".xml,application/xml,text/xml" required>
+                <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.import_submit') }}</button>
+            </div>
+            <div class="form-text">{{ __('admin.import_file_hint', {mb: maxMb}) }}</div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <h2 class="h6 mb-2">{{ __('admin.import_what') }}</h2>
+        <ul class="mb-0 small text-secondary">
+            <li>{{ __('admin.import_note_posts') }}</li>
+            <li>{{ __('admin.import_note_comments') }}</li>
+            <li>{{ __('admin.import_note_authors') }}</li>
+            <li>{{ __('admin.import_note_media') }}</li>
+            <li>{{ __('admin.import_note_repeat') }}</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
