@@ -12,6 +12,17 @@
         "archive",
         "category",
         "tag",
-        "categories"
-    ]
+        "categories",
+        "page"
+    ],
+    "tokens": {
+        "accent": "#e0741f",
+        "bg": "#ffffff",
+        "text": "#333333",
+        "muted": "#888888",
+        "border": "#d8d8d8",
+        "radius": "0px",
+        "font": "Verdana, Arial, Helvetica, sans-serif",
+        "width": "1134px"
+    }
 }

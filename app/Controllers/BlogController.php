@@ -9,10 +9,15 @@ use App\Models\Post;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\Auth\AuthService;
+use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentPolicy;
 use App\Services\Comments\CommentService;
+use App\Services\Security\Audit;
+use App\Services\Security\Csrf;
 use App\Services\Cache\PageCache;
 use App\Services\EditorJsRenderer;
 use App\Services\Reactions\ActorKey;
+use App\Services\Reactions\ReactionSettings;
 use App\Services\I18n\TranslatorService;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -132,9 +137,11 @@ final class BlogController extends Controller
         $canReply = $authService->check();
         $viewerId = $authService->id();
 
-        $reactionMode = Settings::value('reactions.mode') === 'reactions' ? 'reactions' : 'likes';
-        $reactionKinds = \App\Controllers\ReactionController::allowedKinds($reactionMode);
-        $reactionsEnabled = Settings::flag('reactions.posts');
+        // Режим реакций у постов и комментариев настраивается отдельно.
+        $reactionMode = ReactionSettings::mode('post');
+        $reactionKinds = ReactionSettings::kinds('post');
+        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF;
+        $commentReactionKinds = ReactionSettings::kinds('comment');
         $reactionCounts = [];
         $reactionActor = null;
 
@@ -143,7 +150,19 @@ final class BlogController extends Controller
             $reactionActor = Reaction::actorKind('post', (int) $post['id'], ActorKey::forVisitor($viewerId));
         }
 
-        $commentsReactions = Settings::flag('reactions.comments');
+        // Права считает сервер: тема только показывает кнопки.
+        $viewer = $authService->check() ? $authService->user() : null;
+        $policy = new CommentPolicy($viewer);
+        foreach ($approved as &$commentRow) {
+            $commentRow['can_edit'] = $policy->canEdit($commentRow);
+            $commentRow['can_delete'] = $policy->canDelete($commentRow)
+                && !$policy->authorDeleteBlockedByReplies($commentRow, $approved);
+            $commentRow['can_moderate'] = $policy->canModerate();
+            $commentRow['is_author'] = $policy->isAuthor($commentRow);
+        }
+        unset($commentRow);
+
+        $commentsReactions = ReactionSettings::enabled('comment');
         if ($commentsReactions && $approved !== []) {
             $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
             $counts = Reaction::countsForTargets('comment', $commentIds);
@@ -167,7 +186,7 @@ final class BlogController extends Controller
             'post_title' => $postTitle,
             'content_html' => $content,
             'toc' => $renderer->headings($rawContent),
-            'related' => PostQuery::related((int) $post['id'], 3),
+            'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
             'tags' => Taxonomy::forPost((int) $post['id']),
             'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
             'comments_flat' => $commentsMode === 'flat',
@@ -181,6 +200,7 @@ final class BlogController extends Controller
             'reactions_enabled' => $reactionsEnabled,
             'reaction_mode' => $reactionMode,
             'reaction_kinds' => $reactionKinds,
+            'comment_reaction_kinds' => $commentReactionKinds,
             'reaction_counts' => $reactionCounts,
             'reaction_actor' => $reactionActor,
             'comments_reactions' => $commentsReactions,
@@ -283,6 +303,82 @@ final class BlogController extends Controller
 
         Redirect::to($back);
     }
+
+    /** Изменить комментарий автором или модератором (POST). */
+    public function updateComment(int $id): void
+    {
+        $this->applyCommentAction($id, 'edit');
+    }
+
+    /** Мягко удалить комментарий автором или модератором (POST). */
+    public function deleteComment(int $id): void
+    {
+        $this->applyCommentAction($id, 'delete');
+    }
+
+    /**
+     * Общая обработка правки и удаления: проверка CSRF, прав из CommentPolicy,
+     * затем возврат к комментарию на странице записи.
+     */
+    private function applyCommentAction(int $id, string $action): void
+    {
+        $auth = new AuthService();
+        $viewer = $auth->check() ? $auth->user() : null;
+
+        if ($viewer === null) {
+            Redirect::to('/login');
+        }
+
+        $comment = Comment::find($id);
+        if ($comment === null || !empty($comment['deleted_at'])) {
+            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
+            Redirect::to('/');
+        }
+
+        $back = $this->commentBackUrl($comment);
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('comment_error', $this->t('error.session_expired'));
+            Redirect::to($back);
+        }
+
+        $actions = new CommentActions(new CommentPolicy($viewer));
+
+        if ($action === 'delete') {
+            $result = $actions->delete($comment);
+        } else {
+            $result = $actions->edit(
+                $comment,
+                (string) $this->request()->post('content')->asString(),
+                Settings::number('comments.min_length', 1, 500)
+            );
+        }
+
+        if ($result['status'] === 'error') {
+            Session::setFlash('comment_error', $this->t((string) $result['error']));
+            Redirect::to($back);
+        }
+
+        Session::setFlash(
+            'comment_success',
+            $this->t($action === 'delete' ? 'comment.delete_ok' : 'comment.edit_ok')
+        );
+        Redirect::to($back);
+    }
+
+    /**
+     * Ссылка на комментарий: страница записи плюс якорь.
+     *
+     * @param array<string, mixed> $comment
+     */
+    private function commentBackUrl(array $comment): string
+    {
+        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        $slug = is_array($post) ? (string) ($post['slug'] ?? '') : '';
+
+        return ($slug !== '' ? '/' . ltrim($slug, '/') : '/') . '#comment-' . (int) ($comment['id'] ?? 0);
+    }
+
     /**
      * Страница поиска.
      */

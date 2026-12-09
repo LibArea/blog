@@ -1,0 +1,15 @@
+{#- Действия с комментарием для темы «Хабра»: правка и удаление. -#}
+{%- if c.can_edit|default(false) or c.can_delete|default(false) %}
+<div class="h-comment-actions">
+    {% if c.can_edit|default(false) %}
+        <button type="button" class="h-comment-action" data-comment-edit="{{ c.id }}">{{ __('comment.edit') }}</button>
+    {% endif %}
+    {% if c.can_delete|default(false) %}
+        <form method="post" action="/comment/{{ c.id }}/delete" class="h-comment-action-form"
+              data-confirm="{{ __('comment.delete_confirm')|e('html') }}">
+            <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <button type="submit" class="h-comment-action h-comment-action-danger">{{ __('comment.delete') }}</button>
+        </form>
+    {% endif %}
+</div>
+{% endif %}

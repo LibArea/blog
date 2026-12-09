@@ -2,6 +2,7 @@
 {% set site_description = setting('seo.description_default', setting('site.description', '')) %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
 {% set title_template = setting('seo.title_template', '{title} — {site}') %}
+{% set accent = setting('design.accent', '#4f46e5') %}
 {% set seo_title_block = page_title == site_name
     ? site_name
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
@@ -40,17 +41,21 @@
     {% endif %}
     <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
 
-    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
-    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
-    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
+    <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
 
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
+    <style>:root { --m-accent-base: {{ accent|e('html') }};{% for name, value in theme_tokens() %} --theme-{{ name }}: {{ value|e('html') }};{% endfor %} }</style>
+<link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
 </head>
-<body class="habra h-2col">
+<body class="habra h-2col"
+      {% if setting('design.show_progress', '1') == '1' %}data-progress="1"{% endif %}>
+<a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
+
+{% if setting('design.show_progress', '1') == '1' %}
+    <div class="h-progress" aria-hidden="true"><span id="reading-progress"></span></div>
+{% endif %}
 
 {# ===== Верхняя панель: входные ссылки сверху, логотип по центру, поиск справа ===== #}
 <div class="h-util">
@@ -61,11 +66,12 @@
         </a>
         <form method="get" action="/search" class="h-search">
             <input type="search" name="q" value="{{ query|default('')|e('html') }}" placeholder="поиск по сайту" aria-label="{{ __('search.aria') }}">
-            <button type="submit">найти</button>
+            <button type="submit">{{ __('search.submit') }}</button>
         </form>
+        <button type="button" class="h-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
      <span class="h-auth-links">
             {% if auth.check() %}
-                {% if auth.isAdmin() %}<a href="/admin" class="h-admin-link">админка</a><span class="h-sep">|</span>{% endif %}
+                {% if auth.isAdmin() %}<a href="/admin" class="h-admin-link">{{ __('nav.admin') }}</a><span class="h-sep">|</span>{% elseif auth.isModerator() %}<a href="/admin/comments" class="h-admin-link">{{ __('nav.moderation') }}</a><span class="h-sep">|</span>{% endif %}
                 <a href="/account" class="h-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</a>
                 <span class="h-sep">|</span>
                 <form method="post" action="/logout" class="h-inline-form">
@@ -83,44 +89,38 @@
 
 
 <div class="h-wrap {{ post is defined and post ? 'h-wrap--single' : '' }}">
-    <main class="h-main">
+    <main class="h-main" id="content">
         {% block content %}{% endblock %}
     </main>
 
     {% if not (post is defined and post) %}
     <aside class="h-side">
-        <div class="h-box h-live">
-            <div class="h-box-title">Прямой эфир <span class="h-caret">↓</span></div>
-            <div class="h-live-note">
-                {% if posts is defined and posts is not empty %}
-                    {% for p in posts|slice(0, 12) %}
-                        <a href="/{{ p.slug }}" class="h-live-item">
-                            {% if p.category_name %}<span class="h-live-cat">{{ p.category_name|e('html') }}</span> <span class="h-arrow">→</span>{% endif %}
-                            <span class="h-live-title">{{ p.title|e('html') }}</span>
-                        </a>
-                    {% endfor %}
-                {% else %}
-                    <span class="h-live-empty">Активность скоро начнётся.</span>
-                {% endif %}
-            </div>
-        </div>
-
         <div class="h-box h-comments-side">
-            <div class="h-box-title">Последние комментарии</div>
-            <div class="h-live-note">
+            <div class="h-box-title">{{ __('home.latest_comments') }} <span class="h-caret">↓</span></div>
+            <div class="h-side-note">
                 {% set comments = latest_comments(8) %}
                 {% if comments is not empty %}
                     {% for c in comments %}
                         <a href="/{{ c.post_slug }}#comment-{{ c.id }}" class="h-comment-item">
-                            <span class="h-comment-user">{{ c.user_name is not empty ? c.user_name|e('html') : 'гость' }}</span>
+                            <span class="h-comment-user">{{ c.user_name is not empty ? c.user_name|e('html') : __('comment.guest') }}</span>
                             <span class="h-arrow">→</span>
                             <span class="h-comment-preview">{{ c.preview|default('')|e('html') }}</span>
                         </a>
                     {% endfor %}
                 {% else %}
-                    <span class="h-live-empty">Комментариев пока нет.</span>
+                    <span class="h-side-empty">{{ __('comment.empty_min') }}</span>
                 {% endif %}
             </div>
+        </div>
+
+        <div class="h-box h-nav">
+            <div class="h-box-title">{{ __('home.sections') }}</div>
+            {% set firstPage = first_page() %}
+            {% if firstPage %}
+                <a class="h-nav-link" href="/{{ firstPage.slug }}">{{ firstPage.title|e('html') }}</a>
+            {% endif %}
+            <a class="h-nav-link" href="/categories">{{ __('nav.categories') }}</a>
+            <a class="h-nav-link" href="/archive">{{ __('nav.archive') }}</a>
         </div>
     </aside>
     {% endif %}
@@ -140,10 +140,12 @@
 
 <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
 <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
-{% if setting('reactions.posts') == '1' or setting('reactions.comments') == '1' %}
+{% if reactions_on() %}
     <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
-    <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
 {% endif %}
+{# Подтверждения удаления работают и без реакций: скрипт нужен всегда. #}
+<script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
+<script src="{{ asset('js/comments.js') }}?v={{ asset_version('js/comments.js') }}"></script>
 
 {% block scripts %}{% endblock %}
 </body>

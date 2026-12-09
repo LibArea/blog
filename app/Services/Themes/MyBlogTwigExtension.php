@@ -73,6 +73,14 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
         return [
             new TwigFilter('highlight', [self::class, 'highlight'], ['is_safe' => ['html']]),
             new TwigFilter('json_script', [self::class, 'jsonScript'], ['is_safe' => ['html']]),
+            // Локализованная дата в шаблонах: {{ post.published_at|date_locale('long') }}.
+            new TwigFilter('date_locale', static function (mixed $value, string $style = 'short_time'): string {
+                return \App\Services\I18n\DateFormatter::format(
+                    $value,
+                    $style,
+                    \App\Services\I18n\TranslatorService::instance()->locale()
+                );
+            }),
         ];
     }
 
@@ -146,18 +154,34 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('theme_asset', static function (string $path): string {
                 $path = ltrim($path, '/');
                 $themes = BaseContainer::instance()->themes();
-                $file = $themes->path($themes->active()) . '/assets/' . $path;
 
-                // Только своя папка темы. Чужие темы и public/assets не подмешиваются.
-                return is_file($file)
-                    ? '/theme-asset?s=' . rawurlencode($themes->active()) . '&f=' . rawurlencode($path) . '&v=' . filemtime($file)
-                    : '/assets/' . $path;
+                // Цепочка наследования темы, затем базовая тема и общие файлы.
+                foreach ($themes->chain($themes->active()) as $slug) {
+                    $file = $themes->path($slug) . '/assets/' . $path;
+
+                    if (is_file($file)) {
+                        return '/theme-asset?s=' . rawurlencode($slug)
+                            . '&f=' . rawurlencode($path) . '&v=' . filemtime($file);
+                    }
+                }
+
+                return '/assets/' . $path;
             }),
             // Данные для боковой колонки темы: категории и месяцы архива.
             new TwigFunction('categories_list', static function (): array {
                 static $cache = null;
 
                 return $cache ??= \App\Models\Taxonomy::all(\App\Models\Taxonomy::CATEGORY);
+            }),
+            new TwigFunction('first_page', static function (): ?array {
+                static $cache = null;
+                static $loaded = false;
+                if (!$loaded) {
+                    $loaded = true;
+                    $cache = \App\Models\PostQuery::firstPage();
+                }
+
+                return $cache;
             }),
             new TwigFunction('archive_months', static function (): array {
                 static $cache = null;
@@ -187,6 +211,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('image_path', static fn (string $path, int $width = 1600) => \App\Services\Images\ImageProcessor::variantPath($path, $width)),
             new TwigFunction('image_srcset', static fn (string $path) => \App\Services\Images\ImageProcessor::srcset($path)),
+            new TwigFunction('image_size', static fn (string $path, int $width = 1600) => \App\Services\Images\ImageProcessor::variantSize($path, $width)),
             new TwigFunction('auth', static fn (): AuthService => self::authService()),
             new TwigFunction('__', static fn (string $key, array $params = []) => self::translator()->t($key, $params)),
             new TwigFunction('n', static fn (string $key, int $count, array $params = []) => self::translator()->n($key, $count, $params)),
@@ -214,11 +239,32 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('captcha_widget', static fn (string $form = 'register') => \App\Services\Security\Captcha::widget($form), ['is_safe' => ['html']]),
             new TwigFunction('get_flash', static fn (string $key, $default = null) => Session::getFlash($key, $default)),
             new TwigFunction('csrf_token', static fn (): string => \App\Services\Security\Csrf::token()),
-            new TwigFunction('trash_count', static function (): int {
+            // Локализованная дата: date_locale(post.published_at, 'long').
+            // Дизайн-токены темы из theme.json (акцент, цвета, радиус, шрифт).
+            // Текущий путь запроса без query — для aria-current в меню.
+            new TwigFunction('current_path', static function (): string {
+                $path = parse_url(\App\Services\Http\Url::current(), PHP_URL_PATH);
+
+                return is_string($path) && $path !== '' ? $path : '/';
+            }),
+            new TwigFunction('theme_tokens', static function (): array {
+                $themes = BaseContainer::instance()->themes();
+
+                return $themes->tokens($themes->active());
+            }),
+            new TwigFunction('date_locale', static function (mixed $value, string $style = 'short_time'): string {
+                return \App\Services\I18n\DateFormatter::format(
+                    $value,
+                    $style,
+                    \App\Services\I18n\TranslatorService::instance()->locale()
+                );
+            }),
+            new TwigFunction('reactions_on', static function (): bool {
                 try {
-                    return \App\Models\PostAdminQuery::countTrashed();
+                    return \App\Services\Reactions\ReactionSettings::enabled('post')
+                        || \App\Services\Reactions\ReactionSettings::enabled('comment');
                 } catch (\Throwable) {
-                    return 0;
+                    return false;
                 }
             }),
             new TwigFunction('pending_comments_count', static function (): int {

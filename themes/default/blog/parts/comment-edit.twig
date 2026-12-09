@@ -1,0 +1,12 @@
+{#- Форма правки комментария. Скрыта, открывается comments.js по data-comment-edit.
+    Стоит отдельным блоком под строкой действий, а не внутри неё. -#}
+{% if c.can_edit|default(false) %}
+<form method="post" action="/comment/{{ c.id }}/edit" class="m-comment-edit d-none" data-comment-edit-form="{{ c.id }}">
+    <input type="hidden" name="csrf" value="" data-csrf="cookie">
+    <textarea name="content" rows="3" maxlength="5000" required>{{ c.content|e('html') }}</textarea>
+    <div class="m-comment-edit-actions">
+        <button type="submit" class="m-reply">{{ __('comment.save') }}</button>
+        <button type="button" class="m-reply" data-comment-edit-cancel>{{ __('comment.cancel') }}</button>
+    </div>
+</form>
+{% endif %}

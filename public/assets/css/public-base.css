@@ -1,0 +1,95 @@
+/* Минимум утилит для публичных страниц: Bootstrap на них не подключается. */
+.d-none {
+    display: none !important;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+    fill: currentColor;
+    flex: none;
+}
+
+
+/* Ссылка «к содержимому» для клавиатуры: видна только при фокусе. */
+.skip-link {
+    position: absolute;
+    left: 8px;
+    top: -48px;
+    z-index: 1000;
+    padding: 8px 14px;
+    background: #111827;
+    color: #ffffff;
+    border-radius: 4px;
+    font-size: 14px;
+    text-decoration: none;
+    transition: top .15s ease;
+}
+
+.skip-link:focus {
+    top: 8px;
+    color: #ffffff;
+}
+/* Печать: только текст статьи, без интерфейса. */
+@media print {
+    * {
+        background: transparent !important;
+        color: #000 !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+
+    body { background: #fff !important; }
+
+    header,
+    nav,
+    aside,
+    footer,
+    #comments,
+    .m-related,
+    .h-related,
+    .m-comments,
+    .h-comments,
+    .skip-link,
+    .m-progress,
+    .h-progress,
+    .m-theme-toggle,
+    [data-reaction-box],
+    form,
+    button {
+        display: none !important;
+    }
+
+    main,
+    article,
+    .m-article,
+    .j-article,
+    .h-article {
+        display: block !important;
+        max-width: none !important;
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    a { color: #000 !important; text-decoration: underline; }
+    a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 85%; word-break: break-all; }
+
+    img { max-width: 100% !important; }
+
+    h1, h2, h3 { page-break-after: avoid; }
+    pre, blockquote, table, figure, img { page-break-inside: avoid; }
+    p, li { orphans: 3; widows: 3; }
+}
+
+/* Единая рамка фокуса для всех тем; темы могут уточнить цвет и отступ. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--m-accent, #4f46e5);
+    outline-offset: 2px;
+}

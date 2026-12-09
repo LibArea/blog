@@ -73,6 +73,26 @@ final class PostQuery
         return $row === false ? null : $row;
     }
 
+    /**
+     * Самая первая созданная опубликованная страница: её показывают в навигации
+     * темы как постоянный раздел сайта.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function firstPage(): ?array
+    {
+        $row = DB::run(
+            "SELECT `id`, `title`, `slug` FROM `posts`
+             WHERE `type` = 'page' AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL
+             ORDER BY `created_at` ASC, `id` ASC
+             LIMIT 1"
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
     /** @return array<string, mixed>|null */
     public static function findPageBySlug(string $slug): ?array
     {
@@ -210,17 +230,19 @@ final class PostQuery
     public static function related(int $postId, int $limit = 3): array
     {
         $rows = DB::run(
-            "SELECT p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`,
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
+                    m.`path` AS `cover_path`,
                     COUNT(*) AS `shared`
              FROM `term_relationships` tr1
              JOIN `term_relationships` tr2
                ON tr2.`taxonomy_id` = tr1.`taxonomy_id` AND tr2.`post_id` <> tr1.`post_id`
              JOIN `posts` p ON p.`id` = tr2.`post_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE tr1.`post_id` = ?
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
-             GROUP BY p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`
+             GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`, m.`path`
              ORDER BY `shared` DESC, p.`published_at` DESC
              LIMIT ?",
             [$postId, $limit]
@@ -231,8 +253,10 @@ final class PostQuery
         }
 
         $rows = DB::run(
-            "SELECT p.`id`, p.`slug`, p.`title`, p.`published_at`, p.`reading_minutes`
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
+                    m.`path` AS `cover_path`
              FROM `posts` p
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL AND p.`id` <> ?

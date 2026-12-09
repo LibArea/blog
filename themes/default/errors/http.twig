@@ -6,9 +6,9 @@
     <meta name="robots" content="noindex, noarchive">
     <title>{{ code }}. {{ message|e('html') }}</title>
     <style>
-        :root { --bg:#f6f3ee; --fg:#1c1b18; --brand:#b3541e; --muted:#6b6660; --border:#e3ddd3; }
+        :root { --bg:#f6f3ee; --fg:#1c1b18; --brand:#334155; --muted:#6b6660; --border:#e3ddd3; }
         @media (prefers-color-scheme: dark) {
-            :root { --bg:#101214; --fg:#e6e2da; --brand:#d4895a; --muted:#9a948b; --border:#2b2f33; }
+            :root { --bg:#101214; --fg:#e6e2da; --brand:#cbd5e1; --muted:#9a948b; --border:#2b2f33; }
         }
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
@@ -16,16 +16,39 @@
                background: var(--bg); color: var(--fg); line-height: 1.6; }
         .wrap { max-width: 640px; padding: 24px; text-align: center; }
         .code { font-size: 5rem; font-weight: 700; color: var(--brand); line-height: 1; margin: 0 0 .25em; }
-        .msg { font-size: 1.4rem; margin: 0 0 1.4em; }
-        .back a { color: var(--brand); text-decoration: none; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
-        .back a:hover { border-color: var(--brand); }
+        .msg { font-size: 1.4rem; margin: 0 0 .6em; }
+        .hint { color: var(--muted); margin: 0 0 1.6em; font-size: .95rem; }
+        .search { display: flex; gap: 8px; max-width: 420px; margin: 0 auto 1.4em; }
+        .search input { flex: 1 1 auto; min-width: 0; padding: 8px 12px; border: 1px solid var(--border);
+                        border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+        .search button { padding: 8px 16px; border: 1px solid var(--brand); border-radius: 6px;
+                         background: var(--brand); color: #fff; font: inherit; cursor: pointer; }
+        .search button:hover { filter: brightness(1.08); }
+        :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+        .links { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: center; margin: 0; }
+        .links a { color: var(--brand); text-decoration: none; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+        .links a:hover { border-color: var(--brand); }
+        .sep { color: var(--border); }
     </style>
 </head>
 <body>
     <div class="wrap">
         <div class="code">{{ code }}</div>
         <div class="msg">{{ message|e('html') }}</div>
-        <div class="back"><a href="/">← {{ __('error.back_home') }}</a></div>
+        {% if code == 404 %}
+            <p class="hint">{{ __('error.404.text') }}</p>
+        {% endif %}
+        <form class="search" method="get" action="/search" role="search">
+            <input type="search" name="q" placeholder="{{ __('search.aria') }}" aria-label="{{ __('search.aria') }}">
+            <button type="submit">{{ __('search.submit') }}</button>
+        </form>
+        <div class="links">
+            <a href="/">← {{ __('error.back_home') }}</a>
+            <span class="sep">·</span>
+            <a href="/archive">{{ __('nav.archive') }}</a>
+            <span class="sep">·</span>
+            <a href="/categories">{{ __('nav.categories') }}</a>
+        </div>
     </div>
 </body>
 </html>

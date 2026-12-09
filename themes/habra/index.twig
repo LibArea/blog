@@ -17,20 +17,21 @@
                     <span class="h-arw">→</span>
                 {% endif %}
                 <a href="/{{ post.slug }}" class="h-post-link">{{ post.title|e('html') }}</a>
-                {% if post.is_pinned == 1 %}<span class="j-pinned" title="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}
+                {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
             </h2>
 
             {% if post.cover_image %}
                 <a class="h-post-photo" href="/{{ post.slug }}">
-                    <img src="{{ image_path(post.cover_image, 1024) }}"
+                    {% set coverSize = image_size(post.cover_image, 1024) %}<img src="{{ image_path(post.cover_image, 1024) }}"
                          {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="100vw"{% endif %}
+                         {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
                          alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
                 </a>
             {% endif %}
 
             {% if post.card_excerpt %}
                 <div class="h-post-content">{{ post.card_excerpt|e('html') }}</div>
-                <a class="h-post-more" href="/{{ post.slug }}">Читать дальше →</a>
+                <a class="h-post-more" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
             {% endif %}
 
             {% if post.tags is defined and post.tags is not empty %}
@@ -43,13 +44,13 @@
 
             <div class="h-infopanel">
                 <div class="h-post-published">
-                    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y H:i') }}</time>{% endif %}
+                    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short_time') }}</time>{% endif %}
                 </div>
                 {% if post.author_name %}
                     <span class="h-post-author">{{ post.author_name|e('html') }}</span>
                 {% endif %}
                 {% if post.comments_count is defined and post.comments_count > 0 %}
-                    <a class="h-post-comments" href="/{{ post.slug }}#comments" title="комментарии"><i class="bi bi-chat" aria-hidden="true"></i> {{ post.comments_count }}</a>
+                    <a class="h-post-comments" href="/{{ post.slug }}#comments" title="{{ __('comment.title') }}">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</a>
                 {% endif %}
             </div>
         </article>
@@ -57,9 +58,9 @@
 
     {% if pager.last_page > 1 %}
         <nav class="h-pager">
-            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">← новые</a>{% endif %}
+            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">старые →</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}

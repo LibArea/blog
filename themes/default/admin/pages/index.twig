@@ -36,7 +36,7 @@
                                     <span class="badge text-bg-secondary">{{ __('admin.status_draft') }}</span>
                                 {% endif %}
                             </td>
-                            <td class="text-secondary small">{{ p.updated_at|date('d.m.Y H:i') }}</td>
+                            <td class="text-secondary small">{{ p.updated_at|date_locale('short_time') }}</td>
                             <td class="text-secondary small">
                                 {% if p.in_sitemap %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}
                             </td>

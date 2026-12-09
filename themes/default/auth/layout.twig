@@ -1,0 +1,9 @@
+{% extends 'layout.twig' %}
+
+{#- Bootstrap нужен только страницам входа, регистрации и служебным:
+    сам блог его не подключает. -#}
+{% block head %}
+    {{ parent() }}
+    <link rel="stylesheet"
+          href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
+{% endblock %}

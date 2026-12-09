@@ -1,4 +1,4 @@
-{% extends 'layout.twig' %}
+{% extends 'auth/layout.twig' %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -30,7 +30,7 @@
                 </form>
 
                 <p class="text-secondary small mt-3 mb-0">
-                    {{ __('auth.remembered')|raw }}
+                    {{ __('auth.remembered') }} <a href="/login">{{ __('nav.login') }}</a>.
                 </p>
             </div>
         </div>

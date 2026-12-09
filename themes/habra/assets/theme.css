@@ -7,7 +7,7 @@
     --hpanel: #f6f6f6;
     --hborder: #d8d8d8;
     --hfg: #333;
-    --hmuted: #888;
+    --hmuted: #767676;
     --hlink: #2f6bb0;
     --hlink-hover: #c00;
     --hcat: #6DA3BD;          /* категория — классический голубой Хабра */
@@ -15,7 +15,89 @@
     --hlogo: #444;         /* чертный логотип */
     --hrow: #f0f0f0;
     --hactive: #ebf3fb;
+
+    /* Семантические цвета: переопределяются в тёмной палитре. */
+    --hheading: #111;
+    --hsecondary: #555;
+    --hsurface: #ffffff;
+    --hsurface-alt: #fafaf7;
+    --hbox-bg: #f0f0e7;
+    --hrow-hover: #f1f1e8;
+    --hcomment-hover: #f7f7f4;
+    --hcomment-user: #2f4f6b;
+    --hcode-bg: #f2f2f2;
+    --hpre-bg: #f4f4f4;
+    --hhighlight: #fff8dc;
+    --hflash: #ffea8a;
+    --hdanger: #c00;
+    --hbutton-border: #274e83;
+    --hbutton-hover: #274e83;
+    --htextshadow: #dce9f2;
+    --hok-bg: #eaf6ea;
+    --hok-border: #bfe0bf;
+    --hok-fg: #2a6b2a;
+    --herr-bg: #fdecec;
+    --herr-border: #f0bdbd;
+    --herr-fg: #922;
+    --hwarn-bg: #fff3cd;
+    --hwarn-border: #ffe69c;
+    --hwarn-fg: #664d03;
+
+    /* Общие m-переменные нужны реакциям и формам из базовой темы. */
+    --m-bg: var(--theme-bg, var(--hbar));
+    --m-text: var(--theme-text, var(--hfg));
+    --m-muted: var(--theme-muted, var(--hmuted));
+    --m-border: var(--theme-border, var(--hborder));
+    --m-accent: var(--theme-accent, var(--harrow));
 }
+
+/* Тёмная палитра: включается переключателем темы (data-bs-theme). */
+[data-bs-theme="dark"] {
+    color-scheme: dark;
+    --m-bg: var(--hbar);
+    --m-text: var(--hfg);
+    --m-muted: var(--hmuted);
+    --m-border: var(--hborder);
+    --m-accent: var(--harrow);
+    --hbar: #0e1216;
+    --hpanel: #151b21;
+    --hbox-bg: #151b21;
+    --hborder: #2a333d;
+    --hfg: #cdd4db;
+    --hsecondary: #a9b3bd;
+    --hmuted: #98a3ae;
+    --hheading: #eef2f6;
+    --hsurface: #141a20;
+    --hsurface-alt: #11171d;
+    --hrow: #1a2129;
+    --hrow-hover: #1f2831;
+    --hactive: #1c2a3a;
+    --hcomment-hover: #1a222a;
+    --hcomment-user: #a9c7e6;
+    --hlink: #82b4e8;
+    --hlink-hover: #ff8f6b;
+    --hcat: #8dc3dc;
+    --harrow: #f08a3c;
+    --hlogo: #d3dae1;
+    --hdanger: #ff7b72;
+    --hcode-bg: #1c242d;
+    --hpre-bg: #151c23;
+    --hhighlight: #3b3320;
+    --hflash: #4d4118;
+    --htextshadow: transparent;
+    --hok-bg: #13301a;
+    --hok-border: #1f5230;
+    --hok-fg: #86d99a;
+    --herr-bg: #351619;
+    --herr-border: #5c2529;
+    --herr-fg: #ff9d96;
+    --hwarn-bg: #33290f;
+    --hwarn-border: #574616;
+    --hwarn-fg: #f0d07a;
+}
+
+[data-bs-theme="dark"] .h-button { color: #0d1217; }
+
 
 * { box-sizing: border-box; }
 
@@ -35,12 +117,12 @@ body.habra {
 a { color: var(--hlink); text-decoration: none; }
 a:hover { color: var(--hlink-hover); text-decoration: underline; }
 
-.h-sep { color: #bbb; }
+.h-sep { color: var(--hborder); }
 
 /* ===== Верхняя панель: логотип по центру ===== */
 .h-util {
     border-bottom: 1px solid var(--hborder);
-    background: #fff;
+    background: var(--hsurface);
 }
 .h-util-inner {
     max-width: 1134px;
@@ -58,7 +140,7 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     margin-left: auto;
 }
 .h-user { font-weight: bold; }
-.h-admin-link { color: #b00; font-weight: bold; }
+.h-admin-link { color: var(--hdanger); font-weight: bold; }
 .h-inline-form { display: inline; margin: 0; }
 .h-text-btn {
     background: none; border: none; padding: 0; cursor: pointer;
@@ -71,7 +153,7 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     font-size: 21px;
     font-weight: bold;
     letter-spacing: 1px;
-    text-shadow: 0 1px 0 #dce9f2;
+    text-shadow: 0 1px 0 var(--htextshadow);
     text-decoration: none;
 }
 .h-logo:hover { color: var(--hlogo); text-decoration: none; }
@@ -86,7 +168,7 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     padding: 4px 8px;
     font-size: 12px;
     width: 160px;
-    background: #fff;
+    background: var(--hsurface);
 }
 .h-search button {
     border: 1px solid var(--hborder);
@@ -96,6 +178,23 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     cursor: pointer;
     color: var(--hfg);
 }
+
+.h-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--hmuted);
+    font-size: 15px;
+    line-height: 1;
+    border-radius: 3px;
+    cursor: pointer;
+}
+.h-theme-toggle:hover { color: var(--hlink); border-color: var(--hborder); }
 .h-search button:hover { background: var(--hactive); }
 
 /* ===== Макет: две колонки, основная слева ===== */
@@ -137,16 +236,16 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     margin: 0 0 8px;
 }
 .h-post-cat {
-    color: #6DA3BD;
+    color: var(--hcat);
     font-weight: bold;
 }
-.h-post-cat:hover { color: #6DA3BD; text-decoration: underline; }
+.h-post-cat:hover { color: var(--hcat); text-decoration: underline; }
 .h-arw {
-    color: #767676;
+    color: var(--hmuted);
     font-weight: bold;
     margin: 0 6px;
 }
-.h-post-link { color: #767676; }
+.h-post-link { color: var(--hmuted); }
 .h-post-link:hover { color: var(--hlink); text-decoration: underline; }
 
 /* Метка «Закреплено» у записи. */
@@ -156,10 +255,10 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     font-size: .58em;
     line-height: 1;
     vertical-align: super;
-    color: #dc2626;
+    color: var(--hdanger);
 }
 
-.j-pinned i { vertical-align: 0; }
+.j-pinned .icon { vertical-align: 0; }
 
 
 /* Полное фото под заголовком, на всю ширину ленты */
@@ -176,7 +275,7 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 
 /* Текст поста в ленте */
 .h-post-content {
-    color: #333;
+    color: var(--hfg);
     margin: 0 0 10px;
 }
 .h-post-content:empty { display: none; }
@@ -226,44 +325,35 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 
 /* ===== Сайдбар: «Прямой эфир» ===== */
 .h-box {
-    background: #f0f0e7;
+    background: var(--hbox-bg);
 }
 .h-box-title {
     font-size: 12px;
     font-weight: bold;
-    color: #444;
+    color: var(--hlogo);
     padding: 7px 10px;
-    background: #f0f0e7;
+    background: var(--hbox-bg);
 }
-.h-caret { color: #888; }
-.h-live-note { padding: 4px 0; }
-.h-live-item {
-    display: block;
-    padding: 6px 10px;
-    font-size: 12px;
-    line-height: 1.35;
-}
-.h-live-item:hover { background: #f1f1e8; text-decoration: none; }
-.h-live-cat { color: var(--hcat); font-weight: bold; }
-.h-arrow { color: #767676; }
-.h-live-title { color: var(--hfg); }
-.h-live-title:hover { color: var(--hlink); }
-.h-live-empty { color: var(--hmuted); font-size: 12px; display: block; padding: 8px 10px; }
+.h-caret { color: var(--hmuted); }
+.h-arrow { color: var(--hmuted); }
+.h-side-note { padding: 4px 0; }
+.h-side-empty { color: var(--hmuted); font-size: 12px; display: block; padding: 8px 10px; }
 
-/* Последние комментарии в сайдбаре */
-.h-comments-side { margin-top: 16px; }
+/* Последние комментарии — первый блок колонки, «Разделы» идёт ниже. */
+.h-comments-side { margin-top: 0; }
+.h-nav { margin-top: 16px; }
 .h-comment-item {
     display: block;
     padding: 6px 10px;
     font-size: 12px;
     line-height: 1.35;
 }
-.h-comment-item:hover { background: #f1f1e8; text-decoration: none; }
-.h-comment-user { color: #2f4f6b; font-weight: bold; }
+.h-comment-item:hover { background: var(--hrow-hover); text-decoration: none; }
+.h-comment-user { color: var(--hcomment-user); font-weight: bold; }
 .h-comment-preview { color: var(--hmuted); }
 
 /* ===== Общий список ===== */
-.h-page-title { font-size: 22px; font-weight: bold; color: #111; margin: 4px 0 12px; }
+.h-page-title { font-size: 22px; font-weight: bold; color: var(--hheading); margin: 4px 0 12px; }
 .h-list { list-style: none; margin: 0; padding: 0; }
 .h-list li { padding: 9px 2px; border-bottom: 1px solid var(--hborder); }
 .h-list a { font-size: 13px; }
@@ -293,11 +383,11 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     font-size: 24px;
     line-height: 1.25;
     margin: 8px 0 10px;
-    color: #111;
+    color: var(--hheading);
     font-weight: normal;
 }
 .h-lead {
-    font-size: 14px; color: #555;
+    font-size: 14px; color: var(--hsecondary);
     border-left: 3px solid var(--harrow);
     padding-left: 12px;
 }
@@ -330,6 +420,74 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     text-align: center;
 }
 
+/* Текст статьи: ссылки, списки, цитаты, код и таблицы. */
+.h-content { overflow-wrap: break-word; }
+
+.h-content a { color: var(--hlink); text-decoration: underline; text-underline-offset: 2px; }
+.h-content a:hover { color: var(--hlink-hover); }
+
+.h-content h2 { font-size: 20px; line-height: 1.3; margin-top: 26px; }
+.h-content h3 { font-size: 17px; line-height: 1.35; margin-top: 22px; }
+
+.h-content ul,
+.h-content ol { padding-left: 1.4em; }
+
+.h-content blockquote {
+    margin: 18px 0;
+    padding-left: 12px;
+    border-left: 3px solid var(--hborder);
+    color: var(--hsecondary);
+    font-style: italic;
+}
+
+.h-content code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .9em;
+    background: var(--hcode-bg);
+    padding: .12em .35em;
+    border-radius: 3px;
+}
+
+.h-content pre {
+    background: var(--hpre-bg);
+    border: 1px solid var(--hborder);
+    border-radius: 3px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-size: .88rem;
+    line-height: 1.5;
+}
+
+.h-content pre code { background: none; padding: 0; border: 0; }
+
+.h-content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .92rem;
+}
+
+.h-content th,
+.h-content td {
+    border: 1px solid var(--hborder);
+    padding: 6px 10px;
+    text-align: left;
+}
+
+.h-content th { background: var(--hpanel); }
+
+.h-content hr {
+    border: 0;
+    border-top: 1px solid var(--hborder);
+    margin: 24px 0;
+}
+
+.h-content iframe,
+.h-content video,
+.h-content embed {
+    max-width: 100%;
+    border: 0;
+}
+
 .h-tags { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
 .h-tags a {
     background: var(--hpanel);
@@ -347,14 +505,48 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-toc ol { margin: 0; padding-left: 20px; }
 .h-toc-l2 { margin-left: 10px; }
 
-.h-related { margin-top: 14px; }
-.h-related-title { font-size: 16px; color: #222; }
-.h-related ul { list-style: none; padding: 0; }
-.h-related li { padding: 6px 0; border-bottom: 1px solid var(--hborder); }
+.h-related { margin-top: 28px; padding-top: 10px; }
+.h-related-title {
+    margin: 0 0 10px 0;
+    font-size: .75rem;
+    font-weight: 500;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+.h-related-list { list-style: none; margin: 0; padding: 0; }
+.h-related-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px dotted var(--hborder);
+    align-items: start;
+}
+.h-related-item--text { grid-template-columns: minmax(0, 1fr); }
+.h-related-body { min-width: 0; }
+.h-related-link { display: block; font-size: 16px; font-weight: bold; margin-bottom: 4px; }
+.h-related-excerpt { margin: 0 0 6px; font-size: 13px; color: var(--hmuted); }
+.h-related-meta { font-size: 12px; color: var(--hmuted); }
+.h-related-thumb {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--hborder);
+    background: var(--hpanel);
+}
+.h-related-thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+}
+@media (max-width: 640px) {
+    .h-related-item { grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+}
 
 /* ===== Комментарии (древовидные, без рамок) ===== */
 .h-comments { margin-top: 18px; }
-.h-comments-title { font-size: 18px; color: #222; }
+.h-comments-title { font-size: 18px; color: var(--hheading); }
 .h-comment-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .h-comment {
     padding: 8px 10px;
@@ -362,7 +554,16 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     margin-bottom: 4px;
     scroll-margin-top: 80px;
 }
-.h-comment:hover { background: #f7f7f4; }
+.h-comment:hover { background: var(--hcomment-hover); }
+.h-comment-avatar {
+    width: 24px; height: 24px; border-radius: 50%;
+    object-fit: cover; flex: 0 0 auto;
+}
+.h-avatar-fallback {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--harrow) 16%, transparent);
+    color: var(--harrow); font-weight: bold; font-size: 11px;
+}
 .h-comment-head {
     display: flex; align-items: center; gap: 10px;
     font-size: 12px; color: var(--hmuted);
@@ -376,14 +577,14 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 .h-comment-permalink:hover { color: var(--hlink); text-decoration: underline; }
 .h-comment:target {
-    background: #fff8dc;
+    background: var(--hhighlight);
     border-left-color: var(--harrow);
     animation: h-flash 2s ease-out;
 }
-.h-comment:target .h-comment-body { color: #333; }
+.h-comment:target .h-comment-body { color: var(--hfg); }
 @keyframes h-flash {
-    0% { background: #ffea8a; }
-    100% { background: #fff8dc; }
+    0% { background: var(--hflash); }
+    100% { background: var(--hhighlight); }
 }
 .h-comment-body { font-size: 13px; color: var(--hfg); }
 .h-comment-children {
@@ -392,8 +593,20 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     padding-left: 10px;
     border-left: 1px dotted var(--hborder);
 }
-.h-comment-children .h-comment { background: #fafaf7; }
-.h-comment-children .h-comment-children .h-comment { background: #fff; }
+
+.h-comment-children-flat,
+.h-comment-children-flat .h-comment-children,
+.h-comment-children-flat .h-comment-children-flat {
+    /* Глубже третьего уровня отступ списка не растёт. */
+    padding-left: 0;
+    border-left: 0;
+}
+.h-comment-children-flat .h-comment {
+    padding-left: 0;
+    border-left-width: 0;
+}
+.h-comment-children .h-comment { background: var(--hsurface-alt); }
+.h-comment-children .h-comment-children .h-comment { background: var(--hsurface); }
 .h-reply {
     background: none; border: none; padding: 0; cursor: pointer;
     color: var(--hlink); font-size: 12px;
@@ -416,12 +629,12 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-button {
     background: var(--hlink);
     color: #fff;
-    border: 1px solid #274e83;
+    border: 1px solid var(--hbutton-border);
     padding: 7px 18px;
     font-size: 13px;
     cursor: pointer;
 }
-.h-button:hover { background: #274e83; }
+.h-button:hover { background: var(--hbutton-hover); }
 .h-search-form { display: flex; gap: 6px; margin-bottom: 10px; }
 .h-search-form input {
     flex: 0 1 320px; padding: 6px 8px;
@@ -432,12 +645,12 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     padding: 6px 14px; cursor: pointer;
 }
 .h-alert { padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
-.h-alert-ok { background: #eaf6ea; border: 1px solid #bfe0bf; color: #2a6b2a; }
-.h-alert-error { background: #fdecec; border: 1px solid #f0bdbd; color: #922; }
+.h-alert-ok { background: var(--hok-bg); border: 1px solid var(--hok-border); color: var(--hok-fg); }
+.h-alert-error { background: var(--herr-bg); border: 1px solid var(--herr-border); color: var(--herr-fg); }
 .h-note { color: var(--hmuted); font-size: 12px; }
 .h-empty { color: var(--hmuted); font-style: italic; }
 .h-preview-note {
-    background: #fff3cd; border: 1px solid #ffe69c; color: #664d03;
+    background: var(--hwarn-bg); border: 1px solid var(--hwarn-border); color: var(--hwarn-fg);
     padding: 8px 12px; font-size: 13px; margin-bottom: 12px;
 }
 
@@ -475,16 +688,22 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 
 /* ── Реакции ── */
-.m-reactions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
-.m-reaction { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+/* Реакции к записи — крупные; в комментариях компактнее. */
+.m-reactions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.m-reaction { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
               border: 1px solid var(--m-border); border-radius: 999px; background: transparent;
-              color: var(--m-muted); font-size: 13.5px; line-height: 1.4; cursor: pointer; }
-.m-reaction:hover { border-color: var(--m-accent); color: var(--m-text); }
+              color: var(--m-text); font-size: 15px; line-height: 1.3; cursor: pointer;
+              transition: border-color .15s ease, background-color .15s ease, transform .1s ease; }
+.m-reaction:hover { border-color: var(--m-accent); background: color-mix(in srgb, var(--m-accent) 6%, transparent); }
+.m-reaction:active { transform: scale(.97); }
 .m-reaction.is-active { border-color: var(--m-accent); color: var(--m-accent); }
-.m-reaction-emoji { font-size: 15px; line-height: 1; }
-.m-reaction-count { font-variant-numeric: tabular-nums; }
-.m-comment .m-reactions { margin-top: 6px; gap: 6px; }
-.m-comment .m-reaction { padding: 2px 8px; font-size: 12.5px; }
+.m-reaction-emoji { font-size: 19px; line-height: 1; }
+.m-reaction-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.h-comment .m-reactions { margin-top: 0; gap: 10px; }
+.h-comment .m-reaction { padding: 3px 9px; font-size: 12.5px; gap: 5px; }
+.h-comment .m-reaction-emoji { font-size: 14px; }
+.h-comment-edited { margin: 0; }
 
 /* ===== Адаптивность ===== */
 @media (max-width: 860px) {
@@ -498,4 +717,140 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
         grid-template-columns: 1fr;
     }
     .h-side { order: 2; }
+}
+
+/* Ответ на комментарий: подпись, имя и кнопка не слипаются. */
+.h-reply-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 10px 0;
+    padding: 8px 10px;
+    background: var(--hpanel);
+    border: 1px solid var(--hborder);
+    font-size: 12px;
+    color: var(--hfg);
+}
+.h-reply-note-text b { color: var(--hheading); }
+
+/* Метка «закреплено» — красная булавка, как в остальных темах. */
+.h-pinned .icon { vertical-align: 0; }
+
+.h-pinned {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 12px;
+    line-height: 1;
+    vertical-align: middle;
+    color: var(--hdanger);
+}
+
+/* Настройки изображения из редактора: растянуть, рамка, фон. */
+.h-content figure.image-stretched {
+    width: min(960px, calc(100vw - 32px));
+    max-width: none;
+    margin-left: 50%;
+    transform: translateX(-50%);
+}
+.h-content figure.image-stretched img { width: 100%; }
+.h-content figure.image-bordered img { border: 1px solid var(--hborder); }
+.h-content figure.image-background {
+    background: var(--hpanel);
+    padding: 16px;
+}
+@media (max-width: 860px) {
+    .h-content figure.image-stretched { width: calc(100vw - 24px); }
+}
+
+/* Разделы в правой колонке. */
+.h-nav { padding-bottom: 8px; }
+.h-nav-link {
+    display: block;
+    padding: 4px 10px;
+    font-size: 13px;
+}
+
+/* Формы входа и регистрации приходят из базовой темы — держим их по центру. */
+.auth-card { max-width: 560px; margin-left: auto; margin-right: auto; }
+.auth-card-wide { max-width: 680px; margin-left: auto; margin-right: auto; }
+
+/* ---- Действия с комментарием: правка и удаление ---- */
+/* Реакции и действия с комментарием — одной строкой под текстом. */
+.h-comment-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.h-comment-foot .m-reactions { margin: 0; gap: 6px; }
+.h-comment-foot .h-comment-actions { margin-top: 0; gap: 10px; }
+.h-comment-foot .h-comment-edited { margin: 0; }
+
+.h-comment-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+/* Форма вокруг «Удалить» не должна добавлять высоту и сдвигать кнопку. */
+.h-comment-action-form { display: inline-flex; align-items: center; margin: 0; line-height: 1; }
+
+.h-comment-action {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--hmuted);
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+
+.h-comment-action:hover { color: var(--hdanger); }
+.h-comment-action-danger:hover { color: var(--hdanger); }
+
+.h-comment-edited {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--hmuted);
+    font-style: italic;
+}
+
+.h-comment-edit { margin-top: 6px; }
+.h-comment-edit textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--hborder);
+    background: var(--hsurface);
+    color: var(--hfg);
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+}
+
+.h-comment-edit-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+}
+/* Полоса прогресса чтения. */
+.h-progress {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    z-index: 40;
+    pointer-events: none;
+}
+.h-progress span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--m-accent);
+    transition: width .1s linear;
 }

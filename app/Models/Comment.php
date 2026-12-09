@@ -34,12 +34,12 @@ final class Comment extends Model
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
-             WHERE c.`post_id` = ? AND c.`status` = ?
+             WHERE c.`post_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
              ORDER BY c.`created_at` ASC, c.`id` ASC",
             [$postId, self::STATUS_APPROVED]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return (array) $rows;
     }
 
     /**
@@ -57,6 +57,7 @@ final class Comment extends Model
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`status` = ?
+               AND c.`deleted_at` IS NULL
                AND p.`deleted_at` IS NULL
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ?",
@@ -140,7 +141,7 @@ final class Comment extends Model
     public static function find(int $id): ?array
     {
         $row = DB::run(
-            "SELECT `id`, `post_id`, `parent_id`, `user_id`, `status` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
 
@@ -228,8 +229,10 @@ final class Comment extends Model
                 LEFT JOIN `users` u ON u.`id` = c.`user_id`";
         $params = [];
 
+        $sql .= " WHERE c.`deleted_at` IS NULL";
+
         if ($status !== null && in_array($status, self::STATUSES, true)) {
-            $sql .= " WHERE c.`status` = ?";
+            $sql .= " AND c.`status` = ?";
             $params[] = $status;
         }
 
@@ -239,14 +242,14 @@ final class Comment extends Model
 
         $rows = DB::run($sql, $params)->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return (array) $rows;
     }
 
     /** Счётчики по статусам (для бейджей в админке). */
     public static function counts(): array
     {
         $rows = DB::run(
-            "SELECT `status`, COUNT(*) AS cnt FROM `" . self::TABLE . "` GROUP BY `status`"
+            "SELECT `status`, COUNT(*) AS cnt FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL GROUP BY `status`"
         )->fetchAll();
 
         $out = [self::STATUS_PENDING => 0, self::STATUS_APPROVED => 0, self::STATUS_SPAM => 0];
@@ -260,7 +263,7 @@ final class Comment extends Model
     public static function countPending(): int
     {
         return (int) DB::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ?",
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ? AND `deleted_at` IS NULL",
             [self::STATUS_PENDING]
         )->fetchColumn();
     }
@@ -280,17 +283,19 @@ final class Comment extends Model
         return true;
     }
 
-    /** Удалить комментарий и его ответы. */
+    /**
+     * Удалить комментарий — мягко: строка остаётся с отметкой `deleted_at`.
+     * Ответы других авторов не трогаем: они становятся корневыми в дереве.
+     */
     public static function delete(int $id): void
     {
-        $childIds = DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ?", [$id])->fetchAll(\PDO::FETCH_COLUMN);
         Reaction::clearFor('comment', $id);
-        if (is_array($childIds) && $childIds !== []) {
-            Reaction::clearForMany('comment', array_map('intval', $childIds));
-        }
 
-        DB::run("DELETE FROM `" . self::TABLE . "` WHERE `parent_id` = ?", [$id]);
-        DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `deleted_at` = NOW(), `updated_at` = NOW()
+             WHERE `id` = ? AND `deleted_at` IS NULL",
+            [$id]
+        );
     }
 
     /** Изменить текст комментария. */
@@ -303,7 +308,9 @@ final class Comment extends Model
         }
 
         DB::run(
-            "UPDATE `" . self::TABLE . "` SET `content` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            "UPDATE `" . self::TABLE . "`
+             SET `content` = ?, `edited_at` = NOW(), `updated_at` = NOW()
+             WHERE `id` = ? AND `deleted_at` IS NULL",
             [$content, $id]
         );
 
@@ -320,10 +327,11 @@ final class Comment extends Model
         /** @var array<int, array<string, mixed>> $rows */
         $rows = DB::run(
             "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
-                    (SELECT COUNT(*) FROM `" . self::TABLE . "` r WHERE r.`parent_id` = c.`id`) AS replies_count
+                    (SELECT COUNT(*) FROM `" . self::TABLE . "` r
+                     WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
-             WHERE c.`user_id` = ?
+             WHERE c.`user_id` = ? AND c.`deleted_at` IS NULL
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ? OFFSET ?",
             [$userId, $limit, $offset]
@@ -336,7 +344,7 @@ final class Comment extends Model
     public static function countForUser(int $userId): int
     {
         return (int) DB::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ?",
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ? AND `deleted_at` IS NULL",
             [$userId]
         )->fetchColumn();
     }
@@ -358,7 +366,7 @@ final class Comment extends Model
         $rows = DB::run(
             "SELECT `post_id`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
-             WHERE `post_id` IN ($in) AND `status` = ?
+             WHERE `post_id` IN ($in) AND `status` = ? AND `deleted_at` IS NULL
              GROUP BY `post_id`",
             [self::STATUS_APPROVED]
         )->fetchAll();
@@ -371,11 +379,53 @@ final class Comment extends Model
         return $map;
     }
 
+    /**
+     * Удалённые комментарии (мягко) для отдельной вкладки админки.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function forAdminDeleted(int $limit = 50, int $offset = 0): array
+    {
+        $rows = DB::run(
+            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+                    u.`username` AS user_name
+             FROM `" . self::TABLE . "` c
+             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `users` u ON u.`id` = c.`user_id`
+             WHERE c.`deleted_at` IS NOT NULL
+             ORDER BY c.`deleted_at` DESC, c.`id` DESC
+             LIMIT ? OFFSET ?",
+            [$limit, $offset]
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    /** Сколько комментариев в корзине. */
+    public static function countDeleted(): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `deleted_at` IS NOT NULL"
+        )->fetchColumn();
+    }
+
+    /** Вернуть удалённый комментарий. */
+    public static function restore(int $id): bool
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `deleted_at` = NULL, `updated_at` = NOW()
+             WHERE `id` = ? AND `deleted_at` IS NOT NULL",
+            [$id]
+        );
+
+        return true;
+    }
+
     /** Есть ли ответы на комментарий. */
     public static function hasReplies(int $id): bool
     {
         $row = DB::run(
-            "SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ? LIMIT 1",
+            "SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
 
@@ -386,7 +436,7 @@ final class Comment extends Model
     public static function findOwned(int $id, int $userId): ?array
     {
         $row = DB::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
+            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id, $userId]
         )->fetch();
 
@@ -397,7 +447,7 @@ final class Comment extends Model
     public static function countApproved(int $postId): int
     {
         return (int) DB::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ?",
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();
     }

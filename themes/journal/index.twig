@@ -16,16 +16,18 @@
     {% set rest = posts|slice(1) %}
 
     <article class="j-lead">
-        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}"><i class="bi bi-pin-fill" aria-hidden="true"></i></span>{% endif %}</h2>
+        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}</h2>
         <div class="j-card-meta">
-            {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date('d.m.Y') }}</time>{% endif %}
+            {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date_locale('short') }}</time>{% endif %}
             {% if lead.category_name %} · <a href="/category/{{ lead.category_slug }}">{{ lead.category_name|e('html') }}</a>{% endif %}
             {% if lead.reading %} · {{ __('post.reading', {count: lead.reading}) }}{% endif %}
+            {% if lead.comments_count %} · <a href="/{{ lead.slug }}#comments">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ lead.comments_count }}</a>{% endif %}
         </div>
         {% if lead.cover_image %}
             <a class="j-lead-cover" href="/{{ lead.slug }}" tabindex="-1" aria-hidden="true">
-                <img src="{{ image_path(lead.cover_image, 1024) }}"
+                {% set leadSize = image_size(lead.cover_image, 1024) %}<img src="{{ image_path(lead.cover_image, 1024) }}"
                      {%- if image_srcset(lead.cover_image) %} srcset="{{ image_srcset(lead.cover_image) }}" sizes="(min-width: 1000px) 720px, 100vw"{% endif %}
+                     {%- if leadSize %} width="{{ leadSize.width }}" height="{{ leadSize.height }}"{% endif %}
                      alt="" fetchpriority="high" decoding="async">
             </a>
         {% endif %}

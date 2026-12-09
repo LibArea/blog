@@ -10,6 +10,8 @@ use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
+use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentPolicy;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use App\Services\Images\ImageProcessor;
@@ -331,7 +333,7 @@ final class AuthController extends Controller
     }
 
     /** Период, в течение которого автор может править свой комментарий. */
-    private const COMMENT_EDIT_MINUTES = 15;
+    private const COMMENT_EDIT_MINUTES = CommentPolicy::EDIT_MINUTES;
 
     /**
      * Мои комментарии: список, правка и удаление своих записей.
@@ -384,20 +386,17 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
         }
 
-        $content = trim((string) $this->request()->post('content')->asString());
-        $minLength = Settings::number('comments.min_length', 1, 500);
-        if (mb_strlen($content) < $minLength) {
-            $this->backWithError('account_error', $this->t('comment.too_short'), '/account/comments');
+        $result = (new CommentActions(new CommentPolicy($user)))->edit(
+            $comment,
+            (string) $this->request()->post('content')->asString(),
+            Settings::number('comments.min_length', 1, 500)
+        );
+
+        if ($result['status'] === 'error') {
+            $this->backWithError('account_error', $this->t((string) $result['error']), '/account/comments');
         }
 
-        if (Comment::update($id, $content)) {
-            if (Settings::flag('comments.moderation') && ($comment['status'] ?? '') !== Comment::STATUS_PENDING) {
-                Comment::setStatus($id, Comment::STATUS_PENDING);
-            }
-            Audit::log('comment.update', 'comment', $id, ['by' => 'author']);
-            Session::setFlash('account_success', $this->t('auth.comment_updated'));
-        }
-
+        Session::setFlash('account_success', $this->t('auth.comment_updated'));
         Redirect::to('/account/comments');
     }
 
@@ -423,12 +422,12 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
         }
 
-        if (Comment::hasReplies($id)) {
-            $this->backWithError('account_error', $this->t('auth.comment_has_replies'), '/account/comments');
+        $result = (new CommentActions(new CommentPolicy($user)))->delete($comment);
+
+        if ($result['status'] === 'error') {
+            $this->backWithError('account_error', $this->t((string) $result['error']), '/account/comments');
         }
 
-        Comment::delete($id);
-        Audit::log('comment.delete', 'comment', $id, ['by' => 'author']);
         Session::setFlash('account_success', $this->t('auth.comment_deleted'));
         Redirect::to('/account/comments');
     }

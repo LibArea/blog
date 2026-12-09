@@ -49,10 +49,16 @@ final class PostController extends Controller
 
         $query = trim((string) $this->request()->get('q')?->asString() ?? '');
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
-        $status = in_array($status, ['all', 'published', 'scheduled', 'draft'], true) ? $status : 'all';
+        $status = in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true) ? $status : 'all';
 
-        $posts = PostAdminQuery::adminList($query, $status, $limit, $offset);
-        $total = PostAdminQuery::countAdmin($query, $status);
+        // «Удалённые» — та же страница, но из мягко удалённых записей.
+        $deleted = $status === 'deleted';
+        $posts = $deleted
+            ? PostAdminQuery::trashed($limit, $offset)
+            : PostAdminQuery::adminList($query, $status, $limit, $offset);
+        $total = $deleted
+            ? PostAdminQuery::countTrashed()
+            : PostAdminQuery::countAdmin($query, $status);
 
         return $this->adminRender('admin/posts/index', [
             'title' => $this->t('admin.posts_title'),
@@ -65,7 +71,7 @@ final class PostController extends Controller
             'page' => $page,
             'last_page' => max(1, (int) ceil($total / $limit)),
             'hasMore' => count($posts) === $limit,
-            'scheduledUpcoming' => PostAdminQuery::scheduledUpcoming(7, 10),
+            'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -304,58 +310,24 @@ final class PostController extends Controller
 
 
 
-    /**
-     * Корзина: мягко удалённые посты.
-     */
-    public function trash(): string
-    {
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $limit = 50;
-        $offset = ($page - 1) * $limit;
-
-        return $this->adminRender('admin/posts/trash', [
-            'title' => $this->t('admin.trash_title'),
-            'active' => 'trash',
-            'posts' => PostAdminQuery::trashed($limit, $offset),
-            'total' => PostAdminQuery::countTrashed(),
-            'page' => $page,
-            'csrf' => Csrf::token(),
-        ]);
-    }
-
-
-
-
-    /** Восстановить пост из корзины (POST). */
+    /** Восстановить мягко удалённый пост (POST). */
     public function restorePost(int $id): void
     {
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/trash');
+            Redirect::to('/admin?status=deleted');
         }
 
         Post::restore($id);
         Audit::log('post.restore', 'post', $id);
             Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to('/admin/trash');
+        Redirect::to('/admin?status=deleted');
     }
 
 
 
 
-    /** Удалить пост из корзины окончательно (POST). */
-    public function forceDeletePost(int $id): void
-    {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/trash');
-        }
-
-        Post::forceDelete($id);
-        Audit::log('post.force_delete', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.post_deleted_forever'));
-        Redirect::to('/admin/trash');
-    }
+    
 
 
 

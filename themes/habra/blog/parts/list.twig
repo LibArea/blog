@@ -3,11 +3,11 @@
         {% for post in posts %}
             <li>
                 <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
-                {% if post.is_pinned == 1 %}<span class="h-pinned" title="{{ __('post.pinned') }}">★</span>{% endif %}
+                {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                 <span class="h-list-meta">
                     {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
-                    {% if post.published_at %} · {{ post.published_at|date('d.m.Y') }}{% endif %}
-                    {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
+                    {% if post.published_at %} · {{ post.published_at|date_locale('short') }}{% endif %}
+                    {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="h-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}
                 </span>
             </li>
         {% endfor %}

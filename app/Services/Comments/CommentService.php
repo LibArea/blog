@@ -131,7 +131,9 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('comment.spam_rejected')] + $result;
         }
 
-        $moderation = Settings::flag('comments.moderation');
+        // Премодерация нужна для гостей: у авторизованных есть аккаунт,
+        // их проще забанить, чем проверять каждое сообщение вручную.
+        $moderation = $user === null && Settings::flag('comments.moderation');
 
         $commentId = Comment::create([
             'post_id' => (int) $post['id'],

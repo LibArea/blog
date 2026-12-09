@@ -1,0 +1,11 @@
+{#- Форма правки комментария для «Хабры»: отдельный блок под строкой действий. -#}
+{% if c.can_edit|default(false) %}
+<form method="post" action="/comment/{{ c.id }}/edit" class="h-comment-edit d-none" data-comment-edit-form="{{ c.id }}">
+    <input type="hidden" name="csrf" value="" data-csrf="cookie">
+    <textarea name="content" rows="3" maxlength="5000" required>{{ c.content|e('html') }}</textarea>
+    <div class="h-comment-edit-actions">
+        <button type="submit" class="h-reply">{{ __('comment.save') }}</button>
+        <button type="button" class="h-reply" data-comment-edit-cancel>{{ __('comment.cancel') }}</button>
+    </div>
+</form>
+{% endif %}

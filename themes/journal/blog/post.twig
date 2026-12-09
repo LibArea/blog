@@ -10,16 +10,17 @@
 <h1 class="j-post-title">{{ post_title|default(post.title)|e('html') }}</h1>
 
 <div class="j-card-meta j-post-meta">
-    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}
+    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
     {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
     {% if post.author_name %} · {{ post.author_name|e('html') }}{% endif %}
     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
 </div>
 
 {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
-    <img class="j-cover"
+    {% set coverSize = image_size(post.cover_path, 1024) %}<img class="j-cover"
          src="{{ image_path(post.cover_path, 1024) }}"
          {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 900px) 100vw, 760px"{% endif %}
+         {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
          alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
 {% endif %}
 
@@ -58,21 +59,34 @@
     'reactions_enabled': reactions_enabled|default(false)
 } only %}
 
+
+
+{% include 'blog/parts/comments.twig' %}
+
 {% if related is defined and related is not empty %}
     <section class="j-related">
         <h2 class="j-side-title">{{ __('post.related') }}</h2>
-        <ul class="j-side-list">
+        <ul class="j-related-list">
             {% for item in related %}
-                <li>
-                    <a href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
-                    {% if item.published_at %}<span class="j-side-count">{{ item.published_at|date('d.m.Y') }}</span>{% endif %}
+                <li class="j-related-item{{ item.cover_image ? '' : ' j-related-item--text' }}">
+                    <div class="j-related-body">
+                        <a class="j-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
+                        {% if item.card_excerpt %}<p class="j-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
+                        <span class="j-related-meta">
+                            {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
+                            {% if item.reading %} · {{ __('post.reading', {count: item.reading}) }}{% endif %}
+                        </span>
+                    </div>
+                    {% if item.cover_image %}
+                        <a class="j-related-thumb" href="/{{ item.slug }}" tabindex="-1" aria-hidden="true">
+                            {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
+                        </a>
+                    {% endif %}
                 </li>
             {% endfor %}
         </ul>
     </section>
 {% endif %}
-
-{% include 'blog/parts/comments.twig' %}
 {% endblock %}
 
 {% block layout %}

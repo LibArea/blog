@@ -7,7 +7,7 @@
     {% if page.updated_at %}
         <div class="m-meta">
             {{ __('page.updated') }}
-            <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date('d.m.Y') }}</time>
+            <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
         </div>
     {% endif %}
 

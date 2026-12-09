@@ -26,13 +26,16 @@ final class SettingsController extends Controller
      */
     public function settingsPage(): string
     {
+        // Оформление переехало на отдельную страницу.
+        if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'design') {
+            Redirect::to('/admin/themes#design');
+        }
+
         return $this->adminRender('admin/settings/index', [
             'title' => $this->t('settings.title'),
             'active' => 'settings',
             'csrf' => Csrf::token(),
             'values' => Settings::withDefaults(),
-            'themes' => $this->container->themes()->themes(),
-            'activeTheme' => $this->container->themes()->active(),
             'languages' => [
                 'ru' => $this->t('nav.lang_ru'),
                 'en' => $this->t('nav.lang_en'),
@@ -52,7 +55,7 @@ final class SettingsController extends Controller
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'design', 'comments', 'reactions', 'media', 'seo', 'captcha', 'mail', 'service'], true);
+        return in_array($tab, ['site', 'comments', 'reactions', 'media', 'seo', 'captcha', 'mail', 'service'], true);
     }
 
     public function saveSettings(): void
@@ -67,7 +70,6 @@ final class SettingsController extends Controller
 
         $result = (new SettingsService(
             $this->request(),
-            $this->container->themes(),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         ))->collect();
 

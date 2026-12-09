@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Comment;
 use App\Models\Settings;
+use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -36,12 +37,60 @@ final class CommentController extends Controller
             'comments' => Comment::forAdmin($status, $limit, $offset),
             'status_filter' => $status,
             'counts' => Comment::counts(),
+            'deleted_count' => Comment::countDeleted(),
             'page' => $page,
             'csrf' => Csrf::token(),
         ]);
     }
 
 
+
+    /**
+     * Корзина: удалённые комментарии. Доступна только администратору.
+     */
+    public function commentsDeleted(): string
+    {
+        if (!(new AuthService())->isAdmin()) {
+            Redirect::to('/admin/comments');
+        }
+
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $limit = 50;
+        $offset = ($page - 1) * $limit;
+
+        return $this->adminRender('admin/comments/deleted', [
+            'title' => $this->t('admin.comments_deleted'),
+            'active' => 'comments',
+            'comments' => Comment::forAdminDeleted($limit, $offset),
+            'total' => Comment::countDeleted(),
+            'counts' => Comment::counts(),
+            'page' => $page,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Вернуть комментарий из корзины. */
+    public function commentRestore(): void
+    {
+        if (!(new AuthService())->isAdmin()) {
+            Redirect::to('/admin/comments');
+        }
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/comments/deleted');
+        }
+
+        $id = $this->request()->post('id')->asPositiveInt();
+
+        if ($id > 0) {
+            Comment::restore($id);
+            Audit::log('comment.restore', 'comment', $id);
+            Session::setFlash('admin', $this->t('admin.comment_restored'));
+        }
+
+        Redirect::to('/admin/comments/deleted');
+    }
 
     /** Изменить статус комментария (approve/pending/spam). */
     public function commentStatus(): void

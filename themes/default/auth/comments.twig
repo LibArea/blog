@@ -1,4 +1,4 @@
-{% extends 'layout.twig' %}
+{% extends 'auth/layout.twig' %}
 
 {% block content %}
 <div class="row">
@@ -30,7 +30,7 @@
                                 {% else %}
                                     <span class="badge text-bg-secondary">{{ __('auth.comment_status_spam') }}</span>
                                 {% endif %}
-                                <span class="text-secondary small">{{ c.created_at|date('d.m.Y H:i') }}</span>
+                                <span class="text-secondary small">{{ c.created_at|date_locale('short_time') }}</span>
                             </div>
                             {% if c.post_slug %}
                                 <a class="small" href="/{{ c.post_slug }}#comment-{{ c.id }}">

@@ -1,0 +1,160 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+    <h1 class="h4 mb-0">{{ __('admin.themes_title') }}</h1>
+</div>
+<p class="text-secondary small mb-3">{{ __('admin.themes_hint') }}</p>
+
+<h2 class="h5 mb-3">{{ __('admin.appearance_theme') }}</h2>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="post" action="/admin/themes/install" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <label class="form-label" for="theme_zip">{{ __('admin.theme_install') }}</label>
+            <div class="d-flex flex-wrap align-items-start gap-2">
+                <input class="form-control flex-grow-1" style="max-width: 460px;" type="file"
+                       id="theme_zip" name="theme_zip" accept=".zip" required>
+                <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.theme_install') }}</button>
+            </div>
+            <div class="form-text">{{ __('admin.theme_install_hint') }}</div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for item in items %}
+        <div class="col-12 col-lg-6">
+            <div class="card h-100">
+                {% if item.preview %}
+                    <img src="/admin/theme-preview/{{ item.slug|e('html') }}" alt="" class="card-img-top" style="object-fit: cover; max-height: 220px;">
+                {% endif %}
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <div class="fw-semibold">
+                                {{ item.name|e('html') }}
+                                {% if item.version %}<span class="text-secondary small ms-1">v{{ item.version|e('html') }}</span>{% endif %}
+                            </div>
+                            {% if item.author %}<div class="text-secondary small">{{ item.author|e('html') }}</div>{% endif %}
+                        </div>
+                        {% if item.slug == activeTheme %}
+                            <span class="badge text-bg-success">{{ __('admin.theme_active') }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if item.description %}<p class="small mb-2">{{ item.description|e('html') }}</p>{% endif %}
+                    {% if item.parent %}<p class="text-secondary small mb-2">{{ __('admin.theme_parent', {name: item.parent}) }}</p>{% endif %}
+
+                    {% if item.errors is not empty %}
+                        <div class="alert alert-danger py-1 px-2 small mb-2">
+                            {{ __('admin.theme_errors', {list: item.errors|join(', ')}) }}
+                        </div>
+                    {% endif %}
+                    {% if item.warnings is not empty %}
+                        <div class="alert alert-warning py-1 px-2 small mb-2">
+                            {{ __('admin.theme_warnings', {list: item.warnings|join(', ')}) }}
+                        </div>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if item.slug != activeTheme and item.errors is empty %}
+                            <form method="post" action="/admin/themes/activate">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="slug" value="{{ item.slug|e('html') }}">
+                                <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('admin.theme_activate') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if item.slug != 'default' and item.slug != activeTheme %}
+                            <form method="post" action="/admin/themes/delete"
+                                  data-confirm="{{ __('admin.theme_delete_confirm', {name: item.name})|e('html') }}">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="slug" value="{{ item.slug|e('html') }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('admin.theme_delete') }}</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+<div class="card mb-4" id="design">
+    <div class="card-body">
+        <h2 class="h5 mb-1">{{ __('admin.appearance_design') }}</h2>
+        <p class="text-secondary small mb-3">{{ __('admin.appearance_design_hint') }}</p>
+        <form method="post" action="/admin/themes/design">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label class="form-label" for="design_accent">{{ __('settings.accent_color') }}</label>
+                <input type="color" id="design_accent" name="design_accent" class="form-control form-control-color"
+                       value="{{ values['design.accent']|e('html') }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="design_font">{{ __('settings.header_font') }}</label>
+                <select id="design_font" name="design_font" class="form-select">
+                    <option value="serif" {{ values['design.font'] == 'serif' ? 'selected' : '' }}>{{ __('settings.font_serif') }}</option>
+                    <option value="sans" {{ values['design.font'] == 'sans' ? 'selected' : '' }}>{{ __('settings.font_sans') }}</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="design_width">{{ __('settings.column_width') }}</label>
+                <select id="design_width" name="design_width" class="form-select">
+                    <option value="narrow" {{ values['design.width'] == 'narrow' ? 'selected' : '' }}>{{ __('settings.width_narrow') }}</option>
+                    <option value="normal" {{ values['design.width'] == 'normal' ? 'selected' : '' }}>{{ __('settings.width_normal') }}</option>
+                    <option value="wide" {{ values['design.width'] == 'wide' ? 'selected' : '' }}>{{ __('settings.width_wide') }}</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="design_show_cover" name="design_show_cover"
+                   value="1" {{ values['design.show_cover'] == '1' ? 'checked' : '' }}>
+            <label class="form-check-label" for="design_show_cover">{{ __('settings.show_cover') }}</label>
+        </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="design_show_progress" name="design_show_progress"
+                   value="1" {{ values['design.show_progress'] == '1' ? 'checked' : '' }}>
+            <label class="form-check-label" for="design_show_progress">{{ __('settings.show_progress') }}</label>
+        </div>
+
+        <hr class="my-4">
+
+        <h3 class="h6 text-uppercase text-secondary mb-3">{{ __('settings.header_main') }}</h3>
+
+        <div class="mb-3">
+            <label class="form-label" for="design_header">{{ __('settings.header_variant') }}</label>
+            <select id="design_header" name="design_header" class="form-select">
+                <option value="split" {{ values['design.header'] == 'split' ? 'selected' : '' }}>{{ __('settings.header_split') }}</option>
+                <option value="centered" {{ values['design.header'] == 'centered' ? 'selected' : '' }}>{{ __('settings.header_centered') }}</option>
+                <option value="bare" {{ values['design.header'] == 'bare' ? 'selected' : '' }}>{{ __('settings.header_bare') }}</option>
+            </select>
+            <div class="form-text">{{ __('settings.header_menu_hint') }}</div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="design_greeting">{{ __('settings.greeting') }}</label>
+            <textarea id="design_greeting" name="design_greeting" class="form-control" rows="3" maxlength="600"
+                      placeholder="{{ __('settings.greeting_placeholder') }}">{{ values['design.greeting']|e('html') }}</textarea>
+            <div class="form-text">{{ __('settings.greeting_hint') }}</div>
+        </div>
+
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="design_show_masthead" name="design_show_masthead"
+                   value="1" {{ values['design.show_masthead'] == '1' ? 'checked' : '' }}>
+            <label class="form-check-label" for="design_show_masthead">{{ __('settings.show_masthead') }}</label>
+            <div class="form-text">{{ __('settings.show_masthead_hint') }}</div>
+        </div>
+
+        <div class="form-text mb-3">
+            {{ __('settings.design_theme_hint') }}
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-3">{{ __('admin.save') }}</button>
+        </form>
+    </div>
+</div>
+
+{% endblock %}

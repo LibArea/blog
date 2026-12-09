@@ -223,26 +223,7 @@ final class Post extends Model
         );
     }
 
-    /** Окончательно удалить пост и связанные данные. */
-    public static function forceDelete(int $id): void
-    {
-        $commentIds = DB::run("SELECT `id` FROM `comments` WHERE `post_id` = ?", [$id])->fetchAll(\PDO::FETCH_COLUMN);
-        if (is_array($commentIds) && $commentIds !== []) {
-            Reaction::clearForMany('comment', array_map('intval', $commentIds));
-        }
-        Reaction::clearFor('post', $id);
-
-        DB::run("DELETE FROM `comments` WHERE `post_id` = ?", [$id]);
-        DB::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$id]);
-        foreach (['post_revisions'] as $table) {
-            try {
-                DB::run("DELETE FROM `$table` WHERE `post_id` = ?", [$id]);
-            } catch (\Throwable) {
-                // таблицы может не быть — не критично
-            }
-        }
-        DB::run("DELETE FROM `posts` WHERE `id` = ?", [$id]);
-    }
+    
 
     /** Транслитерация в человекочитаемый slug. */
     public static function makeSlug(string $text): string

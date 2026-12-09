@@ -7,7 +7,7 @@ namespace App\Services\Admin;
 use App\Models\Reaction;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Captcha;
-use App\Services\Themes\ThemeManager;
+use App\Services\Reactions\ReactionSettings;
 use Hleb\Reference\RequestInterface;
 
 /**
@@ -23,10 +23,15 @@ final class SettingsService
      */
     public function __construct(
         private readonly RequestInterface $request,
-        private readonly ThemeManager $themes,
         \Closure $translator,
     ) {
         $this->t = $translator;
+    }
+
+    /** Режим реакций из формы: off | likes | reactions. */
+    private function reactionMode(string $field): string
+    {
+        return ReactionSettings::normalize((string) $this->request->post($field)->asString());
     }
 
     /** Разрешённые виды реакций из формы (строка через запятую). */
@@ -70,9 +75,12 @@ final class SettingsService
                 'comments.max_depth' => (string) max(1, min(5, $this->request->post('comments_max_depth')->asPositiveInt() ?: 3)),
             ],
             'reactions' => [
-                'reactions.posts' => $flag('reactions_posts'),
-                'reactions.comments' => $flag('reactions_comments'),
-                'reactions.mode' => in_array($mode = trim((string) $this->request->post('reactions_mode')->asString()), ['likes', 'reactions'], true) ? $mode : 'likes',
+                'reactions.posts_mode' => $postsMode = $this->reactionMode('reactions_posts_mode'),
+                'reactions.comments_mode' => $commentsMode = $this->reactionMode('reactions_comments_mode'),
+                // Старые ключи пишем тоже: их читают темы прошлых версий.
+                'reactions.posts' => $postsMode !== ReactionSettings::OFF ? '1' : '0',
+                'reactions.comments' => $commentsMode !== ReactionSettings::OFF ? '1' : '0',
+                'reactions.mode' => $postsMode === ReactionSettings::REACTIONS || $commentsMode === ReactionSettings::REACTIONS ? 'reactions' : 'likes',
                 'reactions.kinds' => $this->reactionKinds(),
                 'reactions.guests' => $flag('reactions_guests'),
             ],
@@ -98,17 +106,6 @@ final class SettingsService
                 'captcha.on_register' => $flag('captcha_register'),
                 'captcha.on_login' => $flag('captcha_login'),
                 'captcha.on_comment' => $flag('captcha_comment'),
-            ],
-            'design' => [
-                'site.theme' => $this->themes->exists($theme = trim((string) $this->request->post('theme')->asString())) ? $theme : 'default',
-                'design.accent' => preg_match('/^#[0-9a-fA-F]{6}$/', $accent = trim((string) $this->request->post('design_accent')->asString())) ? $accent : '#4f46e5',
-                'design.font' => in_array($font = trim((string) $this->request->post('design_font')->asString()), ['sans', 'serif'], true) ? $font : 'serif',
-                'design.width' => in_array($width = trim((string) $this->request->post('design_width')->asString()), ['narrow', 'normal', 'wide'], true) ? $width : 'normal',
-                'design.header' => in_array($header = trim((string) $this->request->post('design_header')->asString()), ['split', 'centered', 'bare'], true) ? $header : 'split',
-                'design.show_masthead' => $flag('design_show_masthead'),
-                'design.greeting' => mb_substr(trim((string) $this->request->post('design_greeting')->asString()), 0, 600),
-                'design.show_cover' => $flag('design_show_cover'),
-                'design.show_progress' => $flag('design_show_progress'),
             ],
             'mail' => [
                 'mail.transport' => in_array($transport = trim((string) $this->request->post('mail_transport')->asString()), ['none', 'smtp', 'mail', 'log'], true) ? $transport : 'none',

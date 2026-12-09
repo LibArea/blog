@@ -406,6 +406,37 @@ final class ImageProcessor
         return '/' . $path;
     }
 
+    /**
+     * Размеры варианта картинки: ширина и высота в пикселях.
+     *
+     * Нужны для атрибутов width/height, чтобы браузер резервировал место
+     * и не сдвигал текст при загрузке. null — файла нет или размер не читается.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    public static function variantSize(string $path, int $width = 1600): ?array
+    {
+        static $cache = [];
+
+        $resolved = self::variantPath($path, $width);
+        $key = $resolved . '|' . $width;
+
+        if (array_key_exists($key, $cache)) {
+            return $cache[$key];
+        }
+
+        $publicDir = defined('HLEB_PUBLIC_DIR')
+            ? (string) HLEB_PUBLIC_DIR
+            : dirname(__DIR__, 3) . '/public';
+
+        $size = @getimagesize($publicDir . '/' . ltrim($resolved, '/'));
+        if (!is_array($size) || (int) $size[0] <= 0 || (int) $size[1] <= 0) {
+            return $cache[$key] = null;
+        }
+
+        return $cache[$key] = ['width' => (int) $size[0], 'height' => (int) $size[1]];
+    }
+
     /** Строка для атрибута srcset (или пустая, если вариантов нет). */
     public static function srcset(string $path): string
     {

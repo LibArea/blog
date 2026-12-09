@@ -50,18 +50,23 @@
 
   <!-- Правая колонка: Прямой эфир -->
   <rect x="580" y="90" width="204" height="360" fill="#f0f0e7"/>
-  <text x="592" y="110" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#444444">Прямой эфир</text>
+  <text x="592" y="110" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#444444">Последние комментарии</text>
   <text x="676" y="110" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#888888">↓</text>
-  <text x="592" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Разработка</text>
+  <text x="592" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">admin</text>
   <text x="668" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
-  <text x="682" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Пост о PHP</text>
-  <text x="592" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Новости</text>
+  <text x="682" y="138" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Полезно, спасибо!</text>
+  <text x="592" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">German</text>
   <text x="652" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
-  <text x="666" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Ещё запись</text>
-  <text x="592" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Дизайн</text>
+  <text x="666" y="162" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Согласен с выводом</text>
+  <text x="592" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">reader</text>
   <text x="648" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
-  <text x="662" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Заметка о вёрстке</text>
-  <text x="592" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">Бизнес</text>
+  <text x="662" y="186" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">А про мобильные?</text>
+  <text x="592" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#6DA3BD">guest</text>
   <text x="650" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#767676">→</text>
-  <text x="664" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Стартапы в IT</text>
+  <text x="664" y="210" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Ждём продолжения</text>
+  <line x1="592" y1="230" x2="772" y2="230" stroke="#dddddd"/>
+  <text x="592" y="254" font-family="Verdana, Arial, sans-serif" font-size="12" font-weight="bold" fill="#444444">Разделы</text>
+  <text x="592" y="278" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">О блоге</text>
+  <text x="592" y="302" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Категории</text>
+  <text x="592" y="326" font-family="Verdana, Arial, sans-serif" font-size="12" fill="#333333">Архив</text>
 </svg>

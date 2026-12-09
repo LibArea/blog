@@ -150,12 +150,12 @@ final class PostContent
      */
     public static function cardExcerpt(array $post): string
     {
-        $excerpt = trim((string) ($post['excerpt'] ?? ''));
+        $excerpt = self::cleanText((string) ($post['excerpt'] ?? ''));
         if ($excerpt !== '') {
             return $excerpt;
         }
 
-        $text = trim(self::plainText((string) ($post['content_json'] ?? '')));
+        $text = self::cleanText(self::plainText((string) ($post['content_json'] ?? '')));
         if ($text === '') {
             return '';
         }
@@ -171,6 +171,19 @@ final class PostContent
         }
 
         return rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…';
+    }
+
+    /**
+     * Текст для вывода: раскодированные HTML-сущности и обычные пробелы
+     * вместо неразрывных. Иначе в анонсах видно «&nbsp;».
+     */
+    private static function cleanText(string $text): string
+    {
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace(["\u{00A0}", "\xE2\x80\xAF"], ' ', $text);
+        $text = preg_replace('/[ \t]+/u', ' ', $text) ?? $text;
+
+        return trim($text);
     }
 
     /**
@@ -208,6 +221,9 @@ final class PostContent
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
+            if (array_key_exists('excerpt', $post)) {
+                $post['excerpt'] = self::cleanText((string) $post['excerpt']);
+            }
             $category = $categories[(int) $post['id']] ?? null;
             $post['category_name'] = $category['name'] ?? null;
             $post['category_slug'] = $category['slug'] ?? null;

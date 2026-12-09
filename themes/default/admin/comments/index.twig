@@ -16,6 +16,11 @@
     <li class="nav-item">
         <a class="nav-link {{ status_filter == 'spam' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
     </li>
+    {% if auth.isAdmin() %}
+    <li class="nav-item">
+        <a class="nav-link bg-body-secondary" href="/admin/comments/deleted">{{ __('admin.comments_deleted') }}{% if deleted_count|default(0) > 0 %} <span class="badge text-bg-secondary ms-1">{{ deleted_count }}</span>{% endif %}</a>
+    </li>
+    {% endif %}
 </ul>
 
 {% if comments %}
@@ -33,7 +38,7 @@
                         </div>
                         <div class="text-nowrap">
                             <span class="badge {{ c.status == 'approved' ? 'text-bg-success' : (c.status == 'spam' ? 'text-bg-danger' : 'text-bg-warning') }}">{{ c.status|e('html') }}</span>
-                            <span class="text-secondary small ms-2">{{ c.created_at|date('d.m.Y H:i') }}</span>
+                            <span class="text-secondary small ms-2">{{ c.created_at|date_locale('short_time') }}</span>
                         </div>
                     </div>
                     <div class="pre-line mb-2">{{ c.content|e('html') }}</div>

@@ -1,4 +1,4 @@
-{% extends 'layout.twig' %}
+{% extends 'auth/layout.twig' %}
 
 {% block content %}
 <div class="row">
@@ -30,7 +30,7 @@
                             <img class="rounded-circle" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" style="object-fit: cover;">
                         {% else %}
                             <span class="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center" style="width: 72px; height: 72px;">
-                                <i class="bi bi-person" aria-hidden="true"></i>
+                                <svg class="icon" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1c-3 0-5 1.6-5 3.6V14h10v-1.4C13 10.6 11 9 8 9z"/></svg>
                             </span>
                         {% endif %}
                         <form method="post" action="/account/avatar" enctype="multipart/form-data" class="mb-0">
@@ -108,7 +108,7 @@
                     <dl class="row mb-0">
                         <dt class="col-sm-4">{{ __('auth.role') }}</dt><dd class="col-sm-8">{{ user.role|e('html') }}</dd>
                         {% if user.created_at %}
-                            <dt class="col-sm-4">{{ __('auth.registered_at') }}</dt><dd class="col-sm-8">{{ user.created_at|date('d.m.Y') }}</dd>
+                            <dt class="col-sm-4">{{ __('auth.registered_at') }}</dt><dd class="col-sm-8">{{ user.created_at|date_locale('short') }}</dd>
                         {% endif %}
                     </dl>
                 </div>
@@ -121,7 +121,7 @@
                 <button type="submit" class="btn btn-outline-secondary">{{ __('auth.logout') }}</button>
             </form>
         {% else %}
-            <div class="alert alert-secondary">{{ __('auth.not_logged_in')|raw }}</div>
+            <div class="alert alert-secondary">{{ __('auth.not_logged_in') }} <a href="/login" class="alert-link">{{ __('nav.login') }}</a></div>
         {% endif %}
     </div>
 </div>

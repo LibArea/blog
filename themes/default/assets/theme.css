@@ -3,13 +3,14 @@
    ───────────────────────────────────────────────────────────── */
 
 :root {
-    --m-accent-base: #4f46e5;
+    --m-accent-base: var(--theme-accent, #4f46e5);
+    /* Дизайн-токены темы перекрывают значения по умолчанию. */
     --m-accent: var(--m-accent-base);
-    --m-width: 720px;
-    --m-text: #111827;
-    --m-muted: #6b7280;
-    --m-border: #e5e7eb;
-    --m-bg: #ffffff;
+    --m-width: var(--theme-width, 720px);
+    --m-text: var(--theme-text, #111827);
+    --m-muted: var(--theme-muted, #6b7280);
+    --m-border: var(--theme-border, #e5e7eb);
+    --m-bg: var(--theme-bg, #ffffff);
 }
 
 [data-bs-theme="dark"] {
@@ -329,10 +330,12 @@ html { scroll-behavior: smooth; }
 .m-pager a:hover { text-decoration: underline; }
 
 /* ── Содержимое статьи ── */
-.m-content { margin-top: 28px; }
+.m-content { margin-top: 28px; overflow-wrap: break-word; }
 
 .m-content > * + * { margin-top: 1.15em; }
 
+.m-content h2,
+.m-content h3 { text-wrap: balance; }
 
 .m-content h2 {
     font-size: 1.5rem;
@@ -463,6 +466,15 @@ html { scroll-behavior: smooth; }
     margin-left: 18px;
     padding-left: 14px;
     border-left: 1px solid var(--m-border);
+}
+
+/* Глубже третьего уровня ветки отступ не растёт. */
+.m-comment-children-flat,
+.m-comment-children-flat .m-comment-children,
+.m-comment-children-flat .m-comment-children-flat {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
 }
 
 .m-comment { margin-bottom: 20px; }
@@ -888,10 +900,31 @@ html { scroll-behavior: smooth; }
 }
 
 .m-related-title { font-size: 1.1rem; margin: 0 0 12px; }
-.m-related ul { list-style: none; margin: 0; padding: 0; }
-.m-related li { padding: 6px 0; }
-.m-related a { color: var(--m-text); text-decoration: none; }
-.m-related a:hover { color: var(--m-accent); }
+.m-related-list { list-style: none; margin: 0; padding: 0; }
+.m-related-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px;
+    gap: 16px;
+    padding: 14px 0;
+    align-items: start;
+}
+.m-related-item + .m-related-item { border-top: 1px solid var(--m-border); }
+.m-related-item--text { grid-template-columns: minmax(0, 1fr); }
+.m-related-body { min-width: 0; }
+.m-related-link { display: block; font-weight: 600; margin-bottom: 4px; color: var(--m-text); text-decoration: none; }
+.m-related-link:hover { color: var(--m-accent); }
+.m-related-excerpt { margin: 0 0 6px; color: var(--m-muted); font-size: 15px; }
+.m-related-meta { color: var(--m-muted); font-size: 13px; }
+.m-related-thumb {
+    display: block;
+    overflow: hidden;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--m-text) 6%, transparent);
+}
+.m-related-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+@media (max-width: 640px) {
+    .m-related-item { grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+}
 
 /* ── Превью черновика ── */
 .m-preview-note {
@@ -962,23 +995,38 @@ html { scroll-behavior: smooth; }
 .m-gallery:not(.m-gallery-grid) .m-gallery-item img { border-radius: 10px; }
 
 .m-comment-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; margin-right: 8px; vertical-align: middle; }
+.m-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--m-accent) 14%, transparent);
+    color: var(--m-accent);
+    font-weight: 600;
+    font-size: 13px;
+    flex: 0 0 auto;
+}
 
 /* Формы входа: карточка по центру, без растягивания на всю ширину. */
 .auth-card { max-width: 560px; margin-left: auto; margin-right: auto; }
 .auth-card-wide { max-width: 680px; margin-left: auto; margin-right: auto; }
 
 /* ── Реакции ── */
-.m-reactions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
-.m-reaction { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+/* Реакции к записи — крупные, чтобы их было видно. */
+.m-reactions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.m-reaction { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
               border: 1px solid var(--m-border); border-radius: 999px; background: transparent;
-              color: var(--m-muted); font-size: 13.5px; line-height: 1.4; cursor: pointer; }
-.m-reaction:hover { border-color: var(--m-accent); color: var(--m-text); }
+              color: var(--m-text); font-size: 15px; line-height: 1.3; cursor: pointer;
+              transition: border-color .15s ease, background-color .15s ease, transform .1s ease; }
+.m-reaction:hover { border-color: var(--m-accent); background: color-mix(in srgb, var(--m-accent) 6%, transparent); }
+.m-reaction:active { transform: scale(.97); }
 .m-reaction.is-active { border-color: var(--m-accent); color: var(--m-accent); }
-.m-reaction-emoji { font-size: 15px; line-height: 1; }
-.m-reaction-count { font-variant-numeric: tabular-nums; }
-.m-comment .m-reactions { margin-top: 6px; gap: 6px; }
-.m-comment .m-reaction { padding: 2px 8px; font-size: 12.5px; }
+.m-reaction-emoji { font-size: 19px; line-height: 1; }
+.m-reaction-count { font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* В комментариях — компактная плашка с обводкой. */
+.m-comment .m-reactions { margin-top: 0; gap: 8px; }
+.m-comment .m-reaction { padding: 3px 9px; font-size: 12.5px; gap: 5px; }
+.m-comment .m-reaction-emoji { font-size: 14px; }
 /* Метка «Закреплено» у записи. */
 .m-pinned {
     display: inline-block;
@@ -989,4 +1037,68 @@ html { scroll-behavior: smooth; }
     color: #dc2626;
 }
 
-.m-pinned i { vertical-align: 0; }
+.m-pinned .icon { vertical-align: 0; }
+
+/* ---- Действия с комментарием: реакции, правка, удаление ---- */
+/* Реакции и кнопки — одной строкой под текстом. */
+.m-comment-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.m-comment-foot .m-reactions { margin: 0; gap: 6px; }
+.m-comment-foot .m-comment-actions { margin-top: 0; }
+
+.m-comment-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.m-comment-action-form { display: inline-flex; align-items: center; margin: 0; line-height: 1; }
+
+.m-comment-action {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--m-muted);
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.m-comment-action:hover { color: var(--m-accent); }
+.m-comment-action-danger:hover { color: #dc2626; }
+
+.m-comment-edited {
+    display: inline;
+    margin: 0;
+    font-size: 12px;
+    color: var(--m-muted);
+    font-style: italic;
+}
+
+.m-comment-edit { margin-top: 8px; }
+.m-comment-edit textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--m-border);
+    border-radius: 6px;
+    background: var(--m-bg);
+    color: var(--m-text);
+    font: inherit;
+    font-size: 15px;
+    resize: vertical;
+}
+
+.m-comment-edit-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 6px;
+}

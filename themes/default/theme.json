@@ -15,5 +15,14 @@
         "categories",
         "auth",
         "errors"
-    ]
+    ],
+    "tokens": {
+        "accent": "#4f46e5",
+        "bg": "#ffffff",
+        "text": "#111827",
+        "muted": "#6b7280",
+        "border": "#e5e7eb",
+        "radius": "4px",
+        "font": "Georgia, \"Times New Roman\", serif"
+    }
 }

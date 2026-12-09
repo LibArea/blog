@@ -1,36 +1,5 @@
 {% extends 'layout.twig' %}
 
-{% macro comment(c, can_reply, reactions) %}
-<li class="m-comment">
-    <div class="m-comment-head">
-        {% if c.avatar_path %}<img class="m-comment-avatar" src="{{ image_path(c.avatar_path, 96) }}" alt="" width="32" height="32" loading="lazy">{% endif %}
-        <span class="m-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
-        <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
-        {% if can_reply %}
-            <button type="button" class="m-reply"
-                    data-reply-to="{{ c.id }}"
-                    data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __('comment.reply') }}</button>
-        {% endif %}
-    </div>
-    <div class="m-comment-body">{{ c.content|e('html') }}</div>
-    {% if reactions.enabled and c.status == 'approved' %}
-        {% include 'blog/parts/reactions.twig' with {
-            'reactions_type': 'comment',
-            'reactions_id': c.id,
-            'reactions_counts': c.reaction_counts|default({}),
-            'reactions_actor': c.reaction_actor|default(null),
-            'reactions_kinds': reactions.kinds,
-            'reactions_enabled': true
-        } only %}
-    {% endif %}
-    {% if c.children is not empty %}
-        <ul class="m-comment-children">
-            {% for child in c.children %}{{ _self.comment(child, can_reply, reactions) }}{% endfor %}
-        </ul>
-    {% endif %}
-</li>
-{% endmacro %}
-
 {% block content %}
 <article class="m-article">
     <a href="/" class="m-back">{{ __('post.back_to_all') }}</a>
@@ -42,16 +11,17 @@
     <h1 class="m-title">{{ post_title|default(post.title)|e('html') }}</h1>
 
     <div class="m-meta">
-        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m.Y') }}</time>{% endif %}
+        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
         {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
         {% if post.author_name %} · {{ post.author_name|e('html') }}{% endif %}
         <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
     </div>
 
     {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
-        <img class="m-cover"
+        {% set coverSize = image_size(post.cover_path, 1024) %}<img class="m-cover"
              src="{{ image_path(post.cover_path, 1024) }}"
              {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 800px) 100vw, 720px"{% endif %}
+             {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
              alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
     {% endif %}
 
@@ -88,108 +58,33 @@
     {% endif %}
 </article>
 
+
+
+{% include 'blog/parts/comments.twig' %}
+
 {% if related is defined and related is not empty %}
     <section class="m-related">
         <h2 class="m-related-title">{{ __('post.related') }}</h2>
-        <ul>
+        <ul class="m-related-list">
             {% for item in related %}
-                <li>
-                    <a href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
-                    {% if item.published_at %}<span class="m-list-meta"> · {{ item.published_at|date('d.m.Y') }}</span>{% endif %}
+                <li class="m-related-item{{ item.cover_image ? '' : ' m-related-item--text' }}">
+                    <div class="m-related-body">
+                        <a class="m-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
+                        {% if item.card_excerpt %}<p class="m-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
+                        <span class="m-related-meta">
+                            {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
+                            {% if item.reading %} · {{ __('post.reading', {count: item.reading}) }}{% endif %}
+                        </span>
+                    </div>
+                    {% if item.cover_image %}
+                        <a class="m-related-thumb" href="/{{ item.slug }}" tabindex="-1" aria-hidden="true">
+                            {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
+                        </a>
+                    {% endif %}
                 </li>
             {% endfor %}
         </ul>
     </section>
-{% endif %}
-
-{% if not (preview_mode is defined and preview_mode) %}
-<section id="comments" class="m-comments">
-    <h2 class="m-comments-title">{{ __('comment.title') }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
-
-    {% if get_flash('comment_success') %}
-        <div class="m-alert m-alert-ok">{{ get_flash('comment_success')|e('html') }}</div>
-    {% endif %}
-    {% if get_flash('comment_error') %}
-        <div class="m-alert m-alert-error">{{ get_flash('comment_error')|e('html') }}</div>
-    {% endif %}
-
-    {% if comments is not empty %}
-        <ul class="m-comment-list">
-            {% if comments_flat %}
-                {% for c in comments %}
-                    <li class="m-comment">
-                        <div class="m-comment-head">
-                            <span class="m-comment-author">{{ (c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')))|e('html') }}</span>
-                            <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date('d.m.Y H:i') }}</time>
-                        </div>
-                        <div class="m-comment-body">{{ c.content|e('html') }}</div>
-                        {% if comments_reactions|default(false) and c.status == 'approved' %}
-                            {% include 'blog/parts/reactions.twig' with {
-                                'reactions_type': 'comment',
-                                'reactions_id': c.id,
-                                'reactions_counts': c.reaction_counts|default({}),
-                                'reactions_actor': c.reaction_actor|default(null),
-                                'reactions_kinds': reaction_kinds|default(['like']),
-                                'reactions_enabled': true
-                            } only %}
-                        {% endif %}
-                    </li>
-                {% endfor %}
-            {% else %}
-                {% for c in comments %}{{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': reaction_kinds|default(['like'])}) }}{% endfor %}
-            {% endif %}
-        </ul>
-    {% else %}
-        <p class="m-empty">{{ __('comment.empty_min') }}</p>
-    {% endif %}
-
-    {% if comments_closed is defined and comments_closed %}
-        <p class="m-note">{{ __('comment.closed') }}</p>
-    {% elseif comments_enabled is defined and not comments_enabled %}
-        <p class="m-note">{{ __('comment.disabled') }}</p>
-    {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
-        <p class="m-note">{{ __('comment.login_required_min') }}</p>
-    {% else %}
-        <form method="post" action="/comment" class="m-form">
-            <input type="hidden" name="csrf" value="" data-csrf="cookie">
-            <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
-            <input type="hidden" name="parent_id" id="comment-parent" value="">
-
-            <div id="comment-reply-note" class="m-note d-none">
-                {{ __('comment.reply_to') }} <b id="comment-reply-author"></b>
-                <button type="button" class="m-reply" id="comment-reply-cancel">{{ __('comment.cancel') }}</button>
-            </div>
-
-            {% if not auth.check() %}
-                <div class="m-form-row">
-                    <label>{{ __('comment.name') }}
-                        <input type="text" name="author_name" required maxlength="100">
-                    </label>
-                    <label>{{ __('comment.email') }}
-                        <input type="email" name="author_email" required>
-                    </label>
-                </div>
-            {% else %}
-                <p class="m-note">{{ __('comment.logged_in_as', {user: auth.user().username|default(__('nav.user'))}) }}</p>
-            {% endif %}
-
-            <label>{{ __('comment.message') }}
-                <textarea name="content" rows="4" required maxlength="5000"></textarea>
-            </label>
-
-            <div class="hp-field" aria-hidden="true">
-                <label for="website">Website</label>
-                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
-            </div>
-
-            {% if not auth.check() %}
-                {{ captcha_widget('comment') }}
-            {% endif %}
-
-            <button type="submit" class="m-button">{{ __('comment.submit') }}</button>
-        </form>
-    {% endif %}
-</section>
 {% endif %}
 {% endblock %}
 

@@ -28,6 +28,8 @@ final class Settings extends Model
         'comments.min_length' => '3',
         'comments.mode' => 'threaded',
         'comments.max_depth' => '3',
+        'reactions.posts_mode' => 'off',
+        'reactions.comments_mode' => 'off',
         'reactions.posts' => '0',
         'reactions.comments' => '0',
         'reactions.mode' => 'likes',

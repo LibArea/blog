@@ -171,7 +171,8 @@
 
 .j-card {
     display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
+    /* Превью справа: текст занимает широкую колонку слева. */
+    grid-template-columns: minmax(0, 1fr) 200px;
     gap: 20px;
     padding: 22px 0;
     border-bottom: var(--j-rule);
@@ -189,6 +190,8 @@
 
 .j-card-thumb {
     display: block;
+    grid-column: 2;
+    grid-row: 1;
     border-radius: 3px;
     overflow: hidden;
     background: color-mix(in srgb, var(--m-border) 40%, transparent);
@@ -200,6 +203,12 @@
     height: auto;
     aspect-ratio: 3 / 2;
     object-fit: cover;
+}
+
+.j-card-body {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
 }
 
 .j-card-meta {
@@ -369,6 +378,31 @@
 .j-toc-l4 { padding-left: 24px; }
 
 .j-related { margin-top: 44px; padding-top: 10px; border-top: 2px solid var(--m-text); }
+.j-related-list { list-style: none; margin: 0; padding: 0; }
+.j-related-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px;
+    gap: 16px;
+    padding: 14px 0;
+    align-items: start;
+}
+.j-related-item + .j-related-item { border-top: 1px solid var(--m-border); }
+.j-related-item--text { grid-template-columns: minmax(0, 1fr); }
+.j-related-body { min-width: 0; }
+.j-related-link { display: block; font-family: var(--j-serif); font-size: 1.12rem; line-height: 1.25; margin-bottom: 4px; color: var(--m-text); text-decoration: none; }
+.j-related-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.j-related-excerpt { margin: 0 0 6px; color: var(--m-muted); font-size: 14px; }
+.j-related-meta { color: var(--m-muted); font-size: 12.5px; }
+.j-related-thumb {
+    display: block;
+    overflow: hidden;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--m-border) 40%, transparent);
+}
+.j-related-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+@media (max-width: 640px) {
+    .j-related-item { grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; }
+}
 
 /* ── Архив ── */
 .j-chips {
@@ -455,7 +489,7 @@
 
 @media (max-width: 640px) {
     .j-card {
-        grid-template-columns: 112px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) 112px;
         gap: 14px;
         padding: 18px 0;
     }
@@ -530,4 +564,4 @@
     color: #dc2626;
 }
 
-.j-pinned i { vertical-align: 0; }
+.j-pinned .icon { vertical-align: 0; }

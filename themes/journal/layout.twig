@@ -46,13 +46,12 @@
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
 
-    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
     {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
     {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('journal.css') }}">
-    <style>:root { --m-accent-base: {{ accent|e('html') }}; }</style>
+    <style>:root { --m-accent-base: {{ accent|e('html') }};{% for name, value in theme_tokens() %} --theme-{{ name }}: {{ value|e('html') }};{% endfor %} }</style>
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
@@ -76,6 +75,7 @@
     </script>
 </head>
 <body class="m-body j-body">
+<a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
 
 {% if setting('design.show_progress', '1') == '1' %}
     <div class="m-progress" aria-hidden="true"><span id="reading-progress"></span></div>
@@ -86,12 +86,12 @@
         <a href="/" class="j-brand">{{ site_name|e('html') }}</a>
         <div class="j-header-side">
             <a href="/search" class="m-icon-link" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
-                <i class="bi bi-search" aria-hidden="true"></i>
+                {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
-            <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}"><i class="bi bi-circle-half" aria-hidden="true"></i></button>
+            <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
             <span class="m-header-auth">
                 {% if auth.check() %}
-                    <a href="{{ auth.isAdmin() ? '/admin' : '/account' }}">{{ auth.isAdmin() ? __('nav.admin') : __('nav.cabinet') }}</a>
+                    <a href="/account">{{ auth.user().username|default(__('nav.cabinet'))|e('html') }}</a>{% if auth.isAdmin() %} <a href="/admin">{{ __('nav.admin') }}</a>{% elseif auth.isModerator() %} <a href="/admin/comments">{{ __('nav.moderation') }}</a>{% endif %}
                     <form method="post" action="/logout" class="m-nav-form">
                         <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                         <button type="submit">{{ __('nav.logout') }}</button>
@@ -106,7 +106,7 @@
 
 {% block layout %}
 <div class="j-wrap j-shell{% if hide_sidebar|default(false) %} j-shell-single{% endif %}">
-    <main class="j-main">
+    <main class="j-main" id="content">
         {% block content %}{% endblock %}
     </main>
     {% block sidebar %}
@@ -128,7 +128,7 @@
                 {% if items is not empty %}
                     {% for item in items %}
                         {% if item.url != '/search' %}
-                            <a href="{{ item.url|e('html') }}"
+                            <a href="{{ item.url|e('html') }}"{% if item.url == current_path() %} aria-current="page"{% endif %}
                                {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
                         {% endif %}
                     {% endfor %}
@@ -149,10 +149,12 @@
     {{ do_action('footer.end') }}
 </footer>
 
-{% if setting('reactions.posts') == '1' or setting('reactions.comments') == '1' %}
+{% if reactions_on() %}
     <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
-<script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
 {% endif %}
+{# Подтверждения и правка комментариев нужны и без реакций. #}
+<script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
+<script src="{{ asset('js/comments.js') }}?v={{ asset_version('js/comments.js') }}"></script>
 
 {% block scripts %}{% endblock %}
 </body>

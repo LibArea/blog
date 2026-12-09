@@ -1,7 +1,7 @@
 ﻿{% extends 'layout.twig' %}
 
 {% block content %}
-<a href="/categories" class="h-back">← все блоги</a>
+<a href="/categories" class="h-back">{{ __('categories.all') }}</a>
 <div class="h-page-title">{{ title|e('html') }}</div>
 {% if category.description %}<p class="h-lead">{{ category.description|e('html') }}</p>{% endif %}
 
@@ -9,9 +9,9 @@
 
 {% if pager.last_page > 1 %}
     <nav class="h-pager">
-        {% if pager.page > 1 %}<a href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">← новые</a>{% endif %}
+        {% if pager.page > 1 %}<a href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
         <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-        {% if pager.page < pager.last_page %}<a href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">старые →</a>{% endif %}
+        {% if pager.page < pager.last_page %}<a href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
     </nav>
 {% endif %}
 {% endblock %}

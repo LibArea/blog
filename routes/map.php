@@ -8,6 +8,7 @@ use App\Controllers\Admin\MediaController;
 use App\Controllers\Admin\CommentController;
 use App\Controllers\Admin\RevisionController;
 use App\Controllers\Admin\SettingsController;
+use App\Controllers\Admin\ThemeController;
 use App\Controllers\Admin\SystemController;
 use App\Controllers\Admin\UserController;
 use App\Controllers\Admin\MenuController;use App\Controllers\AuthController;
@@ -56,6 +57,8 @@ Route::get('/categories', null)->controller(BlogController::class, 'categories')
 Route::get('/category/{slug}', null)->controller(BlogController::class, 'category');
 Route::get('/tag/{slug}', null)->controller(BlogController::class, 'tag');
 Route::post('/comment', null)->controller(BlogController::class, 'storeComment')->name('comment.store');
+Route::post('/comment/{id}/edit', null)->controller(BlogController::class, 'updateComment')->name('comment.edit');
+Route::post('/comment/{id}/delete', null)->controller(BlogController::class, 'deleteComment')->name('comment.delete');
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle');
 
 // Аутентификация.
@@ -94,9 +97,7 @@ Route::toGroup()
     Route::post('/posts/{id}/delete', null)->controller(PostController::class, 'destroy');
     Route::get('/posts/{id}/markdown', null)->controller(PostController::class, 'exportMarkdown');
 
-    Route::get('/trash', null)->controller(PostController::class, 'trash');
-    Route::post('/trash/{id}/restore', null)->controller(PostController::class, 'restorePost');
-    Route::post('/trash/{id}/delete', null)->controller(PostController::class, 'forceDeletePost');
+    Route::post('/posts/{id}/restore', null)->controller(PostController::class, 'restorePost');
 
     Route::get('/plugins', null)->controller(PluginListController::class, 'plugins');
     Route::post('/plugins/activate', null)->controller(PluginListController::class, 'activatePlugin');
@@ -106,6 +107,8 @@ Route::toGroup()
     Route::post('/plugins/{slug}', null)->controller(PluginAdminController::class, 'save');
 
     Route::get('/comments', null)->controller(CommentController::class, 'comments');
+    Route::get('/comments/deleted', null)->controller(CommentController::class, 'commentsDeleted');
+    Route::post('/comments/restore', null)->controller(CommentController::class, 'commentRestore');
     Route::post('/comments/status', null)->controller(CommentController::class, 'commentStatus');
     Route::post('/comments/update', null)->controller(CommentController::class, 'commentUpdate');
     Route::post('/comments/delete', null)->controller(CommentController::class, 'commentDelete');
@@ -144,6 +147,11 @@ Route::toGroup()
 
     Route::get('/audit', null)->controller(SystemController::class, 'audit');
     Route::get('/theme-preview/{slug}', null)->controller(SystemController::class, 'themePreview');
+    Route::get('/themes', null)->controller(ThemeController::class, 'themes');
+    Route::post('/themes/activate', null)->controller(ThemeController::class, 'activate');
+    Route::post('/themes/design', null)->controller(ThemeController::class, 'saveDesign');
+    Route::post('/themes/install', null)->controller(ThemeController::class, 'install');
+    Route::post('/themes/delete', null)->controller(ThemeController::class, 'delete');
     Route::get('/pages', null)->controller(PageController::class, 'pagesList');
     Route::get('/pages/create', null)->controller(PageController::class, 'pageCreate');
     Route::post('/pages', null)->controller(PageController::class, 'pageStore');

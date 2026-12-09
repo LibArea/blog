@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Comments;
+
+use App\Models\User;
+
+/**
+ * Кто что может делать с комментарием.
+ *
+ * Правила:
+ *  - гость (без аккаунта) не правит и не удаляет свои комментарии;
+ *  - автор-пользователь правит и удаляет свои 15 минут с момента публикации;
+ *  - модератор и администратор правят и удаляют любые комментарии всегда;
+ *  - удалённый комментарий не редактируется и повторно не удаляется.
+ */
+final class CommentPolicy
+{
+    /** Сколько минут автор может править свой комментарий. */
+    public const EDIT_MINUTES = 15;
+
+    /** @param array<string, mixed>|null $viewer текущий пользователь или null для гостя */
+    public function __construct(private readonly ?array $viewer)
+    {
+    }
+
+    /** Модератор или администратор. */
+    public function canModerate(): bool
+    {
+        return $this->viewer !== null && User::isModerator($this->viewer);
+    }
+
+    /** Администратор. */
+    public function isAdmin(): bool
+    {
+        return $this->viewer !== null && User::isAdmin($this->viewer);
+    }
+
+    /**
+     * Автор комментария.
+     *
+     * @param array<string, mixed> $comment
+     */
+    public function isAuthor(array $comment): bool
+    {
+        if ($this->viewer === null || empty($comment['user_id'])) {
+            return false;
+        }
+
+        return (int) $comment['user_id'] === (int) ($this->viewer['id'] ?? 0);
+    }
+
+    /**
+     * Можно ли изменить текст.
+     *
+     * @param array<string, mixed> $comment
+     */
+    public function canEdit(array $comment): bool
+    {
+        if ($this->isDeleted($comment)) {
+            return false;
+        }
+
+        if ($this->canModerate()) {
+            return true;
+        }
+
+        return $this->isAuthor($comment) && $this->withinEditWindow($comment);
+    }
+
+    /**
+     * Можно ли удалить комментарий (без учёта ответов).
+     *
+     * @param array<string, mixed> $comment
+     */
+    public function canDelete(array $comment): bool
+    {
+        if ($this->isDeleted($comment)) {
+            return false;
+        }
+
+        if ($this->canModerate()) {
+            return true;
+        }
+
+        return $this->isAuthor($comment) && $this->withinEditWindow($comment);
+    }
+
+    /**
+     * Автор не может удалить комментарий, на который уже ответили:
+     * ответы остались бы без родителя. Модераторам это не мешает.
+     *
+     * @param array<string, mixed> $comment
+     * @param array<int, array<string, mixed>> $allComments плоский список комментариев поста
+     */
+    public function authorDeleteBlockedByReplies(array $comment, array $allComments): bool
+    {
+        if ($this->canModerate()) {
+            return false;
+        }
+
+        $id = (int) ($comment['id'] ?? 0);
+        foreach ($allComments as $row) {
+            if ((int) ($row['parent_id'] ?? 0) === $id && !$this->isDeleted($row)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $comment
+     */
+    private function withinEditWindow(array $comment): bool
+    {
+        $created = (string) ($comment['created_at'] ?? '');
+        if ($created === '') {
+            return false;
+        }
+
+        $time = strtotime($created);
+        if ($time === false) {
+            return false;
+        }
+
+        return time() <= $time + self::EDIT_MINUTES * 60;
+    }
+
+    /**
+     * @param array<string, mixed> $comment
+     */
+    private function isDeleted(array $comment): bool
+    {
+        return !empty($comment['deleted_at']);
+    }
+}

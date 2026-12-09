@@ -40,6 +40,6 @@
         </div>
     </div>
 {% else %}
-    <div class="alert alert-info">{{ __('admin.tax_none', {base: base})|raw }}</div>
+    <div class="alert alert-info">{{ __('admin.tax_none') }} <a href="{{ base|e('html') }}/create" class="alert-link">{{ __('admin.create_one') }}</a>.</div>
 {% endif %}
 {% endblock %}

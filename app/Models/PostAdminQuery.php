@@ -137,6 +137,7 @@ final class PostAdminQuery
             'published' => (int) ($row['published'] ?? 0),
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
+            'deleted' => self::countTrashed(),
         ];
     }
 

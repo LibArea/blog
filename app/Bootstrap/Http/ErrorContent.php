@@ -12,7 +12,7 @@ use JsonException;
  * Управление контентом возвращаемых HTTP-ошибок.
  *
  * Для обычных (HTML) запросов страница ошибки рендерится из темы
- * (`themes/{active}/errors/http.twig`). Если по какой-то причине шаблонизатор
+ * (`themes/default/errors/http.twig`; тема этот шаблон не переопределяет). Если по какой-то причине шаблонизатор
  * недоступен, отдаётся встроенный минимальный HTML (fallback), чтобы ошибка
  * никогда не превращалась в необработанное исключение.
  */
@@ -93,9 +93,9 @@ readonly final class ErrorContent
             . '<meta name="robots" content="noindex, noarchive">'
             . '<title>' . $code . '. ' . $message . '</title></head>'
             . '<body style="font-family:sans-serif;text-align:center;padding:12vh 20px;">'
-            . '<div style="font-size:5rem;font-weight:700;color:#b3541e;line-height:1;">' . $code . '</div>'
+            . '<div style="font-size:5rem;font-weight:700;color:#334155;line-height:1;">' . $code . '</div>'
             . '<div style="font-size:1.4rem;margin:.4em 0 1.2em;">' . $message . '</div>'
-            . '<a href="/" style="color:#b3541e;">← ' . htmlspecialchars(\App\Services\I18n\TranslatorService::instance()->t('error.back_home'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</a>'
+            . '<a href="/" style="color:#334155;">← ' . htmlspecialchars(\App\Services\I18n\TranslatorService::instance()->t('error.back_home'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</a>'
             . '</body></html>';
     }
 }

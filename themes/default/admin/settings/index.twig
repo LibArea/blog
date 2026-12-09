@@ -8,7 +8,6 @@
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'design' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=design">{{ __('settings.tab_design') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
@@ -54,100 +53,6 @@
                     <input class="form-check-input" type="checkbox" id="registration_enabled" name="registration_enabled"
                            value="1" {{ values['site.registration_enabled'] == '1' ? 'checked' : '' }}>
                     <label class="form-check-label" for="registration_enabled">{{ __('settings.registration_enabled') }}</label>
-                </div>
-
-            {% elseif tab == 'design' %}
-                <div class="mb-3">
-                    <div class="form-label">{{ __('settings.theme') }}</div>
-                    <div class="theme-grid">
-                        {% for slug, t in themes %}
-                            <label class="theme-card">
-                                <input type="radio" name="theme" value="{{ slug|e('html') }}"
-                                       class="theme-card-input" {{ slug == activeTheme ? 'checked' : '' }}>
-                                <span class="theme-card-media">
-                                    <img src="{{ t.preview ? '/admin/theme-preview/' ~ slug : asset('images/theme-placeholder.svg') }}"
-                                         alt="{{ t.name|e('html') }}" loading="lazy">
-                                </span>
-                                <span class="theme-card-body">
-                                    <span class="theme-card-name">{{ t.name|e('html') }}</span>
-                                    {% if t.version %}<span class="theme-card-version">v{{ t.version|e('html') }}</span>{% endif %}
-                                    {% if t.description %}<span class="theme-card-desc">{{ t.description|e('html') }}</span>{% endif %}
-                                </span>
-                            </label>
-                        {% endfor %}
-                    </div>
-                    <div class="form-text">
-                        {{ __('settings.theme_hint') }}
-                        {% if themes is empty %}{{ __('settings.theme_missing') }}{% endif %}
-                    </div>
-                </div>
-
-                <hr class="my-4">
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label" for="design_accent">{{ __('settings.accent_color') }}</label>
-                        <input type="color" id="design_accent" name="design_accent" class="form-control form-control-color"
-                               value="{{ values['design.accent']|e('html') }}">
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="design_font">{{ __('settings.header_font') }}</label>
-                        <select id="design_font" name="design_font" class="form-select">
-                            <option value="serif" {{ values['design.font'] == 'serif' ? 'selected' : '' }}>{{ __('settings.font_serif') }}</option>
-                            <option value="sans" {{ values['design.font'] == 'sans' ? 'selected' : '' }}>{{ __('settings.font_sans') }}</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="design_width">{{ __('settings.column_width') }}</label>
-                        <select id="design_width" name="design_width" class="form-select">
-                            <option value="narrow" {{ values['design.width'] == 'narrow' ? 'selected' : '' }}>{{ __('settings.width_narrow') }}</option>
-                            <option value="normal" {{ values['design.width'] == 'normal' ? 'selected' : '' }}>{{ __('settings.width_normal') }}</option>
-                            <option value="wide" {{ values['design.width'] == 'wide' ? 'selected' : '' }}>{{ __('settings.width_wide') }}</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="design_show_cover" name="design_show_cover"
-                           value="1" {{ values['design.show_cover'] == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label" for="design_show_cover">{{ __('settings.show_cover') }}</label>
-                </div>
-                <div class="form-check mb-3">
-                    <input class="form-check-input" type="checkbox" id="design_show_progress" name="design_show_progress"
-                           value="1" {{ values['design.show_progress'] == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label" for="design_show_progress">{{ __('settings.show_progress') }}</label>
-                </div>
-
-                <hr class="my-4">
-
-                <h3 class="h6 text-uppercase text-secondary mb-3">{{ __('settings.header_main') }}</h3>
-
-                <div class="mb-3">
-                    <label class="form-label" for="design_header">{{ __('settings.header_variant') }}</label>
-                    <select id="design_header" name="design_header" class="form-select">
-                        <option value="split" {{ values['design.header'] == 'split' ? 'selected' : '' }}>{{ __('settings.header_split') }}</option>
-                        <option value="centered" {{ values['design.header'] == 'centered' ? 'selected' : '' }}>{{ __('settings.header_centered') }}</option>
-                        <option value="bare" {{ values['design.header'] == 'bare' ? 'selected' : '' }}>{{ __('settings.header_bare') }}</option>
-                    </select>
-                    <div class="form-text">{{ __('settings.header_menu_hint')|raw }}</div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label" for="design_greeting">{{ __('settings.greeting') }}</label>
-                    <textarea id="design_greeting" name="design_greeting" class="form-control" rows="3" maxlength="600"
-                              placeholder="{{ __('settings.greeting_placeholder') }}">{{ values['design.greeting']|e('html') }}</textarea>
-                    <div class="form-text">{{ __('settings.greeting_hint') }}</div>
-                </div>
-
-                <div class="form-check mb-3">
-                    <input class="form-check-input" type="checkbox" id="design_show_masthead" name="design_show_masthead"
-                           value="1" {{ values['design.show_masthead'] == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label" for="design_show_masthead">{{ __('settings.show_masthead') }}</label>
-                    <div class="form-text">{{ __('settings.show_masthead_hint') }}</div>
-                </div>
-
-                <div class="form-text mb-3">
-                    {{ __('settings.design_theme_hint') }}
                 </div>
 
             {% elseif tab == 'comments' %}
@@ -211,7 +116,7 @@
                     <label class="form-label" for="seo_title_template">{{ __('settings.seo_title_template') }}</label>
                     <input type="text" id="seo_title_template" name="seo_title_template" class="form-control"
                            maxlength="120" value="{{ values['seo.title_template']|e('html') }}">
-                    <div class="form-text">{{ __('settings.seo_title_template_hint')|raw }}</div>
+                    <div class="form-text">{{ __('settings.seo_title_template_hint') }}</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="seo_og_image">{{ __('settings.seo_og_image') }}</label>
@@ -287,25 +192,25 @@
             {% elseif tab == 'reactions' %}
                 <p class="text-secondary small">{{ __('settings.reactions_hint') }}</p>
 
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="reactions_posts" name="reactions_posts"
-                           value="1" {{ values['reactions.posts'] == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label" for="reactions_posts">{{ __('settings.reactions_posts') }}</label>
-                </div>
-                <div class="form-check mb-3">
-                    <input class="form-check-input" type="checkbox" id="reactions_comments" name="reactions_comments"
-                           value="1" {{ values['reactions.comments'] == '1' ? 'checked' : '' }}>
-                    <label class="form-check-label" for="reactions_comments">{{ __('settings.reactions_comments') }}</label>
+                <div class="mb-3">
+                    <label class="form-label" for="reactions_posts_mode">{{ __('settings.reactions_posts') }}</label>
+                    <select id="reactions_posts_mode" name="reactions_posts_mode" class="form-select">
+                        <option value="off" {{ values['reactions.posts_mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.reactions_mode_off') }}</option>
+                        <option value="likes" {{ values['reactions.posts_mode'] == 'likes' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
+                        <option value="reactions" {{ values['reactions.posts_mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
+                    </select>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label" for="reactions_mode">{{ __('settings.reactions_mode') }}</label>
-                    <select id="reactions_mode" name="reactions_mode" class="form-select">
-                        <option value="likes" {{ values['reactions.mode'] != 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
-                        <option value="reactions" {{ values['reactions.mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
+                    <label class="form-label" for="reactions_comments_mode">{{ __('settings.reactions_comments') }}</label>
+                    <select id="reactions_comments_mode" name="reactions_comments_mode" class="form-select">
+                        <option value="off" {{ values['reactions.comments_mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.reactions_mode_off') }}</option>
+                        <option value="likes" {{ values['reactions.comments_mode'] == 'likes' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
+                        <option value="reactions" {{ values['reactions.comments_mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
                     </select>
-                    <div class="form-text">{{ __('settings.reactions_mode_hint') }}</div>
                 </div>
+
+                <p class="form-text">{{ __('settings.reactions_mode_hint') }}</p>
 
                 <fieldset class="border rounded p-3 mb-3">
                     <legend class="float-none w-auto px-2 fs-6">{{ __('settings.reactions_kinds') }}</legend>
@@ -412,12 +317,12 @@
                            value="1" {{ values['service.demo'] == '1' ? 'checked' : '' }}>
                     <label class="form-check-label" for="demo">{{ __('settings.demo_mode') }}</label>
                     <div class="form-text">
-                        {{ __('settings.demo_mode_hint')|raw }}
+                        {{ __('settings.demo_mode_hint') }}
                     </div>
                 </div>
                 <div class="alert alert-secondary mb-0">
                     <div class="fw-semibold mb-1">{{ __('settings.backups_title') }}</div>
-                    <div class="small">{{ __('settings.backups_hint')|raw }}</div>
+                    <div class="small">{{ __('settings.backups_hint') }}</div>
                 </div>
             {% endif %}
 

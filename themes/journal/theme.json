@@ -13,5 +13,15 @@
         "category",
         "tag",
         "categories"
-    ]
+    ],
+    "tokens": {
+        "accent": "#b3541e",
+        "bg": "#ffffff",
+        "text": "#1c1b18",
+        "muted": "#6b6660",
+        "border": "#e3ddd3",
+        "radius": "3px",
+        "font": "Georgia, \"PT Serif\", \"Times New Roman\", serif",
+        "width": "1080px"
+    }
 }

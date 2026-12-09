@@ -13,6 +13,7 @@ use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Csrf;
 use App\Services\Reactions\ActorKey;
+use App\Services\Reactions\ReactionSettings;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
 
@@ -47,7 +48,7 @@ final class ReactionController extends Controller
             $this->fail('reaction.not_found', 404, $headers);
         }
 
-        $mode = Settings::value('reactions.mode') === 'reactions' ? 'reactions' : 'likes';
+        $mode = ReactionSettings::mode($type);
         $allowed = self::allowedKinds($mode);
 
         if ($mode === 'likes') {
@@ -88,11 +89,7 @@ final class ReactionController extends Controller
     /** Включены ли реакции для цели. */
     public static function enabledFor(string $type): bool
     {
-        return match ($type) {
-            'post' => Settings::flag('reactions.posts'),
-            'comment' => Settings::flag('reactions.comments'),
-            default => false,
-        };
+        return in_array($type, Reaction::TYPES, true) && ReactionSettings::enabled($type);
     }
 
     /**
@@ -102,14 +99,7 @@ final class ReactionController extends Controller
      */
     public static function allowedKinds(string $mode): array
     {
-        if ($mode !== 'reactions') {
-            return ['like'];
-        }
-
-        $configured = array_filter(array_map('trim', explode(',', Settings::value('reactions.kinds'))));
-        $kinds = array_values(array_intersect(Reaction::KINDS, $configured));
-
-        return $kinds === [] ? ['like'] : $kinds;
+        return ReactionSettings::kindsForMode($mode, (string) Settings::get('reactions.kinds', 'like'));
     }
 
     private function targetExists(string $type, int $targetId): bool

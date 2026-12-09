@@ -1,0 +1,64 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.comments_title') }}</h1>
+
+<ul class="nav nav-pills flex-wrap gap-1 mb-3">
+    <li class="nav-item">
+        <a class="nav-link bg-body-secondary" href="/admin/comments">{{ __('admin.comments_all') }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link bg-body-secondary" href="/admin/comments?status=pending">{{ __('admin.comments_pending', {count: counts.pending|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link bg-body-secondary" href="/admin/comments?status=approved">{{ __('admin.comments_approved', {count: counts.approved|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link bg-body-secondary" href="/admin/comments?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active" href="/admin/comments/deleted">{{ __('admin.comments_deleted') }}{% if total > 0 %} <span class="badge text-bg-light text-dark ms-1">{{ total }}</span>{% endif %}</a>
+    </li>
+</ul>
+
+{% if comments %}
+    <div class="d-flex flex-column gap-2">
+        {% for c in comments %}
+            <div class="card border-start border-3 border-secondary">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <strong>{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}</strong>
+                            {% if c.author_email %}<span class="text-secondary small ms-2">{{ c.author_email|e('html') }}</span>{% endif %}
+                            <span class="text-secondary small ms-2">→
+                                {% if c.post_slug %}<a href="/{{ c.post_slug }}" target="_blank" class="link-secondary">{{ c.post_title|e('html') }}</a>{% else %}{{ __('admin.comment_post_deleted') }}{% endif %}
+                            </span>
+                        </div>
+                        <div class="text-nowrap text-secondary small">
+                            {{ __('admin.comment_deleted_at') }}: {{ c.deleted_at|date_locale('short_time') }}
+                        </div>
+                    </div>
+                    <div class="pre-line mb-2">{{ c.content|e('html') }}</div>
+                    <form method="post" action="/admin/comments/restore" class="d-inline">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                        <input type="hidden" name="id" value="{{ c.id }}">
+                        <button type="submit" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('admin.comment_restore') }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if total > 50 %}
+        <nav class="d-flex gap-2 mt-3">
+            {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="/admin/comments/deleted?page={{ page - 1 }}">←</a>{% endif %}
+            <span class="text-secondary small align-self-center">{{ page }}</span>
+            {% if page * 50 < total %}<a class="btn btn-sm btn-outline-secondary" href="/admin/comments/deleted?page={{ page + 1 }}">→</a>{% endif %}
+        </nav>
+    {% endif %}
+{% else %}
+    <p class="text-secondary">{{ __('admin.comments_deleted_empty') }}</p>
+{% endif %}
+{% endblock %}

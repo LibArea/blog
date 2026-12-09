@@ -146,6 +146,9 @@ Settings → Comments:
 - **Mode**: threaded (default) or flat — a single list without nesting.
 - **Maximum depth** (1–5, default 3): a reply deeper than the limit is attached to the last allowed
   level instead of being dropped or creating a sixth level.
+- **Pre-moderation** applies to guests only: their comments wait for approval. Comments from
+  signed-in users (author, administrator included) appear immediately — the account itself
+  can be blocked.
 - **Guests** can comment on the post itself only. The “Reply” button is shown to signed-in users only,
   and the server still rejects a `parent_id` coming from a guest — the form cannot be bypassed.
 - In flat mode `parent_id` is ignored: all messages form a single list.
@@ -155,6 +158,10 @@ checkbox in the publishing card. Existing comments stay visible, the form is rep
 a “Comments are closed” notice, and the server rejects the POST even if the form is bypassed.
 Closed posts are marked with a badge in `/admin`.
 
+Comment deletion is soft: the row stays in the database with `deleted_at` and appears
+under the “Deleted” tab (administrators only) where it can be restored. Replies by other
+users are preserved and moved one level up.
+
 The reply target is placed into the hidden `#comment-parent` field by `theme.js` (no inline JS,
 to stay CSP-clean), and a “Replying to …” notice with a cancel button appears next to the form.
 
@@ -162,10 +169,10 @@ to stay CSP-clean), and a “Replying to …” notice with a cancel button appe
 
 Settings → Reactions:
 
-- **Posts** and **comments** are enabled separately; both are off by default.
-- **Mode**: “likes” — a single button, or “reactions” — a choice of allowed emoji
-  (like, heart, fire, laugh by default).
-- **Allowed kinds** apply in reactions mode; each visitor has one reaction per target:
+- **Posts** and **comments** each have their own mode: “Off”, “Likes” (one button) or
+  “Reactions” (emoji picker). Both are off by default and configured independently.
+- **Allowed kinds** apply in reactions mode (like, heart, fire, laugh by default);
+  each visitor has one reaction per target:
   clicking again removes it, another kind replaces it.
 - **Guests** can react when allowed; when disabled, a guest click is rejected — sign-in is required.
 - Disabling hides the buttons but keeps existing reactions — they come back when enabled.
@@ -356,20 +363,13 @@ To build your own theme, copy `themes/default` to `themes/name` and change `them
 and the styles. Templates missing from your theme (admin, auth, errors) are inherited
 from `themes/default`.
 
-### Overriding the admin panel and service pages
+### Service pages are not themeable
 
-By default the admin panel, login and error pages come from `themes/default`. Any theme can replace
-a template by placing a file with the same path:
-
-```
-themes/mytheme/admin/layout.twig          — admin shell
-themes/mytheme/admin/posts/index.twig     — post list
-themes/mytheme/auth/login.twig            — login page
-themes/mytheme/errors/http.twig           — error page
-```
-
-Lookup order: active theme → `themes/default`. Engine files are never edited and user copies
-survive updates. If a theme has no such file, the base one is used.
+The public part is looked up in the active theme, then in `themes/default`. Templates under
+`admin/*`, `auth/*`, `errors/*` and `maintenance.twig` always come from `themes/default`, even
+if a theme ships files with the same paths: a broken theme must not break sign-in or site
+management. The rule lives in `App\Services\Themes\ThemeTemplatePolicy`, applied by
+`ThemeLoader`.
 
 For small tweaks there is no need to copy templates: the admin exposes `admin.head`, `admin.footer`,
 `admin.post_edit.toolbar`, `admin.plugins.card_actions` and `admin.dashboard.after` hooks used by
@@ -378,12 +378,18 @@ plugins (see [docs/plugins.md](docs/plugins.md)).
 The data model is described in [docs/database.md](docs/database.md): tables, relations,
 the `content_json` format and examples of inserting posts from a script.
 
+Themes are covered in [docs/themes.md](docs/themes.md): manifest, template lookup chain,
+page variables, shared components (reactions, comments with edit and delete) and the
+permission table.
+
 ## Posts: search, filters, bulk actions
 
 The `/admin` list supports:
 
 - search by title, slug and excerpt;
-- status tabs with counters: all / published / drafts;
+- status tabs with counters: all / published / scheduled / drafts / deleted;
+- the “Deleted” tab lists softly deleted posts with the deletion date and a “Restore”
+  button — there is no separate trash page;
 - bulk actions via checkboxes: “Publish”, “Move to drafts”, “Move to trash”
   (up to 200 posts per action, every action is written to the audit log).
 

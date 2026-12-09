@@ -27,9 +27,12 @@ final class ViewFinder
         $active = $themes->active();
         $default = $themes->path('default');
 
-        // Активная тема — основной источник; базовая тема — fallback.
-        $paths = [$themes->path($active)];
-        if ($active !== 'default' && is_dir($default)) {
+        // Цепочка наследования: тема → родитель → … → базовая.
+        $paths = [];
+        foreach ($themes->chain($active) as $slug) {
+            $paths[] = $themes->path($slug);
+        }
+        if ($paths === [] && is_dir($default)) {
             $paths[] = $default;
         }
 
@@ -40,16 +43,27 @@ final class ViewFinder
             $paths[] = $resourcesViews;
         }
 
-        $loader = new FilesystemLoader($paths);
+        // Основной набор путей: активная тема, затем базовая.
+        $themed = new FilesystemLoader($paths);
+
+        // Служебные шаблоны (админка, вход, ошибки) всегда из базовой темы.
+        $basePaths = is_dir($default) ? [$default] : [];
+        if (is_dir($resourcesViews)) {
+            $basePaths[] = $resourcesViews;
+        }
+        $base = new FilesystemLoader($basePaths);
 
         // Шаблоны плагинов: каждый плагин — свой namespace `@plugin-{slug}`,
         // чтобы плагин мог отдать свою форму настроек, не трогая тему.
         foreach (BaseContainer::instance()->plugins()->all() as $slug => $manifest) {
             $dir = (string) ($manifest['dir'] ?? '');
             if ($dir !== '' && is_dir($dir)) {
-                $loader->addPath($dir, 'plugin-' . $slug);
+                $themed->addPath($dir, 'plugin-' . $slug);
+                $base->addPath($dir, 'plugin-' . $slug);
             }
         }
+
+        $loader = new ThemeLoader($themed, $base);
 
         // Кэш компилированных шаблонов — storage/cache/twig
         $cacheDir = dirname(__DIR__, 3) . '/storage/cache/twig';
@@ -61,7 +75,8 @@ final class ViewFinder
             // В production шаблоны не проверяются на изменения: каждый рендер
             // иначе делает filemtime по всей цепочке шаблонов.
             'auto_reload' => $debug,
-            'strict_variables' => false,
+            // В разработке строгий режим: опечатка в имени переменной сразу видна.
+            'strict_variables' => $debug,
         ]);
 
         // Глобальные функции тем: setting(), config(), app_name(), asset(), auth...

@@ -321,3 +321,6 @@
     line-height: 1;
     font-size: 14px;
 }
+
+/* Переход к блоку «Вид сайта» не прячется под закреплённой шапкой. */
+#design { scroll-margin-top: 72px; }

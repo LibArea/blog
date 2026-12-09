@@ -46,7 +46,7 @@
         <code class="d-block text-break mb-3">{{ cron_url }}</code>
         <p class="small text-secondary mb-0">
             {% if cron_last %}
-                {{ __('status.cron_last', {date: cron_last|date('d.m.Y H:i')}) }}
+                {{ __('status.cron_last', {date: cron_last|date_locale('short_time')}) }}
             {% else %}
                 {{ __('status.cron_never') }}
             {% endif %}
@@ -71,7 +71,7 @@
                     <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                         <div>
                             <div class="fw-semibold small">{{ b.name|e('html') }}</div>
-                            <div class="small text-secondary">{{ b.time|date('d.m.Y H:i') }} · {{ (b.size / 1024)|round }} КБ</div>
+                            <div class="small text-secondary">{{ b.time|date_locale('short_time') }} · {{ (b.size / 1024)|round }} КБ</div>
                         </div>
                         <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm">
                             <i class="bi bi-download"></i>
