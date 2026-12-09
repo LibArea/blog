@@ -12,7 +12,7 @@
                 {% endif %}
                 <div class="j-card-body">
                     <div class="j-card-meta">
-                        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short') }}</time>{% endif %}
+                        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at, true) }}</time>{% endif %}
                         {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
                         {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="j-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}
                     </div>

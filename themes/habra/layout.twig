@@ -92,12 +92,13 @@
 </div>
 
 
-<div class="h-wrap {{ post is defined and post ? 'h-wrap--single' : '' }}">
+{% set is_single = (post is defined and post) or (hide_sidebar is defined and hide_sidebar) %}
+<div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}">
     <main class="h-main" id="content">
         {% block content %}{% endblock %}
     </main>
 
-    {% if not (post is defined and post) %}
+    {% if not is_single %}
     <aside class="h-side">
         <div class="h-box h-comments-side">
             <div class="h-box-title">{{ __('home.latest_comments') }} <span class="h-caret">↓</span></div>

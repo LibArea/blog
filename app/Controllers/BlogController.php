@@ -8,26 +8,27 @@ use App\Models\Comment;
 use App\Models\Post;
 use App\Models\Settings;
 use App\Models\Taxonomy;
-use App\Services\Auth\AuthService;
-use App\Services\Comments\CommentActions;
-use App\Services\Comments\CommentPolicy;
-use App\Services\Comments\CommentService;
-use App\Services\Security\Audit;
-use App\Services\Security\Csrf;
-use App\Services\Cache\PageCache;
-use App\Services\EditorJsRenderer;
-use App\Services\Reactions\ActorKey;
-use App\Services\Reactions\ReactionSettings;
-use App\Services\I18n\TranslatorService;
-use Hleb\Base\Controller;
-use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Models\Reaction;
 use App\Models\PostQuery;
 use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
+use App\Services\Auth\AuthService;
+use App\Services\Cache\PageCache;
+use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentPolicy;
+use App\Services\Comments\CommentService;
+use App\Services\EditorJsRenderer;
+use App\Services\I18n\TranslatorService;
+use App\Services\Reactions\ActorKey;
+use App\Services\Reactions\ReactionSettings;
+use App\Services\Security\Csrf;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
 
 /**
  * Публичная часть блога: один пост, поиск, архив, категории, теги.
@@ -382,8 +383,43 @@ return $this->container->viewFinder()->render('blog/post', [
         return ($slug !== '' ? '/' . ltrim($slug, '/') : '/') . '#comment-' . (int) ($comment['id'] ?? 0);
     }
 
+/**
+     * Публичная страница автора: /author/{username}.
+     *
+     * Показывает опубликованные посты автора. Если автор скрыл страницу
+     * (show_author_page = 0) или её нет — 404.
+     */
+    public function author(string $username): string
+    {
+        $author = UserQuery::findByUsername($username);
+
+        if ($author === null || !User::showAuthorPage($author)) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $offset = ($page - 1) * $perPage;
+
+        $posts = PostContent::decorate(PostQuery::latestByAuthor((int) $author['id'], $perPage, $offset));
+        $total = PostQuery::countByAuthor((int) $author['id']);
+
+        return $this->container->viewFinder()->render('blog/author', [
+            'hide_sidebar' => true,
+            'title' => (string) ($author['username'] ?? ''),
+            'author' => $author,
+            'posts' => $posts,
+            'avatar_path' => UserQuery::avatarPath((int) $author['id']),
+            'pager' => [
+                'page' => $page,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+                'total' => $total,
+            ],
+        ]);
+    }
+
     /**
-     * Страница поиска.
+     * Поиск: страница поиска.
      */
     public function search(): string
     {

@@ -63,6 +63,55 @@ final class DateFormatter
         };
     }
 
+    /**
+     * Относительное время «в стиле Хабра».
+     *
+     * - сегодня   → «сегодня в 10:11»
+     * - вчера    → «вчера в 10:11»
+     * - иначе    → обычная локализованная дата (без времени у older-дат)
+     *
+     * @return array{label: string, absolute: string}|null
+     */
+    public static function relative(mixed $value, string $locale = 'ru', bool $withTime = true): ?array
+    {
+        $date = self::toDate($value);
+        if ($date === null) {
+            return null;
+        }
+
+        $now = new DateTimeImmutable();
+        $today = $now->setTime(0, 0);
+        $thatDay = $date->setTime(0, 0);
+
+        $days = (int) ($today->diff($thatDay)->format('%r%a'));
+
+        $time = $date->format('H:i');
+
+        if ($days === 0) {
+            return [
+                'label' => $locale === 'en'
+                    ? ($withTime ? 'Today at ' . $time : 'Today')
+                    : ($withTime ? 'сегодня в ' . $time : 'сегодня'),
+                'absolute' => $date->format('d.m.Y H:i'),
+            ];
+        }
+
+        if ($days === -1) {
+            return [
+                'label' => $locale === 'en'
+                    ? ($withTime ? 'Yesterday at ' . $time : 'Yesterday')
+                    : ($withTime ? 'вчера в ' . $time : 'вчера'),
+                'absolute' => $date->format('d.m.Y H:i'),
+            ];
+        }
+
+        // Старые даты — обычная дата (день месяц год), сегодня/вчера остаются «относительными».
+        return [
+            'label' => self::format($date, 'short', $locale),
+            'absolute' => $date->format('d.m.Y H:i'),
+        ];
+    }
+
     private static function toDate(mixed $value): ?DateTimeImmutable
     {
         if ($value instanceof DateTimeInterface) {

@@ -261,6 +261,15 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                     \App\Services\I18n\TranslatorService::instance()->locale()
                 );
             }),
+            new TwigFunction('date_relative', static function (mixed $value, bool $withTime = true): string {
+                $result = \App\Services\I18n\DateFormatter::relative(
+                    $value,
+                    \App\Services\I18n\TranslatorService::instance()->locale(),
+                    $withTime
+                );
+
+                return $result['label'] ?? '';
+            }),
             new TwigFunction('reactions_on', static function (): bool {
                 try {
                     return \App\Services\Reactions\ReactionSettings::enabled('post')

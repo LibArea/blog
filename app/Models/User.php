@@ -234,6 +234,21 @@ final class User extends Model
         );
     }
 
+    /** Показывает ли пользователь свою публичную страницу автора. */
+    public static function showAuthorPage(array $user): bool
+    {
+        return (int) ($user['show_author_page'] ?? 1) === 1;
+    }
+
+    /** Задать видимость публичной страницы автора. */
+    public static function setShowAuthorPage(int $id, bool $show): void
+    {
+        DB::run(
+            "UPDATE `" . self::TABLE . "` SET `show_author_page` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$show ? 1 : 0, $id]
+        );
+    }
+
     /** Отметить успешный вход. */
     public static function touchLogin(int $id, ?string $ip = null): void
     {

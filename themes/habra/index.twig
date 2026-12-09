@@ -11,6 +11,10 @@
 {% if posts %}
     {% for post in posts %}
         <article class="h-post" id="post_{{ post.id }}">
+		    <div class="h-post-date">
+			    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at) }}</time>{% endif %}
+           </div>
+		
             <h2 class="h-post-title">
                 {% if post.category_name %}
                     <a class="h-post-cat" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
@@ -43,14 +47,14 @@
             {% endif %}
 
             <div class="h-infopanel">
-                <div class="h-post-published">
-                    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short_time') }}</time>{% endif %}
-                </div>
                 {% if post.author_name %}
-                    <span class="h-post-author">{{ post.author_name|e('html') }}</span>
+                    <a class="h-post-author" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>
                 {% endif %}
+				
+				<span class="h-post-like">{% if post.reactions_count is defined and post.reactions_count > 0 %}{% include 'blog/parts/icon.twig' with {name: 'like'} only %}<span class="h-post-like-count">{{ post.reactions_count }}</span>{% endif %}</span>
+				
                 {% if post.comments_count is defined and post.comments_count > 0 %}
-                    <a class="h-post-comments" href="/{{ post.slug }}#comments" title="{{ __('comment.title') }}">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</a>
+                    <a class="h-post-comments" href="/{{ post.slug }}#comments" title="{{ __('comment.title') }}">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} <span class="h-post-like-count">{{ post.comments_count }}</span></a>
                 {% endif %}
             </div>
         </article>

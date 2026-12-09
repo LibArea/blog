@@ -1,0 +1,38 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="h-article">
+    <div class="h-author-card">
+        {% if avatar_path %}
+            {% set avatarSize = image_size(avatar_path, 96) %}<img class="h-author-avatar"
+                 src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" loading="lazy" decoding="async">
+        {% else %}
+            <span class="h-author-avatar h-avatar-fallback" aria-hidden="true">{{ author.username|slice(0, 1)|upper }}</span>
+        {% endif %}
+        <div>
+            <h1 class="h-author-name">{{ author.username|e('html') }}</h1>
+            {% if author.created_at %}
+                <p class="h-author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
+            {% endif %}
+            {% if author.role %}
+                <p class="h-author-role">{{ __('role.' ~ author.role) }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if pager.total > 0 %}
+        <h2 class="h-author-posts-title">{{ __('author.posts_count', {count: pager.total}) }}</h2>
+        {% include 'blog/parts/list.twig' with {posts: posts} %}
+    {% else %}
+        <p class="h-empty">{{ __('author.no_posts') }}</p>
+    {% endif %}
+
+    {% if pager.last_page > 1 %}
+        <nav class="h-pager">
+            {% if pager.page > 1 %}<a href="/author/{{ author.username }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+            {% if pager.page < pager.last_page %}<a href="/author/{{ author.username }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+        </nav>
+    {% endif %}
+</div>
+{% endblock %}

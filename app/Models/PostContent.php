@@ -218,6 +218,7 @@ final class PostContent
         $categories = Taxonomy::categoryForPosts($ids);
         $tags = Taxonomy::tagsForPosts($ids);
         $comments = Comment::countApprovedForPosts($ids);
+        $reactions = \App\Models\Reaction::countsForTargets('post', $ids);
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
@@ -235,6 +236,7 @@ final class PostContent
             $post['card_excerpt'] = self::cardExcerpt($post);
             $post['tags'] = $tags[(int) $post['id']] ?? [];
             $post['comments_count'] = $comments[(int) $post['id']] ?? 0;
+            $post['reactions_count'] = array_sum($reactions[(int) $post['id']] ?? []);
         }
         unset($post);
 

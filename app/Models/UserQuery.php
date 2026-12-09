@@ -40,6 +40,19 @@ final class UserQuery extends Model
         return $row === false ? null : $row;
     }
 
+    /** Найти активного пользователя по нику.
+     * @return array<string, mixed>|null */
+    public static function findByUsername(string $username): ?array
+    {
+        $row = DB::run(
+            "SELECT * FROM `" . self::TABLE . "`
+             WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$username]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
     /** Путь к аватару пользователя (или null). */
     public static function avatarPath(int $userId): ?string
     {

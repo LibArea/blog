@@ -60,7 +60,7 @@
     <div class="h-post-meta">
         {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
         {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}" class="h-meta-cat">{{ post.category_name|lower|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · {{ post.author_name|e('html') }}{% endif %}
+        {% if post.author_name %} · <a href="/author/{{ post.author_name|e('html') }}" class="h-meta-author">{{ post.author_name|e('html') }}</a>{% endif %}
         <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
     </div>
 
@@ -203,7 +203,7 @@
                         <a class="h-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
                         {% if item.card_excerpt %}<p class="h-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
                         <span class="h-related-meta">
-                            {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
+                            {% if item.published_at %}{{ date_relative(item.published_at) }}{% endif %}
                             {% if item.reading %} · {{ __('post.reading', {count: item.reading}) }}{% endif %}
                         </span>
                     </div>

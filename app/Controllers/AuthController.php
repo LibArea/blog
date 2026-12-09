@@ -275,6 +275,7 @@ final class AuthController extends Controller
         $user = $auth->user();
 
         return $this->container->viewFinder()->render('auth/account', [
+            'hide_sidebar' => true,
             'title' => $this->t('auth.title.account'),
             'user' => $user,
             'email_verified' => User::isEmailVerified($user),
@@ -282,7 +283,31 @@ final class AuthController extends Controller
             'csrf' => Csrf::token(),
             'totp_enabled' => User::totpEnabled($user),
             'totp_available' => in_array(User::role($user), $this->allowedTotpRoles(), true),
+            'show_author_page' => User::showAuthorPage($user),
         ]);
+    }
+
+    /**
+     * Сохранить видимость страницы автора (POST).
+     */
+    public function authorPageUpdate(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        $auth = $this->service();
+        $user = $auth->check() ? $auth->user() : null;
+        if ($user === null) {
+            Redirect::to('/login');
+        }
+
+        $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
+        User::setShowAuthorPage((int) $user['id'], $show);
+        Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
+        Session::setFlash('account_success', $this->t('auth.author_page_saved'));
+
+        Redirect::to('/account');
     }
 
     /**
@@ -516,6 +541,7 @@ final class AuthController extends Controller
         $total = Comment::countForUser((int) $user['id']);
 
         return $this->container->viewFinder()->render('auth/comments', [
+            'hide_sidebar' => true,
             'title' => $this->t('auth.comments_title'),
             'user' => $user,
             'comments' => Comment::forUser((int) $user['id'], $limit, $offset),

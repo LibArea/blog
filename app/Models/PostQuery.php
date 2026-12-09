@@ -26,6 +26,38 @@ final class PostQuery
         )->fetchColumn();
     }
 
+    /** Число опубликованных постов автора. */
+    public static function countByAuthor(int $authorId): int
+    {
+        return (int) DB::run(
+            "SELECT COUNT(*) FROM `posts`
+             WHERE `type` = 'post' AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL AND `author_id` = ?",
+            [$authorId]
+        )->fetchColumn();
+    }
+
+    /**
+     * Опубликованные посты автора, последние сверху.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function latestByAuthor(int $authorId, int $limit, int $offset = 0): array
+    {
+        $rows = DB::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL AND p.`author_id` = ?
+             ORDER BY p.`published_at` DESC
+             LIMIT ? OFFSET ?",
+            [$authorId, $limit, $offset]
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public static function latestPublished(int $limit, int $offset = 0): array
     {
