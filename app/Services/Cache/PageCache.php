@@ -63,8 +63,11 @@ final class PageCache
     {
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
         $locale = TranslatorService::instance()->locale();
+        // Хост в ключе: canonical/og/ссылки строятся от HTTP_HOST, поэтому
+        // ответ, сгенерированный для чужого Host, не должен отдаваться другим.
+        $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
 
-        return sha1($locale . '|' . $uri);
+        return sha1($locale . '|' . $host . '|' . $uri);
     }
 
     /**

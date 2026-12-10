@@ -83,7 +83,15 @@ final class AuthService extends Container
     {
         $user = UserQuery::findByEmail($email);
 
-        if ($user === null || !User::verifyPassword($user, $password)) {
+        if ($user === null) {
+            // Тратим столько же времени, сколько на реальную проверку:
+            // иначе по скорости ответа видно, существует ли адрес.
+            User::fakePasswordCheck($password);
+
+            return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
+        }
+
+        if (!User::verifyPassword($user, $password)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
 
@@ -132,7 +140,42 @@ final class AuthService extends Container
      */
     public function allowedRoles(): array
     {
-        return array_values(array_filter(array_map('trim', explode(',', (string) \App\Models\Settings::value('auth.totp_allowed_roles')))));
+        return $this->rolesFromSetting('auth.totp_allowed_roles');
+    }
+
+    /**
+     * Роли, для которых 2FA рекомендована (напоминание в профиле).
+     *
+     * Это не блокировка входа: пользователь сам решает, включать ли 2FA.
+     *
+     * @return array<int, string>
+     */
+    public function requiredRoles(): array
+    {
+        return $this->rolesFromSetting('auth.totp_required_roles');
+    }
+
+    /**
+     * Стоит ли показать пользователю напоминание включить 2FA.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function totpRecommended(array $user): bool
+    {
+        if (User::totpEnabled($user)) {
+            return false;
+        }
+
+        return in_array(User::role($user), $this->requiredRoles(), true);
+    }
+
+    /** @return array<int, string> */
+    private function rolesFromSetting(string $key): array
+    {
+        return array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) \App\Models\Settings::value($key))
+        )));
     }
 
     /**

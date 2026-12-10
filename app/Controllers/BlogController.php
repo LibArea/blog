@@ -398,11 +398,12 @@ return $this->container->viewFinder()->render('blog/post', [
         }
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $total = PostQuery::countByAuthor((int) $author['id']);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min($lastPage, max(1, $this->request()->get('page')?->asPositiveInt() ?? 1));
         $offset = ($page - 1) * $perPage;
 
         $posts = PostContent::decorate(PostQuery::latestByAuthor((int) $author['id'], $perPage, $offset));
-        $total = PostQuery::countByAuthor((int) $author['id']);
 
         return $this->container->viewFinder()->render('blog/author', [
             'hide_sidebar' => true,
@@ -412,7 +413,7 @@ return $this->container->viewFinder()->render('blog/post', [
             'avatar_path' => UserQuery::avatarPath((int) $author['id']),
             'pager' => [
                 'page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
+                'last_page' => $lastPage,
                 'total' => $total,
             ],
         ]);

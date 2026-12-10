@@ -75,7 +75,7 @@ final class WebmentionService
             if (!$this->pageLinksTo($html, $target)) {
                 return ['status' => 400, 'error' => 'webmention.no_link'];
             }
-            $meta = $this->extractMeta($html, $target);
+            $meta = $this->extractMeta($html, $source, $target);
         }
 
         // 6. Модерация: вкл — pending, выкл — сразу approved.
@@ -110,10 +110,14 @@ final class WebmentionService
         }
 
         $scheme = strtolower((string) $parts['scheme']);
+        $host = strtolower((string) $parts['host']);
         $path = (string) ($parts['path'] ?? '');
         $query = isset($parts['query']) && $parts['query'] !== '' ? '?' . (string) $parts['query'] : '';
 
-        return $scheme . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($path !== '' ? $path : '/') . $query;
+        $url = $scheme . '://' . $host . (isset($parts['port']) ? ':' . $parts['port'] : '') . ($path !== '' ? $path : '/') . $query;
+
+        // Колонки source/target — varchar(500).
+        return mb_strlen($url) <= 500 ? $url : '';
     }
 
     /** Найти опубликованный пост по URL target.
@@ -134,23 +138,220 @@ final class WebmentionService
         return PostQuery::findBySlug($slug);
     }
 
-    /** Загрузить HTML страницы с таймаутом. */
+    /** Максимальный размер скачиваемой страницы. */
+    private const MAX_BYTES = 300000;
+
+    /** Сколько редиректов проходим (каждый проверяется на SSRF). */
+    private const MAX_REDIRECTS = 3;
+
+    /** Разрешённые порты: webmention живёт на обычном веб-порту. */
+    private const ALLOWED_PORTS = [80, 443];
+
+    /**
+     * Загрузить HTML страницы с таймаутом.
+     *
+     * Каждый переход (включая редиректы) проверяется на SSRF: только
+     * http/https, общедоступный хост, порт 80/443. TLS-сертификат проверяется.
+     */
     public function fetch(string $url): string
+    {
+        $current = $url;
+
+        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+            if (!self::isFetchableUrl($current)) {
+                return '';
+            }
+
+            [$body, $location] = $this->request($current);
+
+            if ($location === null) {
+                return $this->looksLikeHtml($body) ? $body : '';
+            }
+
+            $current = $this->resolveAgainst($current, $location);
+        }
+
+        return '';
+    }
+
+    /**
+     * Можно ли безопасно запрашивать этот адрес (защита от SSRF).
+     */
+    public static function isFetchableUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        $host = (string) ($parts['host'] ?? '');
+        if ($host === '') {
+            return false;
+        }
+
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+        if (!in_array($port, self::ALLOWED_PORTS, true)) {
+            return false;
+        }
+
+        return self::isPublicHost($host);
+    }
+
+    /** Один HTTP-запрос без автоматических редиректов.
+     *
+     * @return array{0:string,1:?string} тело и Location (или null)
+     */
+    private function request(string $url): array
     {
         $ctx = stream_context_create([
             'http' => [
                 'method' => 'GET',
                 'timeout' => 8,
-                'follow_location' => 1,
-                'max_redirects' => 3,
-                'header' => "User-Agent: Blog-Webmention/0.1\r\nAccept: text/html\r\n",
+                'follow_location' => 0,
+                'max_redirects' => 0,
+                'ignore_errors' => true,
+                'header' => "User-Agent: Blog-Webmention/0.1\r\nAccept: text/html,application/xhtml+xml\r\n",
             ],
-            'ssl' => ['verify_peer' => false, 'verify_peer_name' => false],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
         ]);
 
-        $content = @file_get_contents($url, false, $ctx);
+        $handle = @fopen($url, 'rb', false, $ctx);
+        if ($handle === false) {
+            return ['', null];
+        }
 
-        return is_string($content) ? mb_substr($content, 0, 300000) : '';
+        $body = (string) stream_get_contents($handle, self::MAX_BYTES);
+        $headers = $http_response_header;
+        fclose($handle);
+
+        $status = 0;
+        $location = null;
+
+        foreach ($headers as $index => $line) {
+            if ($index === 0 && preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m) === 1) {
+                $status = (int) $m[1];
+                continue;
+            }
+            if (stripos($line, 'Location:') === 0) {
+                $location = trim(substr($line, 9));
+            }
+        }
+
+        if ($status >= 300 && $status < 400 && $location !== null && $location !== '') {
+            return ['', $location];
+        }
+
+        // 4xx/5xx — источник недостоверен.
+        if ($status >= 400) {
+            return ['', null];
+        }
+
+        return [$body, null];
+    }
+
+    /** Похоже ли на HTML (обрезаем бинарные ответы и JSON). */
+    private function looksLikeHtml(string $body): bool
+    {
+        $head = strtolower(substr($body, 0, 1024));
+
+        return $body !== ''
+            && !str_starts_with($head, '{"')
+            && !str_contains($head, "\x00");
+    }
+
+    /** Привести абсолютный адрес к нормальному виду относительно базового. */
+    private function resolveAgainst(string $base, string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $url) === 1) {
+            return $url;
+        }
+        if (str_starts_with($url, '//')) {
+            $scheme = (string) (parse_url($base, PHP_URL_SCHEME) ?: 'https');
+
+            return $scheme . ':' . $url;
+        }
+
+        $parts = (array) parse_url($base);
+
+        if (str_starts_with($url, '/')) {
+            return ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '')
+                . (isset($parts['port']) ? ':' . $parts['port'] : '') . $url;
+        }
+
+        $path = (string) ($parts['path'] ?? '/');
+        $dir = str_contains($path, '/') ? substr($path, 0, (int) strrpos($path, '/') + 1) : '/';
+
+        return ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '')
+            . (isset($parts['port']) ? ':' . $parts['port'] : '') . $dir . $url;
+    }
+
+    private static function isPublicHost(string $host): bool
+    {
+        $host = strtolower(trim($host, '[]'));
+
+        if ($host === ''
+            || $host === 'localhost'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.internal')
+            || str_ends_with($host, '.home.arpa')
+        ) {
+            return false;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return self::isPublicIp($host);
+        }
+
+        $resolved = @gethostbynamel($host);
+        if (!is_array($resolved) || $resolved === []) {
+            // IPv6-only/неизвестный хост: не рискуем.
+            return false;
+        }
+
+        foreach ($resolved as $ip) {
+            if (!self::isPublicIp($ip)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function isPublicIp(string $ip): bool
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+
+        if (str_contains($ip, ':')) {
+            $lower = strtolower($ip);
+
+            return !str_starts_with($lower, 'fc') && !str_starts_with($lower, 'fd') && !str_starts_with($lower, 'fe80');
+        }
+
+        $long = ip2long($ip);
+        if ($long === false) {
+            return false;
+        }
+
+        // Carrier-grade NAT 100.64.0.0/10.
+        return !($long >= ip2long('100.64.0.0') && $long <= ip2long('100.127.255.255'));
     }
 
     /** Содержит ли страница ссылку на target (без учёта якоря)? */
@@ -160,10 +361,16 @@ final class WebmentionService
         if ($needle === '') {
             return false;
         }
-        $stripped = preg_replace('/#.*$/', '', $needle) ?? $needle;
+        $stripped = (string) preg_replace('/#.*$/', '', $needle);
+        $path = (string) parse_url($stripped, PHP_URL_PATH);
 
-        return $stripped !== ''
-            && (str_contains($html, $needle) || str_contains($html, $stripped));
+        foreach (array_unique([$needle, $stripped, $path, htmlspecialchars($stripped, ENT_QUOTES)]) as $candidate) {
+            if ($candidate !== '' && str_contains($html, $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -171,7 +378,7 @@ final class WebmentionService
      *
      * @return array{type:string, author_name:?string, author_url:?string, content_text:?string}
      */
-    private function extractMeta(string $html, string $target): array
+    private function extractMeta(string $html, string $source, string $target): array
     {
         if (!class_exists(\DOMDocument::class)) {
             return ['type' => 'mention', 'author_name' => null, 'author_url' => null, 'content_text' => null];
@@ -192,17 +399,18 @@ final class WebmentionService
                 continue;
             }
             $href = trim((string) $a->getAttribute('href'));
-            if ($href !== '' && str_contains($target, $this->normalizeUrlOrRaw($href))) {
-                $rel = (string) $a->getAttribute('rel');
-                $type = match (true) {
-                    str_contains($rel, 'in-reply-to') => 'reply',
-                    str_contains($rel, 'u-like-of') => 'like',
-                    str_contains($rel, 'u-repost-of') => 'repost',
-                    str_contains($rel, 'u-bookmark-of') => 'bookmark',
-                    default => 'mention',
-                };
-                break;
+            if ($href === '' || !$this->hrefTargets($href, $source, $target)) {
+                continue;
             }
+            $rel = (string) $a->getAttribute('rel');
+            $type = match (true) {
+                str_contains($rel, 'in-reply-to') => 'reply',
+                str_contains($rel, 'u-like-of') => 'like',
+                str_contains($rel, 'u-repost-of') => 'repost',
+                str_contains($rel, 'u-bookmark-of') => 'bookmark',
+                default => 'mention',
+            };
+            break;
         }
 
         $authorName = $this->firstOf($xp, '//*[contains(@class,"p-name")][1]', '//h1[1]', '//h2[1]');
@@ -221,6 +429,29 @@ final class WebmentionService
         ];
     }
 
+    /** Ведёт ли href (абсолютный или относительный к source) на target. */
+    private function hrefTargets(string $href, string $source, string $target): bool
+    {
+        $absolute = $this->normalizeUrl($this->resolveAgainst($source, $href));
+        $wanted = $this->normalizeUrl($target);
+
+        if ($absolute === '' || $wanted === '') {
+            return false;
+        }
+
+        $a = (array) parse_url($absolute);
+        $b = (array) parse_url($wanted);
+
+        if (strcasecmp((string) ($a['host'] ?? ''), (string) ($b['host'] ?? '')) !== 0) {
+            return false;
+        }
+
+        $pathA = rtrim((string) ($a['path'] ?? '/'), '/');
+        $pathB = rtrim((string) ($b['path'] ?? '/'), '/');
+
+        return ($pathA === '' ? '/' : $pathA) === ($pathB === '' ? '/' : $pathB);
+    }
+
     private function firstOf(\DOMXPath $xp, string ...$queries): string
     {
         foreach ($queries as $q) {
@@ -231,10 +462,5 @@ final class WebmentionService
         }
 
         return '';
-    }
-
-    private function normalizeUrlOrRaw(string $href): string
-    {
-        return $this->normalizeUrl(preg_match('#^https?://#i', $href) ? $href : ('http://' . ltrim($href, '/')));
     }
 }

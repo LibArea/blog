@@ -196,8 +196,8 @@ final class EditorJsRenderer
                 $srcset = ImageProcessor::srcset($url);
                 $sizes = $stretched ? '(max-width: 767px) 100vw, 900px' : '(max-width: 767px) 100vw, 760px';
 
-                return '<figure class="' . implode(' ', $classes) . '"><img src="' . $src . '"'
-                    . ($srcset !== '' ? ' srcset="' . $srcset . '" sizes="' . $sizes . '"' : '')
+                return '<figure class="' . implode(' ', $classes) . '"><img src="' . $this->t($src) . '"'
+                    . ($srcset !== '' ? ' srcset="' . $this->t($srcset) . '" sizes="' . $this->t($sizes) . '"' : '')
                     . ' alt="' . $caption . '" loading="lazy" decoding="async">'
                     . ($caption !== '' ? '<figcaption>' . $caption . '</figcaption>' : '') . '</figure>';
 
@@ -226,8 +226,8 @@ final class EditorJsRenderer
                     $src = ImageProcessor::variantPath($image['url'], 640);
                     $srcset = ImageProcessor::srcset($image['url']);
 
-                    $html .= '<figure class="m-gallery-item"><img src="' . $src . '"'
-                        . ($srcset !== '' ? ' srcset="' . $srcset . '" sizes="(max-width: 767px) 100vw, 320px"' : '')
+                    $html .= '<figure class="m-gallery-item"><img src="' . $this->t($src) . '"'
+                        . ($srcset !== '' ? ' srcset="' . $this->t($srcset) . '" sizes="(max-width: 767px) 100vw, 320px"' : '')
                         . ' alt="' . $image['alt'] . '" loading="lazy" decoding="async">'
                         . ($image['alt'] !== '' ? '<figcaption>' . $image['alt'] . '</figcaption>' : '')
                         . '</figure>';

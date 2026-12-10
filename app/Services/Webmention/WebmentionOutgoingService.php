@@ -18,6 +18,9 @@ final class WebmentionOutgoingService
 {
     /** Разбирать очередь (вызывается из крона/обслуживания).
      *
+     * Для задач без найденного эндпоинта сначала выполняется обнаружение —
+     * сеть трогается только здесь, а не при сохранении поста.
+     *
      * @return array{sent:int, errors:int}
      */
     public function dispatchPending(int $limit = 10): array
@@ -26,7 +29,22 @@ final class WebmentionOutgoingService
         $errors = 0;
 
         foreach (Webmention::outgoingPending($limit) as $row) {
-            $ok = $this->send((int) $row['id'], (string) $row['endpoint'], (string) $row['source'], (string) $row['target']);
+            $id = (int) $row['id'];
+            $source = (string) $row['source'];
+            $target = (string) $row['target'];
+            $endpoint = (string) ($row['endpoint'] ?? '');
+
+            if ($endpoint === '') {
+                $endpoint = (string) ($this->discoverEndpoint($target) ?? '');
+                if ($endpoint === '') {
+                    Webmention::markOutgoingSent($id, false, 'webmention endpoint not found');
+                    $errors++;
+                    continue;
+                }
+                Webmention::setOutgoingEndpoint($id, $endpoint);
+            }
+
+            $ok = $this->send($id, $endpoint, $source, $target);
             $ok ? $sent++ : $errors++;
         }
 
@@ -34,6 +52,9 @@ final class WebmentionOutgoingService
     }
 
     /** Собрать очередь при публикации поста. Возвращает число новых задач.
+     *
+     * Сетевых запросов здесь нет: эндпоинты обнаруживаются при разборе
+     * очереди, иначе сохранение поста зависело бы от чужих сайтов.
      *
      * @param array<string, mixed> $post
      */
@@ -50,17 +71,11 @@ final class WebmentionOutgoingService
         $html = PostContent::contentHtml($post);
         $targets = $this->externalLinks($html, $source);
 
-        $queued = 0;
         foreach ($targets as $target) {
-            $endpoint = $this->discoverEndpoint($target);
-            if ($endpoint === null) {
-                continue;
-            }
-            Webmention::enqueueOutgoing($source, $target, $endpoint);
-            $queued++;
+            Webmention::enqueueOutgoing($source, $target, null);
         }
 
-        return $queued;
+        return count($targets);
     }
 
     /** Внешние ссылки из HTML (не наш хост, http/https).
@@ -97,7 +112,7 @@ final class WebmentionOutgoingService
     /** Обнаружить эндпоинт Webmention на странице-цели (rel=webmention). */
     private function discoverEndpoint(string $target): ?string
     {
-        $html = (new \App\Services\Webmention\WebmentionService())->fetch($target);
+        $html = (new WebmentionService())->fetch($target);
         if ($html === '') {
             return null;
         }
@@ -105,12 +120,16 @@ final class WebmentionOutgoingService
         // <link rel="webmention" href="..."> или <a rel="webmention" href="...">.
         if (preg_match('/<link[^>]+rel=["\'][^"\']*\bwebmention\b[^"\']*["\'][^>]*>/i', $html, $l)) {
             if (preg_match('/href=["\']([^"\']+)["\']/i', $l[0], $h)) {
-                return $this->resolveUrl($target, $h[1]);
+                $endpoint = $this->resolveUrl($target, $h[1]);
+
+                return WebmentionService::isFetchableUrl($endpoint) ? $endpoint : null;
             }
         }
         if (preg_match('/<a[^>]+rel=["\'][^"\']*\bwebmention\b[^"\']*["\'][^>]*>/i', $html, $a)) {
             if (preg_match('/href=["\']([^"\']+)["\']/i', $a[0], $h)) {
-                return $this->resolveUrl($target, $h[1]);
+                $endpoint = $this->resolveUrl($target, $h[1]);
+
+                return WebmentionService::isFetchableUrl($endpoint) ? $endpoint : null;
             }
         }
 
@@ -138,32 +157,55 @@ final class WebmentionOutgoingService
         return $baseUrl . $url;
     }
 
-    /** Отправить одно исходящее уведомление. */
+    /** Отправить одно исходящее уведомление.
+     *
+     * Успех по протоколу — 200/201/202; защита от SSRF та же, что при приёме.
+     */
     private function send(int $id, string $endpoint, string $source, string $target): bool
     {
+        if (!WebmentionService::isFetchableUrl($endpoint)) {
+            Webmention::markOutgoingSent($id, false, 'endpoint is not a public http(s) url');
+
+            return false;
+        }
+
         try {
             $ctx = stream_context_create([
                 'http' => [
                     'method' => 'POST',
                     'timeout' => 10,
                     'follow_location' => 0,
+                    'max_redirects' => 0,
                     'header' => "Content-Type: application/x-www-form-urlencoded\r\nUser-Agent: Blog-Webmention/0.1\r\n",
                     'content' => http_build_query(['source' => $source, 'target' => $target]),
                     'ignore_errors' => true,
                 ],
-                'ssl' => ['verify_peer' => false, 'verify_peer_name' => false],
+                'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
             ]);
 
-            $resp = @file_get_contents($endpoint, false, $ctx);
-            $ok = $resp !== false;
+            $handle = @fopen($endpoint, 'rb', false, $ctx);
+            if ($handle === false) {
+                Webmention::markOutgoingSent($id, false, 'connection failed');
 
-            Webmention::markOutgoingSent($id, $ok, $ok ? '' : 'connection failed');
+                return false;
+            }
+            stream_get_contents($handle, 4096);
+            fclose($handle);
+
+            $status = 0;
+            $first = (string) ($http_response_header[0] ?? '');
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $first, $m) === 1) {
+                $status = (int) $m[1];
+            }
+
+            $ok = in_array($status, [200, 201, 202], true);
+            Webmention::markOutgoingSent($id, $ok, $ok ? '' : 'HTTP ' . $status);
+
+            return $ok;
         } catch (\Throwable $e) {
             Webmention::markOutgoingSent($id, false, $e->getMessage());
 
             return false;
         }
-
-        return true;
     }
 }

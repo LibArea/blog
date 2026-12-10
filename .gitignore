@@ -1,0 +1,72 @@
+# phpstorm project files
+/.idea
+/.idea/*
+
+# visualstudio files
+/.vscode
+/.vscode/*
+
+# working files
+/storage/*
+!/storage/.htaccess
+!/storage/.gitkeep
+
+# database settings to production
+/config/database-*.php
+/modules/*/config/database-*.php
+
+# framework settings to production
+/config/common-*.php
+
+# custom settings for production
+/config/main-*.php
+/modules/*/config/main-*.php
+
+# phpunit itself is not needed
+phpunit.phar
+
+# local phpunit config
+/phpunit.xml
+/.phpunit.result.cache
+
+# docker-compose config
+docker-compose.override.yml
+
+# Windows thumbnail cache
+Thumbs.db
+
+# Mac DS_Store Files
+.DS_Store
+
+# Composer authentication credentials
+auth.json
+
+# dependencies
+/vendor/
+
+# uploaded media (каталог сохраняется, файлы — нет)
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# environment
+**/.env
+**/.env.*
+!**/.env.example
+
+# установка
+/storage/installed.lock
+# инструменты разработки
+/.phpunit.cache
+
+# сборка релиза
+/dist/
+
+# phpstan и отчёты
+/tmp/
+/coverage/
+# служебное OSPanel и Mercurial
+/.osp
+/.hgignore
+
+# локальные копии исходников JS-плагинов EditorJS
+/public/assets/js/vendor/editorjs/_orig/

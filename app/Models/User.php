@@ -27,6 +27,17 @@ final class User extends Model
             && password_verify($password, $user['password']);
     }
 
+    /**
+     * Холостая проверка пароля для несуществующего пользователя.
+     *
+     * Вызывается, когда email не найден: время ответа не должно выдавать,
+     * зарегистрирован адрес или нет.
+     */
+    public static function fakePasswordCheck(string $password): void
+    {
+        password_verify($password, '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG');
+    }
+
     /** Признак «активный» (поле is_active + не удалён). */
     public static function isActive(array $user): bool
     {
@@ -234,7 +245,10 @@ final class User extends Model
         );
     }
 
-    /** Показывает ли пользователь свою публичную страницу автора. */
+    /** Показывает ли пользователь свою публичную страницу автора.
+     *
+     * @param array<string, mixed> $user
+     */
     public static function showAuthorPage(array $user): bool
     {
         return (int) ($user['show_author_page'] ?? 1) === 1;

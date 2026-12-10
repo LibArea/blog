@@ -16,7 +16,8 @@
                         <label class="form-label">{{ __('auth.totp_secret_label') }}</label>
                         <div class="d-flex gap-2 align-items-center">
                             <code class="form-control bg-light" id="totp-secret">{{ secret|e('html') }}</code>
-                            <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('totp-secret').textContent.trim())">⧉</button>
+                            <button type="button" class="btn btn-outline-secondary"
+                                    data-copy-target="totp-secret" title="{{ __('auth.totp_secret_label') }}">⧉</button>
                         </div>
                         <div class="form-text small mt-1">{{ __('auth.totp_secret_label') }}</div>
                     </div>

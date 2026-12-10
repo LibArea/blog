@@ -282,7 +282,8 @@ final class AuthController extends Controller
             'avatar_path' => UserQuery::avatarPath((int) $user['id']),
             'csrf' => Csrf::token(),
             'totp_enabled' => User::totpEnabled($user),
-            'totp_available' => in_array(User::role($user), $this->allowedTotpRoles(), true),
+            'totp_available' => $this->totpAvailable($user),
+            'totp_recommended' => $auth->totpRecommended($user),
             'show_author_page' => User::showAuthorPage($user),
         ]);
     }
@@ -322,7 +323,7 @@ final class AuthController extends Controller
             Redirect::to('/login');
         }
 
-        if (!in_array(User::role($user), $this->allowedTotpRoles(), true)) {
+        if (!$this->totpAvailable($user)) {
             Redirect::to('/account');
         }
 
@@ -388,6 +389,11 @@ final class AuthController extends Controller
 
     /**
      * Отключить 2FA.
+     *
+     * Требуется код из приложения (или recovery-код): иначе захваченная
+     * сессия могла бы снять защиту одним запросом. Для ролей с обязательной
+     * 2FA отключение разрешено — это путь восстановления при потере
+     * устройства, но админка снова потребует настроить 2FA.
      */
     public function twoFactorDisable(): void
     {
@@ -401,11 +407,54 @@ final class AuthController extends Controller
             Redirect::to('/login');
         }
 
+        if (!User::totpEnabled($user)) {
+            Redirect::to('/account');
+        }
+
+        $code = trim((string) $this->request()->post('code')->asString());
+        $secret = User::totpSecret($user);
+        $recovery = User::totpRecovery($user);
+
+        $confirmed = false;
+
+        if ($secret !== null && \App\Services\Security\Totp::verify($secret, $code)) {
+            $confirmed = true;
+        } elseif ($recovery !== []) {
+            [$left, $ok] = \App\Services\Security\Totp::verifyAndConsumeRecovery($recovery, $code);
+            if ($ok) {
+                // Использованный recovery-код вычёркиваем даже при отключении.
+                User::setTotpRecovery((int) $user['id'], $left);
+                $confirmed = true;
+            }
+        }
+
+        if (!$confirmed) {
+            $this->backWithError('account_error', $this->t('auth.totp_invalid'), '/account');
+        }
+
         User::disableTotp((int) $user['id']);
         Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
         Session::setFlash('form_success', $this->t('auth.totp_disabled_ok'));
 
         Redirect::to('/account');
+    }
+
+    /**
+     * Можно ли пользователю включать 2FA: роль в allowed или required.
+     *
+     * @param array<string, mixed> $user
+     */
+    private function totpAvailable(array $user): bool
+    {
+        if (in_array(User::role($user), $this->allowedTotpRoles(), true)) {
+            return true;
+        }
+
+        return in_array(User::role($user), $this->requiredTotpRoles(), true);
+    }    /** @return array<int, string> */
+    private function requiredTotpRoles(): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) Settings::value('auth.totp_required_roles')))));
     }
 
     /**

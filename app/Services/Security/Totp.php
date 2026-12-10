@@ -137,14 +137,23 @@ final class Totp
      */
     public static function verifyAndConsumeRecovery(array $hashes, string $code): array
     {
-        $code = strtoupper(trim($code));
+        $normalized = strtoupper(trim($code));
+        // Код можно вводить с дефисом, без него или с пробелами — приводим
+        // к тому виду, в котором хранится хеш: XXXXXX-XXXXXX.
+        $compact = (string) preg_replace('/[^A-Z0-9]/', '', $normalized);
+        $candidates = [$normalized];
+        if (strlen($compact) === self::RECOVERY_LENGTH) {
+            $candidates[] = substr($compact, 0, 6) . '-' . substr($compact, 6);
+        }
 
         foreach ($hashes as $i => $hash) {
-            if (hash_equals((string) $hash, hash('sha256', $code))) {
-                // Удаляем использованный код.
-                unset($hashes[$i]);
+            foreach (array_unique($candidates) as $candidate) {
+                if (hash_equals((string) $hash, hash('sha256', $candidate))) {
+                    // Удаляем использованный код.
+                    unset($hashes[$i]);
 
-                return [array_values($hashes), true];
+                    return [array_values($hashes), true];
+                }
             }
         }
 

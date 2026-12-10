@@ -171,13 +171,14 @@ final class Webmention extends Model
 
     // --- Исходящие (очередь) ---
 
-    /** Добавить задачу в очередь исходящих (игнорируя дубликаты source+target). */
+    /** Добавить задачу в очередь исходящих (игнорируя дубликаты source+target).
+     *
+     * `endpoint` = null означает «эндпоинт ещё не найден»: обнаружение
+     * выполняется в фоне при разборе очереди, чтобы сохранение поста
+     * не зависело от скорости чужих сайтов.
+     */
     public static function enqueueOutgoing(string $source, string $target, ?string $endpoint): void
     {
-        if ($endpoint === null || $endpoint === '') {
-            return;
-        }
-
         DB::run(
             "INSERT IGNORE INTO `" . self::OUTBOX . "`
              (`source`, `target`, `endpoint`, `status`, `created_at`)
@@ -201,6 +202,15 @@ final class Webmention extends Model
         )->fetchAll();
 
         return (array) $rows;
+    }
+
+    /** Сохранить найденный эндпоинт исходящей задачи. */
+    public static function setOutgoingEndpoint(int $id, string $endpoint): void
+    {
+        DB::run(
+            "UPDATE `" . self::OUTBOX . "` SET `endpoint` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$endpoint, $id]
+        );
     }
 
     /** Отметить исходящую задачу как доставленную/недоставленную. */
