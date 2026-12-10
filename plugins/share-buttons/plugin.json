@@ -1,0 +1,45 @@
+{
+    "name": "Кнопки «Поделиться»",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Добавляет блок «Поделиться» под статьёй: Telegram, VK, WhatsApp и копирование ссылки. Сети и заголовок задаются в настройках плагина, без внешних скриптов — только чистые ссылки.",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\ShareButtons\\Plugin",
+    "assets": "assets",
+    "settings": {
+        "fields": {
+            "heading": {
+                "type": "string",
+                "label": "Заголовок блока",
+                "default": "Поделиться",
+                "help": "Текст над кнопками. Пустое поле — заголовок не выводится."
+            },
+            "telegram": {
+                "type": "bool",
+                "label": "Telegram",
+                "default": true
+            },
+            "vk": {
+                "type": "bool",
+                "label": "ВКонтакте",
+                "default": true
+            },
+            "whatsapp": {
+                "type": "bool",
+                "label": "WhatsApp",
+                "default": true
+            },
+            "ok": {
+                "type": "bool",
+                "label": "Одноклассники",
+                "default": true
+            },
+            "copy": {
+                "type": "bool",
+                "label": "Кнопка «Скопировать ссылку»",
+                "default": true,
+                "help": "Копирует адрес страницы в буфер обмена."
+            }
+        }
+    }
+}

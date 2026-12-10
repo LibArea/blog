@@ -60,6 +60,25 @@ final class NotificationsController extends Controller
         Redirect::to('/notifications');
     }
 
+    /**
+     * Переход по уведомлению: отметить прочитанным и увести на адрес события.
+     */
+    public function open(int $id): void
+    {
+        $user = $this->requireUser();
+        $userId = (int) $user['id'];
+
+        $notification = Notification::findForUser($userId, $id);
+
+        if ($notification === null) {
+            Redirect::to('/notifications');
+        }
+
+        Notification::markRead($userId, $id);
+
+        Redirect::to(Notification::safeUrl((string) ($notification['url'] ?? '')));
+    }
+
     /** Отметить всё прочитанным (POST). */
     public function readAll(): void
     {

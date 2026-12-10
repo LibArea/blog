@@ -1410,3 +1410,19 @@ html { scroll-behavior: smooth; }
 .account-section[open] > summary { border-bottom: 1px solid var(--m-border); }
 .account-section[open] > summary::after { content: 'в–ґ'; }
 .account-section__body { padding: 16px; }
+
+/* Кнопка «Редактировать» у заголовка поста (видна обладателям post.edit). */
+.m-post-actions { margin: 2px 0 14px; }
+.m-post-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: var(--m-muted);
+    border: 1px solid var(--m-border);
+    border-radius: 999px;
+    text-decoration: none;
+    line-height: 1;
+}
+.m-post-edit:hover { color: var(--m-accent); border-color: var(--m-accent); }

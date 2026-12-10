@@ -88,17 +88,21 @@ final class PostAdminQuery
         return $rows;
     }
 
-    /**
-     * Список постов для админки с поиском и фильтром по статусу.
+/**
+     * Список постов админки вместе с общим числом под фильтром — одним запросом.
      *
-     * @return array<int, array<string, mixed>>
+     * total берётся из того же результата через COUNT(*) OVER (), поэтому список
+     * и счётчик не могут разойтись.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function adminList(string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
+    public static function adminPage(string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
     {
         [$where, $params] = self::adminWhere($query, $status);
 
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+                    COUNT(*) OVER () AS `total`
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
@@ -108,14 +112,17 @@ final class PostAdminQuery
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        return (array) $rows;
-    }
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
 
-    public static function countAdmin(string $query = '', string $status = 'all'): int
-    {
-        [$where, $params] = self::adminWhere($query, $status);
-
-        return (int) Db::run("SELECT COUNT(*) FROM `posts` p $where", $params)->fetchColumn();
+        return [$posts, $total];
     }
 
     /** Счётчики по статусам — для вкладок списка.
@@ -186,12 +193,16 @@ final class PostAdminQuery
         return (array) $rows;
     }
 
-    /** Посты в корзине (мягко удалённые).
-     * @return array<int, array<string, mixed>> */
-    public static function trashed(int $limit = 100, int $offset = 0): array
+    /**
+     * Посты в корзине вместе с общим числом — одним запросом.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function trashedPage(int $limit = 100, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name
+            "SELECT p.*, u.username AS author_name,
+                    COUNT(*) OVER () AS `total`
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              WHERE p.`deleted_at` IS NOT NULL
@@ -200,7 +211,17 @@ final class PostAdminQuery
             [$limit, $offset]
         )->fetchAll();
 
-        return (array) $rows;
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
+
+        return [$posts, $total];
     }
 
     public static function countTrashed(): int

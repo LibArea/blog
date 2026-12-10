@@ -7,6 +7,7 @@ namespace App\Services\Auth;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
+use App\Services\Security\Gate;
 use Hleb\Base\Container;
 use Hleb\Static\Session;
 
@@ -96,7 +97,17 @@ final class AuthService extends Container
         $user = $this->user();
 
         return $user !== null && User::isAdmin($user);
-    }    public function isModerator(): bool
+    }
+
+    /** Есть ли у текущего пользователя capability (см. config/capabilities.php). */
+    public function can(string $cap): bool
+    {
+        $id = $this->id();
+
+        return $id !== null && Gate::allows($id, $cap, $this->user());
+    }
+
+    public function isModerator(): bool
     {
         $user = $this->user();
 

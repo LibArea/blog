@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Plugins\ShareButtons;
+
+use App\Services\Http\Url;
+use App\Services\Plugins\AbstractPlugin;
+use App\Services\Plugins\PluginSettings;
+
+/**
+ * Кнопки «Поделиться» под статьёй.
+ *
+ * Чистые ссылки (без внешних JS-виджетов): Telegram, VK, WhatsApp
+ * и копирование адреса в буфер обмена. Сети и заголовок задаются
+ * в настройках плагина. Работает через точки расширения:
+ *   - post.content.after — сам блок кнопок (получает $post);
+ *   - head.end — стили (инлайн, CSP это допустимо);
+ *   - footer.end — подключение JS для кнопки «копировать».
+ */
+final class Plugin extends AbstractPlugin
+{
+    public function register(): void
+    {
+        $this->addAction('post.content.after', $this->shareBlock(...));
+        $this->addAction('head.end', $this->styles(...));
+        $this->addAction('footer.end', $this->scripts(...));
+    }
+
+    /** Блок кнопок под содержимым статьи. */
+    public function shareBlock(mixed $post): void
+    {
+        if (!is_array($post) || empty($post['slug'])) {
+            return;
+        }
+
+        $settings = PluginSettings::for($this->slug());
+
+        $url = Url::absolute('/' . $post['slug']);
+        $title = (string) ($post['title'] ?? '');
+        $heading = trim((string) $settings->get('heading', ''));
+        $networks = [];
+
+        $networks['telegram'] = $settings->get('telegram', true);
+        $networks['vk'] = $settings->get('vk', true);
+        $networks['whatsapp'] = $settings->get('whatsapp', true);
+        $networks['ok'] = $settings->get('ok', true);
+        $copy = $settings->get('copy', true);
+
+        $hasAny = $networks['telegram'] || $networks['vk'] || $networks['whatsapp'] || $networks['ok'] || $copy;
+        if (!$hasAny) {
+            return;
+        }
+
+        echo '<div class="sb-share" data-sb-url="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        if ($heading !== '') {
+            echo '<span class="sb-label">' . htmlspecialchars($heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</span>';
+        }
+        echo '<div class="sb-list">';
+
+        if ($networks['telegram']) {
+            echo '<a class="sb-btn" href="https://t.me/share/url?url=' . rawurlencode($url)
+                . '&text=' . rawurlencode(mb_substr($title, 0, 200))
+                . '" target="_blank" rel="noopener nofollow" aria-label="Telegram">Telegram</a>';
+        }
+        if ($networks['vk']) {
+            echo '<a class="sb-btn" href="https://vk.com/share.php?url=' . rawurlencode($url)
+                . '&title=' . rawurlencode(mb_substr($title, 0, 200))
+                . '" target="_blank" rel="noopener nofollow" aria-label="ВКонтакте">VK</a>';
+        }
+        if ($networks['ok']) {
+            echo '<a class="sb-btn" href="https://connect.ok.ru/offer?url=' . rawurlencode($url)
+                . '&title=' . rawurlencode(mb_substr($title, 0, 200))
+                . '" target="_blank" rel="noopener nofollow" aria-label="Одноклассники">ОК</a>';
+        }
+        if ($networks['whatsapp']) {
+            echo '<a class="sb-btn" href="https://wa.me/?text=' . rawurlencode(mb_substr($title, 0, 200) . ' ' . $url)
+                . '" target="_blank" rel="noopener nofollow" aria-label="WhatsApp">WhatsApp</a>';
+        }
+        if ($copy) {
+            echo '<button type="button" class="sb-btn" data-sb-copy>Скопировать</button>';
+        }
+
+        echo '</div></div>';
+    }
+
+    /** Стили блока. Инлайн: CSP разрешает style-src 'unsafe-inline'. */
+    public function styles(): void
+    {
+        echo '<style>'
+            . '.sb-share{padding:24px 0 6px;border-top:1px solid var(--m-border,#e5e0d8);margin-top:34px}'
+            . '.sb-label{display:block;font-size:13px;color:var(--m-muted,#8a847a);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}'
+            . '.sb-list{display:flex;flex-wrap:wrap;gap:8px}'
+            . '.sb-btn{display:inline-flex;align-items:center;padding:8px 16px;font-size:14px;line-height:1;border:1px solid var(--m-border,#e5e0d8);border-radius:999px;color:var(--m-text,#1a1917);background:transparent;text-decoration:none;cursor:pointer;font-family:inherit}'
+            . '.sb-btn:hover{border-color:var(--m-accent,#c8371f);color:var(--m-accent,#c8371f)}'
+            . '.sb-btn[data-sb-copied]{border-color:#2e9e5b;color:#2e9e5b}'
+            . '</style>';
+    }
+
+    /** JS для кнопки копирования в буфер обмена. */
+    public function scripts(): void
+    {
+        echo '<script src="/plugin/share-buttons/assets/share.js"></script>';
+    }
+
+    private function slug(): string
+    {
+        return (string) ($this->meta['slug'] ?? 'share-buttons');
+    }
+}

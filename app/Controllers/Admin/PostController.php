@@ -52,14 +52,13 @@ final class PostController extends Controller
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
         $status = in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true) ? $status : 'all';
 
-        // «Удалённые» — та же страница, но из мягко удалённых записей.
+// «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
-        $posts = $deleted
-            ? PostAdminQuery::trashed($limit, $offset)
-            : PostAdminQuery::adminList($query, $status, $limit, $offset);
-        $total = $deleted
-            ? PostAdminQuery::countTrashed()
-            : PostAdminQuery::countAdmin($query, $status);
+        if ($deleted) {
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $offset);
+        } else {
+            [$posts, $total] = PostAdminQuery::adminPage($query, $status, $limit, $offset);
+        }
 
         return $this->adminRender('admin/posts/index', [
             'title' => $this->t('admin.posts_title'),

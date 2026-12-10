@@ -35,7 +35,7 @@
                 {% for n in latest %}
                     <a class="notify-menu__item{{ not n.read_at ? ' notify-menu__item--unread' : '' }}"
                        role="menuitem"
-                       href="{{ n.url ? n.url|e('html') : '/notifications' }}">
+                       href="/notifications/open/{{ n.id }}">
                         <span class="notify-menu__text">{{ notif.text(n) }}</span>
                         <time class="notify-menu__time">{{ n.created_at|date_locale('short_time') }}</time>
                     </a>

@@ -28,7 +28,7 @@ final class ControllerEvent extends Event
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' && !$this->invalidatesPrecisely()) {
             PageCache::flush();
         }
 
@@ -123,6 +123,17 @@ final class ControllerEvent extends Event
     private function isDebug(): bool
     {
         return filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Эти POST-запросы сами точечно инвалидируют кэш: комментарии и реакции
+     * приходят часто, и стирать из-за них все 300 страниц незачем.
+     */
+    private function invalidatesPrecisely(): bool
+    {
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+
+        return $path === '/reactions/toggle' || str_starts_with($path, '/comment');
     }
 
     /**

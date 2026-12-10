@@ -16,6 +16,7 @@ use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
 use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
@@ -78,8 +79,8 @@ final class BlogController extends Controller
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $offset = ($page - 1) * $perPage;
 
-        $posts = PostContent::decorate(Taxonomy::posts(Taxonomy::CATEGORY, $slug, $perPage, $offset));
-        $total = Taxonomy::countPosts(Taxonomy::CATEGORY, $slug);
+[$posts, $total] = Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $perPage, $offset);
+        $posts = PostContent::decorate($posts);
 
         $seo = ListingSeo::category($category, $total, $page);
 
@@ -112,8 +113,8 @@ final class BlogController extends Controller
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $offset = ($page - 1) * $perPage;
 
-        $posts = PostContent::decorate(Taxonomy::posts(Taxonomy::TAG, $slug, $perPage, $offset));
-        $total = Taxonomy::countPosts(Taxonomy::TAG, $slug);
+[$posts, $total] = Taxonomy::postsPage(Taxonomy::TAG, $slug, $perPage, $offset);
+        $posts = PostContent::decorate($posts);
 
         $seo = ListingSeo::tag($tag, $total, $page);
 
@@ -326,9 +327,25 @@ return $this->container->viewFinder()->render('blog/post', [
                 'comment_success',
                 $this->t($result['moderation'] ? 'comment.done_pending' : 'comment.done_published')
             );
+
+            $this->invalidateAfterComment((string) $result['slug']);
         }
 
         Redirect::to($back);
+    }
+
+    /**
+     * Комментарий меняет страницу поста, счётчики на главной, в архиве
+     * и на страницах его категорий и тегов — пересчитывать их будем заново.
+     */
+    private function invalidateAfterComment(string $slug): void
+    {
+        $slug = ltrim($slug, '/');
+        $post = $slug !== '' ? PostQuery::findBySlug($slug) : null;
+
+        $terms = $post !== null ? Taxonomy::forPostAllTypes((int) $post['id']) : [];
+
+        PageCache::forget(CacheInvalidator::forComment($slug, $terms));
     }
 
     /** Изменить комментарий автором или модератором (POST). */
@@ -425,12 +442,21 @@ return $this->container->viewFinder()->render('blog/post', [
         }
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
-        $total = PostQuery::countByAuthor((int) $author['id']);
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min($lastPage, max(1, $this->request()->get('page')?->asPositiveInt() ?? 1));
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $offset = ($page - 1) * $perPage;
 
-        $posts = PostContent::decorate(PostQuery::latestByAuthor((int) $author['id'], $perPage, $offset));
+        [$posts, $total] = PostQuery::latestByAuthorPage((int) $author['id'], $perPage, $offset);
+        $posts = PostContent::decorate($posts);
+
+        // Запрос мог уйти за последнюю страницу: клампим и, если страница
+        // реально изменилась, перезапрашиваем строки с правильным offset.
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min($lastPage, $page);
+        $clampedOffset = ($page - 1) * $perPage;
+        if ($clampedOffset !== $offset) {
+            [$posts, $total] = PostQuery::latestByAuthorPage((int) $author['id'], $perPage, $clampedOffset);
+            $posts = PostContent::decorate($posts);
+        }
 
         $avatarPath = UserQuery::avatarPath((int) $author['id']);
         $seo = ListingSeo::author($author, $total, $page);
@@ -465,9 +491,9 @@ return $this->container->viewFinder()->render('blog/post', [
         $results = [];
         $total = 0;
 
-        if ($query !== '') {
-            $results = PostContent::decorate(PostQuery::search($query, $perPage, $offset));
-            $total = PostQuery::countSearch($query);
+if ($query !== '') {
+            [$results, $total] = PostQuery::searchPage($query, $perPage, $offset);
+            $results = PostContent::decorate($results);
         }
 
         return $this->container->viewFinder()->render('blog/search', [

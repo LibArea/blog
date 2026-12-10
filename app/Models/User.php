@@ -16,7 +16,7 @@ final class User extends Model
     private const TABLE = 'users';
 
     /** Допустимые роли. */
-    public const ROLES = ['user', 'moderator', 'admin'];
+    public const ROLES = ['user', 'moderator', 'editor', 'admin'];
 
     /**
      * Проверить пароль хеша пользователя.

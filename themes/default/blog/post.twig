@@ -10,6 +10,14 @@
 
     <h1 class="m-title">{{ post_title|default(post.title)|e('html') }}</h1>
 
+    {% if auth.can('post.edit') %}
+        <div class="m-post-actions">
+            <a class="m-post-edit" href="/admin/posts/{{ post.id }}/edit" title="{{ __('admin.post_edit_title') }}">
+                {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
+            </a>
+        </div>
+    {% endif %}
+
     <div class="m-meta">
         {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
         {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}

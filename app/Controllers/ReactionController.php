@@ -9,6 +9,8 @@ use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Csrf;
@@ -74,6 +76,8 @@ final class ReactionController extends Controller
 
         $result = Reaction::toggle($type, $targetId, $actorKey, $userId, $kind);
 
+        $this->invalidatePostCache($type, $targetId);
+
         BinaryResponse::send(
             (string) json_encode([
                 'ok' => true,
@@ -100,6 +104,23 @@ final class ReactionController extends Controller
     public static function allowedKinds(string $mode): array
     {
         return ReactionSettings::kindsForMode($mode, (string) Settings::get('reactions.kinds', 'like'));
+    }
+
+    /**
+     * Реакция меняет счётчики на странице поста и в списках — сбрасываем только их.
+     */
+    private function invalidatePostCache(string $type, int $targetId): void
+    {
+        $postId = $targetId;
+
+        if ($type === 'comment') {
+            $comment = Comment::find($targetId);
+            $postId = (int) ($comment['post_id'] ?? 0);
+        }
+
+        $post = $postId > 0 ? PostQuery::findPublishedById($postId) : null;
+
+        PageCache::forget(CacheInvalidator::forReaction((string) ($post['slug'] ?? '')));
     }
 
     private function targetExists(string $type, int $targetId): bool

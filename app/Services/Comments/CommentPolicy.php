@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Comments;
 
 use App\Models\User;
+use App\Services\Security\Gate;
 
 /**
  * Кто что может делать с комментарием.
@@ -12,7 +13,7 @@ use App\Models\User;
  * Правила:
  *  - гость (без аккаунта) не правит и не удаляет свои комментарии;
  *  - автор-пользователь правит и удаляет свои 15 минут с момента публикации;
- *  - модератор и администратор правят и удаляют любые комментарии всегда;
+ *  - модератор, редактор и администратор правят и удаляют любые комментарии всегда;
  *  - удалённый комментарий не редактируется и повторно не удаляется.
  */
 final class CommentPolicy
@@ -25,10 +26,16 @@ final class CommentPolicy
     {
     }
 
-    /** Модератор или администратор. */
+    /** Есть ли у зрителя право модерации комментариев. */
     public function canModerate(): bool
     {
-        return $this->viewer !== null && User::isModerator($this->viewer);
+        if ($this->viewer === null) {
+            return false;
+        }
+
+        $id = (int) ($this->viewer['id'] ?? 0);
+
+        return $id > 0 && Gate::allows($id, 'comment.moderate', $this->viewer);
     }
 
     /** Администратор. */

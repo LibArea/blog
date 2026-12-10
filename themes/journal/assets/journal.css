@@ -565,3 +565,19 @@
 }
 
 .j-pinned .icon { vertical-align: 0; }
+
+/* Кнопка «Редактировать» (видна обладателям post.edit). */
+.j-post-actions { margin: 4px 0 16px; }
+.j-post-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: var(--j-muted, var(--m-muted));
+    border: 1px solid var(--j-border, var(--m-border));
+    border-radius: 999px;
+    text-decoration: none;
+    line-height: 1;
+}
+.j-post-edit:hover { color: var(--j-accent, var(--m-accent)); border-color: currentColor; }

@@ -33,35 +33,78 @@ final class PostQuery
         )->fetchColumn();
     }
 
-    /** Число опубликованных постов автора. */
-    public static function countByAuthor(int $authorId): int
+    /**
+     * Лента опубликованных записей вместе с общим числом — одним запросом.
+     *
+     * Список и total берутся из одного результата (`COUNT(*) OVER ()`),
+     * поэтому не могут разойтись. Возвращает [строки, общее число].
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function latestPublishedPage(int $limit, int $offset = 0): array
     {
-        return (int) Db::run(
-            "SELECT COUNT(*) FROM `posts`
-             WHERE " . self::PUBLIC_WHERE_PLAIN . " AND `author_id` = ?",
-            [$authorId]
-        )->fetchColumn();
+        $rows = Db::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+                    COUNT(*) OVER () AS `total`
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+             WHERE " . self::PUBLIC_WHERE . "
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             LIMIT ? OFFSET ?",
+            [$limit, $offset]
+        )->fetchAll();
+
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
+
+        return [$posts, $total];
     }
 
     /**
-     * Опубликованные посты автора, последние сверху.
+     * Публикации автора вместе с общим числом — одним запросом.
      *
-     * @return array<int, array<string, mixed>>
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function latestByAuthor(int $authorId, int $limit, int $offset = 0): array
+    public static function latestByAuthorPage(int $authorId, int $limit, int $offset = 0): array
     {
         $rows = Db::run(
-            self::PUBLIC_SELECT . "
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+                    COUNT(*) OVER () AS `total`
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE " . self::PUBLIC_WHERE . " AND p.`author_id` = ?
              ORDER BY p.`published_at` DESC
              LIMIT ? OFFSET ?",
             [$authorId, $limit, $offset]
         )->fetchAll();
 
-        return (array) $rows;
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
+
+        return [$posts, $total];
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /**
+     * Опубликованные посты, последние сверху.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function latestPublished(int $limit, int $offset = 0): array
     {
         $rows = Db::run(
@@ -137,57 +180,55 @@ final class PostQuery
         return $row === false ? null : $row;
     }
 
-    public static function countSearch(string $query): int
+    /**
+     * Поиск записей вместе с общим числом совпадений — одним запросом.
+     *
+     * Список и total берутся из одного результата (COUNT(*) OVER ()),
+     * поэтому не могут разойтись. Поддерживает и FULLTEXT, и LIKE-ветки.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function searchPage(string $query, int $limit, int $offset = 0): array
     {
-        if (self::useFulltext($query)) {
-            $stmt = Db::run(
-                "SELECT COUNT(*) FROM `posts`
-                 WHERE " . self::PUBLIC_WHERE_PLAIN . "
-                   AND MATCH(`search_text`) AGAINST (?)",
-                [$query]
-            );
+        $select = "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+                    COUNT(*) OVER () AS `total`
+             FROM `posts` p
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
 
-            return (int) $stmt->fetchColumn();
-        }
-
-        $like = '%' . self::escapeLike($query) . '%';
-
-        return (int) Db::run(
-            "SELECT COUNT(*) FROM `posts`
-             WHERE " . self::PUBLIC_WHERE_PLAIN . "
-               AND (title LIKE ? ESCAPE '\\\\' OR excerpt LIKE ? ESCAPE '\\\\')",
-            [$like, $like]
-        )->fetchColumn();
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    public static function search(string $query, int $limit, int $offset = 0): array
-    {
         if (self::useFulltext($query)) {
             $rows = Db::run(
-                self::PUBLIC_SELECT . "
+                $select . "
                  WHERE " . self::PUBLIC_WHERE . "
                    AND MATCH(p.`search_text`) AGAINST (?)
                  ORDER BY p.`published_at` DESC
                  LIMIT ? OFFSET ?",
                 [$query, $limit, $offset]
             )->fetchAll();
+        } else {
+            $like = '%' . self::escapeLike($query) . '%';
 
-            return (array) $rows;
+            $rows = Db::run(
+                $select . "
+                 WHERE " . self::PUBLIC_WHERE . "
+                   AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')
+                 ORDER BY p.`published_at` DESC
+                 LIMIT ? OFFSET ?",
+                [$like, $like, $limit, $offset]
+            )->fetchAll();
         }
 
-        $like = '%' . self::escapeLike($query) . '%';
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
 
-        $rows = Db::run(
-            self::PUBLIC_SELECT . "
-             WHERE " . self::PUBLIC_WHERE . "
-               AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')
-             ORDER BY p.`published_at` DESC
-             LIMIT ? OFFSET ?",
-            [$like, $like, $limit, $offset]
-        )->fetchAll();
-
-        return (array) $rows;
+        return [$posts, $total];
     }
 
     /**

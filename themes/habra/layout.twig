@@ -74,6 +74,9 @@
             <button type="submit">{{ __('search.submit') }}</button>
         </form>
         <span class="h-auth-links">
+            {% if auth.can('post.edit') %}
+                <a href="/admin/posts/create" class="h-header-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
+            {% endif %}
             <button type="button" class="h-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
             {% if auth.check() %}
                 {% include 'blog/parts/notifications-bell.twig' %}

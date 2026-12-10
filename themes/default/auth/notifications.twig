@@ -43,7 +43,7 @@
                     </div>
                     <div class="text-end text-nowrap">
                         {% if n.url %}
-                            <a class="small" href="{{ n.url|e('html') }}">{{ __('notify.open') }}</a>
+                            <a class="small" href="/notifications/open/{{ n.id }}">{{ __('notify.open') }}</a>
                         {% endif %}
                         <div class="small text-secondary">{{ n.created_at|date_locale('short_time') }}</div>
                         {% if not n.read_at %}

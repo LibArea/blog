@@ -158,6 +158,42 @@ final class Notification
     }
 
     /**
+     * Своё уведомление по id — для перехода по ссылке.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findForUser(int $userId, int $id): ?array
+    {
+        $row = Db::run(
+            "SELECT `id`, `url` FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
+            [$id, $userId]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Безопасный адрес перехода из уведомления: только локальный путь.
+     *
+     * Внешние ссылки, протоколы и обратные слэши отбрасываются — уведомление
+     * не должно превращаться в открытый редирект. Якорь (#comment-12) сохраняется.
+     */
+    public static function safeUrl(string $url): string
+    {
+        $url = trim($url);
+
+        if ($url === '' || $url[0] !== '/' || str_starts_with($url, '//')) {
+            return '/notifications';
+        }
+
+        if (preg_match('~[\x00-\x1F\x7F\\\\]~', $url) === 1) {
+            return '/notifications';
+        }
+
+        return $url;
+    }
+
+    /**
      * Удалить старые уведомления: прочитанные и совсем древние непрочитанные.
      */
     public static function purge(int $readDays = 90, int $unreadDays = 180): int

@@ -114,9 +114,14 @@ final class UserQuery extends Model
         return is_array($row) && $row !== [];
     }
 
-    /** Список пользователей для админки (с действующим баном и последним входом).
-     * @return array<int, array<string, mixed>> */
-    public static function forAdmin(string $search = '', int $limit = 30, int $offset = 0): array
+    /**
+     * Список пользователей для админки вместе с общим числом под фильтром —
+     * одним запросом. total берётся из того же результата (COUNT(*) OVER ()),
+     * поэтому список и счётчик не могут разойтись.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function forAdminPage(string $search = '', int $limit = 30, int $offset = 0): array
     {
         [$where, $params] = self::searchClause($search);
 
@@ -128,7 +133,8 @@ final class UserQuery extends Model
                     lb.`expires_at` AS `ban_expires_at`,
                     CASE WHEN lb.`id` IS NOT NULL THEN 1 ELSE 0 END AS `ban_active`,
                     COALESCE(pc.`cnt`, 0) AS `posts_count`,
-                    COALESCE(ipc.`cnt`, 0) AS `ip_user_count`
+                    COALESCE(ipc.`cnt`, 0) AS `ip_user_count`,
+                    COUNT(*) OVER () AS `total`
              FROM `" . self::TABLE . "` u
              LEFT JOIN (
                  SELECT b1.*
@@ -159,18 +165,17 @@ final class UserQuery extends Model
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        return (array) $rows;
-    }
+        $total = 0;
+        $users = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $users[] = $row;
+        }
 
-    /** Сколько всего пользователей под фильтром. */
-    public static function countForAdmin(string $search = ''): int
-    {
-        [$where, $params] = self::searchClause($search);
-
-        return (int) Db::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` u $where",
-            $params
-        )->fetchColumn();
+        return [$users, $total];
     }
 
     /** Сколько пользователей забанено сейчас (для бейджа в меню). */

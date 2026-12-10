@@ -49,6 +49,7 @@
                             <select name="role" class="form-select form-select-sm" aria-label="{{ __('admin.th_role') }}">
                                 <option value="user" {{ u.role == 'user' ? 'selected' : '' }}>user</option>
                                 <option value="moderator" {{ u.role == 'moderator' ? 'selected' : '' }}>moderator</option>
+                                <option value="editor" {{ u.role == 'editor' ? 'selected' : '' }}>editor</option>
                                 <option value="admin" {{ u.role == 'admin' ? 'selected' : '' }}>admin</option>
                             </select>
                             <button class="btn btn-sm btn-outline-secondary" type="submit" title="{{ __('admin.save_role') }}">

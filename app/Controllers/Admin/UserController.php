@@ -32,12 +32,12 @@ final class UserController extends Controller
         $offset = ($page - 1) * $limit;
         $search = trim((string) $this->request()->get('q')?->asString());
 
-        $total = UserQuery::countForAdmin($search);
+        [$users, $total] = UserQuery::forAdminPage($search, $limit, $offset);
 
         return $this->adminRender('admin/users/index', [
             'title' => $this->t('admin.users_title'),
             'active' => 'users',
-            'users' => UserQuery::forAdmin($search, $limit, $offset),
+            'users' => $users,
             'query' => $search,
             'total' => $total,
             'page' => $page,

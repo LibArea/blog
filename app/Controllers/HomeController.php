@@ -35,8 +35,8 @@ class HomeController extends Controller
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $offset = ($page - 1) * $perPage;
 
-        $posts = PostContent::decorate(PostQuery::latestPublished($perPage, $offset));
-        $total = PostQuery::countPublished();
+        [$posts, $total] = PostQuery::latestPublishedPage($perPage, $offset);
+        $posts = PostContent::decorate($posts);
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),

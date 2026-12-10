@@ -81,20 +81,45 @@ final class Taxonomy extends Model
         return $rows;
     }
 
-    /** Число опубликованных постов элемента таксономии. */
-    public static function countPosts(string $taxonomy, string $slug): int
+    /**
+     * Посты таксономии вместе с общим числом — одним запросом.
+     *
+     * Тот же JOIN и WHERE, что и отдельный COUNT: число строк после JOIN
+     * совпадает с COUNT(p.id), потому что пост связан с категорией/тегом
+     * ровно одной записью term_relationships (dup-строк не бывает).
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0): array
     {
-        return (int) Db::run(
-            "SELECT COUNT(p.id)
+        $rows = Db::run(
+            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+                    COUNT(*) OVER () AS `total`
              FROM `posts` p
              JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             LEFT JOIN `users` u ON u.`id` = p.`author_id`
+             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE t.`taxonomy` = ? AND t.`slug` = ?
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL",
-            [$taxonomy, $slug]
-        )->fetchColumn();
+               AND p.`deleted_at` IS NULL
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             LIMIT ? OFFSET ?",
+            [$taxonomy, $slug, $limit, $offset]
+        )->fetchAll();
+
+        $total = 0;
+        $posts = [];
+        foreach ((array) $rows as $row) {
+            if ($total === 0) {
+                $total = (int) ($row['total'] ?? 0);
+            }
+            unset($row['total']);
+            $posts[] = $row;
+        }
+
+        return [$posts, $total];
     }
 
     /**
@@ -312,7 +337,7 @@ final class Taxonomy extends Model
     public static function forPostAllTypes(int $postId): array
     {
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name
+            "SELECT t.id, t.taxonomy, t.name, t.slug
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              WHERE tr.`post_id` = ?

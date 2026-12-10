@@ -16,7 +16,7 @@
     <li class="nav-item">
         <a class="nav-link {{ status_filter == 'spam' ? 'active' : 'bg-body-secondary' }}" href="/admin/comments?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
     </li>
-    {% if auth.isAdmin() %}
+    {% if auth.can('comment.view_deleted') %}
     <li class="nav-item">
         <a class="nav-link bg-body-secondary" href="/admin/comments/deleted">{{ __('admin.comments_deleted') }}{% if deleted_count|default(0) > 0 %} <span class="badge text-bg-secondary ms-1">{{ deleted_count }}</span>{% endif %}</a>
     </li>

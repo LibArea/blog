@@ -1,0 +1,225 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Models\PostContent;
+use App\Models\PostQuery;
+use App\Models\Taxonomy;
+use App\Services\Cache\PageCache;
+use App\Services\Http\BinaryResponse;
+use App\Services\Http\Url;
+use App\Services\Security\Throttle;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+
+/**
+ * Read-only API для headless/мобильных сценариев.
+ *
+ * Отдаёт публичные данные в JSON, без сессии и без записи. Защищён
+ * лимитом частоты Throttle. Аутентификация и CSRF здесь не нужны:
+ * контент публичный, а API ничего не меняет.
+ *
+ *   GET /api/posts?page=&limit=   список опубликованных постов
+ *   GET /api/post/{slug}          один пост
+ *   GET /api/taxonomies           категории и теги
+ */
+final class ApiController extends Controller
+{
+    /** Максимум записей на страницу (защита от «дай мне всё»). */
+    private const MAX_LIMIT = 50;
+
+    /** Лимит запросов с одного IP за окно. */
+    private const RATE_LIMIT = 60;
+    private const RATE_WINDOW = 60;
+
+    /** Список постов. */
+    public function posts(): string
+    {
+        PageCache::disable();
+        if (!$this->throttle('posts')) {
+            return $this->error(429, 'Too many requests');
+        }
+
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $limit = max(1, min(self::MAX_LIMIT, $this->request()->get('limit')?->asPositiveInt() ?? 20));
+        $offset = ($page - 1) * $limit;
+
+        [$posts, $total] = PostQuery::latestPublishedPage($limit, $offset);
+
+        $items = [];
+        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
+        $tagsMap = Taxonomy::tagsForPosts($ids);
+        $categoriesMap = Taxonomy::categoryForPosts($ids);
+
+        foreach ($posts as $post) {
+            $items[] = $this->postSummary(
+                $post,
+                $tagsMap[(int) ($post['id'] ?? 0)] ?? [],
+                $categoriesMap[(int) ($post['id'] ?? 0)] ?? null
+            );
+        }
+
+        return $this->json([
+            'data' => $items,
+            'meta' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'last_page' => max(1, (int) ceil($total / $limit)),
+            ],
+        ]);
+    }
+
+    /** Один пост. */
+    public function post(string $slug): string
+    {
+        PageCache::disable();
+        if (!$this->throttle('post')) {
+            return $this->error(429, 'Too many requests');
+        }
+
+        $post = PostQuery::findBySlug($slug);
+        if ($post === null) {
+            throw new Http404NotFoundException();
+        }
+
+        $tags = Taxonomy::tagsForPosts([(int) $post['id']])[(int) $post['id']] ?? [];
+        $category = Taxonomy::categoryForPosts([(int) $post['id']])[(int) $post['id']] ?? null;
+
+        return $this->json([
+            'data' => $this->postDetail($post, $tags, $category),
+        ]);
+    }
+
+    /** Категории и теги. */
+    public function taxonomies(): string
+    {
+        PageCache::disable();
+        if (!$this->throttle('taxonomies')) {
+            return $this->error(429, 'Too many requests');
+        }
+
+        $categories = array_map([$this, 'taxonomyItem'], Taxonomy::all(Taxonomy::CATEGORY));
+        $tags = array_map([$this, 'taxonomyItem'], Taxonomy::all(Taxonomy::TAG));
+
+        return $this->json([
+            'data' => [
+                'categories' => $categories,
+                'tags' => $tags,
+            ],
+        ]);
+    }
+
+    // ------------------------------------------------------------------
+    // Сериализация.
+    // ------------------------------------------------------------------
+
+    /**
+     * Краткое представление поста для списка.
+     *
+     * @param array<string, mixed> $post
+     * @param array<int, array<string, mixed>> $tags
+     * @param array{name: string, slug: string}|null $category
+     * @return array<string, mixed>
+     */
+    private function postSummary(array $post, array $tags, ?array $category = null): array
+    {
+        return [
+            'id' => (int) ($post['id'] ?? 0),
+            'slug' => (string) ($post['slug'] ?? ''),
+            'title' => (string) ($post['title'] ?? ''),
+            'url' => Url::absolute('/' . ($post['slug'] ?? '')),
+            'excerpt' => PostContent::cardExcerpt($post),
+            'cover' => $this->coverUrl($post),
+            'published_at' => $this->iso((string) ($post['published_at'] ?? '')),
+            'category' => $category,
+            'tags' => array_map(static fn (array $t): string => (string) ($t['name'] ?? ''), $tags),
+            'reading_minutes' => PostContent::readingMinutes($post),
+        ];
+    }
+
+    /**
+     * Полное представление поста с HTML-контентом.
+     *
+     * @param array<string, mixed> $post
+     * @param array<int, array<string, mixed>> $tags
+     * @param array{name: string, slug: string}|null $category
+     * @return array<string, mixed>
+     */
+    private function postDetail(array $post, array $tags, ?array $category = null): array
+    {
+        $summary = $this->postSummary($post, $tags, $category);
+
+        return $summary + [
+            'content_html' => PostContent::contentHtml($post),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $taxonomy
+     * @return array<string, mixed>
+     */
+    private function taxonomyItem(array $taxonomy): array
+    {
+        return [
+            'name' => (string) ($taxonomy['name'] ?? ''),
+            'slug' => (string) ($taxonomy['slug'] ?? ''),
+            'description' => (string) ($taxonomy['description'] ?? ''),
+            'count' => (int) ($taxonomy['cnt'] ?? 0),
+            'url' => Url::absolute('/' . (string) $taxonomy['taxonomy'] . '/' . (string) ($taxonomy['slug'] ?? '')),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     */
+    private function coverUrl(array $post): ?string
+    {
+        $cover = $post['cover_path'] ?? null;
+        if (is_string($cover) && $cover !== '') {
+            return Url::absolute($cover);
+        }
+
+        return null;
+    }
+
+    /** Абсолютный URL обложки поста (если задан). */
+    private function iso(string $value): string
+    {
+        $ts = strtotime($value);
+
+        return $ts === false ? '' : date('c', $ts);
+    }
+
+    /** Соблюдать ли rate-limit для действия. */
+    private function throttle(string $action): bool
+    {
+        return Throttle::attempt('api:' . $action . ':' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW);
+    }
+
+    /** JSON-ответ и завершение.
+     * @param array<string, mixed> $payload
+     */
+    private function json(array $payload): string
+    {
+        BinaryResponse::send(
+            (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+    /** JSON-ответ с кодом ошибки. */
+    private function error(int $status, string $message): string
+    {
+        $this->response()->setStatus($status);
+
+        BinaryResponse::send(
+            (string) json_encode(['error' => $message], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+}

@@ -10,6 +10,7 @@ use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Security\Gate;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -50,7 +51,7 @@ final class CommentController extends Controller
      */
     public function commentsDeleted(): string
     {
-        if (!(new AuthService())->isAdmin()) {
+        if (!Gate::allowsCurrent('comment.view_deleted')) {
             Redirect::to('/admin/comments');
         }
 
@@ -72,7 +73,7 @@ final class CommentController extends Controller
     /** Вернуть комментарий из корзины. */
     public function commentRestore(): void
     {
-        if (!(new AuthService())->isAdmin()) {
+        if (!Gate::allowsCurrent('comment.view_deleted')) {
             Redirect::to('/admin/comments');
         }
 
