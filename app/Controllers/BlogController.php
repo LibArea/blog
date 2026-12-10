@@ -35,7 +35,11 @@ use Hleb\Static\Session;
  */
 final class BlogController extends Controller
 {
-    /** Перевод строки интерфейса. */
+    /**
+     * Перевод строки интерфейса.
+     *
+     * @param array<string, scalar> $params
+     */
     private function t(string $key, array $params = []): string
     {
         return TranslatorService::instance()->t($key, $params);
@@ -331,12 +335,16 @@ return $this->container->viewFinder()->render('blog/post', [
 
         if ($viewer === null) {
             Redirect::to('/login');
+
+            return;
         }
 
         $comment = Comment::find($id);
         if ($comment === null || !empty($comment['deleted_at'])) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
             Redirect::to('/');
+
+            return;
         }
 
         $back = $this->commentBackUrl($comment);
@@ -359,7 +367,7 @@ return $this->container->viewFinder()->render('blog/post', [
         }
 
         if ($result['status'] === 'error') {
-            Session::setFlash('comment_error', $this->t((string) $result['error']));
+            Session::setFlash('comment_error', $this->t((string) ($result['error'] ?? 'error.action_failed')));
             Redirect::to($back);
         }
 
@@ -424,7 +432,7 @@ return $this->container->viewFinder()->render('blog/post', [
      */
     public function search(): string
     {
-        $query = trim((string) $this->request()->get('q')?->asString() ?? '');
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);

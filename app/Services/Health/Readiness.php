@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Health;
 
+use App\Models\Db;
 use App\Models\Settings;
 use App\Services\I18n\TranslatorService;
-use Hleb\Static\DB;
 use Throwable;
 
 /**
@@ -68,6 +68,14 @@ final class Readiness
 
         $checks[] = $this->item('backup', $this->hasFreshBackup(), 'warning');
 
+        $maintenanceAge = $this->maintenanceAgeDays();
+        $checks[] = $this->item('cron', $maintenanceAge >= 0 && $maintenanceAge <= 2, 'warning', [
+            'days' => $maintenanceAge < 0 ? '—' : (string) $maintenanceAge,
+        ]);
+
+        $stuck = $this->outboxStuckCount();
+        $checks[] = $this->item('outbox', $stuck === 0, 'warning', ['count' => $stuck]);
+
         $checks[] = $this->item('maintenance', !$this->flag('service.maintenance'), 'warning');
 
         $checks[] = $this->item('demo_mode', !$this->flag('service.demo'), 'warning');
@@ -95,7 +103,7 @@ final class Readiness
     private function schemaReady(): bool
     {
         try {
-            DB::run("SHOW TABLES LIKE 'users'")->fetch();
+            Db::run("SHOW TABLES LIKE 'users'")->fetch();
 
             return true;
         } catch (Throwable) {
@@ -157,7 +165,7 @@ final class Readiness
     private function demoUsersCount(): int
     {
         try {
-            return (int) DB::run(
+            return (int) Db::run(
                 "SELECT COUNT(*) FROM `users` WHERE `deleted_at` IS NULL AND `email` LIKE '%@example.com'"
             )->fetchColumn();
         } catch (Throwable) {
@@ -199,6 +207,27 @@ final class Readiness
         }
 
         return $newest >= time() - 7 * 86400;
+    }
+
+    /** Сколько дней назад выполнялось обслуживание (-1 — ни разу). */
+    private function maintenanceAgeDays(): int
+    {
+        $stamp = $this->root . '/storage/cache/maintenance.at';
+        if (!is_file($stamp)) {
+            return -1;
+        }
+
+        return (int) floor((time() - (int) filemtime($stamp)) / 86400);
+    }
+
+    /** Сколько задач webmention исчерпали попытки. */
+    private function outboxStuckCount(): int
+    {
+        try {
+            return \App\Models\Webmention::outboxStuckCount();
+        } catch (Throwable) {
+            return 0;
+        }
     }
 
     private function flag(string $key): bool

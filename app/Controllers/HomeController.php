@@ -16,7 +16,11 @@ use App\Models\PostContent;
 
 class HomeController extends Controller
 {
-    /** Перевод строки интерфейса. */
+    /**
+     * Перевод строки интерфейса.
+     *
+     * @param array<string, scalar> $params
+     */
     private function t(string $key, array $params = []): string
     {
         return TranslatorService::instance()->t($key, $params);

@@ -28,6 +28,9 @@ final class Totp
     /** Длина recovery-кода (символов). */
     public const RECOVERY_LENGTH = 12;
 
+    /** Префикс версии зашифрованного секрета. */
+    private const ENC_PREFIX = 'v2:';
+
     /**
      * Создать случайный base32-секрет (стандартная длина 32 символа).
      */
@@ -74,20 +77,33 @@ final class Totp
      */
     public static function verify(string $base32Secret, string $code, int $window = self::WINDOW): bool
     {
+        return self::matchedStep($base32Secret, $code, $window) !== null;
+    }
+
+    /**
+     * Номер шага времени, на котором код совпал (или null).
+     *
+     * Нужен для защиты от повторного использования: вызывающий код
+     * запоминает возвращённый шаг и не принимает тот же (или более ранний).
+     */
+    public static function matchedStep(string $base32Secret, string $code, int $window = self::WINDOW): ?int
+    {
         $code = trim($code);
-        if (!preg_match('/^\d{' . self::DIGITS . '}$/', $code)) {
-            return false;
+        if (preg_match('/^\d{' . self::DIGITS . '}$/', $code) !== 1) {
+            return null;
         }
 
         $now = time();
+        $current = intdiv($now, self::PERIOD);
 
         for ($i = -$window; $i <= $window; $i++) {
-            if (hash_equals(self::code($base32Secret, $now + $i * self::PERIOD), $code)) {
-                return true;
+            $step = $current + $i;
+            if (hash_equals(self::code($base32Secret, $step * self::PERIOD), $code)) {
+                return $step;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -123,32 +139,41 @@ final class Totp
             }
             // Вставляем дефис для читаемости: XXXXXX-XXXXXX.
             $pretty = substr($plain, 0, 6) . '-' . substr($plain, 6);
-            $codes[] = ['plain' => $pretty, 'hash' => hash('sha256', strtoupper($pretty))];
+            $codes[] = ['plain' => $pretty, 'hash' => self::hashRecovery($pretty)];
         }
 
         return $codes;
     }
 
     /**
+     * Хеш recovery-кода для хранения (медленный, с солью).
+     */
+    public static function hashRecovery(string $plain): string
+    {
+        return password_hash(strtoupper(trim($plain)), PASSWORD_DEFAULT);
+    }
+
+    /**
      * Проверить recovery-код: сравнить хеш, при совпадении пометить использованным.
      *
      * @param array<string> $hashes хеши из БД
-     * @return array{array<int, string>|null, bool} оставшиеся хеши (или null — без изменений) и успех
+     * @return array{array<int, string>, bool} оставшиеся хеши и успех
      */
     public static function verifyAndConsumeRecovery(array $hashes, string $code): array
     {
         $normalized = strtoupper(trim($code));
         // Код можно вводить с дефисом, без него или с пробелами — приводим
-        // к тому виду, в котором хранится хеш: XXXXXX-XXXXXX.
+        // к тому виду, в котором он был сохранён: XXXXXX-XXXXXX.
         $compact = (string) preg_replace('/[^A-Z0-9]/', '', $normalized);
         $candidates = [$normalized];
         if (strlen($compact) === self::RECOVERY_LENGTH) {
             $candidates[] = substr($compact, 0, 6) . '-' . substr($compact, 6);
         }
+        $candidates = array_values(array_unique($candidates));
 
         foreach ($hashes as $i => $hash) {
-            foreach (array_unique($candidates) as $candidate) {
-                if (hash_equals((string) $hash, hash('sha256', $candidate))) {
+            foreach ($candidates as $candidate) {
+                if (password_verify($candidate, (string) $hash)) {
                     // Удаляем использованный код.
                     unset($hashes[$i]);
 
@@ -161,31 +186,63 @@ final class Totp
     }
 
     /**
-     * Расшифровать сохранённый секрет. Если хранился в открытом виде — вернуть как есть.
+     * Зашифровать секрет для хранения в БД (AES-256-GCM, с тегом аутентичности).
+     *
+     * Формат v2: "v2:" + base64(IV(12) . TAG(16) . CIPHERTEXT).
+     * Ключ выводится из SigningKey через SHA-256 (фиксированные 32 байта).
      */
     public static function encrypt(string $plain): string
     {
-        $key = SigningKey::get();
-        $iv = random_bytes(16);
+        $iv = random_bytes(12);
+        $tag = '';
+        $cipher = openssl_encrypt(
+            $plain,
+            'aes-256-gcm',
+            self::encryptionKey(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag,
+            '',
+            16
+        );
 
-        $cipher = openssl_encrypt($plain, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
+        if (!is_string($cipher) || $tag === '') {
+            throw new \RuntimeException('Не удалось зашифровать секрет TOTP.');
+        }
 
-        return base64_encode($iv . $cipher);
+        return self::ENC_PREFIX . base64_encode($iv . $tag . $cipher);
     }
 
     public static function decrypt(string $stored): string
     {
-        $key = SigningKey::get();
-        $raw = base64_decode($stored, true);
-        if ($raw === false || strlen($raw) < 16) {
+        if (!str_starts_with($stored, self::ENC_PREFIX)) {
             return '';
         }
 
-        $iv = substr($raw, 0, 16);
-        $cipher = substr($raw, 16);
-        $plain = openssl_decrypt($cipher, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
+        $raw = base64_decode(substr($stored, strlen(self::ENC_PREFIX)), true);
+        if ($raw === false || strlen($raw) < 28) {
+            return '';
+        }
+
+        $iv = substr($raw, 0, 12);
+        $tag = substr($raw, 12, 16);
+        $cipher = substr($raw, 28);
+
+        $plain = openssl_decrypt(
+            $cipher,
+            'aes-256-gcm',
+            self::encryptionKey(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag
+        );
 
         return is_string($plain) ? $plain : '';
+    }
+
+    private static function encryptionKey(): string
+    {
+        return hash('sha256', SigningKey::get(), true);
     }
 
     /**

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Чтения по пользователям: поиск, списки админки, счётчики, баны.
@@ -18,7 +17,7 @@ final class UserQuery extends Model
      * @return array<string, mixed>|null */
     public static function findByEmail(string $email): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "`
              WHERE `email` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$email]
@@ -31,7 +30,7 @@ final class UserQuery extends Model
      * @return array<string, mixed>|null */
     public static function findById(int $id): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "`
              WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
@@ -44,7 +43,7 @@ final class UserQuery extends Model
      * @return array<string, mixed>|null */
     public static function findByUsername(string $username): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "`
              WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$username]
@@ -53,10 +52,32 @@ final class UserQuery extends Model
         return $row === false ? null : $row;
     }
 
-    /** Путь к аватару пользователя (или null). */
-    public static function avatarPath(int $userId): ?string
+    /**
+     * Активные пользователи указанных ролей — для ролевых уведомлений.
+     *
+     * @param array<int, string> $roles
+     * @return array<int, int>
+     */
+    public static function idsByRole(array $roles): array
     {
-        $row = DB::run(
+        $roles = array_values(array_filter($roles));
+        if ($roles === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($roles), '?'));
+        $rows = Db::run(
+            "SELECT `id` FROM `" . self::TABLE . "`
+             WHERE `role` IN ($placeholders) AND `deleted_at` IS NULL AND `is_active` = 1",
+            $roles
+        )->fetchAll();
+
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    }
+
+    /** Путь к аватару пользователя (или null). */    public static function avatarPath(int $userId): ?string
+    {
+        $row = Db::run(
             "SELECT m.`path` FROM `" . self::TABLE . "` u JOIN `media` m ON m.`id` = u.`avatar_id` WHERE u.`id` = ? LIMIT 1",
             [$userId]
         )->fetch();
@@ -72,8 +93,8 @@ final class UserQuery extends Model
     public static function emailExists(string $email, ?int $excludeId = null): bool
     {
         $row = $excludeId !== null
-            ? DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? AND `id` <> ? LIMIT 1", [$email, $excludeId])->fetch()
-            : DB::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? LIMIT 1", [$email])->fetch();
+            ? Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? AND `id` <> ? LIMIT 1", [$email, $excludeId])->fetch()
+            : Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? LIMIT 1", [$email])->fetch();
 
         return is_array($row) && $row !== [];
     }
@@ -81,7 +102,7 @@ final class UserQuery extends Model
     /** Забанен ли пользователь (есть действующая запись в user_bans). */
     public static function isBanned(int $userId): bool
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `id` FROM `user_bans`
              WHERE `user_id` = ?
                AND `unbanned_at` IS NULL
@@ -99,7 +120,7 @@ final class UserQuery extends Model
     {
         [$where, $params] = self::searchClause($search);
 
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT u.`id`, u.`username`, u.`email`, u.`role`, u.`is_active`,
                     u.`created_at`, u.`last_login_at`, u.`last_login_ip`,
                     u.`registered_via`,
@@ -146,7 +167,7 @@ final class UserQuery extends Model
     {
         [$where, $params] = self::searchClause($search);
 
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` u $where",
             $params
         )->fetchColumn();
@@ -155,7 +176,7 @@ final class UserQuery extends Model
     /** Сколько пользователей забанено сейчас (для бейджа в меню). */
     public static function countBanned(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(DISTINCT `user_id`) FROM `user_bans`
              WHERE `unbanned_at` IS NULL AND (`expires_at` IS NULL OR `expires_at` > NOW())"
         )->fetchColumn();
@@ -164,7 +185,7 @@ final class UserQuery extends Model
     /** Сколько администраторов (защита от снятия последнего). */
     public static function countAdmins(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "`
              WHERE `role` = 'admin' AND `deleted_at` IS NULL AND `is_active` = 1"
         )->fetchColumn();

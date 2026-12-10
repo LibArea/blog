@@ -136,7 +136,8 @@ final class Installer
             $dsn = sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $host, $port);
             $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
-            $exists = (bool) $pdo->query('SHOW DATABASES LIKE ' . $pdo->quote($name))->fetchColumn();
+            $existsStatement = $pdo->query('SHOW DATABASES LIKE ' . $pdo->quote($name));
+            $exists = $existsStatement !== false && (bool) $existsStatement->fetchColumn();
             if (!$exists) {
                 if (!$create) {
                     return ['ok' => false, 'error' => 'База данных не найдена.'];

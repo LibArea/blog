@@ -94,7 +94,7 @@ final class PluginAdminController extends Controller
     }
 
     /**
-     * @param array<string, scalar|null> $params
+     * @param array<string, scalar> $params
      */
     private function t(string $key, array $params = []): string
     {

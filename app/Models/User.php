@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Пользователи блога: создание, роли, баны, пароль.
@@ -19,7 +18,11 @@ final class User extends Model
     /** Допустимые роли. */
     public const ROLES = ['user', 'moderator', 'admin'];
 
-    /** Проверить пароль хеша пользователя. */
+    /**
+     * Проверить пароль хеша пользователя.
+     *
+     * @param array<string, mixed> $user
+     */
     public static function verifyPassword(array $user, string $password): bool
     {
         return is_string($user['password'] ?? null)
@@ -38,23 +41,33 @@ final class User extends Model
         password_verify($password, '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG');
     }
 
-    /** Признак «активный» (поле is_active + не удалён). */
+    /**
+     * Признак «активный» (поле is_active + не удалён).
+     *
+     * @param array<string, mixed> $user
+     */
     public static function isActive(array $user): bool
     {
         return (int) ($user['is_active'] ?? 0) === 1 && empty($user['deleted_at']);
     }
 
-    /** Роль пользователя (admin/moderator/user). */
+    /**
+     * Роль пользователя (admin/moderator/user).
+     *
+     * @param array<string, mixed> $user
+     */
     public static function role(array $user): string
     {
         return (string) ($user['role'] ?? 'user');
     }
 
+    /** @param array<string, mixed> $user */
     public static function isAdmin(array $user): bool
     {
         return self::role($user) === 'admin';
     }
 
+    /** @param array<string, mixed> $user */
     public static function isModerator(array $user): bool
     {
         return in_array(self::role($user), ['moderator', 'admin'], true);
@@ -92,9 +105,9 @@ final class User extends Model
      */
     public static function enableTotp(int $id, string $secret, array $recoveryHashes): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "`
-             SET `totp_enabled` = 1, `totp_secret` = ?, `totp_recovery` = ?, `updated_at` = NOW()
+             SET `totp_enabled` = 1, `totp_secret` = ?, `totp_recovery` = ?, `totp_last_step` = 0, `updated_at` = NOW()
              WHERE `id` = ?",
             [
                 \App\Services\Security\Totp::encrypt($secret),
@@ -107,9 +120,9 @@ final class User extends Model
     /** Отключить 2FA. */
     public static function disableTotp(int $id): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "`
-             SET `totp_enabled` = 0, `totp_secret` = NULL, `totp_recovery` = NULL, `updated_at` = NOW()
+             SET `totp_enabled` = 0, `totp_secret` = NULL, `totp_recovery` = NULL, `totp_last_step` = 0, `updated_at` = NOW()
              WHERE `id` = ?",
             [$id]
         );
@@ -138,17 +151,39 @@ final class User extends Model
      */
     public static function setTotpRecovery(int $id, array $hashes): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "`
              SET `totp_recovery` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [(string) json_encode($hashes, JSON_UNESCAPED_UNICODE), $id]
         );
     }
 
-    /** Создать пользователя, возвращает id. */
+    /**
+     * «Занять» шаг TOTP: успешно только если он ещё не использовался.
+     *
+     * Атомарный UPDATE закрывает гонку двух параллельных входов
+     * с одним и тем же кодом.
+     */
+    public static function consumeTotpStep(int $id, int $step): bool
+    {
+        $statement = Db::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `totp_last_step` = ?, `updated_at` = NOW()
+             WHERE `id` = ? AND `totp_last_step` < ?",
+            [$step, $id, $step]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
+    /**
+     * Создать пользователя, возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
     public static function create(array $data): int
     {
-        DB::run(
+        Db::run(
             "INSERT INTO `" . self::TABLE . "`
              (`username`, `email`, `password`, `role`, `is_active`, `created_at`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
@@ -161,7 +196,7 @@ final class User extends Model
             ]
         );
 
-        return (int) DB::getPdoInstance()->lastInsertId();
+        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
     }
 
     /**
@@ -184,7 +219,7 @@ final class User extends Model
     /** Сбросить подтверждение email (например, при смене адреса). */
     public static function resetEmailVerification(int $id): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NULL, `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
@@ -195,7 +230,7 @@ final class User extends Model
     {
         $token = bin2hex(random_bytes(24));
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `email_verify_hash` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [hash('sha256', $token), $id]
         );
@@ -206,7 +241,7 @@ final class User extends Model
     /** Проверить токен и отметить email подтверждённым. */
     public static function verifyEmailToken(int $id, string $token): bool
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `email_verify_hash` FROM `" . self::TABLE . "` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
@@ -219,7 +254,7 @@ final class User extends Model
             return false;
         }
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NOW(), `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
@@ -230,7 +265,7 @@ final class User extends Model
     /** Привязать аватар (id медиафайла) или снять его. */
     public static function setAvatar(int $id, ?int $mediaId): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `avatar_id` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$mediaId, $id]
         );
@@ -239,8 +274,26 @@ final class User extends Model
     /** Включить/выключить письма об ответах на комментарии. */
     public static function setNotifyReplies(int $id, bool $enabled): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `notify_replies` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$enabled ? 1 : 0, $id]
+        );
+    }
+
+    /**
+     * Уведомления на сайте о своих статьях (комментарии, упоминания).
+     *
+     * @param array<string, mixed> $user
+     */
+    public static function notifyActivity(array $user): bool
+    {
+        return (int) ($user['notify_activity'] ?? 1) === 1;
+    }
+
+    public static function setNotifyActivity(int $id, bool $enabled): void
+    {
+        Db::run(
+            "UPDATE `" . self::TABLE . "` SET `notify_activity` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$enabled ? 1 : 0, $id]
         );
     }
@@ -257,7 +310,7 @@ final class User extends Model
     /** Задать видимость публичной страницы автора. */
     public static function setShowAuthorPage(int $id, bool $show): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `show_author_page` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$show ? 1 : 0, $id]
         );
@@ -266,7 +319,7 @@ final class User extends Model
     /** Отметить успешный вход. */
     public static function touchLogin(int $id, ?string $ip = null): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `last_login_at` = NOW(), `last_login_ip` = ? WHERE `id` = ?",
             [$ip, $id]
         );
@@ -275,7 +328,7 @@ final class User extends Model
     /** Обновить имя и email пользователя. */
     public static function updateProfile(int $id, string $username, string $email): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `username` = ?, `email` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [mb_substr($username, 0, 100), mb_substr($email, 0, 150), $id]
         );
@@ -288,7 +341,7 @@ final class User extends Model
             return false;
         }
 
-        DB::run("UPDATE `" . self::TABLE . "` SET `role` = ?, `updated_at` = NOW() WHERE `id` = ?", [$role, $id]);
+        Db::run("UPDATE `" . self::TABLE . "` SET `role` = ?, `updated_at` = NOW() WHERE `id` = ?", [$role, $id]);
 
         return true;
     }
@@ -296,7 +349,7 @@ final class User extends Model
     /** Активировать/деактивировать аккаунт. */
     public static function setActive(int $id, bool $active): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `is_active` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$active ? 1 : 0, $id]
         );
@@ -305,13 +358,13 @@ final class User extends Model
     /** Забанить: закрывает прежние активные баны и создаёт новый. */
     public static function ban(int $id, ?string $reason, ?string $until, int $bannedBy): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$bannedBy, $id]
         );
 
-        DB::run(
+        Db::run(
             "INSERT INTO `user_bans` (`user_id`, `banned_by`, `reason`, `created_at`, `expires_at`)
              VALUES (?, ?, ?, NOW(), ?)",
             [$id, $bannedBy, $reason !== null ? mb_substr($reason, 0, 500) : null, $until]
@@ -321,7 +374,7 @@ final class User extends Model
     /** Разбанить. */
     public static function unban(int $id, int $by): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$by, $id]
@@ -331,12 +384,12 @@ final class User extends Model
     /** Мягкое удаление: скрыть аккаунт и закрыть баны. */
     public static function delete(int $id, ?int $by = null): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "`
              SET `deleted_at` = NOW(), `is_active` = 0, `avatar_id` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
-        DB::run(
+        Db::run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$by, $id]
@@ -354,12 +407,12 @@ final class User extends Model
             return null;
         }
 
-        DB::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
+        Db::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
 
         $selector = bin2hex(random_bytes(9));
         $verifier = bin2hex(random_bytes(20));
 
-        DB::run(
+        Db::run(
             'INSERT INTO `password_resets` (`email`, `selector`, `token_hash`, `created_at`) VALUES (?, ?, ?, NOW())',
             [$email, $selector, hash('sha256', $verifier)]
         );
@@ -380,7 +433,7 @@ final class User extends Model
         $selector = substr($token, 0, 18);
         $verifier = substr($token, 18);
 
-        $row = DB::run(
+        $row = Db::run(
             'SELECT `email`, `token_hash` FROM `password_resets`
              WHERE `selector` = ? AND `created_at` > DATE_SUB(NOW(), INTERVAL 60 MINUTE) LIMIT 1',
             [$selector]
@@ -398,13 +451,13 @@ final class User extends Model
     /** Погасить все токены сброса для email. */
     public static function clearPasswordResets(string $email): void
     {
-        DB::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
+        Db::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
     }
 
     /** Установить новый пароль. */
     public static function setPassword(int $id, string $password): void
     {
-        DB::run(
+        Db::run(
             'UPDATE `' . self::TABLE . '` SET `password` = ?, `updated_at` = NOW() WHERE `id` = ?',
             [password_hash($password, PASSWORD_DEFAULT), $id]
         );

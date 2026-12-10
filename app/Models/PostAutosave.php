@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Автосохранение черновика: одна запись на пост, перезаписывается.
@@ -14,9 +13,10 @@ final class PostAutosave extends Model
 {
     private const TABLE = 'post_autosaves';
 
+    /** @param array<string, mixed> $data */
     public static function save(int $postId, array $data, ?int $userId): void
     {
-        DB::run(
+        Db::run(
             'INSERT INTO `' . self::TABLE . '` (`post_id`, `user_id`, `title`, `excerpt`, `content_json`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, NOW())
              ON DUPLICATE KEY UPDATE
@@ -35,9 +35,10 @@ final class PostAutosave extends Model
         );
     }
 
+    /** @return array<string, mixed>|null */
     public static function get(int $postId): ?array
     {
-        $row = DB::run('SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? LIMIT 1', [$postId])->fetch();
+        $row = Db::run('SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? LIMIT 1', [$postId])->fetch();
 
         if (!is_array($row) || $row === []) {
             return null;
@@ -54,6 +55,6 @@ final class PostAutosave extends Model
 
     public static function clear(int $postId): void
     {
-        DB::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
     }
 }

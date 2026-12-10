@@ -36,7 +36,30 @@ final class AuthController extends Controller
         return new AuthService();
     }
 
-    /** Перевод строки интерфейса. */
+    /**
+     * Текущий пользователь или редирект на вход.
+     *
+     * @return array<string, mixed>
+     */
+    private function requireUser(): array
+    {
+        $user = $this->service()->user();
+
+        if ($user === null) {
+            Redirect::to('/login');
+
+            // Redirect завершает запрос; исключение нужно только для анализа типов.
+            throw new \RuntimeException('Требуется авторизация.');
+        }
+
+        return $user;
+    }
+
+    /**
+     * Перевод строки интерфейса.
+     *
+     * @param array<string, scalar> $params
+     */
     private function t(string $key, array $params = []): string
     {
         return TranslatorService::instance()->t($key, $params);
@@ -268,11 +291,7 @@ final class AuthController extends Controller
     {
         $auth = $this->service();
 
-        if (!$auth->check()) {
-            Redirect::to('/login');
-        }
-
-        $user = $auth->user();
+        $user = $this->requireUser();
 
         return $this->container->viewFinder()->render('auth/account', [
             'hide_sidebar' => true,
@@ -284,6 +303,7 @@ final class AuthController extends Controller
             'totp_enabled' => User::totpEnabled($user),
             'totp_available' => $this->totpAvailable($user),
             'totp_recommended' => $auth->totpRecommended($user),
+            'notify_activity' => User::notifyActivity($user),
             'show_author_page' => User::showAuthorPage($user),
         ]);
     }
@@ -298,11 +318,7 @@ final class AuthController extends Controller
         }
 
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
         User::setShowAuthorPage((int) $user['id'], $show);
         Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
@@ -318,11 +334,7 @@ final class AuthController extends Controller
     public function twoFactorSetup(): string
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!$this->totpAvailable($user)) {
             Redirect::to('/account');
         }
@@ -335,13 +347,15 @@ final class AuthController extends Controller
 
         $siteName = (string) Settings::value('site.name');
         $label = (string) ($user['username'] ?? 'admin');
+        $otpauth = \App\Services\Security\Totp::otpauthUri($label, $siteName, $secret);
 
         return $this->container->viewFinder()->render('auth/totp-setup', [
             'hide_sidebar' => true,
             'title' => $this->t('auth.title.two_factor'),
             'csrf' => Csrf::token(),
             'secret' => $secret,
-            'otpauth' => \App\Services\Security\Totp::otpauthUri($label, $siteName, $secret),
+            'otpauth' => $otpauth,
+            'qr_data_uri' => \App\Services\Security\QrCodeSvg::dataUri($otpauth),
             'recovery' => array_column($recovery, 'plain'),
             'error' => Session::getFlash('form'),
         ]);
@@ -357,11 +371,7 @@ final class AuthController extends Controller
         }
 
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         $secret = (string) Session::get('totp_setup_secret');
         $recoveryPlain = Session::get('totp_setup_recovery');
         $code = trim((string) $this->request()->post('code')->asString());
@@ -374,8 +384,11 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('auth.totp_invalid'), '/account/totp/setup');
         }
 
-        // Сохраняем только хеши recovery-кодов.
-        $hashes = array_map(static fn (string $plain): string => hash('sha256', strtoupper($plain)), $recoveryPlain);
+        // Сохраняем только хеши recovery-кодов (password_hash с солью).
+        $hashes = array_map(
+            static fn (string $plain): string => \App\Services\Security\Totp::hashRecovery($plain),
+            $recoveryPlain
+        );
 
         User::enableTotp((int) $user['id'], $secret, $hashes);
 
@@ -402,11 +415,7 @@ final class AuthController extends Controller
         }
 
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!User::totpEnabled($user)) {
             Redirect::to('/account');
         }
@@ -473,11 +482,7 @@ final class AuthController extends Controller
     public function profileUpdate(): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
@@ -514,6 +519,7 @@ final class AuthController extends Controller
 
         User::updateProfile((int) $user['id'], $username, $email);
         User::setNotifyReplies((int) $user['id'], $this->request()->post('notify_replies')->asString() === '1');
+        User::setNotifyActivity((int) $user['id'], $this->request()->post('notify_activity')->asString() === '1');
 
         if ($emailChanged) {
             User::resetEmailVerification((int) $user['id']);
@@ -534,11 +540,7 @@ final class AuthController extends Controller
     public function passwordUpdate(): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
@@ -579,11 +581,7 @@ final class AuthController extends Controller
     public function accountComments(): string
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $limit = 20;
         $offset = ($page - 1) * $limit;
@@ -607,11 +605,7 @@ final class AuthController extends Controller
     public function commentEdit(int $id): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
         }
@@ -632,7 +626,7 @@ final class AuthController extends Controller
         );
 
         if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) $result['error']), '/account/comments');
+            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
         }
 
         Session::setFlash('account_success', $this->t('auth.comment_updated'));
@@ -643,11 +637,7 @@ final class AuthController extends Controller
     public function commentDelete(int $id): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
         }
@@ -664,7 +654,7 @@ final class AuthController extends Controller
         $result = (new CommentActions(new CommentPolicy($user)))->delete($comment);
 
         if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) $result['error']), '/account/comments');
+            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
         }
 
         Session::setFlash('account_success', $this->t('auth.comment_deleted'));
@@ -711,11 +701,7 @@ final class AuthController extends Controller
     public function resendVerification(): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
@@ -738,11 +724,7 @@ final class AuthController extends Controller
     public function avatarUpload(): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
@@ -752,13 +734,10 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('auth.avatar_missing'), '/account');
         }
 
-        $image = null;
-
         try {
             $image = (new ImageProcessor())->storeAvatar($file, (int) $user['id']);
         } catch (\Throwable $e) {
             $this->backWithError('account_error', $e->getMessage(), '/account');
-            return;
         }
 
 
@@ -789,11 +768,7 @@ final class AuthController extends Controller
     public function avatarRemove(): void
     {
         $auth = $this->service();
-        $user = $auth->check() ? $auth->user() : null;
-        if ($user === null) {
-            Redirect::to('/login');
-        }
-
+        $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
@@ -1003,9 +978,12 @@ final class AuthController extends Controller
     /**
      * Редирект назад с флеш-ошибкой.
      */
-    private function backWithError(string $key, string $message, string $to = '/'): void
+    private function backWithError(string $key, string $message, string $to = '/'): never
     {
         Session::setFlash($key, $message);
         Redirect::to($to);
+
+        // Redirect завершает запрос; исключение нужно для анализа типов.
+        throw new \RuntimeException('Редирект не выполнен.');
     }
 }

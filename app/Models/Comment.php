@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Комментарии к постам.
@@ -26,10 +25,14 @@ final class Comment extends Model
     /** Предельная длина текста комментария. */
     public const MAX_LENGTH = 5000;
 
-    /** Одобренные комментарии поста (плоский список, по времени). */
+    /**
+     * Одобренные комментарии поста (плоский список, по времени).
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function approvedForPost(int $postId): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT c.*, u.username AS user_name, av.`path` AS avatar_path
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
@@ -49,7 +52,7 @@ final class Comment extends Model
      */
     public static function latestApproved(int $limit = 10): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT c.`id`, c.`content`, c.`created_at`,
                     u.`username` AS user_name,
                     p.`slug` AS post_slug, p.`title` AS post_title
@@ -64,7 +67,7 @@ final class Comment extends Model
             [self::STATUS_APPROVED, $limit]
         )->fetchAll();
 
-        $rows = is_array($rows) ? $rows : [];
+        
 
         // Короткое превью по границе слова: убираем разметку и лишние пробелы,
         // берём N слов и добавляем многоточие, если текст обрезан.
@@ -100,7 +103,8 @@ final class Comment extends Model
     /**
      * Построить дерево из плоского списка комментариев (по parent_id).
      *
-     * @return array<int, array> корневые узлы с вложенным ключом children
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>> корневые узлы с вложенным ключом children
      */
     public static function tree(array $rows): array
     {
@@ -137,10 +141,14 @@ final class Comment extends Model
         return array_map($build, $roots);
     }
 
-    /** Найти комментарий по id. */
+    /**
+     * Найти комментарий по id.
+     *
+     * @return array<string, mixed>|null
+     */
     public static function find(int $id): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
@@ -155,7 +163,7 @@ final class Comment extends Model
      */
     public static function depth(int $id): int
     {
-        $depth = (int) DB::run(
+        $depth = (int) Db::run(
             "WITH RECURSIVE `chain` AS (
                 SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
                 UNION ALL
@@ -180,7 +188,7 @@ final class Comment extends Model
             return null;
         }
 
-        $found = DB::run(
+        $found = Db::run(
             "WITH RECURSIVE `chain` AS (
                 SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
                 UNION ALL
@@ -196,9 +204,14 @@ final class Comment extends Model
         return $found === false || $found === null ? null : (int) $found;
     }
 
-    /** Создать комментарий, возвращает id. */
-    public static function create(array $data): int    {
-        DB::run(
+    /**
+     * Создать комментарий, возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function create(array $data): int
+    {
+        Db::run(
             "INSERT INTO `" . self::TABLE . "`
              (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
               `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`)
@@ -218,10 +231,14 @@ final class Comment extends Model
             ]
         );
 
-        return (int) DB::getPdoInstance()->lastInsertId();
+        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
     }
 
-    /** Комментарии для админки (с заголовком поста), опционально по статусу. */
+    /**
+     * Комментарии для админки (с заголовком поста), опционально по статусу.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
     {
         $sql = "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
@@ -242,15 +259,19 @@ final class Comment extends Model
         $params[] = $limit;
         $params[] = $offset;
 
-        $rows = DB::run($sql, $params)->fetchAll();
+        $rows = Db::run($sql, $params)->fetchAll();
 
         return (array) $rows;
     }
 
-    /** Счётчики по статусам (для бейджей в админке). */
+    /**
+     * Счётчики по статусам (для бейджей в админке).
+     *
+     * @return array<string, int>
+     */
     public static function counts(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `status`, COUNT(*) AS cnt FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL GROUP BY `status`"
         )->fetchAll();
 
@@ -264,7 +285,7 @@ final class Comment extends Model
 
     public static function countPending(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ? AND `deleted_at` IS NULL",
             [self::STATUS_PENDING]
         )->fetchColumn();
@@ -277,7 +298,7 @@ final class Comment extends Model
             return false;
         }
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `status` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$status, $id]
         );
@@ -293,7 +314,7 @@ final class Comment extends Model
     {
         Reaction::clearFor('comment', $id);
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `deleted_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NULL",
             [$id]
@@ -309,7 +330,7 @@ final class Comment extends Model
             return false;
         }
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "`
              SET `content` = ?, `edited_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NULL",
@@ -327,7 +348,7 @@ final class Comment extends Model
     public static function forUser(int $userId, int $limit = 20, int $offset = 0): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
@@ -345,7 +366,7 @@ final class Comment extends Model
     /** Сколько комментариев написал пользователь. */
     public static function countForUser(int $userId): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ? AND `deleted_at` IS NULL",
             [$userId]
         )->fetchColumn();
@@ -365,7 +386,7 @@ final class Comment extends Model
         }
 
         $in = implode(',', $ids);
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `post_id`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
              WHERE `post_id` IN ($in) AND `status` = ? AND `deleted_at` IS NULL
@@ -388,7 +409,7 @@ final class Comment extends Model
      */
     public static function forAdminDeleted(int $limit = 50, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
                     u.`username` AS user_name
              FROM `" . self::TABLE . "` c
@@ -406,7 +427,7 @@ final class Comment extends Model
     /** Сколько комментариев в корзине. */
     public static function countDeleted(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `deleted_at` IS NOT NULL"
         )->fetchColumn();
     }
@@ -414,7 +435,7 @@ final class Comment extends Model
     /** Вернуть удалённый комментарий. */
     public static function restore(int $id): bool
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `deleted_at` = NULL, `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NOT NULL",
             [$id]
@@ -426,7 +447,7 @@ final class Comment extends Model
     /** Есть ли ответы на комментарий. */
     public static function hasReplies(int $id): bool
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
@@ -437,7 +458,7 @@ final class Comment extends Model
     /** @return array<string, mixed>|null Свой комментарий по id. */
     public static function findOwned(int $id, int $userId): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id, $userId]
         )->fetch();
@@ -448,7 +469,7 @@ final class Comment extends Model
     /** Количество комментариев поста (одобренных). */
     public static function countApproved(int $postId): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();

@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Notifications;
+
+use App\Models\Comment;
+use App\Models\Notification;
+use App\Models\PostAdminQuery;
+use App\Models\User;
+use App\Models\UserQuery;
+
+/**
+ * Постановка уведомлений на сайте (колокольчик).
+ *
+ * Адресные события — ответ на комментарий, комментарий к статье,
+ * одобрение. Ролевые — агрегированные уведомления о модерации.
+ * Ошибки уведомлений не должны ломать основной сценарий.
+ */
+final class Notify
+{
+    /**
+     * Уведомления для уже опубликованного (одобренного) комментария.
+     *
+     * @param array<string, mixed> $comment
+     * @param array<string, mixed> $post
+     */
+    public function publishedComment(array $comment, array $post): void
+    {
+        $this->safe(function () use ($comment, $post): void {
+            $commentId = (int) ($comment['id'] ?? 0);
+            $postId = (int) ($post['id'] ?? 0);
+            $slug = (string) ($post['slug'] ?? '');
+            if ($commentId <= 0 || $postId <= 0 || $slug === '') {
+                return;
+            }
+
+            $actorId = (int) ($comment['user_id'] ?? 0);
+            $url = '/' . ltrim($slug, '/') . '#comment-' . $commentId;
+            $title = (string) ($post['title'] ?? '');
+            $data = [
+                'title' => $title,
+                'author' => $this->actorName($comment),
+                'excerpt' => $this->excerpt((string) ($comment['content'] ?? '')),
+            ];
+
+            $notified = [];
+
+            // Ответ на комментарий — автору родителя.
+            $parentId = (int) ($comment['parent_id'] ?? 0);
+            if ($parentId > 0) {
+                $parent = Comment::find($parentId);
+                $recipient = (int) ($parent['user_id'] ?? 0);
+                if ($recipient > 0 && $recipient !== $actorId) {
+                    Notification::add($recipient, Notification::REPLY, $url, $data, $actorId, 'comment', $commentId);
+                    $notified[$recipient] = true;
+                }
+            }
+
+            // Новый комментарий к статье — её автору.
+            $postAuthor = (int) ($post['author_id'] ?? 0);
+            if ($postAuthor > 0 && $postAuthor !== $actorId && !isset($notified[$postAuthor]) && $this->activityAllowed($postAuthor)) {
+                Notification::add($postAuthor, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
+            }
+        });
+    }
+
+    /**
+     * Комментарий ушёл на модерацию — агрегат для админов и модераторов.
+     *
+     * @param array<string, mixed> $comment
+     */
+    public function commentPending(array $comment): void
+    {
+        $this->safe(function () use ($comment): void {
+            $post = PostAdminQuery::findById((int) ($comment['post_id'] ?? 0));
+            $title = (string) ($post['title'] ?? '');
+
+            foreach (UserQuery::idsByRole(['admin', 'moderator']) as $userId) {
+                Notification::bumpAggregate(
+                    $userId,
+                    Notification::PENDING_COMMENTS,
+                    '/admin/comments?status=pending',
+                    ['title' => $title]
+                );
+            }
+        });
+    }
+
+    /**
+     * Комментарий одобрен: уведомить автора комментария и участников ветки.
+     */
+    public function commentApproved(int $commentId): void
+    {
+        $this->safe(function () use ($commentId): void {
+            $comment = Comment::find($commentId);
+            if ($comment === null || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
+                return;
+            }
+
+            $post = PostAdminQuery::findById((int) ($comment['post_id'] ?? 0));
+            if ($post === null) {
+                return;
+            }
+
+            $this->publishedComment($comment, $post);
+
+            $authorId = (int) ($comment['user_id'] ?? 0);
+            if ($authorId > 0) {
+                Notification::add(
+                    $authorId,
+                    Notification::APPROVED,
+                    '/' . ltrim((string) ($post['slug'] ?? ''), '/') . '#comment-' . $commentId,
+                    ['title' => (string) ($post['title'] ?? '')],
+                    null,
+                    'comment',
+                    $commentId
+                );
+            }
+        });
+    }
+
+    /** Webmention на модерации — агрегат для админов и модераторов. */
+    public function webmentionPending(string $postTitle): void
+    {
+        $this->safe(function () use ($postTitle): void {
+            foreach (UserQuery::idsByRole(['admin', 'moderator']) as $userId) {
+                Notification::bumpAggregate(
+                    $userId,
+                    Notification::PENDING_WEBMENTIONS,
+                    '/admin/webmentions?status=pending',
+                    ['title' => $postTitle]
+                );
+            }
+        });
+    }
+
+    /**
+     * Пост упомянули — уведомить его автора.
+     *
+     * @param array<string, mixed> $post
+     */
+    public function webmentionReceived(array $post, string $source, ?string $authorName, string $type): void
+    {
+        $this->safe(function () use ($post, $source, $authorName, $type): void {
+            $authorId = (int) ($post['author_id'] ?? 0);
+            if ($authorId <= 0 || !$this->activityAllowed($authorId)) {
+                return;
+            }
+
+            $name = $authorName !== null && $authorName !== '' ? $authorName : $source;
+
+            Notification::add(
+                $authorId,
+                Notification::WEBMENTION,
+                (string) $source,
+                [
+                    'title' => (string) ($post['title'] ?? ''),
+                    'author' => mb_substr($name, 0, 150),
+                    'kind' => $type,
+                ],
+                null,
+                'post',
+                (int) ($post['id'] ?? 0)
+            );
+        });
+    }
+
+    /**
+     * Системное уведомление администраторам (агрегируется).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function systemToAdmins(string $type, array $data): void
+    {
+        $this->safe(function () use ($type, $data): void {
+            foreach (UserQuery::idsByRole(['admin']) as $userId) {
+                Notification::bumpAggregate($userId, $type, '/admin/status', $data);
+            }
+        });
+    }
+
+    /** Не удалось создать резервную копию. */
+    public function backupFailed(string $error): void
+    {
+        $this->systemToAdmins(Notification::SYSTEM_BACKUP, [
+            'error' => mb_substr($error !== '' ? $error : '—', 0, 300),
+        ]);
+    }
+
+    /** Сбой автоматического обслуживания. */
+    public function maintenanceFailed(string $error): void
+    {
+        $this->systemToAdmins(Notification::SYSTEM_MAINTENANCE, [
+            'error' => mb_substr($error !== '' ? $error : '—', 0, 300),
+        ]);
+    }
+
+    /**
+     * Новое сообщение с формы обратной связи — админам и модераторам.
+     *
+     * @param array<string, mixed> $message
+     */
+    public function contactMessage(array $message): void
+    {
+        $this->safe(function () use ($message): void {
+            $id = (int) ($message['id'] ?? 0);
+            if ($id <= 0) {
+                return;
+            }
+
+            $name = trim((string) ($message['name'] ?? ''));
+            $data = [
+                'name' => mb_substr($name !== '' ? $name : '—', 0, 100),
+                'subject' => mb_substr((string) ($message['subject'] ?? ''), 0, 200),
+            ];
+
+            foreach (UserQuery::idsByRole(['admin', 'moderator']) as $userId) {
+                Notification::add($userId, Notification::CONTACT_MESSAGE, '/admin/messages', $data, null, 'contact', $id);
+            }
+        });
+    }
+
+    /** Разрешены ли уведомления о своих статьях и упоминаниях. */
+    private function activityAllowed(int $userId): bool
+    {
+        $user = UserQuery::findById($userId);
+
+        return $user !== null && User::notifyActivity($user);
+    }
+
+    /** @param array<string, mixed> $comment */
+    private function actorName(array $comment): string
+    {
+        $name = trim((string) ($comment['user_name'] ?? ''));
+
+        return $name !== '' ? mb_substr($name, 0, 100) : (string) ($comment['author_name'] ?? '');
+    }
+
+    private function excerpt(string $text): string
+    {
+        $plain = trim((string) preg_replace('/\s+/u', ' ', strip_tags($text)));
+
+        return mb_substr($plain, 0, 160);
+    }
+
+    private function safe(callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (\Throwable) {
+            // Уведомление не должно мешать публикации.
+        }
+    }
+}

@@ -51,32 +51,52 @@
                 return;
             }
 
-            var fd = new FormData();
-            fd.append('file', input.files[0]);
+            var files = Array.prototype.slice.call(input.files);
+            var index = 0;
+            var done = 0;
+            var lastError = '';
 
-            if (status) {
-                status.textContent = 'Загрузка…';
+            function uploadNext() {
+                if (index >= files.length) {
+                    if (done > 0) {
+                        window.location.reload();
+                    } else if (status) {
+                        status.textContent = lastError || 'Ошибка загрузки';
+                    }
+                    return;
+                }
+
+                var fd = new FormData();
+                fd.append('file', files[index]);
+                if (status) {
+                    status.textContent = 'Загрузка ' + (index + 1) + ' из ' + files.length + '…';
+                }
+
+                fetch('/admin/media/upload', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': csrf ? csrf.value : '' },
+                    body: fd,
+                    credentials: 'same-origin'
+                }).then(function (r) {
+                    return r.json();
+                }).then(function (data) {
+                    if (data && data.success) {
+                        done++;
+                    } else {
+                        lastError = (data && data.message) ? data.message : 'Ошибка загрузки';
+                    }
+                    index++;
+                    uploadNext();
+                }).catch(function () {
+                    lastError = 'Ошибка сети';
+                    index++;
+                    uploadNext();
+                });
             }
 
-            fetch('/admin/media/upload', {
-                method: 'POST',
-                headers: { 'X-CSRF-Token': csrf ? csrf.value : '' },
-                body: fd,
-                credentials: 'same-origin'
-            }).then(function (r) {
-                return r.json();
-            }).then(function (data) {
-                if (data && data.success) {
-                    window.location.reload();
-                } else if (status) {
-                    status.textContent = (data && data.message) ? data.message : 'Ошибка загрузки';
-                }
-            }).catch(function () {
-                if (status) {
-                    status.textContent = 'Ошибка сети';
-                }
-            });
+            uploadNext();
         });
+
     }
 
     function initCopy() {

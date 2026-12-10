@@ -30,7 +30,7 @@ class Backup extends Task
         $result = $service->create($keep);
 
         if (!$result['ok']) {
-            echo ($result['error'] ?? 'Не удалось создать резервную копию.') . PHP_EOL;
+            echo $result['error'] . PHP_EOL;
 
             return self::ERROR_CODE;
         }

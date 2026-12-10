@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Media;
 use App\Models\Post;
+use App\Models\PostAdminQuery;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
 use App\Models\Taxonomy;
@@ -16,12 +17,11 @@ use App\Services\Http\BinaryResponse;
 use App\Services\Markdown\EditorJsToMarkdown;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\DB;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
-use App\Models\PostAdminQuery;
 
 /**
  * Админка: записи — список, создание, правка, автосохранение,
@@ -48,7 +48,7 @@ final class PostController extends Controller
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $offset = ($page - 1) * $limit;
 
-        $query = trim((string) $this->request()->get('q')?->asString() ?? '');
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
         $status = in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true) ? $status : 'all';
 
@@ -77,9 +77,6 @@ final class PostController extends Controller
         ]);
     }
 
-
-
-
     /**
      * Форма создания поста.
      */
@@ -96,15 +93,12 @@ final class PostController extends Controller
         ]);
     }
 
-
-
-
     /**
      * Сохранение нового поста (POST).
      */
     public function store(): void
     {
-$data = $this->forms()->validatePostData();
+        $data = $this->forms()->validatePostData();
 
         $authorId = (new AuthService())->id();
         $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
@@ -114,16 +108,13 @@ $data = $this->forms()->validatePostData();
         $this->container->hooks()->doAction('post.saved', $id, $data, false);
 
         if (($data['status'] ?? '') === 'published') {
-            (new \App\Services\Webmention\WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
+            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
         }
 
         Session::setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
-
-
-
 
     /**
      * Форма редактирования поста.
@@ -164,9 +155,6 @@ $data = $this->forms()->validatePostData();
         ]);
     }
 
-
-
-
     /**
      * Обновление поста (POST).
      */
@@ -198,7 +186,7 @@ $data = $this->forms()->validatePostData();
         $this->container->hooks()->doAction('post.saved', $id, $data, true);
 
         if (($data['status'] ?? '') === 'published') {
-            (new \App\Services\Webmention\WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
+            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
         }
 
         Audit::log('post.update', 'post', $id);
@@ -207,9 +195,6 @@ $data = $this->forms()->validatePostData();
         $this->forms()->flashSchedule($data);
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
-
-
-
 
     /**
      * Автосохранение черновика из редактора (JSON).
@@ -242,9 +227,6 @@ $data = $this->forms()->validatePostData();
 
         return (string) json_encode(['ok' => 1, 'saved_at' => date('H:i:s')]);
     }
-
-
-
 
     /**
      * Массовые действия над постами: publish, draft, trash.
@@ -291,8 +273,6 @@ $data = $this->forms()->validatePostData();
      * Восстановить версию поста из истории.
      */
 
-
-
     /**
      * Мягкое удаление поста (POST).
      */
@@ -316,9 +296,6 @@ $data = $this->forms()->validatePostData();
         Redirect::to('/admin');
     }
 
-
-
-
     /** Восстановить мягко удалённый пост (POST). */
     public function restorePost(int $id): void
     {
@@ -333,13 +310,7 @@ $data = $this->forms()->validatePostData();
         Redirect::to('/admin?status=deleted');
     }
 
-
-
-
     
-
-
-
 
     /** Экспорт записи в Markdown (GET). */
     public function exportMarkdown(string $id): string
@@ -393,7 +364,5 @@ $data = $this->forms()->validatePostData();
             'Cache-Control' => 'no-store',
         ]);
     }
-
-
 
 }

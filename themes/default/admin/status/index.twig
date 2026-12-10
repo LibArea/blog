@@ -44,13 +44,21 @@
     <div class="card-body">
         <p class="mb-2">{{ __('status.cron_hint') }}</p>
         <code class="d-block text-break mb-3">{{ cron_url }}</code>
-        <p class="small text-secondary mb-0">
+        <p class="small text-secondary mb-3">
             {% if cron_last %}
                 {{ __('status.cron_last', {date: cron_last|date_locale('short_time')}) }}
             {% else %}
                 {{ __('status.cron_never') }}
             {% endif %}
         </p>
+        <form method="post" action="/admin/status/cron"
+              data-confirm="{{ __('status.cron_test_confirm') }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+            <button type="submit" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-play-circle me-1"></i> {{ __('status.cron_test') }}
+            </button>
+        </form>
+        <div class="form-text">{{ __('status.cron_test_hint') }}</div>
     </div>
 </div>
 <div class="card mt-4">

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 use App\Services\Security\SigningKey;
 
 /**
@@ -27,7 +26,11 @@ final class Post extends Model
         'install', 'assets', 'uploads', 'hlresource', 'index',
     ];
 
-    /** Массовая смена статуса. Возвращает число изменённых записей. */
+    /**
+     * Массовая смена статуса. Возвращает число изменённых записей.
+     *
+     * @param array<int> $ids
+     */
     public static function setStatusMany(array $ids, string $status): int
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
@@ -44,18 +47,22 @@ final class Post extends Model
         }
         $sql .= " WHERE `id` IN ($placeholders) AND `deleted_at` IS NULL";
 
-        DB::run($sql, $params);
+        Db::run($sql, $params);
 
         return count($ids);
     }
 
-    /** Применить поля из истории версий (без слаг/категорий/обложки). */
+    /**
+     * Применить поля из истории версий (без слаг/категорий/обложки).
+     *
+     * @param array<string, mixed> $revision
+     */
     public static function applyRevision(int $postId, array $revision): void
     {
         $title = $revision['title'] ?? '';
         $contentJson = $revision['content_json'] ?? null;
 
-        DB::run(
+        Db::run(
             "UPDATE `posts`
              SET `title` = ?, `excerpt` = ?, `content_json` = ?,
                  `search_text` = ?, `reading_minutes` = ?, `seo_title` = ?, `seo_description` = ?, `updated_at` = NOW()
@@ -93,11 +100,11 @@ final class Post extends Model
     public static function slugExists(string $slug, ?int $excludeId = null): bool
     {
         $row = $excludeId !== null
-            ? DB::run(
+            ? Db::run(
                 "SELECT `id` FROM `posts` WHERE `slug` = ? AND `id` <> ? LIMIT 1",
                 [$slug, $excludeId]
             )->fetch()
-            : DB::run(
+            : Db::run(
                 "SELECT `id` FROM `posts` WHERE `slug` = ? LIMIT 1",
                 [$slug]
             )->fetch();
@@ -136,7 +143,7 @@ final class Post extends Model
     /**
      * Создать пост. Возвращает id.
      *
-     * @param array $data ключи: type, status, title, slug, excerpt,
+     * @param array<string, mixed> $data ключи: type, status, title, slug, excerpt,
      *                   content_json, author_id, published_at, seo_title, seo_description
      */
     public static function createPost(array $data): int
@@ -144,7 +151,7 @@ final class Post extends Model
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
 
-        DB::run(
+        Db::run(
             "INSERT INTO `posts`
              (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
@@ -169,16 +176,20 @@ final class Post extends Model
             ]
         );
 
-        return (int) DB::getPdoInstance()->lastInsertId();
+        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
     }
 
-    /** Обновить пост. */
+    /**
+     * Обновить пост.
+     *
+     * @param array<string, mixed> $data
+     */
     public static function updatePost(int $id, array $data): void
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
 
-        DB::run(
+        Db::run(
             "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
                 `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
@@ -208,7 +219,7 @@ final class Post extends Model
     /** Мягкое удаление поста. */
     public static function softDelete(int $id): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `posts` SET `deleted_at` = NOW(), `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
@@ -217,7 +228,7 @@ final class Post extends Model
     /** Восстановить пост из корзины. */
     public static function restore(int $id): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `posts` SET `deleted_at` = NULL, `updated_at` = NOW() WHERE `id` = ? AND `deleted_at` IS NOT NULL",
             [$id]
         );
@@ -234,8 +245,8 @@ final class Post extends Model
             'ъ' => '', 'ы' => 'y','ь' => '', 'э' => 'e','ю' => 'yu','я' => 'ya',' ' => '-', '_' => '-'];
         $text = mb_strtolower(trim($text));
         $out = strtr($text, $map);
-        $out = preg_replace('/[^a-z0-9\-]/u', '', $out);
-        $out = preg_replace('/-{2,}/', '-', $out);
+        $out = preg_replace('/[^a-z0-9\-]/u', '', $out) ?? '';
+        $out = preg_replace('/-{2,}/', '-', $out) ?? '';
         // Ограничение длины под колонку slug (varchar 191).
         $out = mb_substr(trim($out, '-'), 0, 180);
 

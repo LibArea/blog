@@ -32,6 +32,7 @@ final class TranslatorService
 
     private static ?string $current = null;
 
+    /** @var array<string, mixed>|null */
     private static ?array $messages = null;
 
     private static ?self $singleton = null;
@@ -74,6 +75,8 @@ final class TranslatorService
      *
      * Если значение ключа — плюральная форма (содержит «|») и передан `params['count']`,
      * форма выбирается по правилам текущей локали (как в n()).
+     *
+     * @param array<string, scalar> $params
      */
     public function t(string $key, array $params = []): string
     {
@@ -95,6 +98,8 @@ final class TranslatorService
      *
      * Формы задаются в словаре через pipe: '1 статья|2-4 статьи|5+ статей',
      * либо в виде массива форм. Число выбирается по правилам текущей локали.
+     *
+     * @param array<string, scalar> $params
      */
     public function n(string $key, int $count, array $params = []): string
     {
@@ -112,6 +117,7 @@ final class TranslatorService
     // Внутреннее.
     // ------------------------------------------------------------------
 
+    /** @return array<string, mixed> */
     private function messages(): array
     {
         if (self::$messages === null) {
@@ -174,6 +180,7 @@ final class TranslatorService
         return $count === 1 ? 0 : 1;
     }
 
+    /** @param array<string, scalar> $params */
     private function format(string $text, array $params): string
     {
         if ($params === []) {

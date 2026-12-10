@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Models\ContactMessage;
+use App\Services\Auth\AuthService;
+use App\Services\I18n\TranslatorService;
+use App\Services\Notifications\Notify;
+use App\Services\Security\Csrf;
+use App\Services\Security\SpamChecker;
+use App\Services\Security\Throttle;
+use Hleb\Base\Controller;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Форма обратной связи.
+ *
+ * Сообщения сохраняются в базу и разбираются в админке; админам приходит
+ * уведомление на сайте. Письма не отправляются — это осознанное решение.
+ */
+final class ContactController extends Controller
+{
+    /** Количество сообщений, разрешённое с одного IP за окно. */
+    private const RATE_LIMIT = 3;
+
+    /** Окно лимита в секундах. */
+    private const RATE_WINDOW = 3600;
+
+    /**
+     * Перевод строки интерфейса.
+     *
+     * @param array<string, scalar> $params
+     */
+    private function t(string $key, array $params = []): string
+    {
+        return TranslatorService::instance()->t($key, $params);
+    }
+
+    /** Страница с формой. */
+    public function show(): string
+    {
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        return $this->container->viewFinder()->render('blog/contact', [
+            'title' => $this->t('contact.title'),
+            'sent' => (string) $this->request()->get('sent')?->asString() === '1',
+            'prefill_name' => (string) ($user['username'] ?? ''),
+            'prefill_email' => (string) ($user['email'] ?? ''),
+            'max_length' => ContactMessage::MAX_LENGTH,
+        ]);
+    }
+
+    /** Отправка формы (POST). */
+    public function submit(): void
+    {
+        $request = $this->request();
+
+        if (!Csrf::validate($request->post('csrf')->asString())) {
+            Session::setFlash('contact_error', $this->t('error.session_expired'));
+            Redirect::to('/contact');
+        }
+
+        $name = trim((string) $request->post('name')->asString());
+        $email = trim((string) $request->post('email')->asString());
+        $subject = trim((string) $request->post('subject')->asString());
+        $text = trim((string) $request->post('message')->asString());
+        $honeypot = trim((string) $request->post('website')->asString());
+
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        // Ловушка для ботов: скрытое поле заполнено — «успешно» и ничего не сохраняем.
+        if ($honeypot !== '') {
+            Redirect::to('/contact?sent=1');
+        }
+
+        if (!Throttle::attempt('contact:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
+            Session::setFlash('contact_error', $this->t('contact.too_many'));
+            Redirect::to('/contact');
+        }
+
+        if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Session::setFlash('contact_error', $this->t('contact.invalid_contacts'));
+            Redirect::to('/contact');
+        }
+
+        if (mb_strlen($text) < ContactMessage::MIN_LENGTH) {
+            Session::setFlash('contact_error', $this->t('contact.too_short'));
+            Redirect::to('/contact');
+        }
+
+        $started = $request->post('contact_started')->asPositiveInt();
+        $spam = SpamChecker::check([
+            'content' => $subject . ' ' . $text,
+            'is_guest' => $user === null,
+            'seconds' => $started > 0 ? max(0, time() - $started) : null,
+            'honeypot' => $honeypot,
+            'links' => SpamChecker::linkCount($text),
+        ]);
+
+        if ($spam['verdict'] === SpamChecker::SPAM) {
+            // Спам не сохраняем, но и не подсказываем боту, что его поймали.
+            Redirect::to('/contact?sent=1');
+        }
+
+        $id = ContactMessage::create([
+            'user_id' => $user['id'] ?? null,
+            'name' => $name,
+            'email' => $email,
+            'subject' => $subject,
+            'message' => $text,
+            'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '',
+            'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+        ]);
+
+        $message = ContactMessage::find($id);
+        if ($message !== null) {
+            (new Notify())->contactMessage($message);
+        }
+
+        Redirect::to('/contact?sent=1');
+    }
+}

@@ -1,4 +1,4 @@
-﻿{% set site_name = setting('site.name', config('app.name', 'Хабрахабр')) %}
+{% set site_name = setting('site.name', config('app.name', 'Хабрахабр')) %}
 {% set site_description = setting('seo.description_default', setting('site.description', '')) %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
 {% set title_template = setting('seo.title_template', '{title} — {site}') %}
@@ -72,16 +72,11 @@
             <input type="search" name="q" value="{{ query|default('')|e('html') }}" placeholder="поиск по сайту" aria-label="{{ __('search.aria') }}">
             <button type="submit">{{ __('search.submit') }}</button>
         </form>
-        <button type="button" class="h-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
-     <span class="h-auth-links">
+        <span class="h-auth-links">
+            <button type="button" class="h-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
             {% if auth.check() %}
-                {% if auth.isAdmin() %}<a href="/admin" class="h-admin-link">{{ __('nav.admin') }}</a><span class="h-sep">|</span>{% elseif auth.isModerator() %}<a href="/admin/comments" class="h-admin-link">{{ __('nav.moderation') }}</a><span class="h-sep">|</span>{% endif %}
-                <a href="/account" class="h-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</a>
-                <span class="h-sep">|</span>
-                <form method="post" action="/logout" class="h-inline-form">
-                    <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
-                    <button type="submit" class="h-text-btn">{{ __('nav.logout') }}</button>
-                </form>
+                {% include 'blog/parts/notifications-bell.twig' %}
+                {% include 'blog/parts/user-menu.twig' %}
             {% else %}
                 <a href="/login">{{ __('nav.login') }}</a>
                 <span class="h-sep">|</span>

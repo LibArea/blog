@@ -111,7 +111,11 @@ The administrator is created in the setup wizard — you choose the login and pa
 - Reactions: a like or emoji reactions for posts and comments, enabled separately; guests optional.
 - Webmention (IndieWeb): inbound and outbound mentions, moderation in admin, a “Web mentions”
   block under the post; Fediverse/Mastodon support via `rel="me"`.
-- Two-factor authentication (TOTP + recovery codes) with a per-role policy, on by default for admins.
+- Two-factor authentication (TOTP + recovery codes) with a per-role policy: admins get a
+  reminder by default, mandatory 2FA is opt-in in the settings.
+- In-site notifications (a bell in the header): replies to your comments, comments on your
+  posts, comment approval, webmentions, plus moderation queue and backup/maintenance failures
+  for admins. No emails, configurable per user, old records cleaned up automatically.
 - Admin panel: posts (CRUD), comments (moderation and text editing), categories and tags (CRUD, tag suggestions
   with usage counts), media library (alt, link copying, bulk delete), site settings, plugins.
 - Media: shared picker with “Recent”/“All files” tabs, search and in-window upload; cover picking, inserting an
@@ -229,6 +233,27 @@ can be tested without SMTP.
 The site URL used in those links comes from `APP_URL` in `.env` (or from the current request
 if the variable is not set).
 
+## Contact form and subscription
+
+### Contact form `/contact`
+
+- Public page: name, email, subject (optional), message (10–5000 characters).
+- Anti-spam: hidden `website` honeypot, minimum fill time and stop words from the «Anti-spam»
+  settings (the same ones used for comments), plus a limit of 3 messages per IP per hour. When the
+  check flags spam, the message is not stored but the sender still sees the normal «sent» page.
+- Messages live in `contact_messages`; the admin area has a **Messages** section (`/admin/messages`)
+  with a new-message counter, «mark read» and delete.
+- Admins and moderators get an on-site notification (bell). No emails are sent: the admin replies
+  to the address in the message manually.
+- Messages older than a year are removed during maintenance.
+
+### Subscription without emails `/subscribe`
+
+- The page lists feed URLs: `/feed` (RSS 2.0), `/feed.json` (JSON Feed 1.1) and per-category feeds.
+- Feed auto-discovery is already in `<head>` (`link rel=alternate`), so a reader can subscribe
+  straight from the browser address bar.
+- There is no newsletter: the subscription lives in the reader's app and needs no email address.
+
 ## Webmention and 2FA
 
 ### Webmention (IndieWeb)
@@ -246,12 +271,14 @@ if the variable is not set).
 
 ### Two-factor authentication (TOTP)
 
-- TOTP (RFC 6238) on built-in PHP; the secret is encrypted with the site key and recovery
-  codes are stored hashed and single-use.
-- Policy in “Settings → Login & security”: “require 2FA” and “allow enrollment” per role.
-  By default the admin is required; moderator and user are off but can be enabled.
-- Two-step login: password, then a TOTP or recovery code. Enrollment and recovery codes
-  live in the user account.
+- TOTP (RFC 6238) on built-in PHP; the secret is stored with AES-256-GCM (format `v2:`),
+  recovery codes are bcrypt hashes and single-use.
+- Enrollment shows a locally generated QR code (`endroid/qr-code`) and the secret as text —
+  no third-party services.
+- Policy in “Settings → Login & security”: “suggest 2FA” and “allow enrollment” per role.
+  Enrollment is voluntary; it becomes mandatory only if the admin enables it.
+- Two-step login: password, then a TOTP or recovery code. Reusing a code inside its time
+  window is blocked (`users.totp_last_step`).
 
 ## Environment and debug mode
 
@@ -279,17 +306,28 @@ and the database content.
 
 ## Maintenance
 
-Once a day the site cleans up service tables (`rate_limits`, `audit_logs`,
-stale autosaves), expired cache and old logs, and makes a backup into
-`storage/backups` (the last 7 are kept). It happens on the first visit after
-24 hours — nothing to configure.
+Maintenance is split into light and heavy work. **Light** (purging `rate_limits`, `audit_logs`,
+autosaves, cache, logs, stale webmention outbox rows and notifications) runs after the response
+is sent, at most once an hour. **Heavy** (backup and outbound webmention dispatch) runs at most
+once a day.
 
-If you want to control the timing:
+It works without cron too: a fallback trigger runs after the response
+(`register_shutdown_function` + `fastcgi_finish_request`), with a time budget for the queue and
+leases so a crashed process cannot block tasks forever. Still, a real cron is preferred: backups
+and dispatch then happen at a predictable time instead of “when a visitor shows up”.
+
+To control the timing:
 
 - **URL cron** — works on any host whose cron can open a link:
   `https://site/cron/<token>`. The token is shown in the admin “Status” page.
 - **from the console**: `php console maintenance`
 - **cleanup only, no backup**: `php console maintenance 0`
+- **“Run maintenance now” button** on the “Status” page — does the same as cron and shows a report.
+
+**If cron dies:** the site keeps working; light cleanup continues after responses, heavy work
+runs on the next visit within its time budget, and backups simply become less frequent. A backup
+or maintenance failure shows up in the admin bell, and the “Status” page reports “maintenance has
+not run for N days” and stuck queue tasks.
 
 A backup is `db.sql`, `.env`, `installed.lock` and every file from `uploads/`
 in a single `tar.gz`. Restore: `mysql ... < db.sql`, then unpack the archive
@@ -450,10 +488,20 @@ list of those users (multi-account detection in one click).
 
 ## Reader account
 
-`/account` is the signed-in user’s profile: name and email, password change with the current
-password, avatar and the “notify me about replies” flag. Changing the email requires the
-current password, resets confirmation and sends a confirmation email to the new address,
-while the old address receives an “Account email changed” notice.
+The account area shares one layout with tabs: **Settings · Comments · Notifications · Profile**.
+“Settings” (`/account`) holds the sections “Avatar”, “Profile”, “Security” (password and 2FA),
+“Author page” and “Account”; “Profile” opens the public author page `/author/{username}`.
+
+Profile settings: name and email, password change with the current password, avatar, and the
+flags “notify me about replies” (email) and “notify me about comments on my posts and mentions”
+(the in-site bell). Changing the email requires the current password, resets confirmation and
+sends a confirmation email to the new address, while the old address receives an
+“Account email changed” notice.
+
+**Notifications** (`/notifications`) — the header bell with a counter and a dropdown of the
+latest events: replies to your comments, comments on your posts, comment approval, webmentions;
+for admins and moderators the moderation queue, and for admins backup/maintenance failures.
+You can mark one or all as read; old records are purged automatically.
 
 **Email confirmation.** After sign-up a message with the `/verify-email/{id}/{token}` link is
 sent. Until confirmed, the account cannot comment; the profile shows a warning with a resend

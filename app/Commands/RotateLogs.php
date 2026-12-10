@@ -31,10 +31,15 @@ class RotateLogs extends Task
         $prescriptionForRotation = 60 * 60 * 24 * $days;
         $code = self::SUCCESS_CODE;
         $total = 0;
+        $logsPath = (string) $this->settings()->getPath('logs');
+        if ($logsPath === '' || !is_dir($logsPath)) {
+            echo 'Каталог логов не найден.' . PHP_EOL;
+
+            return self::ERROR_CODE;
+        }
+
         $logs = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator(
-                $this->settings()->getPath('logs')
-            )
+            new RecursiveDirectoryIterator($logsPath)
         );
         foreach ($logs as $log) {
             $logPath = $log->getRealPath();

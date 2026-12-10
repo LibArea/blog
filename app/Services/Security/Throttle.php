@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use Hleb\Static\DB;
+use App\Models\Db;
 
 /**
  * Счётчик попыток на существующей таблице `rate_limits`.
@@ -20,7 +20,7 @@ final class Throttle
         [$action, $identifier] = self::split($key);
         $windowSeconds = max(60, $windowSeconds);
 
-        $row = DB::run(
+        $row = Db::run(
             'SELECT `id`, `request_count` FROM `rate_limits`
              WHERE `identifier` = ? AND `endpoint_action` = ?
                AND `window_start` > DATE_SUB(NOW(), INTERVAL ? SECOND)
@@ -29,7 +29,7 @@ final class Throttle
         )->fetch();
 
         if (!is_array($row) || $row === []) {
-            DB::run(
+            Db::run(
                 'INSERT INTO `rate_limits` (`identifier`, `endpoint_action`, `window_start`, `request_count`)
                  VALUES (?, ?, NOW(), 1)',
                 [$identifier, $action]
@@ -42,7 +42,7 @@ final class Throttle
             return false;
         }
 
-        DB::run('UPDATE `rate_limits` SET `request_count` = `request_count` + 1 WHERE `id` = ?', [(int) $row['id']]);
+        Db::run('UPDATE `rate_limits` SET `request_count` = `request_count` + 1 WHERE `id` = ?', [(int) $row['id']]);
 
         return true;
     }
@@ -52,7 +52,7 @@ final class Throttle
     {
         [$action, $identifier] = self::split($key);
 
-        DB::run(
+        Db::run(
             'DELETE FROM `rate_limits` WHERE `identifier` = ? AND `endpoint_action` = ?',
             [$identifier, $action]
         );

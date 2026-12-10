@@ -200,12 +200,16 @@ final class Mailer
             : $value;
     }
 
+    /** @param resource $socket */
     private static function command($socket, string $command): void
     {
         fwrite($socket, $command . "\r\n");
     }
 
-    /** @param int[] $codes */
+    /**
+     * @param resource $socket
+     * @param int[] $codes
+     */
     private static function expect($socket, array $codes): bool
     {
         $response = '';

@@ -1,9 +1,8 @@
-{% extends 'auth/layout.twig' %}
+{% extends 'auth/account-layout.twig' %}
 
-{% block content %}
-<div class="row">
-    <div class="col-12">
-        <h1 class="h4 mb-3">{{ __('auth.comments_title') }}</h1>
+{% block account_title %}{{ __('auth.comments_title') }}{% endblock %}
+
+{% block account_body %}
 
         {% if get_flash('account_success') %}
             <div class="alert alert-success">{{ get_flash('account_success')|e('html') }}</div>
@@ -84,6 +83,4 @@
         {% endif %}
 
         <a href="/account" class="btn btn-outline-secondary btn-sm">{{ __('auth.back_to_account') }}</a>
-    </div>
-</div>
 {% endblock %}

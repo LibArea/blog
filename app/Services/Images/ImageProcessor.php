@@ -42,6 +42,7 @@ final class ImageProcessor
     /**
      * Обработать файл из $_FILES.
      *
+     * @param array<string, mixed> $file
      * @return array{path:string,width:int,height:int,bytes:int,mime:string}
      * @throws \RuntimeException
      */
@@ -83,6 +84,8 @@ final class ImageProcessor
 
     /**
      * Переобработать существующий файл (для миграции старых изображений).
+     *
+     * @return array{path:string,width:int,height:int,bytes:int,mime:string}
      */
     public function processFile(string $absPath, ?string $dir = null): array
     {
@@ -227,7 +230,7 @@ final class ImageProcessor
         $square = imagecreatetruecolor($side, $side);
         imagealphablending($square, false);
         imagesavealpha($square, true);
-        $transparent = imagecolorallocatealpha($square, 0, 0, 0, 127);
+        $transparent = $this->transparentColor($square);
         imagefilledrectangle($square, 0, 0, $side, $side, $transparent);
         imagecopy($square, $src, 0, 0, $x, $y, $side, $side);
         imagedestroy($src);
@@ -313,6 +316,17 @@ final class ImageProcessor
         }
     }
 
+/** Прозрачный цвет для нового холста (0,0,0,127) или исключение. */
+    private function transparentColor(\GdImage $img): int
+    {
+        $color = imagecolorallocatealpha($img, 0, 0, 0, 127);
+        if ($color === false) {
+            throw new \RuntimeException('Не удалось выделить цвет изображения.');
+        }
+
+        return $color;
+    }
+
     /** Привести изображение к truecolor с альфа-каналом. */
     private function normalize(\GdImage $img): \GdImage
     {
@@ -321,7 +335,7 @@ final class ImageProcessor
         $canvas = imagecreatetruecolor($w, $h);
         imagealphablending($canvas, false);
         imagesavealpha($canvas, true);
-        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+        $transparent = $this->transparentColor($canvas);
         imagefilledrectangle($canvas, 0, 0, $w, $h, $transparent);
         imagecopy($canvas, $img, 0, 0, 0, 0, $w, $h);
         imagedestroy($img);
@@ -371,7 +385,7 @@ final class ImageProcessor
         $dst = imagecreatetruecolor($targetW, $targetH);
         imagealphablending($dst, false);
         imagesavealpha($dst, true);
-        $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+        $transparent = $this->transparentColor($dst);
         imagefilledrectangle($dst, 0, 0, $targetW, $targetH, $transparent);
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $targetW, $targetH, $w, $h);
 

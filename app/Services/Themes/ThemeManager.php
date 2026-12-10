@@ -26,6 +26,7 @@ final class ThemeManager
     private string $themesPath;
 
     /** @var array<string, array<string, mixed>>|null */
+    /** @var array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,errors:array<int,string>,warnings:array<int,string>}>|null */
     private static ?array $themesCache = null;
 
     public function __construct()
@@ -89,19 +90,27 @@ final class ThemeManager
                 }
             }
 
-            $themes[$slug] = [
+            $templates = is_array($data['templates'] ?? null) ? $data['templates'] : [];
+            $templates = array_values(array_map(static function ($template): string {
+                return (string) $template;
+            }, $templates));
+
+            /** @var array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,errors:array<int,string>,warnings:array<int,string>} $entry */
+            $entry = [
                 'slug' => $slug,
                 'name' => $name,
                 'version' => $version,
                 'author' => $author,
                 'description' => trim((string) ($data['description'] ?? '')),
                 'preview' => $this->findPreview($directory, (string) ($data['preview'] ?? '')),
-                'templates' => is_array($data['templates'] ?? null) ? $data['templates'] : [],
+                'templates' => $templates,
                 'parent' => $parent !== '' ? $parent : null,
                 'tokens' => $this->parseTokens($data['tokens'] ?? null),
                 'errors' => $errors,
                 'warnings' => $warnings,
             ];
+
+            $themes[$slug] = $entry;
         }
 
         // Родитель должен существовать и не образовывать цикл.
@@ -251,6 +260,7 @@ final class ThemeManager
      *
      * @return array<string, string>
      */
+    /** @return array<string, string> */
     private function parseTokens(mixed $raw): array
     {
         if (!is_array($raw)) {

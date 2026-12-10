@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Maintenance;
 
+use App\Models\ContactMessage;
+use App\Models\Db;
+use App\Models\Notification;
 use App\Models\Settings;
+use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Cache\PageCache;
-use Hleb\Static\DB;
+use App\Services\Notifications\Notify;
+use App\Services\Webmention\WebmentionOutgoingService;
 use Throwable;
 
 /**
@@ -33,8 +38,20 @@ final class Maintenance
     /** Срок хранения логов, дней. */
     private const LOG_DAYS = 7;
 
+    /** Срок хранения сообщений с формы связи, дней. */
+    private const CONTACT_DAYS = 365;
+
     /** Через сколько дней пора делать новый бэкап. */
     private const BACKUP_DAYS = 7;
+
+    /** Как часто выполнять лёгкую чистку, секунды. */
+    private const LIGHT_INTERVAL = 3600;
+
+    /** Бюджет запасного запуска webmention из запроса посетителя, секунды. */
+    private const FALLBACK_WEBMENTION_BUDGET = 15;
+
+    /** Сколько дней хранить старые задачи очереди webmention. */
+    private const OUTBOX_DAYS = 30;
 
     private readonly string $root;
 
@@ -46,27 +63,54 @@ final class Maintenance
     /**
      * Выполнить обслуживание.
      *
-     * @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,backup:?array<string,mixed>}
+     * @param int $webmentionBudget ограничение времени на очередь webmention
+     *                              (0 — без ограничения, режим крона)
+     * @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int,backup:array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int}|null,webmentions:array{sent:int,errors:int}}
      */
-    public function run(bool $withBackup = true, int $keepBackups = 7): array
+    public function run(bool $withBackup = true, int $keepBackups = 7, int $webmentionBudget = 0): array
     {
-        $report = [
+        $report = $this->purgeAll();
+        $report['backup'] = null;
+
+        if ($withBackup) {
+            $result = (new BackupService($this->root))->create($keepBackups);
+            $report['backup'] = $result['ok']
+                ? $result
+                : ['ok' => false, 'error' => $result['error']];
+
+            if (!$result['ok']) {
+                (new Notify())->backupFailed($result['error']);
+            }
+        }
+
+        $report['webmentions'] = $this->dispatchWebmentions($webmentionBudget);
+
+        return $report;
+    }
+
+    /**
+     * Только дешёвая чистка — без бэкапа и сетевых запросов.
+     *
+     * @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int}
+     */
+    public function runLight(): array
+    {
+        return $this->purgeAll();
+    }
+
+    /** @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int} */
+    private function purgeAll(): array
+    {
+        return [
             'rate_limits' => $this->purgeRateLimits(),
             'audit_logs' => $this->purgeAuditLogs(),
             'autosaves' => $this->purgeAutosaves(),
             'page_cache' => PageCache::purgeExpired(),
             'logs' => $this->purgeLogs(),
-            'backup' => null,
+            'outbox' => Webmention::purgeOutbox(self::OUTBOX_DAYS),
+            'notifications' => Notification::purge(),
+            'contact_messages' => ContactMessage::purge(self::CONTACT_DAYS),
         ];
-
-        if ($withBackup) {
-            $result = (new BackupService($this->root))->create($keepBackups);
-            $report['backup'] = $result['ok'] ? $result : ['ok' => false, 'error' => $result['error'] ?? ''];
-        }
-
-        $report['webmentions'] = $this->dispatchWebmentions();
-
-        return $report;
     }
 
     /**
@@ -76,14 +120,14 @@ final class Maintenance
      *
      * @return array{sent:int, errors:int}
      */
-    private function dispatchWebmentions(): array
+    private function dispatchWebmentions(int $budget = 0): array
     {
         try {
             if (!Settings::flag('webmention.outgoing')) {
                 return ['sent' => 0, 'errors' => 0];
             }
 
-            return (new \App\Services\Webmention\WebmentionOutgoingService())->dispatchPending(10);
+            return (new WebmentionOutgoingService())->dispatchPending(10, $budget);
         } catch (Throwable) {
             return ['sent' => 0, 'errors' => 0];
         }
@@ -118,11 +162,81 @@ final class Maintenance
         return is_file($stamp) ? (int) filemtime($stamp) : 0;
     }
 
+    /** Пора ли выполнять лёгкую чистку (раз в час). */
+    private function lightDue(): bool
+    {
+        $stamp = $this->root . '/storage/cache/maintenance-light.at';
+        if (!is_file($stamp)) {
+            return true;
+        }
+
+        return time() - (int) filemtime($stamp) > self::LIGHT_INTERVAL;
+    }
+
+    /** Отметить лёгкую чистку. */
+    private function touchLight(): void
+    {
+        $dir = $this->root . '/storage/cache';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents($dir . '/maintenance-light.at', (string) time(), LOCK_EX);
+    }
+
+    /**
+     * Запасной триггер без cron: обслуживание после отправки ответа.
+     *
+     * Посетитель получает страницу и не ждёт ни бэкапа, ни рассылки.
+     * Лёгкая чистка — не чаще раза в час, тяжёлое — не чаще раза в сутки
+     * и с бюджетом времени на очередь webmention.
+     */
+    public function scheduleAfterResponse(): void
+    {
+        static $scheduled = false;
+
+        if ($scheduled) {
+            return;
+        }
+        $scheduled = true;
+
+        register_shutdown_function(function (): void {
+            ignore_user_abort(true);
+
+            // Отдаём ответ до начала работы.
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                @litespeed_finish_request();
+            } else {
+                while (ob_get_level() > 0) {
+                    @ob_end_flush();
+                }
+                @flush();
+            }
+
+            @set_time_limit(0);
+
+            try {
+                if ($this->lightDue()) {
+                    $this->runLight();
+                    $this->touchLight();
+                }
+
+                if ($this->due()) {
+                    $this->runIfDue(self::FALLBACK_WEBMENTION_BUDGET);
+                }
+            } catch (Throwable $e) {
+                // Обслуживание не должно влиять на ответ посетителю.
+                (new Notify())->maintenanceFailed($e->getMessage());
+            }
+        });
+    }
+
     /**
      * Автоматический запуск при обычном посещении: не чаще раза в сутки,
      * с блокировкой от параллельных запросов. Ошибки не должны ломать страницу.
      */
-    public function runIfDue(): void
+    public function runIfDue(int $webmentionBudget = 0): void
     {
         if (!$this->due()) {
             return;
@@ -149,9 +263,10 @@ final class Maintenance
             $lastBackup = (new BackupService($this->root))->lastBackupAt();
             $needBackup = $lastBackup === 0 || time() - $lastBackup > self::BACKUP_DAYS * 86400;
 
-            $this->run($needBackup, 7);
-        } catch (Throwable) {
-            // Обслуживание не должно ронять запрос.
+            $this->run($needBackup, 7, $webmentionBudget);
+        } catch (Throwable $e) {
+            // Обслуживание не должно ронять запрос, но сбой виден админу.
+            (new Notify())->maintenanceFailed($e->getMessage());
         } finally {
             $this->touch();
             flock($handle, LOCK_UN);
@@ -192,7 +307,7 @@ final class Maintenance
     private function purgeRateLimits(): int
     {
         try {
-            return (int) DB::run(
+            return (int) Db::run(
                 'DELETE FROM `rate_limits` WHERE `window_start` < DATE_SUB(NOW(), INTERVAL 1 DAY)'
             )->rowCount();
         } catch (Throwable) {
@@ -203,7 +318,7 @@ final class Maintenance
     private function purgeAuditLogs(): int
     {
         try {
-            return (int) DB::run(
+            return (int) Db::run(
                 'DELETE FROM `audit_logs` WHERE `created_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
                 [self::AUDIT_DAYS]
             )->rowCount();
@@ -215,7 +330,7 @@ final class Maintenance
     private function purgeAutosaves(): int
     {
         try {
-            return (int) DB::run(
+            return (int) Db::run(
                 'DELETE FROM `post_autosaves` WHERE `updated_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
                 [self::AUTOSAVE_DAYS]
             )->rowCount();

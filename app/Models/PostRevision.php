@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * История изменений поста: снимок заголовка, описания, контента и SEO-полей.
@@ -22,10 +21,12 @@ final class PostRevision extends Model
      *
      * Дубликаты подряд не пишутся: если контент и заголовок не изменились с прошлой
      * версии, новая запись не создаётся.
+     *
+     * @param array<string, mixed> $post
      */
     public static function snapshot(int $postId, array $post, ?int $userId, string $reason = 'save'): void
     {
-        $last = DB::run(
+        $last = Db::run(
             'SELECT `title`, `content_json` FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1',
             [$postId]
         )->fetch();
@@ -41,7 +42,7 @@ final class PostRevision extends Model
 
         $reason = in_array($reason, ['save', 'restore', 'autosave'], true) ? $reason : 'save';
 
-        DB::run(
+        Db::run(
             'INSERT INTO `' . self::TABLE . '`
                 (`post_id`, `title`, `excerpt`, `content_json`,
                  `seo_title`, `seo_description`, `created_by`, `reason`, `created_at`)
@@ -61,10 +62,10 @@ final class PostRevision extends Model
         self::prune($postId);
     }
 
-    /** @return array<int, array> */
+    /** @return array<int, array<string, mixed>> */
     public static function forPost(int $postId, int $limit = self::KEEP): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             'SELECT r.`id`, r.`title`, r.`content_json`, r.`reason`, r.`created_at`, u.`username`
              FROM `' . self::TABLE . '` r
              LEFT JOIN `users` u ON u.`id` = r.`created_by`
@@ -91,9 +92,10 @@ final class PostRevision extends Model
         return $rows;
     }
 
+    /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = DB::run('SELECT * FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        $row = Db::run('SELECT * FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -101,7 +103,7 @@ final class PostRevision extends Model
     /** Оставить только последние KEEP версий. */
     public static function prune(int $postId, int $keep = self::KEEP): void
     {
-        $ids = DB::run(
+        $ids = Db::run(
             'SELECT `id` FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1000 OFFSET ' . max(1, $keep),
             [$postId]
         )->fetchAll();
@@ -113,6 +115,6 @@ final class PostRevision extends Model
         $old = array_map(static fn (array $row): int => (int) $row['id'], $ids);
         $placeholders = implode(',', array_fill(0, count($old), '?'));
 
-        DB::run('DELETE FROM `' . self::TABLE . '` WHERE `id` IN (' . $placeholders . ')', $old);
+        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `id` IN (' . $placeholders . ')', $old);
     }
 }

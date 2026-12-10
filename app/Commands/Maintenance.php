@@ -32,6 +32,7 @@ class Maintenance extends Task
         echo 'Удалено автосохранений: ' . $report['autosaves'] . PHP_EOL;
         echo 'Удалено страниц из кэша: ' . $report['page_cache'] . PHP_EOL;
         echo 'Удалено старых логов: ' . $report['logs'] . PHP_EOL;
+        echo 'Удалено старых сообщений с формы связи: ' . $report['contact_messages'] . PHP_EOL;
 
         if ($report['backup'] === null) {
             echo 'Бэкап: пропущен' . PHP_EOL;
@@ -40,7 +41,7 @@ class Maintenance extends Task
         }
 
         if (!$report['backup']['ok']) {
-            echo 'Бэкап не сделан: ' . ($report['backup']['error'] ?? '') . PHP_EOL;
+                echo 'Бэкап не сделан: ' . $report['backup']['error'] . PHP_EOL;
 
             return self::ERROR_CODE;
         }

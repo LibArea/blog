@@ -1,0 +1,78 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<h1 class="h4 mb-3">{{ __('admin.messages_title') }}</h1>
+
+<div class="alert alert-light border small mb-3">
+    {{ __('admin.messages_intro') }}
+</div>
+
+{% if get_flash('admin') %}
+    <div class="alert alert-success">{{ get_flash('admin')|e('html') }}</div>
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="text-secondary small">
+        {{ __('admin.messages_total', {count: total}) }}
+        {% if unread > 0 %}<span class="badge text-bg-warning ms-1">{{ __('admin.messages_unread', {count: unread}) }}</span>{% endif %}
+    </div>
+    {% if unread > 0 %}
+        <form method="post" action="/admin/messages/read-all" class="m-0">
+            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('admin.messages_read_all') }}</button>
+        </form>
+    {% endif %}
+</div>
+
+{% if rows is empty %}
+    <p class="text-secondary">{{ __('admin.messages_empty') }}</p>
+{% else %}
+    <div class="d-flex flex-column gap-2">
+        {% for m in rows %}
+            <div class="card border-start border-3 {{ m.is_read ? 'border-secondary' : 'border-warning' }}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <span class="fw-semibold">{{ m.name|e('html') }}</span>
+                            <a href="mailto:{{ m.email|e('html') }}" class="link-secondary small ms-2">{{ m.email|e('html') }}</a>
+                            {% if m.subject is not empty %}
+                                <span class="badge text-bg-light text-dark ms-2">{{ m.subject|e('html') }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-nowrap text-secondary small">
+                            {% if not m.is_read %}<span class="badge text-bg-warning me-2">{{ __('admin.messages_new') }}</span>{% endif %}
+                            {{ m.created_at|date_locale('short_time') }}
+                        </div>
+                    </div>
+
+                    <p class="mb-3" style="white-space:pre-wrap">{{ m.message|e('html') }}</p>
+
+                    <div class="d-flex gap-2 flex-wrap">
+                        {% if not m.is_read %}
+                            <form method="post" action="/admin/messages/read" class="m-0">
+                                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                <input type="hidden" name="id" value="{{ m.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('admin.messages_mark_read') }}</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="/admin/messages/delete" class="m-0"
+                              onsubmit="return confirm('{{ __('admin.messages_delete_confirm')|e('js') }}')">
+                            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                            <input type="hidden" name="id" value="{{ m.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('common.delete') }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if last_page > 1 %}
+        <nav class="d-flex align-items-center gap-2 mt-3">
+            {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="/admin/messages?page={{ page - 1 }}">←</a>{% endif %}
+            <span class="text-secondary small">{{ page }} / {{ last_page }}</span>
+            {% if page < last_page %}<a class="btn btn-sm btn-outline-secondary" href="/admin/messages?page={{ page + 1 }}">→</a>{% endif %}
+        </nav>
+    {% endif %}
+{% endif %}
+{% endblock %}

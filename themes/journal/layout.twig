@@ -74,14 +74,11 @@
             <a href="/search" class="m-icon-link" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
-            <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
             <span class="m-header-auth">
+                <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
                 {% if auth.check() %}
-                    <a href="/account">{{ auth.user().username|default(__('nav.cabinet'))|e('html') }}</a>{% if auth.isAdmin() %} <a href="/admin">{{ __('nav.admin') }}</a>{% elseif auth.isModerator() %} <a href="/admin/comments">{{ __('nav.moderation') }}</a>{% endif %}
-                    <form method="post" action="/logout" class="m-nav-form">
-                        <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
-                        <button type="submit">{{ __('nav.logout') }}</button>
-                    </form>
+                    {% include 'blog/parts/notifications-bell.twig' %}
+                    {% include 'blog/parts/user-menu.twig' %}
                 {% else %}
                     <a href="/login">{{ __('nav.login') }}</a>
                 {% endif %}

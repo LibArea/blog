@@ -25,7 +25,7 @@ final class AdminMiddleware extends Middleware
     /** Разделы, доступные модератору. */
     private const MODERATOR_PATHS = ['/admin/comments'];
 
-    public function index()
+    public function index(): mixed
     {
         $auth = new AuthService();
 

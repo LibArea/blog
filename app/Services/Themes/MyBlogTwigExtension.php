@@ -292,11 +292,49 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                     return 0;
                 }
             }),
+            new TwigFunction('unread_contact_count', static function (): int {
+                try {
+                    return \App\Models\ContactMessage::countUnread();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            }),
+
+            // Последние уведомления для выпадающего списка (колокольчик).
+            new TwigFunction('latest_notifications', static function (int $limit = 5): array {
+                static $cache = [];
+                if (isset($cache[$limit])) {
+                    return $cache[$limit];
+                }
+
+                try {
+                    $userId = self::authService()->id();
+
+                    return $cache[$limit] = $userId === null
+                        ? []
+                        : \App\Models\Notification::latest($userId, $limit);
+                } catch (\Throwable) {
+                    return $cache[$limit] = [];
+                }
+            }),            // Непрочитанные уведомления текущего пользователя (колокольчик).
+            new TwigFunction('unread_notifications_count', static function (): int {
+                static $count = null;
+                if ($count !== null) {
+                    return $count;
+                }
+
+                try {
+                    $userId = self::authService()->id();
+
+                    return $count = $userId === null ? 0 : \App\Models\Notification::unreadCount($userId);
+                } catch (\Throwable) {
+                    return $count = 0;
+                }
+            }),
             new TwigFunction('banned_users_count', static function (): int {
                 try {
                     return \App\Models\UserQuery::countBanned();
-                } catch (\Throwable) {
-                    return 0;
+                } catch (\Throwable) {                    return 0;
                 }
             }),
 

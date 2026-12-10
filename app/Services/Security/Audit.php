@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\Db;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
-use Hleb\Static\DB;
 
 /**
  * Аудит действий в админке на существующей таблице `audit_logs`.
@@ -15,6 +15,7 @@ use Hleb\Static\DB;
  */
 final class Audit
 {
+    /** @param array<string, mixed> $details */
     public static function log(string $action, ?string $targetType = null, ?int $targetId = null, array $details = []): void
     {
         try {
@@ -30,7 +31,7 @@ final class Audit
                 ? null
                 : (string) json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            DB::run(
+            Db::run(
                 'INSERT INTO `audit_logs`
                     (`user_id`, `username`, `role`, `ip_address`, `action`, `description`, `category`, `payload`, `created_at`)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())',
@@ -50,20 +51,24 @@ final class Audit
         }
     }
 
-    /** Последние записи для страницы журнала. */
+    /**
+     * Последние записи для страницы журнала.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function latest(int $limit = 100, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             'SELECT * FROM `audit_logs` ORDER BY `id` DESC LIMIT ? OFFSET ?',
             [$limit, $offset]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return $rows;
     }
 
     public static function count(): int
     {
-        return (int) DB::run('SELECT COUNT(*) FROM `audit_logs`')->fetchColumn();
+        return (int) Db::run('SELECT COUNT(*) FROM `audit_logs`')->fetchColumn();
     }
 
     /** Человекочитаемое название действия. */

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Models\Db;
 use App\Models\Taxonomy;
-use Hleb\Static\DB;
 use App\Models\PostContent;
 
 /**
@@ -34,7 +34,7 @@ final class ContentAudit
      */
     public function report(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT p.`id`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
              FROM `posts` p
              WHERE p.`type` = 'post' AND p.`status` = 'published'
@@ -51,7 +51,7 @@ final class ContentAudit
         }
 
         $slugs = [];
-        foreach (DB::run(
+        foreach (Db::run(
             "SELECT `slug` FROM `posts` WHERE `type` = 'post' AND `status` = 'published'
                AND `deleted_at` IS NULL"
         )->fetchAll() as $row) {

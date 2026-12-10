@@ -7,10 +7,11 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Backup\BackupService;
 use App\Services\Content\ContentAudit;
-use App\Services\Security\Audit;
-use App\Services\Security\Csrf;
+use App\Services\Health\Readiness;
 use App\Services\Http\BinaryResponse;
 use App\Services\Maintenance\Maintenance;
+use App\Services\Security\Audit;
+use App\Services\Security\Csrf;
 use App\Services\System\CacheCleaner;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -29,7 +30,7 @@ final class SystemController extends Controller
      */
     public function status(): string
     {
-        $checks = (new \App\Services\Health\Readiness())->checks();
+        $checks = (new Readiness())->checks();
 
         $errors = 0;
         $warnings = 0;
@@ -69,12 +70,6 @@ final class SystemController extends Controller
         ]);
     }
 
-
-
-
-
-
-
     /** Очистить файловый кэш (POST). */
     public function clearCache(): void
     {
@@ -98,6 +93,45 @@ final class SystemController extends Controller
         Redirect::to('/admin/status');
     }
 
+    /**
+     * Проверить cron сейчас: выполнить полное обслуживание вручную (POST).
+     *
+     * Делает то же, что /cron/{token}: чистка, бэкап, рассылка webmention.
+     */
+    public function cronTest(): void
+    {
+        if (!$this->validCsrf('/admin/status')) {
+            return;
+        }
+
+        $maintenance = new Maintenance();
+        $report = $maintenance->run(true);
+        $maintenance->touch();
+
+        $backup = '—';
+        $backupReport = $report['backup'];
+        if ($backupReport !== null && $backupReport['ok'] === true) {
+            $backup = basename($backupReport['path']);
+        }
+
+        $mentions = $report['webmentions'];
+
+        Audit::log('system.cron_test', 'settings', null, [
+            'backup' => $backup,
+            'webmentions' => $mentions,
+            'outbox' => $report['outbox'],
+        ]);
+
+        Session::setFlash('admin', $this->t('status.cron_test_done', [
+            'backup' => $backup,
+            'sent' => $mentions['sent'],
+            'errors' => $mentions['errors'],
+            'outbox' => $report['outbox'],
+        ]));
+
+        Redirect::to('/admin/status');
+    }
+
     public function audit(): string
     {
         $limit = 100;
@@ -115,12 +149,6 @@ final class SystemController extends Controller
         ]);
     }
 
-
-
-
-
-
-
     /** Отчёт по качеству контента (GET). */
     public function content(): string
     {
@@ -133,11 +161,6 @@ final class SystemController extends Controller
         ]);
     }
 
-
-
-
-
-
     /** Создать резервную копию по кнопке (POST). */
     public function backupNow(): void
     {
@@ -149,19 +172,13 @@ final class SystemController extends Controller
         $result = (new BackupService(dirname(__DIR__, 2)))->create();
 
         if ($result['ok']) {
-            Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'] ?? '')]));
+            Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'])]));
         } else {
-            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error'] ?? 'неизвестная ошибка']));
+            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
         }
 
         Redirect::to('/admin/status');
     }
-
-
-
-
-
-
 
     /** Скачать готовый архив (GET). */
     public function downloadBackup(string $file): string
@@ -183,11 +200,6 @@ final class SystemController extends Controller
             'Cache-Control' => 'no-store',
         ]);
     }
-
-
-
-
-
 
     /** Картинка-превью темы для выбора оформления (GET). */
     public function themePreview(string $slug): string

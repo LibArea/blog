@@ -1,0 +1,48 @@
+{#-
+    Колокольчик уведомлений в шапке (общий для всех тем).
+
+    Кнопка открывает выпадающий список последних уведомлений.
+    Поведение — js/theme.js, стили — классы notify-*.
+-#}
+{% if auth.check() %}
+    {% import 'blog/parts/notification.twig' as notif %}
+    {% set unread = unread_notifications_count() %}
+    <div class="notify-menu" data-notify-menu>
+        <button type="button"
+                class="notify-bell{{ unread > 0 ? ' notify-bell--unread' : '' }}"
+                data-notify-toggle
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="notify-panel"
+                aria-label="{{ __('nav.notifications') }}{{ unread > 0 ? ' (' ~ unread ~ ')' : '' }}"
+                title="{{ __('nav.notifications') }}">
+            {% include 'blog/parts/icon.twig' with {name: 'bell'} only %}
+            {% if unread > 0 %}
+                <span class="notify-bell__count">{{ unread > 99 ? '99+' : unread }}</span>
+            {% endif %}
+        </button>
+
+        <div class="notify-menu__panel" id="notify-panel" role="menu" hidden>
+            <div class="notify-menu__head">
+                <span>{{ __('notify.page_title') }}</span>
+                <a href="/notifications">{{ __('notify.all_link') }}</a>
+            </div>
+
+            {% set latest = latest_notifications(5) %}
+            {% if latest is empty %}
+                <div class="notify-menu__empty">{{ __('notify.empty') }}</div>
+            {% else %}
+                {% for n in latest %}
+                    <a class="notify-menu__item{{ not n.read_at ? ' notify-menu__item--unread' : '' }}"
+                       role="menuitem"
+                       href="{{ n.url ? n.url|e('html') : '/notifications' }}">
+                        <span class="notify-menu__text">{{ notif.text(n) }}</span>
+                        <time class="notify-menu__time">{{ n.created_at|date_locale('short_time') }}</time>
+                    </a>
+                {% endfor %}
+            {% endif %}
+
+            <a class="notify-menu__foot" href="/notifications">{{ __('notify.open_page') }}</a>
+        </div>
+    </div>
+{% endif %}

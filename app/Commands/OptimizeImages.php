@@ -13,7 +13,6 @@ namespace App\Commands;
 
 use App\Services\Images\ImageProcessor;
 use Hleb\Base\Task;
-use Hleb\Static\DB;
 
 class OptimizeImages extends Task
 {
@@ -21,7 +20,7 @@ class OptimizeImages extends Task
 
     protected function run(): int
     {
-        $rows = DB::run('SELECT `id`, `path` FROM `media` ORDER BY `id`')->fetchAll();
+        $rows = \App\Models\Db::run('SELECT `id`, `path` FROM `media` ORDER BY `id`')->fetchAll();
         $processor = new ImageProcessor();
         $publicDir = defined('HLEB_PUBLIC_DIR') ? (string) HLEB_PUBLIC_DIR : dirname(__DIR__, 2) . '/public';
 
@@ -41,7 +40,7 @@ class OptimizeImages extends Task
 
             $abs = $publicDir . '/' . $path;
 
-            $avatarUserId = (int) DB::run(
+            $avatarUserId = (int) \App\Models\Db::run(
                 'SELECT `id` FROM `users` WHERE `avatar_id` = ? LIMIT 1',
                 [(int) $row['id']]
             )->fetchColumn();
@@ -55,7 +54,7 @@ class OptimizeImages extends Task
                 continue;
             }
 
-            DB::run(
+            \App\Models\Db::run(
                 'UPDATE `media` SET `path` = ?, `mime` = ?, `width` = ?, `height` = ?, `bytes` = ? WHERE `id` = ?',
                 [$image['path'], $image['mime'], $image['width'], $image['height'], $image['bytes'], $row['id']]
             );

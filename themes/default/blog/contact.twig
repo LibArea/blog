@@ -1,0 +1,47 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="m-page-title">{{ __('contact.title') }}</h1>
+
+<p class="m-note">{{ __('contact.intro') }}</p>
+
+{% if sent %}
+    <div class="m-alert m-alert-ok">{{ __('contact.sent') }}</div>
+{% endif %}
+
+{% if get_flash('contact_error') %}
+    <div class="m-alert m-alert-error">{{ get_flash('contact_error')|e('html') }}</div>
+{% endif %}
+
+<form method="post" action="/contact" class="m-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+    <input type="hidden" name="contact_started" value="{{ 'now'|date('U') }}">
+
+    <label>{{ __('contact.name') }}
+        <input type="text" name="name" required maxlength="100" value="{{ prefill_name|e('html') }}" autocomplete="name">
+    </label>
+
+    <label>{{ __('contact.email') }}
+        <input type="email" name="email" required maxlength="150" value="{{ prefill_email|e('html') }}" autocomplete="email">
+    </label>
+
+    <label>{{ __('contact.subject') }}
+        <input type="text" name="subject" maxlength="200" autocomplete="off">
+    </label>
+
+    <label>{{ __('contact.message') }}
+        <textarea name="message" rows="6" required minlength="{{ 10 }}" maxlength="{{ max_length }}"></textarea>
+    </label>
+
+    {% if setting('antispam.honeypot', '1') == '1' %}
+    <div class="hp-field" aria-hidden="true">
+        <label for="contact-website">Website</label>
+        <input type="text" id="contact-website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    {% endif %}
+
+    <button type="submit" class="m-button">{{ __('contact.submit') }}</button>
+</form>
+
+<p class="m-note">{{ __('contact.no_email_note') }}</p>
+{% endblock %}

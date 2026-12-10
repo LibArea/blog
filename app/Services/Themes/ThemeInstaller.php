@@ -43,8 +43,8 @@ final class ThemeInstaller
 
         try {
             $layout = $this->inspect($zip);
-            if (isset($layout['error'])) {
-                return ['status' => 'error', 'error' => $layout['error']];
+            if (!isset($layout['slug'])) {
+                return ['status' => 'error', 'error' => (string) ($layout['error'] ?? 'admin.theme_zip_bad')];
             }
 
             $slug = $layout['slug'];

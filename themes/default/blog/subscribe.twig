@@ -1,0 +1,39 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="m-page-title">{{ __('subscribe.title') }}</h1>
+
+<p class="m-note">{{ __('subscribe.intro') }}</p>
+
+<ul class="m-list">
+    <li>
+        <a href="/feed">RSS 2.0</a>
+        <span class="m-list-meta">· /feed</span>
+    </li>
+    <li>
+        <a href="/feed.json">JSON Feed 1.1</a>
+        <span class="m-list-meta">· /feed.json</span>
+    </li>
+</ul>
+
+<h2 class="m-related-title">{{ __('subscribe.how_title') }}</h2>
+<ol class="m-list m-list-steps">
+    <li>{{ __('subscribe.how_step_reader') }}</li>
+    <li>{{ __('subscribe.how_step_paste') }}</li>
+    <li>{{ __('subscribe.how_step_done') }}</li>
+</ol>
+
+{% if categories is not empty %}
+    <h2 class="m-related-title">{{ __('subscribe.categories_title') }}</h2>
+    <ul class="m-list">
+        {% for category in categories %}
+            <li>
+                <a href="/category/{{ category.slug }}/feed">{{ category.name|e('html') }}</a>
+                <span class="m-list-meta">· /category/{{ category.slug }}/feed</span>
+            </li>
+        {% endfor %}
+    </ul>
+{% endif %}
+
+<p class="m-note">{{ __('subscribe.no_email_note') }}</p>
+{% endblock %}

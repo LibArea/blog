@@ -1,0 +1,25 @@
+{#- Текст уведомления по его типу — общий для колокольчика и страницы. -#}
+{% macro text(n) %}
+    {% set d = n.data|default({}) %}
+    {%- if n.type == 'comment.reply' -%}
+        {{ __('notify.reply', {author: d.author|default(__('notify.someone'))}) }}
+    {%- elseif n.type == 'post.comment' -%}
+        {{ __('notify.post_comment', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
+    {%- elseif n.type == 'comment.approved' -%}
+        {{ __('notify.approved', {title: d.title|default('')}) }}
+    {%- elseif n.type == 'comment.pending' -%}
+        {{ __('notify.pending_comments', {count: d.count|default(1)}) }}
+    {%- elseif n.type == 'webmention.pending' -%}
+        {{ __('notify.pending_webmentions', {count: d.count|default(1)}) }}
+    {%- elseif n.type == 'webmention.received' -%}
+        {{ __('notify.webmention', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
+    {%- elseif n.type == 'contact.message' -%}
+        {{ __('notify.contact_message', {name: d.name|default(__('notify.someone'))}) }}
+    {%- elseif n.type == 'system.backup_failed' -%}
+        {{ __('notify.system_backup', {error: d.error|default('—')}) }}{% if d.count|default(1) > 1 %} ({{ d.count }}){% endif %}
+    {%- elseif n.type == 'system.maintenance_failed' -%}
+        {{ __('notify.system_maintenance', {error: d.error|default('—')}) }}{% if d.count|default(1) > 1 %} ({{ d.count }}){% endif %}
+    {%- else -%}
+        {{ __('notify.generic') }}
+    {%- endif -%}
+{% endmacro %}

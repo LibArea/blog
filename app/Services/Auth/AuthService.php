@@ -22,10 +22,19 @@ final class AuthService extends Container
     /** Сессионный маркер: id пользователя, ожидающего второй шаг 2FA. */
     public const SESSION_PENDING_2FA = 'pending_2fa_user_id';
 
-    /** Текущий пользователь (кэш на запрос) или null. */
+    /**
+     * Текущий пользователь (кэш на запрос) или null.
+     *
+     * @var array<string, mixed>|null
+     */
     private static ?array $current = null;
 
     private static bool $loaded = false;
+
+    /** Путь к аватару текущего пользователя (кэш на запрос). */
+    private static ?string $avatar = null;
+
+    private static bool $avatarLoaded = false;
 
     public function check(): bool
     {
@@ -39,7 +48,11 @@ final class AuthService extends Container
         return $id === null ? null : (int) $id;
     }
 
-    /** Получить текущего пользователя (с проверкой базы/бана) или null. */
+    /**
+     * Получить текущего пользователя (с проверкой базы/бана) или null.
+     *
+     * @return array<string, mixed>|null
+     */
     public function user(): ?array
     {
         if (self::$loaded) {
@@ -60,14 +73,30 @@ final class AuthService extends Container
         return self::$current = $user;
     }
 
+    /**
+     * Путь к аватару текущего пользователя (или null).
+     *
+     * Отдельный запрос, поэтому кэшируется на время запроса: шапка
+     * и страница профиля обращаются к нему несколько раз.
+     */
+    public function avatarPath(): ?string
+    {
+        if (self::$avatarLoaded) {
+            return self::$avatar;
+        }
+        self::$avatarLoaded = true;
+
+        $id = $this->id();
+
+        return self::$avatar = $id === null ? null : UserQuery::avatarPath($id);
+    }
+
     public function isAdmin(): bool
     {
         $user = $this->user();
 
         return $user !== null && User::isAdmin($user);
-    }
-
-    public function isModerator(): bool
+    }    public function isModerator(): bool
     {
         $user = $this->user();
 
@@ -198,12 +227,18 @@ final class AuthService extends Container
         $secret = User::totpSecret($user);
         $recovery = User::totpRecovery($user);
 
-        if ($secret !== null && \App\Services\Security\Totp::verify($secret, $code)) {
-            $this->clearPending();
-            User::touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
-            $this->login($user);
+        if ($secret !== null) {
+            $step = \App\Services\Security\Totp::matchedStep($secret, $code);
 
-            return ['ok' => true];
+            // Код из окна ±1 шаг живёт до 90 секунд: без проверки шага его
+            // можно использовать повторно (перехваченный код, повтор запроса).
+            if ($step !== null && User::consumeTotpStep($id, $step)) {
+                $this->clearPending();
+                User::touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
+                $this->login($user);
+
+                return ['ok' => true];
+            }
         }
 
         if ($recovery !== []) {
@@ -234,7 +269,11 @@ final class AuthService extends Container
         Session::set(self::SESSION_PENDING_2FA, null);
     }
 
-    /** Установить сессию для данного пользователя (без проверки учётных данных). */
+    /**
+     * Установить сессию для данного пользователя (без проверки учётных данных).
+     *
+     * @param array<string, mixed> $user
+     */
     public function login(array $user): void
     {
         // Защита от session fixation: новый id при каждом входе.
@@ -248,6 +287,8 @@ final class AuthService extends Container
 
         self::$loaded = false;
         self::$current = null;
+        self::$avatarLoaded = false;
+        self::$avatar = null;
     }
 
     /** Выход: очистить сессию. */
@@ -260,5 +301,7 @@ final class AuthService extends Container
 
         self::$loaded = false;
         self::$current = null;
+        self::$avatarLoaded = false;
+        self::$avatar = null;
     }
 }

@@ -60,11 +60,11 @@ final class ThemeController extends Controller
         $result = (new ThemeInstaller($this->container->themes()))->install((string) $file['tmp_name']);
 
         if ($result['status'] === 'error') {
-            Session::setFlash('admin_error', $this->t((string) $result['error']));
+            Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.theme_zip_bad')));
             Redirect::to('/admin/themes');
         }
 
-        Session::setFlash('admin', $this->t('admin.theme_installed', ['name' => (string) $result['slug']]));
+        Session::setFlash('admin', $this->t('admin.theme_installed', ['name' => (string) ($result['slug'] ?? '')]));
         Redirect::to('/admin/themes');
     }
 
@@ -133,7 +133,7 @@ final class ThemeController extends Controller
         $result = (new ThemeInstaller($this->container->themes()))->delete($slug);
 
         if ($result['status'] === 'error') {
-            Session::setFlash('admin_error', $this->t((string) $result['error']));
+            Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.theme_zip_bad')));
             Redirect::to('/admin/themes');
         }
 

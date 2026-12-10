@@ -6,7 +6,7 @@ use Hleb\Base\Middleware;
 
 class DefaultMiddleware extends Middleware
 {
-    public function index()
+    public function index(): void
     {
         // ... //
     }

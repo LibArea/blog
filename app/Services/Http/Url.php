@@ -13,7 +13,7 @@ final class Url
 {
     public static function base(): string
     {
-        $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $host = self::requestHost();
 
         // Адрес берём из запроса: APP_URL — только запасной вариант для CLI и cron.
         // Иначе canonical, sitemap и RSS указывают на хост из .env, а не на сайт.
@@ -27,6 +27,39 @@ final class Url
         $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
 
         return $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
+    }
+
+    /**
+     * Host из заголовка запроса, если он выглядит как домен или IP.
+     *
+     * Возвращает пустую строку для мусора и попыток инъекции (CR/LF,
+     * кавычки, пробелы): такой заголовок не должен попадать в ссылки
+     * canonical/og/RSS.
+     */
+    private static function requestHost(): string
+    {
+        $host = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+
+        if ($host === '') {
+            return '';
+        }
+
+        // IPv6 в скобках: [::1] или [::1]:8080.
+        if (preg_match('/^\[[0-9a-f:.]+\](:\d{1,5})?$/i', $host) === 1) {
+            return $host;
+        }
+
+        if (preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i', $host) !== 1) {
+            return '';
+        }
+
+        $name = strtolower((string) preg_replace('/:\d+$/', '', $host));
+
+        if (str_contains($name, '..') || str_starts_with($name, '.') || str_ends_with($name, '.')) {
+            return '';
+        }
+
+        return $host;
     }
 
     public static function absolute(string $path): string

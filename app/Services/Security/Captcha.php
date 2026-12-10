@@ -132,7 +132,11 @@ final class Captcha
                 . '<div class="g-recaptcha mb-3" data-sitekey="' . $key . '"></div>';
     }
 
-    /** Домены, которые нужно разрешить в CSP при включённой капче. */
+    /**
+     * Домены, которые нужно разрешить в CSP при включённой капче.
+     *
+     * @return array<string, array<int, string>>
+     */
     public static function cspSources(): array
     {
         if (!self::enabled()) {
@@ -154,13 +158,20 @@ final class Captcha
         };
     }
 
-    /** POST-запрос; null при сетевой ошибке. */
+    /**
+     * POST-запрос; null при сетевой ошибке.
+     *
+     * @param array<string, scalar> $data
+     */
     private static function post(string $url, array $data): ?string
     {
         $body = http_build_query($data);
 
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
+            if ($ch === false) {
+                return null;
+            }
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,

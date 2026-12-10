@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Пункты меню сайта, выводимые в шапке темы.
@@ -19,29 +18,37 @@ final class MenuItem extends Model
 
     public const MENU = 'main';
 
-    /** Все пункты главного меню по порядку. */
+    /**
+     * Все пункты главного меню по порядку.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function all(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT * FROM `" . self::TABLE . "` WHERE `menu` = ?
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return $rows;
     }
 
-    /** Только активные пункты — для вывода в шапке. */
+    /**
+     * Только активные пункты — для вывода в шапке.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function visible(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `id`, `label`, `url`, `target` FROM `" . self::TABLE . "`
              WHERE `menu` = ? AND `is_active` = 1
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return $rows;
     }
 
     /**
@@ -51,23 +58,24 @@ final class MenuItem extends Model
      */
     public static function findByUrl(string $url): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `" . self::TABLE . "` WHERE `menu` = ? AND `url` = ? LIMIT 1",
             [self::MENU, $url]
         )->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
+    /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = DB::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
 
     public static function count(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) AS c FROM `" . self::TABLE . "` WHERE `menu` = ?",
             [self::MENU]
         )->fetch()['c'];
@@ -76,23 +84,23 @@ final class MenuItem extends Model
     /** Добавить пункт в конец списка. */
     public static function create(string $label, string $url, bool $active = true): int
     {
-        $next = (int) DB::run(
+        $next = (int) Db::run(
             "SELECT COALESCE(MAX(`sort_order`), 0) + 1 AS n FROM `" . self::TABLE . "` WHERE `menu` = ?",
             [self::MENU]
         )->fetch()['n'];
 
-        DB::run(
+        Db::run(
             "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `sort_order`, `is_active`)
              VALUES (?, ?, ?, ?, ?)",
             [self::MENU, $label, $url, $next, $active ? 1 : 0]
         );
 
-        return (int) DB::getPdoInstance()->lastInsertId();
+        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
     }
 
     public static function update(int $id, string $label, string $url, bool $active): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `label` = ?, `url` = ?, `is_active` = ? WHERE `id` = ?",
             [$label, $url, $active ? 1 : 0, $id]
         );
@@ -100,7 +108,7 @@ final class MenuItem extends Model
 
     public static function delete(int $id): void
     {
-        DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /** Передвинуть пункт на одну позицию вверх (-1) или вниз (+1). */
@@ -111,7 +119,7 @@ final class MenuItem extends Model
 
         foreach ($items as $i => $item) {
             if ((int) $item['id'] === $id) {
-                $index = $i;
+                $index = (int) $i;
                 break;
             }
         }
@@ -130,7 +138,7 @@ final class MenuItem extends Model
 
         // Нумеруем заново и меняем два соседних местами.
         foreach ($items as $position => $item) {
-            $sort = $position + 1;
+            $sort = (int) $position + 1;
             $itemId = (int) $item['id'];
 
             if ($itemId === $current) {
@@ -139,7 +147,7 @@ final class MenuItem extends Model
                 $sort = $index + 1;
             }
 
-            DB::run(
+            Db::run(
                 "UPDATE `" . self::TABLE . "` SET `sort_order` = ? WHERE `id` = ?",
                 [$sort, $itemId]
             );

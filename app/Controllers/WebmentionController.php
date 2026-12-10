@@ -62,9 +62,11 @@ final class WebmentionController extends Controller
             Audit::log('webmention.receive', 'webmention', null, ['source' => $source]);
         }
 
-        return json_encode([
+        $json = json_encode([
             'result' => $result['status'] === WebmentionService::ACCEPTED ? 'accepted' : 'error',
             'error' => $result['error'] ?? null,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return $json === false ? '{"result":"error"}' : $json;
     }
 }

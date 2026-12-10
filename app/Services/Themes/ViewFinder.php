@@ -87,7 +87,7 @@ final class ViewFinder
      * Отрендерить шаблон темы/ресурсов.
      *
      * @param string $template имя шаблона относительно корня темы, например 'index'
-     * @param array  $params   переменные шаблона
+     * @param array<string, mixed> $params переменные шаблона
      */
     public function render(string $template, array $params = []): string
     {

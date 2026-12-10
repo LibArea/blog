@@ -6,14 +6,15 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Media;
+use App\Models\PostAdminQuery;
 use App\Services\Http\BinaryResponse;
+use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
+use App\Models\Db;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\DB;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
-use App\Models\PostAdminQuery;
 
 /**
  * Админка: медиатека, загрузка файлов, выбор обложки.
@@ -127,7 +128,7 @@ final class MediaController extends Controller
         }
 
         try {
-            $image = (new \App\Services\Images\ImageProcessor())->storeUpload($file);
+            $image = (new ImageProcessor())->storeUpload($file);
         } catch (\Throwable $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
         }
@@ -272,9 +273,11 @@ final class MediaController extends Controller
         if ($media === null || $post === null) {
             Session::setFlash('admin_error', $this->t('error.404.title'));
             Redirect::to('/admin/media');
+
+            return;
         }
 
-        DB::run("UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW() WHERE `id` = ?", [$mediaId, $postId]);
+        Db::run("UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW() WHERE `id` = ?", [$mediaId, $postId]);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));

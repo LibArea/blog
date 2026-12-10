@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Static\DB;
 
 /**
  * Публичные выборки записей: лента, страницы, поиск, архив, похожие.
@@ -16,24 +15,30 @@ final class PostQuery
         LEFT JOIN `users` u ON u.`id` = p.`author_id`
         LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
 
+    /** Условие «запись опубликована» с алиасом p. */
+    private const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL";
+
+    /** То же без алиаса — для запросов без JOIN. */
+    private const PUBLIC_WHERE_PLAIN = "`type` = 'post' AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL";
+
     public static function countPublished(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
-             WHERE `type` = 'post' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL"
+             WHERE " . self::PUBLIC_WHERE_PLAIN
         )->fetchColumn();
     }
 
     /** Число опубликованных постов автора. */
     public static function countByAuthor(int $authorId): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
-             WHERE `type` = 'post' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL AND `author_id` = ?",
+             WHERE " . self::PUBLIC_WHERE_PLAIN . " AND `author_id` = ?",
             [$authorId]
         )->fetchColumn();
     }
@@ -45,11 +50,9 @@ final class PostQuery
      */
     public static function latestByAuthor(int $authorId, int $limit, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL AND p.`author_id` = ?
+             WHERE " . self::PUBLIC_WHERE . " AND p.`author_id` = ?
              ORDER BY p.`published_at` DESC
              LIMIT ? OFFSET ?",
             [$authorId, $limit, $offset]
@@ -61,11 +64,9 @@ final class PostQuery
     /** @return array<int, array<string, mixed>> */
     public static function latestPublished(int $limit, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
              LIMIT ? OFFSET ?",
             [$limit, $offset]
@@ -77,11 +78,9 @@ final class PostQuery
     /** @return array<string, mixed>|null */
     public static function findBySlug(string $slug): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL AND p.`slug` = ?
+             WHERE " . self::PUBLIC_WHERE . " AND p.`slug` = ?
              LIMIT 1",
             [$slug]
         )->fetch();
@@ -93,11 +92,9 @@ final class PostQuery
      * @return array<string, mixed>|null */
     public static function findPublishedById(int $id): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`id` = ? AND p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+             WHERE p.`id` = ? AND " . self::PUBLIC_WHERE . "
              LIMIT 1",
             [$id]
         )->fetch();
@@ -113,7 +110,7 @@ final class PostQuery
      */
     public static function firstPage(): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
@@ -128,7 +125,7 @@ final class PostQuery
     /** @return array<string, mixed>|null */
     public static function findPageBySlug(string $slug): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT * FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
@@ -143,11 +140,9 @@ final class PostQuery
     public static function countSearch(string $query): int
     {
         if (self::useFulltext($query)) {
-            $stmt = DB::run(
+            $stmt = Db::run(
                 "SELECT COUNT(*) FROM `posts`
-                 WHERE `type` = 'post' AND `status` = 'published'
-                   AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-                   AND `deleted_at` IS NULL
+                 WHERE " . self::PUBLIC_WHERE_PLAIN . "
                    AND MATCH(`search_text`) AGAINST (?)",
                 [$query]
             );
@@ -157,11 +152,9 @@ final class PostQuery
 
         $like = '%' . self::escapeLike($query) . '%';
 
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
-             WHERE `type` = 'post' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE_PLAIN . "
                AND (title LIKE ? ESCAPE '\\\\' OR excerpt LIKE ? ESCAPE '\\\\')",
             [$like, $like]
         )->fetchColumn();
@@ -171,11 +164,9 @@ final class PostQuery
     public static function search(string $query, int $limit, int $offset = 0): array
     {
         if (self::useFulltext($query)) {
-            $rows = DB::run(
+            $rows = Db::run(
                 self::PUBLIC_SELECT . "
-                 WHERE p.`type` = 'post' AND p.`status` = 'published'
-                   AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                   AND p.`deleted_at` IS NULL
+                 WHERE " . self::PUBLIC_WHERE . "
                    AND MATCH(p.`search_text`) AGAINST (?)
                  ORDER BY p.`published_at` DESC
                  LIMIT ? OFFSET ?",
@@ -187,11 +178,9 @@ final class PostQuery
 
         $like = '%' . self::escapeLike($query) . '%';
 
-        $rows = DB::run(
+        $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE . "
                AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')
              ORDER BY p.`published_at` DESC
              LIMIT ? OFFSET ?",
@@ -223,12 +212,10 @@ final class PostQuery
      * @return array<int, array<string, mixed>> */
     public static function archiveMonths(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT YEAR(published_at) AS `year`, MONTH(published_at) AS `month`, COUNT(*) AS `cnt`
              FROM `posts`
-             WHERE `type` = 'post' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE_PLAIN . "
              GROUP BY YEAR(published_at), MONTH(published_at)
              ORDER BY `year` DESC, `month` DESC"
         )->fetchAll();
@@ -240,11 +227,9 @@ final class PostQuery
      * @return array<int, array<string, mixed>> */
     public static function byYearMonth(int $year, int $month): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE . "
                AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC",
             [$year, $month]
@@ -254,50 +239,54 @@ final class PostQuery
     }
 
     /**
-     * Похожие записи: сначала по общим категориям и тегам, затем —
-     * последние опубликованные, если совпадений нет.
+     * Похожие записи: совпадение по категории весит больше, чем по тегу
+     * (общая категория — 2 балла, общий тег — 1). Если совпадений не хватает
+     * до лимита, список добирается свежими публикациями, которых в нём ещё нет.
      *
      * @return array<int, array<string, mixed>>
      */
     public static function related(int $postId, int $limit = 3): array
     {
-        $rows = DB::run(
+        $limit = max(1, $limit);
+
+        $related = Db::run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`,
-                    COUNT(*) AS `shared`
+                    SUM(IF(t.`taxonomy` = 'category', 2, 1)) AS `shared`
              FROM `term_relationships` tr1
+             JOIN `taxonomies` t ON t.`id` = tr1.`taxonomy_id`
              JOIN `term_relationships` tr2
                ON tr2.`taxonomy_id` = tr1.`taxonomy_id` AND tr2.`post_id` <> tr1.`post_id`
              JOIN `posts` p ON p.`id` = tr2.`post_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE tr1.`post_id` = ?
-               AND p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+               AND " . self::PUBLIC_WHERE . "
              GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`, m.`path`
              ORDER BY `shared` DESC, p.`published_at` DESC
              LIMIT ?",
             [$postId, $limit]
         )->fetchAll();
-
-        if (is_array($rows) && $rows !== []) {
-            return $rows;
+        if (count($related) >= $limit) {
+            return $related;
         }
 
-        $rows = DB::run(
+        // Добираем свежими публикациями: лучше три ссылки, чем одна.
+        $exclude = array_map(static fn (array $row): int => (int) $row['id'], $related);
+        $exclude[] = $postId;
+        $placeholders = implode(',', array_fill(0, count($exclude), '?'));
+
+        $extra = Db::run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL AND p.`id` <> ?
+             WHERE " . self::PUBLIC_WHERE . " AND p.`id` NOT IN ($placeholders)
              ORDER BY p.`published_at` DESC
              LIMIT ?",
-            [$postId, $limit]
+            array_merge($exclude, [$limit - count($related)])
         )->fetchAll();
 
-        return (array) $rows;
+        return array_merge($related, $extra);
     }
 
     /** Записи для sitemap: адрес и дата изменения.
@@ -306,11 +295,9 @@ final class PostQuery
      */
     public static function sitemapEntries(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `slug`, `updated_at`, `published_at` FROM `posts`
-             WHERE `type` = 'post' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE " . self::PUBLIC_WHERE_PLAIN . "
              UNION ALL
              SELECT `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'

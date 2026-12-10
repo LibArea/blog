@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Реакции на посты и комментарии.
@@ -28,7 +27,7 @@ final class Reaction extends Model
      */
     public static function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
     {
-        $existing = DB::run(
+        $existing = Db::run(
             "SELECT `id`, `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1",
             [$type, $targetId, $actorKey]
@@ -36,17 +35,17 @@ final class Reaction extends Model
 
         if (is_array($existing) && $existing !== []) {
             if ((string) $existing['kind'] === $kind) {
-                DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
+                Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
                 $active = false;
             } else {
-                DB::run(
+                Db::run(
                     "UPDATE `" . self::TABLE . "` SET `kind` = ?, `user_id` = ?, `created_at` = NOW() WHERE `id` = ?",
                     [$kind, $userId, (int) $existing['id']]
                 );
                 $active = true;
             }
         } else {
-            DB::run(
+            Db::run(
                 "INSERT INTO `" . self::TABLE . "` (`target_type`, `target_id`, `user_id`, `actor_key`, `kind`, `created_at`)
                  VALUES (?, ?, ?, ?, ?, NOW())",
                 [$type, $targetId, $userId, $actorKey, $kind]
@@ -64,7 +63,7 @@ final class Reaction extends Model
      */
     public static function countsForTarget(string $type, int $targetId): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `kind`, COUNT(*) AS `cnt` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ?
              GROUP BY `kind`",
@@ -96,7 +95,7 @@ final class Reaction extends Model
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `target_id`, `kind`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` IN ($placeholders)
@@ -118,7 +117,7 @@ final class Reaction extends Model
     /** Текущая реакция посетителя на цель (или null). */
     public static function actorKind(string $type, int $targetId, string $actorKey): ?string
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1",
             [$type, $targetId, $actorKey]
@@ -141,7 +140,7 @@ final class Reaction extends Model
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `target_id`, `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `actor_key` = ? AND `target_id` IN ($placeholders)",
             array_merge([$type, $actorKey], $targetIds)
@@ -158,7 +157,7 @@ final class Reaction extends Model
     /** Удалить реакции цели (при окончательном удалении поста или комментария). */
     public static function clearFor(string $type, int $targetId): void
     {
-        DB::run(
+        Db::run(
             "DELETE FROM `" . self::TABLE . "` WHERE `target_type` = ? AND `target_id` = ?",
             [$type, $targetId]
         );
@@ -174,7 +173,7 @@ final class Reaction extends Model
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        DB::run(
+        Db::run(
             "DELETE FROM `" . self::TABLE . "` WHERE `target_type` = ? AND `target_id` IN ($placeholders)",
             array_merge([$type], $targetIds)
         );

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Static\DB;
 
 /**
  * Админские выборки записей: списки, счётчики, корзина, отложенные публикации.
@@ -18,7 +17,7 @@ final class PostAdminQuery
      */
     public static function findById(int $id): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
@@ -35,7 +34,7 @@ final class PostAdminQuery
      * @return array<string, mixed>|null */
     public static function findForEdit(int $id): ?array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT p.*, m.`path` AS cover_path
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
@@ -57,7 +56,7 @@ final class PostAdminQuery
         $limit = max(1, min(50, $limit));
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `id`, `type`, `title`, `slug`, `published_at`
              FROM `posts`
              WHERE `status` = 'published' AND `deleted_at` IS NULL
@@ -78,7 +77,7 @@ final class PostAdminQuery
     public static function titlesForSelect(int $limit = 100): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `id`, `title`, `type`, `status`
              FROM `posts`
              WHERE `deleted_at` IS NULL
@@ -98,7 +97,7 @@ final class PostAdminQuery
     {
         [$where, $params] = self::adminWhere($query, $status);
 
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
@@ -116,14 +115,14 @@ final class PostAdminQuery
     {
         [$where, $params] = self::adminWhere($query, $status);
 
-        return (int) DB::run("SELECT COUNT(*) FROM `posts` p $where", $params)->fetchColumn();
+        return (int) Db::run("SELECT COUNT(*) FROM `posts` p $where", $params)->fetchColumn();
     }
 
     /** Счётчики по статусам — для вкладок списка.
      * @return array<string, int> */
     public static function adminCounts(): array
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
                     COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
@@ -177,7 +176,7 @@ final class PostAdminQuery
      */
     public static function pages(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `id`, `title`, `slug`, `status`, `in_sitemap`, `updated_at`, `published_at`
              FROM `posts`
              WHERE `type` = 'page' AND `deleted_at` IS NULL
@@ -191,7 +190,7 @@ final class PostAdminQuery
      * @return array<int, array<string, mixed>> */
     public static function trashed(int $limit = 100, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT p.*, u.username AS author_name
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
@@ -206,6 +205,6 @@ final class PostAdminQuery
 
     public static function countTrashed(): int
     {
-        return (int) DB::run("SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL")->fetchColumn();
+        return (int) Db::run("SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL")->fetchColumn();
     }
 }

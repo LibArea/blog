@@ -36,8 +36,8 @@ final class ThemeAssetController extends Controller
     public function file(): string
     {
         $themes = $this->container->themes();
-        $slug = trim((string) $this->request()->get('s')->asString());
-        $relative = ltrim((string) $this->request()->get('f')->asString(), '/');
+        $slug = trim((string) $this->request()->get('s')?->asString());
+        $relative = ltrim((string) $this->request()->get('f')?->asString(), '/');
 
         if (!$themes->exists($slug) || $relative === '' || str_contains($relative, "\0")) {
             throw new Http404NotFoundException();

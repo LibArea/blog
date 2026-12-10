@@ -6,7 +6,6 @@ namespace App\Models;
 
 use Hleb\Base\Model;
 use Hleb\Reference\DbInterface;
-use Hleb\Static\DB;
 
 /**
  * Настройки сайта: кэш на время запроса, чтение/запись таблицы `settings`.
@@ -87,17 +86,19 @@ final class Settings extends Model
         'auth.totp_allowed_roles' => 'admin',
     ];
 
+    /** @var array<string, string>|null */
     private static ?array $cache = null;
 
+    /** @return array<string, string> */
     public static function all(): array
     {
         if (self::$cache === null) {
-            $rows = (array) DB::run("SELECT `setting_key`, `setting_value` FROM `" . self::TABLE . "`")->fetchAll();
+            $rows = (array) Db::run("SELECT `setting_key`, `setting_value` FROM `" . self::TABLE . "`")->fetchAll();
             self::$cache = [];
             foreach ($rows as $row) {
                 $key = (string) ($row['setting_key'] ?? '');
                 if ($key !== '') {
-                    self::$cache[$key] = $row['setting_value'] ?? '';
+                    self::$cache[$key] = (string) ($row['setting_value'] ?? '');
                 }
             }
         }
@@ -134,7 +135,11 @@ final class Settings extends Model
         return max($min, min($max, $value));
     }
 
-    /** Все настройки вместе со значениями по умолчанию. */
+    /**
+     * Все настройки вместе со значениями по умолчанию.
+     *
+     * @return array<string, string>
+     */
     public static function withDefaults(): array
     {
         return array_merge(self::DEFAULTS, self::all());
@@ -142,7 +147,7 @@ final class Settings extends Model
 
     public static function set(string $key, string $value): void
     {
-        DB::run(
+        Db::run(
             "INSERT INTO `" . self::TABLE . "` (`setting_key`, `setting_value`)
              VALUES (?, ?)
              ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)",
@@ -151,6 +156,7 @@ final class Settings extends Model
         self::$cache = null;
     }
 
+    /** @param array<string, scalar> $values */
     public static function setMany(array $values): void
     {
         foreach ($values as $key => $value) {

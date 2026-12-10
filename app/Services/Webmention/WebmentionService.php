@@ -93,6 +93,14 @@ final class WebmentionService
             'ip_address' => $ip,
         ]);
 
+        // Уведомления на сайте: агрегат для модерации или сообщение автору.
+        $notify = new \App\Services\Notifications\Notify();
+        if ($status === Webmention::STATUS_PENDING) {
+            $notify->webmentionPending((string) ($post['title'] ?? ''));
+        } else {
+            $notify->webmentionReceived($post, $source, $meta['author_name'], $meta['type']);
+        }
+
         return ['status' => self::ACCEPTED, 'error' => null, 'moderated' => $status === Webmention::STATUS_PENDING];
     }
 
@@ -394,7 +402,9 @@ final class WebmentionService
         $xp = new \DOMXPath($doc);
 
         // rel-* ссылки указывают на тип взаимодействия.
-        foreach ($xp->query('//a[contains(@rel,"in-reply-to")]|//a[contains(@rel,"u-like-of")]|//a[contains(@rel,"u-repost-of")]|//a[contains(@rel,"u-bookmark-of")]|//a[contains(@rel,"u-favorite-of")]') as $a) {
+        $relLinks = $xp->query('//a[contains(@rel,"in-reply-to")]|//a[contains(@rel,"u-like-of")]|//a[contains(@rel,"u-repost-of")]|//a[contains(@rel,"u-bookmark-of")]|//a[contains(@rel,"u-favorite-of")]');
+
+        foreach ($relLinks === false ? [] : $relLinks as $a) {
             if (!$a instanceof \DOMElement) {
                 continue;
             }
@@ -455,7 +465,8 @@ final class WebmentionService
     private function firstOf(\DOMXPath $xp, string ...$queries): string
     {
         foreach ($queries as $q) {
-            $node = $xp->query($q)->item(0);
+            $nodes = $xp->query($q);
+            $node = $nodes === false ? null : $nodes->item(0);
             if ($node !== null) {
                 return trim((string) $node->textContent);
             }

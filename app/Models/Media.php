@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Медиафайлы (изображения): загруженные в uploads/ и учтённые в таблице `media`.
@@ -14,9 +13,10 @@ final class Media extends Model
 {
     private const TABLE = 'media';
 
+    /** @param array<string, mixed> $data */
     public static function create(array $data): int
     {
-        DB::run(
+        Db::run(
             "INSERT INTO `" . self::TABLE . "`
              (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
@@ -33,23 +33,27 @@ final class Media extends Model
             ]
         );
 
-        return (int) DB::getPdoInstance()->lastInsertId();
+        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
     }
 
-    /** Все медиа (для библиотеки), новые сверху. */
+    /**
+     * Все медиа (для библиотеки), новые сверху.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function all(int $limit = 60, int $offset = 0): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT * FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
 
-        return is_array($rows) ? $rows : [];
+        return $rows;
     }
 
     public static function count(): int
     {
-        return (int) DB::run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
+        return (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
     }
 
     /**
@@ -62,7 +66,7 @@ final class Media extends Model
         [$where, $params] = self::searchWhere($query);
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT * FROM `" . self::TABLE . "`" . $where . " ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [...$params, $limit, $offset]
         )->fetchAll();
@@ -74,7 +78,7 @@ final class Media extends Model
     {
         [$where, $params] = self::searchWhere($query);
 
-        return (int) DB::run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
+        return (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
     }
 
     /**
@@ -95,16 +99,17 @@ final class Media extends Model
         ];
     }
 
+    /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = DB::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
 
     public static function delete(int $id): void
     {
-        DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /** Обновить alt-текст файла. */
@@ -117,7 +122,7 @@ final class Media extends Model
         $alt = trim((string) $alt);
         $alt = $alt === '' ? null : mb_substr($alt, 0, 255);
 
-        DB::run("UPDATE `" . self::TABLE . "` SET `alt` = ? WHERE `id` = ?", [$alt, $id]);
+        Db::run("UPDATE `" . self::TABLE . "` SET `alt` = ? WHERE `id` = ?", [$alt, $id]);
 
         return true;
     }
@@ -129,7 +134,7 @@ final class Media extends Model
     /** Сколько пользователей используют файл как аватар. */
     public static function usedAsAvatar(int $id): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `users` WHERE `avatar_id` = ? AND `deleted_at` IS NULL",
             [$id]
         )->fetchColumn();
@@ -144,7 +149,7 @@ final class Media extends Model
 
         $like = '%' . addcslashes($path, "\\%_") . '%';
 
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
              WHERE `deleted_at` IS NULL
                AND (`cover_id` = ? OR `content_json` LIKE ? ESCAPE '\\\\')",

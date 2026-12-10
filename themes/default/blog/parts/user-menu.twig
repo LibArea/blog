@@ -1,0 +1,50 @@
+{#-
+    Меню пользователя в шапке (общее для всех тем).
+
+    Разметка нейтральная: стили задаёт тема через классы user-menu*.
+    Поведение (открытие/закрытие, Escape, клик мимо) — в js/theme.js.
+    Если файл переопределён в теме, используется версия темы.
+-#}
+{% if auth.check() %}
+    {% set menu_user = auth.user() %}
+    {% set menu_avatar = auth.avatarPath() %}
+    <div class="user-menu" data-user-menu>
+        <button type="button"
+                class="user-menu__toggle"
+                data-user-menu-toggle
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="user-menu-panel"
+                aria-label="{{ __('nav.user_menu') }}">
+            {% if menu_avatar %}
+                <img class="user-menu__avatar" src="{{ image_path(menu_avatar, 96) }}" alt="" width="28" height="28" loading="lazy" decoding="async">
+            {% else %}
+                <span class="user-menu__avatar user-menu__avatar--fallback" aria-hidden="true">{{ (menu_user.username|default('?'))|slice(0, 1)|upper }}</span>
+            {% endif %}
+            <span class="user-menu__name">{{ menu_user.username|default(__('nav.user'))|e('html') }}</span>
+            <span class="user-menu__caret" aria-hidden="true">▾</span>
+        </button>
+
+        <div class="user-menu__panel" id="user-menu-panel" role="menu" hidden>
+            {% if menu_user.show_author_page|default(1) %}
+                <a class="user-menu__item" role="menuitem" href="/author/{{ menu_user.username|url_encode }}">{{ __('nav.author_page') }}</a>
+            {% endif %}
+            <a class="user-menu__item" role="menuitem" href="/account">{{ __('nav.profile_settings') }}</a>
+            <a class="user-menu__item" role="menuitem" href="/account/comments">{{ __('nav.my_comments') }}</a>
+
+            {% if auth.isAdmin() or auth.isModerator() %}
+                <span class="user-menu__divider" aria-hidden="true"></span>
+                {% if auth.isAdmin() %}
+                    <a class="user-menu__item" role="menuitem" href="/admin">{{ __('nav.admin') }}</a>
+                {% endif %}
+                <a class="user-menu__item" role="menuitem" href="/admin/comments">{{ __('nav.moderation') }}</a>
+            {% endif %}
+
+            <span class="user-menu__divider" aria-hidden="true"></span>
+            <form method="post" action="/logout" class="user-menu__logout">
+                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                <button type="submit" role="menuitem">{{ __('nav.logout') }}</button>
+            </form>
+        </div>
+    </div>
+{% endif %}

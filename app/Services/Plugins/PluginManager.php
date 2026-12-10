@@ -54,7 +54,7 @@ final class PluginManager
 
     private bool $booted = false;
 
-    /** @var array<string, array> Кэш манифестов: slug => manifest. */
+    /** @var array<string, array<string, mixed>> Кэш манифестов: slug => manifest. */
     private static ?array $discovered = null;
 
     /** @var array<int, string> Ошибки загрузки плагинов. */
@@ -141,7 +141,11 @@ final class PluginManager
         return $groups;
     }
 
-    /** Список включённых slug-ов. */
+    /**
+     * Список включённых slug-ов.
+     *
+     * @return array<int, string>
+     */
     public function enabled(): array
     {
         $raw = Settings::get(self::SETTING_KEY, null);
@@ -219,7 +223,11 @@ final class PluginManager
         }
     }
 
-    /** Ошибки загрузки (для отладки/админки). */
+    /**
+     * Ошибки загрузки (для отладки/админки).
+     *
+     * @return array<int, string>
+     */
     public function errors(): array
     {
         return $this->errors;
@@ -391,6 +399,7 @@ final class PluginManager
         };
     }
 
+    /** @param array<string, mixed> $manifest */
     private function load(array $manifest): void
     {
         $file = $manifest['dir'] . '/' . $manifest['file'];
@@ -458,9 +467,12 @@ final class PluginManager
         });
     }
 
+    /** @param array<int, string> $slugs */
     private function saveEnabled(array $slugs): void
     {
-        Settings::set(self::SETTING_KEY, json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE));
+        $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
+
+        Settings::set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
 
         // Маршруты плагинов собираются из этого списка: без обновления
         // кеша включённый плагин не начнёт отвечать на свои адреса.

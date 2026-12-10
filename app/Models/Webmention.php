@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Hleb\Base\Model;
-use Hleb\Static\DB;
 
 /**
  * Webmention: входящие упоминания и очередь исходящих.
@@ -38,7 +37,7 @@ final class Webmention extends Model
      */
     public static function create(array $data): ?int
     {
-        DB::run(
+        Db::run(
             "INSERT INTO `" . self::TABLE . "`
              (`post_id`, `source`, `target`, `type`, `author_name`, `author_url`,
               `content_text`, `status`, `ip_address`, `created_at`)
@@ -57,7 +56,7 @@ final class Webmention extends Model
             ]
         );
 
-        $id = (int) DB::getPdoInstance()->lastInsertId();
+        $id = (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
 
         return $id > 0 ? $id : null;
     }
@@ -65,7 +64,7 @@ final class Webmention extends Model
     /** Существует ли уже упоминание (source+target). */
     public static function exists(string $source, string $target): bool
     {
-        $row = DB::run(
+        $row = Db::run(
             "SELECT `id` FROM `" . self::TABLE . "`
              WHERE `source` = ? AND `target` = ? LIMIT 1",
             [$source, $target]
@@ -80,7 +79,7 @@ final class Webmention extends Model
      */
     public static function approvedForPost(int $postId): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT * FROM `" . self::TABLE . "`
              WHERE `post_id` = ? AND `status` = ?
              ORDER BY `created_at` ASC, `id` ASC",
@@ -110,7 +109,7 @@ final class Webmention extends Model
         $params[] = $limit;
         $params[] = $offset;
 
-        return (array) DB::run($sql, $params)->fetchAll();
+        return (array) Db::run($sql, $params)->fetchAll();
     }
 
     /** Счётчики по статусам.
@@ -119,7 +118,7 @@ final class Webmention extends Model
      */
     public static function counts(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `status`, COUNT(*) AS cnt FROM `" . self::TABLE . "` GROUP BY `status`"
         )->fetchAll();
 
@@ -133,7 +132,7 @@ final class Webmention extends Model
 
     public static function countPending(): int
     {
-        return (int) DB::run(
+        return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ?",
             [self::STATUS_PENDING]
         )->fetchColumn();
@@ -146,7 +145,7 @@ final class Webmention extends Model
             return false;
         }
 
-        DB::run(
+        Db::run(
             "UPDATE `" . self::TABLE . "` SET `status` = ? WHERE `id` = ?",
             [$status, $id]
         );
@@ -156,7 +155,7 @@ final class Webmention extends Model
 
     public static function delete(int $id): void
     {
-        DB::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /**
@@ -164,7 +163,7 @@ final class Webmention extends Model
      */
     public static function find(int $id): ?array
     {
-        $row = DB::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -179,7 +178,7 @@ final class Webmention extends Model
      */
     public static function enqueueOutgoing(string $source, string $target, ?string $endpoint): void
     {
-        DB::run(
+        Db::run(
             "INSERT IGNORE INTO `" . self::OUTBOX . "`
              (`source`, `target`, `endpoint`, `status`, `created_at`)
              VALUES (?, ?, ?, 'pending', NOW())",
@@ -187,27 +186,45 @@ final class Webmention extends Model
         );
     }
 
-    /** Задачи исходящих, готовые к отправке.
+    /** Сколько минут держится аренда задачи. */
+    private const OUTBOX_LEASE_MINUTES = 10;
+
+    /** Задачи исходящих, готовые к отправке (свободные или с истёкшей арендой).
      *
      * @return array<int, array<string, mixed>>
      */
     public static function outgoingPending(int $limit = 10): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT * FROM `" . self::OUTBOX . "`
              WHERE `status` = 'pending' AND `attempts` < 5
+               AND (`locked_at` IS NULL OR `locked_at` < DATE_SUB(NOW(), INTERVAL ? MINUTE))
              ORDER BY `created_at` ASC
              LIMIT ?",
-            [$limit]
+            [self::OUTBOX_LEASE_MINUTES, $limit]
         )->fetchAll();
 
         return (array) $rows;
     }
 
+    /** Взять задачу в работу. false — её уже забрал другой обработчик. */
+    public static function lockOutgoing(int $id): bool
+    {
+        $statement = Db::run(
+            "UPDATE `" . self::OUTBOX . "`
+             SET `locked_at` = NOW()
+             WHERE `id` = ? AND `status` = 'pending' AND `attempts` < 5
+               AND (`locked_at` IS NULL OR `locked_at` < DATE_SUB(NOW(), INTERVAL ? MINUTE))",
+            [$id, self::OUTBOX_LEASE_MINUTES]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
     /** Сохранить найденный эндпоинт исходящей задачи. */
     public static function setOutgoingEndpoint(int $id, string $endpoint): void
     {
-        DB::run(
+        Db::run(
             "UPDATE `" . self::OUTBOX . "` SET `endpoint` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$endpoint, $id]
         );
@@ -217,18 +234,44 @@ final class Webmention extends Model
     public static function markOutgoingSent(int $id, bool $ok, string $error = ''): void
     {
         if ($ok) {
-            DB::run(
-                "UPDATE `" . self::OUTBOX . "` SET `status` = 'sent', `updated_at` = NOW() WHERE `id` = ?",
+            Db::run(
+                "UPDATE `" . self::OUTBOX . "` SET `status` = 'sent', `locked_at` = NULL, `updated_at` = NOW() WHERE `id` = ?",
                 [$id]
             );
         } else {
-            DB::run(
+            Db::run(
                 "UPDATE `" . self::OUTBOX . "`
-                 SET `attempts` = `attempts` + 1, `last_error` = ?, `updated_at` = NOW()
+                 SET `attempts` = `attempts` + 1, `last_error` = ?, `locked_at` = NULL, `updated_at` = NOW()
                  WHERE `id` = ?",
                 [mb_substr($error, 0, 500), $id]
             );
         }
+    }
+
+    /** Число «застрявших» задач: исчерпаны попытки, но не отправлено. */
+    public static function outboxStuckCount(): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `" . self::OUTBOX . "` WHERE `status` = 'pending' AND `attempts` >= 5"
+        )->fetchColumn();
+    }
+
+    /**
+     * Почистить старые задачи очереди.
+     *
+     * Отправленные и исчерпавшие попытки удаляем через $days дней,
+     * чтобы таблица не росла бесконечно при отключённом кроне.
+     */
+    public static function purgeOutbox(int $days = 30): int
+    {
+        $statement = Db::run(
+            "DELETE FROM `" . self::OUTBOX . "`
+             WHERE (`status` = 'sent' OR `attempts` >= 5)
+               AND `updated_at` < DATE_SUB(NOW(), INTERVAL ? DAY)",
+            [$days]
+        );
+
+        return $statement->rowCount();
     }
 
     /** Счётчики очереди исходящих для страницы состояния.
@@ -237,7 +280,7 @@ final class Webmention extends Model
      */
     public static function outboxCounts(): array
     {
-        $rows = DB::run(
+        $rows = Db::run(
             "SELECT `status`, COUNT(*) AS cnt FROM `" . self::OUTBOX . "` GROUP BY `status`"
         )->fetchAll();
 

@@ -1,0 +1,36 @@
+{% extends 'auth/layout.twig' %}
+
+{#- Общий каркас личного кабинета: заголовок, вкладки, содержимое.
+    Вкладки дают переходы между разделом профиля, комментариями и
+    уведомлениями без выпадающего меню. -#}
+{% block content %}
+{% set account_path = current_path() %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="h4 mb-3">{% block account_title %}{{ __('auth.account_title') }}{% endblock %}</h1>
+
+        <ul class="nav nav-pills account-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link {{ account_path == '/account' or account_path starts with '/account/totp' ? 'active' : '' }}" href="/account">{{ __('auth.tab_profile') }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ account_path == '/account/comments' ? 'active' : '' }}" href="/account/comments">{{ __('auth.tab_comments') }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ account_path == '/notifications' ? 'active' : '' }}" href="/notifications">
+                    {{ __('nav.notifications') }}
+                    {% set unread = unread_notifications_count() %}
+                    {% if unread > 0 %}<span class="badge text-bg-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}
+                </a>
+            </li>
+            {% if auth.check() and auth.user().show_author_page|default(1) %}
+                <li class="nav-item">
+                    <a class="nav-link" href="/author/{{ auth.user().username|url_encode }}">{{ __('nav.author_page') }}</a>
+                </li>
+            {% endif %}
+        </ul>
+
+        {% block account_body %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

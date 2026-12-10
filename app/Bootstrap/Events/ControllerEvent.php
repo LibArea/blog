@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Events;
 
+use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Csrf;
@@ -21,6 +22,9 @@ final class ControllerEvent extends Event
      * 2. Загружаются активные плагины (однократно) — их хуки доступны в запросе.
      * 3. В режиме обслуживания публичная часть закрывается заглушкой.
      * 4. Для анонимного GET отдаётся готовая страница из кэша (или 304).
+     *
+     * @param array<int, mixed> $arguments
+     * @return array<int, mixed>|false
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
@@ -32,15 +36,6 @@ final class ControllerEvent extends Event
 
         if ($this->maintenanceBlocked()) {
             \Hleb\Static\Redirect::to('/maintenance');
-        }
-
-        // Раз в сутки — чистка служебных таблиц и бэкап, чтобы это работало
-        // и без cron. Дорого только один раз в сутки, остальные вызовы дешёвые.
-        // Служебные адреса не трогаем: /cron запускает обслуживание сам,
-        // а /healthz должен отвечать быстро.
-        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-        if (!str_starts_with($path, '/cron/') && $path !== '/healthz') {
-            (new Maintenance())->runIfDue();
         }
 
         if (PageCache::allowed()) {
@@ -81,6 +76,14 @@ final class ControllerEvent extends Event
             }
             Response::setHeader('ETag', PageCache::etag($result));
             Response::setHeader('Cache-Control', 'private, max-age=' . PageCache::maxAge());
+        }
+
+        // Обслуживание без cron: выполняется уже после отправки ответа.
+        // Служебные адреса не трогаем: /cron запускает обслуживание сам,
+        // а /healthz должен отвечать быстро.
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        if (!str_starts_with($path, '/cron/') && $path !== '/healthz') {
+            (new Maintenance())->scheduleAfterResponse();
         }
     }
 
@@ -164,7 +167,7 @@ final class ControllerEvent extends Event
         }
 
         try {
-            $auth = new \App\Services\Auth\AuthService();
+            $auth = new AuthService();
             $user = $auth->user();
 
             return $user === null || !\App\Models\User::isAdmin($user);

@@ -25,7 +25,7 @@ final class BackupService
     }
 
     /**
-     * @return array{ok:bool,error?:string,path?:string,size?:int,tables?:int,rows?:int,files?:int,removed?:int}
+     * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int}
      */
     public function create(int $keep = 7): array
     {
@@ -152,7 +152,12 @@ final class BackupService
         $tables = 0;
         $rows = 0;
 
-        foreach ($pdo->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as $table) {
+        $listTables = $pdo->query('SHOW FULL TABLES');
+        if ($listTables === false) {
+            throw new RuntimeException('Не удалось прочитать список таблиц.');
+        }
+
+        foreach ($listTables->fetchAll(PDO::FETCH_NUM) as $table) {
             if (($table[1] ?? '') !== 'BASE TABLE') {
                 continue;
             }
@@ -160,11 +165,21 @@ final class BackupService
             $name = (string) $table[0];
             $quoted = '`' . str_replace('`', '``', $name) . '`';
 
-            $create = $pdo->query('SHOW CREATE TABLE ' . $quoted)->fetch(PDO::FETCH_NUM);
-            fwrite($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $create[1] . ";\n\n");
+            $create = $pdo->query('SHOW CREATE TABLE ' . $quoted);
+            if ($create === false) {
+                throw new RuntimeException('Не удалось прочитать структуру таблицы ' . $name . '.');
+            }
+            $createRow = $create->fetch(PDO::FETCH_NUM);
+            if (!is_array($createRow)) {
+                throw new RuntimeException('Пустая структура таблицы ' . $name . '.');
+            }
+            fwrite($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $createRow[1] . ";\n\n");
 
             $buffer = [];
             $statement = $pdo->query('SELECT * FROM ' . $quoted);
+            if ($statement === false) {
+                throw new RuntimeException('Не удалось прочитать таблицу ' . $name . '.');
+            }
 
             while ($row = $statement->fetch()) {
                 $values = [];

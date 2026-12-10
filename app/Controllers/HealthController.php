@@ -6,7 +6,6 @@ namespace App\Controllers;
 
 use App\Services\Cache\PageCache;
 use Hleb\Base\Controller;
-use Hleb\Static\DB;
 
 /**
  * Проверка состояния сайта для мониторинга: /healthz.
@@ -57,7 +56,7 @@ final class HealthController extends Controller
     private function databaseOk(): bool
     {
         try {
-            return (int) DB::run('SELECT 1')->fetchColumn() === 1;
+            return (int) \App\Models\Db::run('SELECT 1')->fetchColumn() === 1;
         } catch (\Throwable) {
             return false;
         }

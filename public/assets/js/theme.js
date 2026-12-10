@@ -97,9 +97,180 @@
         update();
     }
 
+    // Кнопки «скопировать» рядом с секретом TOTP: без inline-обработчиков,
+    // чтобы работало под строгим CSP (script-src 'self').
+    function bindCopy() {
+        var buttons = document.querySelectorAll('[data-copy-target]');
+        for (var i = 0; i < buttons.length; i++) {
+            buttons[i].addEventListener('click', function () {
+                var target = document.getElementById(this.getAttribute('data-copy-target'));
+                if (!target) {
+                    return;
+                }
+                var text = target.textContent.trim();
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text);
+                    return;
+                }
+                var area = document.createElement('textarea');
+                area.value = text;
+                document.body.appendChild(area);
+                area.select();
+                try {
+                    document.execCommand('copy');
+                } catch (e) {}
+                document.body.removeChild(area);
+            });
+        }
+    }
+
+    // Выпадающее меню пользователя в шапке.
+    function closeUserMenu(menu) {
+        var toggle = menu.querySelector('[data-user-menu-toggle]');
+        var panel = menu.querySelector('.user-menu__panel');
+
+        if (!toggle || !panel) {
+            return;
+        }
+
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+
+    function bindUserMenu() {
+        var menus = document.querySelectorAll('[data-user-menu]');
+        if (!menus.length) {
+            return;
+        }
+
+        for (var i = 0; i < menus.length; i++) {
+            (function (menu) {
+                var toggle = menu.querySelector('[data-user-menu-toggle]');
+                var panel = menu.querySelector('.user-menu__panel');
+
+                if (!toggle || !panel) {
+                    return;
+                }
+
+                toggle.addEventListener('click', function (event) {
+                    event.stopPropagation();
+
+                    var notifyMenus = document.querySelectorAll('[data-notify-menu]');
+                    for (var n = 0; n < notifyMenus.length; n++) {
+                        closeNotifyMenu(notifyMenus[n]);
+                    }
+
+                    var open = panel.hidden;
+                    panel.hidden = !open;
+                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+
+                panel.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') {
+                        closeUserMenu(menu);
+                        toggle.focus();
+                    }
+                });
+            })(menus[i]);
+        }
+
+        // Клик мимо меню и Escape закрывают его.
+        document.addEventListener('click', function (event) {
+            var all = document.querySelectorAll('[data-user-menu]');
+            for (var j = 0; j < all.length; j++) {
+                if (!all[j].contains(event.target)) {
+                    closeUserMenu(all[j]);
+                }
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') {
+                return;
+            }
+            var all = document.querySelectorAll('[data-user-menu]');
+            for (var k = 0; k < all.length; k++) {
+                closeUserMenu(all[k]);
+            }
+        });
+    }
+
+    // Выпадающий список уведомлений (колокольчик).
+    function closeNotifyMenu(menu) {
+        var toggle = menu.querySelector('[data-notify-toggle]');
+        var panel = menu.querySelector('.notify-menu__panel');
+
+        if (!toggle || !panel) {
+            return;
+        }
+
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+
+    function bindNotifyMenu() {
+        var menus = document.querySelectorAll('[data-notify-menu]');
+        if (!menus.length) {
+            return;
+        }
+
+        for (var i = 0; i < menus.length; i++) {
+            (function (menu) {
+                var toggle = menu.querySelector('[data-notify-toggle]');
+                var panel = menu.querySelector('.notify-menu__panel');
+
+                if (!toggle || !panel) {
+                    return;
+                }
+
+                toggle.addEventListener('click', function (event) {
+                    event.stopPropagation();
+
+                    var userMenus = document.querySelectorAll('[data-user-menu]');
+                    for (var u = 0; u < userMenus.length; u++) {
+                        closeUserMenu(userMenus[u]);
+                    }
+
+                    var open = panel.hidden;
+                    panel.hidden = !open;
+                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+
+                panel.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') {
+                        closeNotifyMenu(menu);
+                        toggle.focus();
+                    }
+                });
+            })(menus[i]);
+        }
+
+        document.addEventListener('click', function (event) {
+            var all = document.querySelectorAll('[data-notify-menu]');
+            for (var j = 0; j < all.length; j++) {
+                if (!all[j].contains(event.target)) {
+                    closeNotifyMenu(all[j]);
+                }
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') {
+                return;
+            }
+            var all = document.querySelectorAll('[data-notify-menu]');
+            for (var k = 0; k < all.length; k++) {
+                closeNotifyMenu(all[k]);
+            }
+        });
+    }
+
     function init() {
         bindToggle();
         bindReply();
+        bindCopy();
+        bindUserMenu();
+        bindNotifyMenu();
         initProgress();
     }
 

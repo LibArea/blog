@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
+use App\Models\Db;
 use App\Models\Comment;
 use App\Models\Post;
 use App\Models\Taxonomy;
-use Hleb\Static\DB;
 
 /**
  * Импорт записей, страниц, рубрик, тегов и комментариев из WXR-файла WordPress.
@@ -199,7 +199,7 @@ final class WordPressImporter
 
         foreach ($this->importedComments as [$id, $parent]) {
             if ($parent > 0 && isset($map[$parent])) {
-                DB::run("UPDATE `comments` SET `parent_id` = ? WHERE `id` = ?", [$map[$parent], $id]);
+                Db::run("UPDATE `comments` SET `parent_id` = ? WHERE `id` = ?", [$map[$parent], $id]);
             }
         }
         $this->importedComments = [];
@@ -238,7 +238,7 @@ final class WordPressImporter
 
     private function attach(int $postId, int $termId): void
     {
-        DB::run(
+        Db::run(
             "INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
             [$postId, $termId]
         );
@@ -246,7 +246,7 @@ final class WordPressImporter
 
     private function preloadUsers(): void
     {
-        $rows = DB::run("SELECT `id`, `username`, `email` FROM `users` WHERE `deleted_at` IS NULL")->fetchAll();
+        $rows = Db::run("SELECT `id`, `username`, `email` FROM `users` WHERE `deleted_at` IS NULL")->fetchAll();
         foreach ((array) $rows as $row) {
             if (!is_array($row)) {
                 continue;

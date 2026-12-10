@@ -46,9 +46,14 @@ abstract class AbstractPlugin
         $this->hooks->addFilter($hook, $callback, $priority);
     }
 
-    /** Метаданные плагина (передаются менеджером при загрузке). */
+    /**
+     * Метаданные плагина (передаются менеджером при загрузке).
+     *
+     * @var array<string, mixed>
+     */
     protected array $meta = [];
 
+    /** @param array<string, mixed> $meta */
     public function setMeta(array $meta): void
     {
         $this->meta = $meta;

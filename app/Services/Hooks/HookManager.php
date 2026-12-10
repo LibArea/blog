@@ -94,7 +94,12 @@ final class HookManager
         }
     }
 
-    /** Выполнить отсортированные обработчики. */
+    /**
+     * Выполнить отсортированные обработчики.
+     *
+     * @param array<string, array<int, array{priority:int, callback:callable}>> $store
+     * @param array<int|string, mixed> $args
+     */
     private function run(array &$store, string $hook, array $args): void
     {
         foreach ($this->sorted($store, $hook) as $handler) {
@@ -121,7 +126,12 @@ final class HookManager
         );
     }
 
-    /** Обработчики хука, отсортированные по приоритету (стабильно). */
+    /**
+     * Обработчики хука, отсортированные по приоритету (стабильно).
+     *
+     * @param array<string, array<int, array{priority:int, callback:callable}>> $store
+     * @return array<int, array{priority:int, callback:callable}>
+     */
     private function sorted(array $store, string $hook): array
     {
         $list = $store[$hook] ?? [];

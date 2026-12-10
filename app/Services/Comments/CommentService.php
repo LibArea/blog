@@ -171,6 +171,26 @@ final class CommentService
             $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
 
             $this->notifyAdmin($post, $authorName, $content);
+
+            // Уведомления на сайте: опубликованный комментарий — участникам,
+            // ожидающий модерации — агрегат для админов и модераторов.
+            $newComment = [
+                'id' => $commentId,
+                'post_id' => (int) $post['id'],
+                'parent_id' => $parentId > 0 ? $parentId : null,
+                'user_id' => $user['id'] ?? null,
+                'user_name' => $user['username'] ?? null,
+                'author_name' => $authorName,
+                'content' => $content,
+                'status' => $status,
+            ];
+
+            $notify = new \App\Services\Notifications\Notify();
+            if ($status === Comment::STATUS_APPROVED) {
+                $notify->publishedComment($newComment, $post);
+            } elseif ($status === Comment::STATUS_PENDING) {
+                $notify->commentPending($newComment);
+            }
         }
 
         return [

@@ -26,7 +26,7 @@ final class CommentController extends Controller
      */
     public function comments(): string
     {
-        $status = trim((string) $this->request()->get('status')?->asString() ?? '') ?: null;
+        $status = trim((string) ($this->request()->get('status')?->asString() ?? '')) ?: null;
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $limit = 50;
         $offset = ($page - 1) * $limit;
@@ -105,6 +105,12 @@ final class CommentController extends Controller
 
         if ($id > 0 && Comment::setStatus($id, $status)) {
             Audit::log('comment.status', 'comment', $id, ['status' => $status]);
+
+            // Одобрение — сообщаем автору и участникам ветки (на сайте).
+            if ($status === Comment::STATUS_APPROVED) {
+                (new \App\Services\Notifications\Notify())->commentApproved($id);
+            }
+
             Session::setFlash('admin', $this->t('admin.comment_status_updated'));
         }
 

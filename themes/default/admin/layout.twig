@@ -26,6 +26,7 @@
             <nav class="nav flex-column mb-auto">
                 <a class="nav-link {{ active is defined and active == 'comments' ? 'active' : '' }}" href="/admin/comments"><i class="bi bi-chat-dots me-2"></i>{{ __('admin.comments') }}{% set pc = pending_comments_count() %}{% if pc > 0 %} <span class="badge text-bg-warning ms-1">{{ pc }}</span>{% endif %}</a>
                 <a class="nav-link {{ active is defined and active == 'webmentions' ? 'active' : '' }}" href="/admin/webmentions"><i class="bi bi-link-45deg me-2"></i>{{ __('admin.webmentions') }}{% set wc = pending_webmentions_count() %}{% if wc > 0 %} <span class="badge text-bg-warning ms-1">{{ wc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'messages' ? 'active' : '' }}" href="/admin/messages"><i class="bi bi-envelope me-2"></i>{{ __('admin.messages') }}{% set mc = unread_contact_count() %}{% if mc > 0 %} <span class="badge text-bg-warning ms-1">{{ mc }}</span>{% endif %}</a>
                 {% if auth.isAdmin() %}
                 <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="/admin"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="/admin/pages"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.pages') }}</a>

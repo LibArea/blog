@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Models\Db;
 use App\Models\MenuItem;
 use App\Models\Post;
 use App\Models\Taxonomy;
+use App\Services\Content\EditorJsSanitizer;
 use App\Services\Security\Csrf;
 use Hleb\Reference\RequestInterface;
-use Hleb\Static\DB;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -114,11 +115,11 @@ final class PostFormService
      */
     public function syncTaxonomies(int $postId, ?int $categoryId, array $tags): void
     {
-        DB::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$postId]);
+        Db::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$postId]);
 
         // Категория.
         if ($categoryId !== null) {
-            DB::run(
+            Db::run(
                 "INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
                 [$postId, $categoryId]
             );
@@ -135,7 +136,7 @@ final class PostFormService
             } else {
                 $tid = (int) $tag['id'];
             }
-            DB::run(
+            Db::run(
                 "INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
                 [$postId, $tid]
             );
@@ -263,7 +264,7 @@ final class PostFormService
 
         // Нормализуем блоки до сохранения: неизвестные типы, опасные ссылки
         // и служебные поля в базу не попадают.
-        return (new \App\Services\Content\EditorJsSanitizer())->sanitize($value);
+        return (new EditorJsSanitizer())->sanitize($value);
     }
 
 

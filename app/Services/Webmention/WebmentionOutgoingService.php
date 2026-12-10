@@ -21,15 +21,28 @@ final class WebmentionOutgoingService
      * Для задач без найденного эндпоинта сначала выполняется обнаружение —
      * сеть трогается только здесь, а не при сохранении поста.
      *
+     * @param int $timeBudgetSeconds остановиться, если работа заняла больше
+     *                               (0 — без ограничения, режим крона)
      * @return array{sent:int, errors:int}
      */
-    public function dispatchPending(int $limit = 10): array
+    public function dispatchPending(int $limit = 10, int $timeBudgetSeconds = 0): array
     {
         $sent = 0;
         $errors = 0;
+        $started = microtime(true);
 
         foreach (Webmention::outgoingPending($limit) as $row) {
+            if ($timeBudgetSeconds > 0 && (microtime(true) - $started) >= $timeBudgetSeconds) {
+                break;
+            }
+
             $id = (int) $row['id'];
+
+            // Аренда: если задачу уже забрал другой обработчик, пропускаем.
+            if (!Webmention::lockOutgoing($id)) {
+                continue;
+            }
+
             $source = (string) $row['source'];
             $target = (string) $row['target'];
             $endpoint = (string) ($row['endpoint'] ?? '');

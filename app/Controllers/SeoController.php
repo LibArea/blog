@@ -59,8 +59,9 @@ final class SeoController extends Controller
 
         foreach ($urls as $url) {
             $xml .= '  <url><loc>' . $this->e($url['loc']) . '</loc>';
-            if (!empty($url['lastmod'])) {
-                $xml .= '<lastmod>' . $this->e(date('c', strtotime((string) $url['lastmod']))) . '</lastmod>';
+            $lastmod = !empty($url['lastmod']) ? strtotime((string) $url['lastmod']) : false;
+            if ($lastmod !== false) {
+                $xml .= '<lastmod>' . $this->e(date('c', $lastmod)) . '</lastmod>';
             }
             $xml .= '<changefreq>' . $url['changefreq'] . '</changefreq>'
                 . '<priority>' . $url['priority'] . '</priority></url>' . "\n";
@@ -210,11 +211,14 @@ final class SeoController extends Controller
     {
         $link = Url::absolute('/' . $post['slug']);
 
+        $published = strtotime((string) ($post['published_at'] ?? 'now'));
+        $pubDate = date('c', $published === false ? time() : $published);
+
         $item = '<item>'
             . '<title>' . $this->e((string) $post['title']) . '</title>'
             . '<link>' . $this->e($link) . '</link>'
             . '<guid isPermaLink="true">' . $this->e($link) . '</guid>'
-            . '<pubDate>' . date('c', strtotime((string) ($post['published_at'] ?? 'now'))) . '</pubDate>';
+            . '<pubDate>' . $pubDate . '</pubDate>';
 
         if (!empty($post['cover_path'])) {
             $imageUrl = Url::absolute((string) $post['cover_path']);

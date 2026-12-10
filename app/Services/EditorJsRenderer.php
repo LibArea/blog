@@ -111,6 +111,10 @@ final class EditorJsRenderer
         return $items;
     }
 
+    /**
+     * @param array<string, mixed> $d
+     * @param array<string, mixed> $tunes
+     */
     private function renderBlock(string $type, array $d, array $tunes = []): ?string
     {
         switch ($type) {
@@ -277,6 +281,8 @@ final class EditorJsRenderer
     /**
      * Пункты списка. В новом инструменте EditorJS пункт — объект
      * {content, meta, items}, где items — вложенный список.
+     *
+     * @param array<int, mixed> $items
      */
     private function listItems(array $items, string $style, int $depth = 0): string
     {
