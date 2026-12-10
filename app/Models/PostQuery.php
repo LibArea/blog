@@ -289,6 +289,19 @@ final class PostQuery
         return array_merge($related, $extra);
     }
 
+    /**
+     * Время последнего изменения среди опубликованных записей — для lastmod главной.
+     */
+    public static function lastPublishedUpdate(): ?string
+    {
+        $value = Db::run(
+            "SELECT MAX(COALESCE(`updated_at`, `published_at`))
+             FROM `posts` WHERE " . self::PUBLIC_WHERE_PLAIN
+        )->fetchColumn();
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
     /** Записи для sitemap: адрес и дата изменения.
      *
      * @return array<int, array<string, mixed>>
@@ -298,6 +311,7 @@ final class PostQuery
         $rows = Db::run(
             "SELECT `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE " . self::PUBLIC_WHERE_PLAIN . "
+               AND `in_sitemap` = 1
              UNION ALL
              SELECT `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'

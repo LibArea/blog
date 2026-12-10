@@ -185,15 +185,58 @@ final class Taxonomy extends Model
         return $rows;
     }
 
-    /** Создать элемент таксономии, возвращает id. */
-    public static function createTaxonomy(string $taxonomy, string $name, ?string $slug = null, ?string $description = null): int
+    /**
+     * Последнее изменение опубликованной записи для каждого термина — для lastmod в sitemap.
+     *
+     * @return array<string, string> slug => дата изменения
+     */
+    public static function lastPostUpdateBySlug(string $taxonomy): array
     {
+        $rows = Db::run(
+            "SELECT t.`slug`, MAX(COALESCE(p.`updated_at`, p.`published_at`)) AS `last_updated`
+             FROM `" . self::TAXONOMY . "` t
+             LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
+             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+                AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                AND p.`deleted_at` IS NULL
+             WHERE t.`taxonomy` = ?
+             GROUP BY t.`slug`",
+            [$taxonomy]
+        )->fetchAll();
+
+        $map = [];
+        foreach ((array) $rows as $row) {
+            $slug = (string) ($row['slug'] ?? '');
+            $value = $row['last_updated'] ?? null;
+            if ($slug !== '' && is_string($value) && $value !== '') {
+                $map[$slug] = $value;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Создать элемент таксономии, возвращает id.
+     *
+     * @param ?string $seoTitle переопределение title страницы (null — собрать автоматически)
+     * @param ?string $seoDescription переопределение meta description (null — из description)
+     */
+    public static function createTaxonomy(
+        string $taxonomy,
+        string $name,
+        ?string $slug = null,
+        ?string $description = null,
+        ?string $seoTitle = null,
+        ?string $seoDescription = null,
+    ): int {
         $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Post::makeSlug($name);
 
         Db::run(
-            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`)
-             VALUES (?, ?, ?, ?)",
-            [$taxonomy, $name, $slug, $description]
+            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`)
+             VALUES (?, ?, ?, ?, ?, ?)",
+            [$taxonomy, $name, $slug, $description, self::nullIfEmpty($seoTitle), self::nullIfEmpty($seoDescription)]
         );
 
         return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
@@ -230,12 +273,28 @@ final class Taxonomy extends Model
     }
 
     /** Обновить термин. */
-    public static function updateTerm(int $id, string $name, string $slug, ?string $description): void
-    {
+    public static function updateTerm(
+        int $id,
+        string $name,
+        string $slug,
+        ?string $description,
+        ?string $seoTitle = null,
+        ?string $seoDescription = null,
+    ): void {
         Db::run(
-            "UPDATE `" . self::TAXONOMY . "` SET `name` = ?, `slug` = ?, `description` = ? WHERE `id` = ?",
-            [$name, $slug, $description, $id]
+            "UPDATE `" . self::TAXONOMY . "`
+             SET `name` = ?, `slug` = ?, `description` = ?, `seo_title` = ?, `seo_description` = ?
+             WHERE `id` = ?",
+            [$name, $slug, $description, self::nullIfEmpty($seoTitle), self::nullIfEmpty($seoDescription), $id]
         );
+    }
+
+    /** Пустая строка из формы — это «не задано», а не пустое значение в базе. */
+    private static function nullIfEmpty(?string $value): ?string
+    {
+        $value = $value === null ? null : trim($value);
+
+        return ($value === null || $value === '') ? null : $value;
     }
 
     /** Удалить термин вместе со связями с постами. */

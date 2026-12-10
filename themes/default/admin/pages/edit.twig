@@ -73,6 +73,19 @@
                 </div>
             </div>
 
+            <div class="card mt-3">
+                <div class="card-header fw-semibold">{{ __('admin.post_seo_card') }}</div>
+                <div class="card-body">
+                    <label class="form-label" for="seo_title">{{ __('post.seo_title') }}</label>
+                    <input type="text" id="seo_title" name="seo_title" class="form-control mb-3"
+                           maxlength="191" value="{{ page.seo_title|default('')|e('html') }}">
+                    <label class="form-label" for="seo_description">{{ __('post.seo_description') }}</label>
+                    <textarea id="seo_description" name="seo_description" class="form-control" rows="2"
+                              maxlength="255">{{ page.seo_description|default('')|e('html') }}</textarea>
+                    <div class="form-text">{{ __('admin.page_seo_hint') }}</div>
+                </div>
+            </div>
+
             <div class="card">
                 <div class="card-header fw-semibold">{{ __('admin.page_address_card') }}</div>
                 <div class="card-body">

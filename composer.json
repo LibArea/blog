@@ -26,7 +26,8 @@
         "php": ">=8.2.0",
         "phphleb/framework": "^2.0.0",
         "twig/twig": "^3.31",
-        "phphleb/migration": "^2.0"
+        "phphleb/migration": "^2.0",
+        "endroid/qr-code": "^6.0"
     },
     "autoload": {
         "classmap": [

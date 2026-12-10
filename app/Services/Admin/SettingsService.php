@@ -129,6 +129,7 @@ final class SettingsService
                 'seo.title_template' => mb_substr(trim((string) $this->request->post('seo_title_template')->asString()), 0, 120),
                 'seo.description_default' => mb_substr(trim((string) $this->request->post('seo_description_default')->asString()), 0, 255),
                 'seo.og_image' => mb_substr(trim((string) $this->request->post('seo_og_image')->asString()), 0, 255),
+                'seo.tags_min_posts' => (string) max(0, min(50, $this->request->post('seo_tags_min_posts')->asPositiveInt())),
             ],
             'service' => [
                 'service.maintenance' => $flag('maintenance'),

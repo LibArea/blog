@@ -46,6 +46,7 @@ final class Settings extends Model
         'seo.title_template' => '{title} — {site}',
         'seo.description_default' => '',
         'seo.og_image' => '',
+        'seo.tags_min_posts' => '3',
         'service.maintenance' => '0',
         'service.demo' => '0',
         'captcha.provider' => 'none',

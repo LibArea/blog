@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+
+use App\Models\Comment;
+use PHPUnit\Framework\TestCase;
+
+final class CommentTreeTest extends TestCase
+{
+    public function testOrphanedRepliesBecomeRoots(): void
+    {
+        $rows = [
+            ['id' => 2, 'parent_id' => 1, 'content' => 'ответ'],
+            ['id' => 3, 'parent_id' => 1, 'content' => 'ещё ответ'],
+        ];
+
+        $tree = Comment::tree($rows);
+
+        $this->assertCount(2, $tree);
+        $this->assertSame('ответ', $tree[0]['content']);
+        $this->assertSame([], $tree[0]['children']);
+    }
+
+    public function testNestedReplyKeepsParent(): void
+    {
+        $rows = [
+            ['id' => 1, 'parent_id' => null, 'content' => 'корень'],
+            ['id' => 2, 'parent_id' => 1, 'content' => 'ответ'],
+        ];
+
+        $tree = Comment::tree($rows);
+
+        $this->assertCount(1, $tree);
+        $this->assertCount(1, $tree[0]['children']);
+        $this->assertSame('ответ', $tree[0]['children'][0]['content']);
+    }
+}

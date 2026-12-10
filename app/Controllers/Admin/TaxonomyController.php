@@ -235,7 +235,14 @@ final class TaxonomyController extends Controller
     private function termStore(string $type, string $base): void
     {
         $data = $this->validateTermData($base, null);
-        Taxonomy::createTaxonomy($type, $data['name'], $data['slug'], $data['description']);
+        Taxonomy::createTaxonomy(
+            $type,
+            $data['name'],
+            $data['slug'],
+            $data['description'],
+            $data['seo_title'],
+            $data['seo_description']
+        );
 
         Session::setFlash('admin', $this->t('admin.term_created'));
         Redirect::to($base);
@@ -255,7 +262,14 @@ final class TaxonomyController extends Controller
         }
 
         $data = $this->validateTermData($base, $id);
-        Taxonomy::updateTerm($id, $data['name'], $data['slug'], $data['description']);
+        Taxonomy::updateTerm(
+            $id,
+            $data['name'],
+            $data['slug'],
+            $data['description'],
+            $data['seo_title'],
+            $data['seo_description']
+        );
 
         Session::setFlash('admin', $this->t('admin.term_saved'));
         Redirect::to($base);
@@ -291,7 +305,7 @@ final class TaxonomyController extends Controller
     /**
      * Валидация данных термина таксономии из POST.
      *
-     * @return array{name:string,slug:string,description:?string}
+     * @return array{name:string,slug:string,description:?string,seo_title:?string,seo_description:?string}
      */
     private function validateTermData(string $base, ?int $id): array
     {
@@ -305,6 +319,8 @@ final class TaxonomyController extends Controller
         $name = trim((string) $this->request()->post('name')->asString());
         $slug = trim((string) $this->request()->post('slug')->asString());
         $description = trim((string) $this->request()->post('description')->asString());
+        $seoTitle = trim((string) $this->request()->post('seo_title')->asString());
+        $seoDescription = trim((string) $this->request()->post('seo_description')->asString());
 
         if (mb_strlen($name) < 2) {
             Session::setFlash('admin_error', $this->t('admin.name_min_length'));
@@ -321,6 +337,8 @@ final class TaxonomyController extends Controller
             'name' => mb_substr($name, 0, 100),
             'slug' => mb_substr($slug, 0, 180),
             'description' => $description === '' ? null : mb_substr($description, 0, 255),
+            'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
+            'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
         ];
     }
 

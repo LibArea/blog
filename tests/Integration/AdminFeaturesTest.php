@@ -1,0 +1,1289 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/TestApp.php';
+require_once __DIR__ . '/Support/TestClient.php';
+
+/**
+ * Интеграционные проверки админки: реальный PHP-сервер, отдельная база,
+ * установка через мастер. Тесты пропускаются, если MySQL недоступен.
+ */
+final class AdminFeaturesTest extends TestCase
+{
+    private static ?TestApp $app = null;
+    private static string $skip = '';
+
+    private TestClient $client;
+
+    public static function setUpBeforeClass(): void
+    {
+        $env = TestApp::databaseEnv();
+
+        if (!TestApp::databaseAvailable($env)) {
+            self::$skip = 'MySQL недоступен — интеграционные тесты пропущены.';
+
+            return;
+        }
+
+        try {
+            self::$app = TestApp::create();
+        } catch (Throwable $e) {
+            self::$skip = 'Не удалось подготовить тестовый стенд: ' . $e->getMessage();
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::$app?->stop();
+        self::$app = null;
+    }
+
+    protected function setUp(): void
+    {
+        if (self::$app === null) {
+            $this->markTestSkipped(self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.');
+        }
+
+        $this->client = self::$app->client();
+        $this->client->login();
+
+        // Политика 2FA по умолчанию в тестах — без обязательных ролей:
+        // иначе админ без TOTP не попадёт в админку. Тесты 2FA включают
+        // требование сами и в конце возвращают пустое значение.
+        self::$app->pdo()->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES ('auth.totp_required_roles','')
+             ON DUPLICATE KEY UPDATE setting_value = ''"
+        );
+    }
+
+    public function testAdminPagesOpen(): void
+    {
+        foreach (['/admin', '/admin/status', '/admin/media', '/admin/tags', '/admin/comments'] as $path) {
+            $this->assertSame(200, $this->client->get($path)['status'], $path);
+        }
+    }
+
+    /** Выпадающий список колокольчика и отметка одного уведомления. */
+    public function testNotificationsDropdownAndSingleRead(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->prepare("INSERT INTO notifications (user_id, type, url, data_json, created_at)
+            VALUES (1, 'comment.reply', '/', ?, NOW())")
+            ->execute([json_encode(['author' => 'Пётр'], JSON_UNESCAPED_UNICODE)]);
+        $id = (int) $pdo->lastInsertId();
+
+        $home = $this->client->get('/')['body'];
+        $this->assertStringContainsString('data-notify-menu', $home);
+        $this->assertStringContainsString('notify-menu__panel', $home);
+
+        $page = $this->client->get('/notifications')['body'];
+        $token = $this->client->csrf($page);
+        $result = $this->client->request('/notifications/read', ['csrf' => $token, 'id' => (string) $id], false);
+
+        $this->assertSame(302, $result['status']);
+        $readAt = $pdo->query('SELECT read_at FROM notifications WHERE id = ' . $id)->fetchColumn();
+        $this->assertNotNull($readAt);
+    }
+
+    /** Настройка notify_activity выключает уведомления о комментариях к статье. */
+    public function testNotifyActivitySuppressesPostCommentNotification(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec('UPDATE users SET notify_activity = 0 WHERE id = 1');
+
+        $postId = $this->createPost(['title' => 'Пост без уведомлений', 'slug' => 'no-notify-' . bin2hex(random_bytes(2))]);
+        $pdo->prepare("INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+            VALUES (?, NULL, 'Гость', 'Тихий комментарий', 'pending', NOW(), NOW())")
+            ->execute([$postId]);
+        $commentId = (int) $pdo->lastInsertId();
+
+        $before = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = 1 AND type = 'post.comment'")->fetchColumn();
+
+        $csrf = $this->client->csrf($this->client->get('/admin/comments')['body']);
+        $this->client->request('/admin/comments/status', [
+            'csrf' => $csrf, 'id' => (string) $commentId, 'status' => 'approved',
+        ], false);
+
+        $after = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = 1 AND type = 'post.comment'")->fetchColumn();
+        $this->assertSame($before, $after);
+
+        $pdo->exec('UPDATE users SET notify_activity = 1 WHERE id = 1');
+    }
+
+    /** Страницы кабинета: секции настроек и общий каркас у 2FA. */
+    public function testAccountLayoutSectionsAndTotpPage(): void
+    {
+        $account = $this->client->get('/account')['body'];
+        $this->assertStringContainsString('account-section', $account);
+        $this->assertStringContainsString('name="notify_activity"', $account);
+
+        $totp = $this->client->get('/account/totp/setup')['body'];
+        $this->assertStringContainsString('account-tabs', $totp);
+    }
+    /** Системное уведомление (сбой бэкапа) отображается с текстом ошибки. */
+    public function testSystemNotificationIsRendered(): void
+    {
+        $pdo = self::$app->pdo();
+        $data = json_encode(['error' => 'Нет места на диске', 'count' => 2], JSON_UNESCAPED_UNICODE);
+
+        $pdo->prepare("INSERT INTO notifications (user_id, type, url, data_json, created_at)
+            VALUES (1, 'system.backup_failed', '/admin/status', ?, NOW())")
+            ->execute([$data]);
+
+        $body = $this->client->get('/notifications')['body'];
+
+        $this->assertStringContainsString('резервную копию', $body);
+        $this->assertStringContainsString('Нет места на диске', $body);
+        $this->assertStringContainsString('(2)', $body);
+    }
+
+    /** Страницы кабинета используют общий каркас с вкладками. */
+    public function testAccountPagesShareTabs(): void
+    {
+        foreach (['/account', '/account/comments', '/notifications'] as $path) {
+            $body = $this->client->get($path)['body'];
+            $this->assertStringContainsString('account-tabs', $body, $path);
+            $this->assertStringContainsString('href="/account/comments"', $body, $path);
+            $this->assertStringContainsString('href="/notifications"', $body, $path);
+        }
+    }
+
+    /** Уведомления: событие одобрения, страница и «прочитать все». */
+    public function testNotificationsAppearAndCanBeMarkedRead(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost([
+            'title' => 'Пост для уведомлений',
+            'slug' => 'notify-post-' . bin2hex(random_bytes(2)),
+        ]);
+
+        $pdo->prepare("INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+            VALUES (?, NULL, 'Гость', 'Комментарий гостя', 'pending', NOW(), NOW())")
+            ->execute([$postId]);
+        $commentId = (int) $pdo->lastInsertId();
+
+        // Публикуем комментарий через админку — это должно создать уведомление автору поста.
+        $adminPage = $this->client->get('/admin/comments')['body'];
+        $csrf = $this->client->csrf($adminPage);
+        $this->client->request('/admin/comments/status', [
+            'csrf' => $csrf,
+            'id' => (string) $commentId,
+            'status' => 'approved',
+        ], false);
+
+        $notified = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = 1")->fetchColumn();
+        $this->assertGreaterThan(0, $notified);
+
+        $page = $this->client->get('/notifications')['body'];
+        $this->assertStringContainsString('Пост для уведомлений', $page);
+        $this->assertStringContainsString('Гость', $page);
+
+        // Колокольчик есть в шапке у авторизованного.
+        $this->assertStringContainsString('notify-bell', $this->client->get('/')['body']);
+
+        $token = $this->client->csrf($page);
+        $result = $this->client->request('/notifications/read-all', ['csrf' => $token], false);
+        $this->assertSame(302, $result['status']);
+
+        $after = $this->client->get('/notifications')['body'];
+        $this->assertStringContainsString('Непрочитанных нет', $after);
+    }
+
+    /** Комментарии на модерации агрегируются в одно непрочитанное уведомление со счётчиком. */
+    public function testPendingCommentsAggregateIntoOneNotification(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM notifications WHERE type = 'comment.pending'");
+
+        $postId = $this->createPost(['title' => 'Пост для агрегации']);
+        $slug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $postId)->fetchColumn();
+
+        // Гость без сессии: у него своя cookie-сессия, комментарии уходят на модерацию.
+        $guest = new TestClient(self::$app);
+        $this->assertStringContainsString('name="comment_started"', $guest->get('/' . $slug)['body']);
+
+        foreach (['Первый вопрос гостя', 'Второй вопрос гостя'] as $text) {
+            $guest->request('/comment', [
+                'slug' => $slug,
+                'content' => $text,
+                'author_name' => 'Гость',
+                'author_email' => 'guest@example.com',
+                'comment_started' => (string) (time() - 30),
+                'website' => '',
+            ], false);
+        }
+
+        $pending = (int) $pdo->query(
+            "SELECT COUNT(*) FROM comments WHERE post_id = " . $postId . " AND status = 'pending'"
+        )->fetchColumn();
+        $this->assertSame(2, $pending, 'оба комментария должны ждать модерации');
+
+        $rows = $pdo->query(
+            "SELECT id, data_json, read_at FROM notifications
+             WHERE user_id = 1 AND type = 'comment.pending'"
+        )->fetchAll();
+        $this->assertCount(1, $rows, 'ролевое уведомление должно быть одно');
+        $this->assertNull($rows[0]['read_at']);
+
+        $data = json_decode((string) $rows[0]['data_json'], true);
+        $this->assertIsArray($data);
+        $this->assertSame(2, (int) ($data['count'] ?? 0), 'счётчик агрегата должен вырасти до двух');
+    }
+
+    /** Очистка уведомлений: старые удаляются, свежие и граница сроков остаются. */
+    public function testPurgeRemovesOnlyStaleNotifications(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec('DELETE FROM notifications WHERE user_id = 1');
+
+        $insert = $pdo->prepare(
+            "INSERT INTO notifications (user_id, type, url, data_json, read_at, created_at)
+             VALUES (1, 'system.maintenance_failed', '/notifications', '{}', ?, ?)"
+        );
+        $old = date('Y-m-d H:i:s', time() - 200 * 86400);
+        $ancient = date('Y-m-d H:i:s', time() - 400 * 86400);
+        $fresh = date('Y-m-d H:i:s', time() - 60);
+
+        $insert->execute([$old, $old]);          // прочитанное, старше 90 дней — удалить
+        $insert->execute([null, $ancient]);      // непрочитанное, старше 180 дней — удалить
+        $insert->execute([null, $fresh]);        // свежее — остаётся
+
+        $token = $this->client->csrf($this->client->get('/admin/status')['body']);
+        $result = $this->client->request('/admin/status/cron', ['csrf' => $token], false);
+        $this->assertSame(302, $result['status']);
+
+        $left = $pdo->query('SELECT created_at FROM notifications WHERE user_id = 1')->fetchAll();
+        $this->assertCount(1, $left, 'должно остаться только свежее уведомление');
+        $this->assertSame($fresh, $left[0]['created_at']);
+    }
+
+    /** Кнопка «Запустить обслуживание сейчас» на странице «Состояние». */
+    public function testCronTestButtonRunsMaintenance(): void
+    {
+        $page = $this->client->get('/admin/status')['body'];
+        $token = $this->client->csrf($page);
+
+        $result = $this->client->request('/admin/status/cron', ['csrf' => $token], false);
+
+        $this->assertSame(302, $result['status']);
+        $this->assertStringContainsString('/admin/status', $result['location']);
+
+        // В отчёте — имя созданного архива, значит обслуживание реально выполнилось.
+        $after = $this->client->get('/admin/status')['body'];
+        $this->assertStringContainsString('backup-', $after);
+    }
+
+    /**
+     * Публичные страницы, задевающие PostQuery (лента, поиск, архив, автор,
+     * ленты). Ловят сломанный SQL в выборках, которые юнит-тесты не трогают.
+     */
+    public function testPublicPagesRenderWithoutSqlErrors(): void
+    {
+        foreach (['/', '/?page=2', '/search?q=ab', '/search?q=a', '/archive', '/feed'] as $path) {
+            $this->assertSame(200, $this->client->get($path)['status'], $path);
+        }
+    }
+
+    public function testTwoFactorSetupPageShowsQrAndSecret(): void
+    {
+        $body = $this->client->get('/account/totp/setup')['body'];
+
+        $this->assertStringContainsString('data:image/svg+xml;base64,', $body);
+        $this->assertStringContainsString('otpauth://totp/', $body);
+        $this->assertStringContainsString('id="totp-secret"', $body);
+    }
+
+    /**
+     * Шапка: у авторизованного — аватар/ник с выпадающим меню,
+     * у анонимного — ссылки входа и регистрации.
+     */
+    public function testHeaderUserMenuForLoggedInAndAnonymous(): void
+    {
+        $body = $this->client->get('/')['body'];
+
+        $this->assertStringContainsString('data-user-menu', $body);
+        $this->assertStringContainsString('user-menu__panel', $body);
+        $this->assertStringContainsString('href="/account"', $body);
+        $this->assertStringContainsString('href="/author/', $body);
+
+        // Админ видит ссылку в админку и модерацию.
+        $this->assertStringContainsString('href="/admin"', $body);
+        $this->assertStringContainsString('href="/admin/comments"', $body);
+        $this->assertStringContainsString('action="/logout"', $body);
+
+        $anonymous = self::$app->client()->get('/')['body'];
+        $this->assertStringNotContainsString('data-user-menu', $anonymous);
+        $this->assertStringContainsString('href="/login"', $anonymous);
+    }
+
+    /**
+     * То же меню в теме Habra: партиал общий, стили темы свои.
+     */
+    public function testHeaderUserMenuRendersInHabraTheme(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('site.theme','habra')
+            ON DUPLICATE KEY UPDATE setting_value = 'habra'");
+
+        try {
+            $body = $this->client->get('/')['body'];
+
+            $this->assertStringContainsString('h-auth-links', $body);
+            $this->assertStringContainsString('user-menu__toggle', $body);
+            $this->assertStringContainsString('href="/admin"', $body);
+        } finally {
+            $pdo->exec("UPDATE settings SET setting_value = 'default' WHERE setting_key = 'site.theme'");
+        }
+    }
+
+    public function testHealthzReturnsJsonWithoutDebugPanel(): void
+    {
+        $response = $this->client->get('/healthz');
+
+        $this->assertSame(200, $response['status']);
+
+        $data = json_decode($response['body'], true);
+        $this->assertIsArray($data);
+        $this->assertSame('ok', $data['status']);
+        $this->assertArrayHasKey('time', $data);
+        $this->assertStringNotContainsString('hl-debugpan', $response['body']);
+    }
+
+    public function testTagSuggestionsUseExistingTagsAndCounts(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO taxonomies (taxonomy, name, slug, created_at) VALUES ('tag', 'Интеграция', 'integraciya', NOW())");
+        $tagId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Пост с тегом', 'slug' => 'post-s-tagom']);
+        $pdo->exec("INSERT INTO term_relationships (post_id, taxonomy_id) VALUES ($postId, $tagId)");
+
+        $response = $this->client->get('/admin/tags/suggest?q=' . rawurlencode('интегр'));
+        $data = json_decode($response['body'], true);
+
+        $this->assertSame(200, $response['status']);
+        $this->assertIsArray($data['items'] ?? null);
+        $this->assertNotEmpty($data['items']);
+        $this->assertSame('Интеграция', $data['items'][0]['name']);
+        $this->assertSame(1, $data['items'][0]['count']);
+    }
+
+    public function testMediaPickerSupportsTabsAndSearch(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO media (disk, path, mime, width, height, bytes, alt, created_at)
+                    VALUES ('local', 'uploads/2026/12/it-test.webp', 'image/webp', 800, 600, 1000, 'Тестовая картинка', NOW())");
+
+        $recent = json_decode($this->client->get('/admin/media/picker?tab=recent')['body'], true);
+        $this->assertSame('recent', $recent['tab']);
+        $this->assertNotEmpty($recent['items']);
+        $this->assertArrayHasKey('thumb', $recent['items'][0]);
+        $this->assertArrayHasKey('upload_url', $recent);
+
+        $search = json_decode($this->client->get('/admin/media/picker?tab=all&q=it-test')['body'], true);
+        $this->assertSame('all', $search['tab']);
+        $this->assertNotEmpty($search['items']);
+
+        $empty = json_decode($this->client->get('/admin/media/picker?tab=all&q=' . rawurlencode('неттакого'))['body'], true);
+        $this->assertSame([], $empty['items']);
+    }
+
+    public function testScheduledFilterAndDashboardBlock(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost([
+            'title' => 'Будущая публикация',
+            'slug' => 'future-post',
+            'published_at' => date('Y-m-d H:i:s', time() + 2 * 86400),
+        ]);
+
+        $scheduled = $this->client->get('/admin?status=scheduled')['body'];
+        $this->assertStringContainsString('Будущая публикация', $scheduled);
+
+        $published = $this->client->get('/admin?status=published')['body'];
+        $this->assertStringNotContainsString('Будущая публикация', $published);
+
+        $dashboard = $this->client->get('/admin')['body'];
+        $this->assertStringContainsString('Запланировано на неделю', $dashboard);
+        $this->assertStringContainsString('Будущая публикация', $dashboard);
+
+        $public = $this->client->get('/future-post')['status'];
+        $this->assertSame(404, $public, 'Отложенная запись не должна открываться публично');
+        $this->assertGreaterThan(0, $postId);
+    }
+
+    public function testPublicPostHasSingleJsonLdAndCleanCanonical(): void
+    {
+        $this->createPost(['title' => 'SEO запись', 'slug' => 'seo-zapis']);
+
+        $response = $this->client->get('/seo-zapis');
+        $this->assertSame(200, $response['status']);
+
+        $this->assertSame(1, substr_count($response['body'], 'BlogPosting'));
+        $this->assertSame(1, substr_count($response['body'], 'application/ld+json'));
+        $this->assertSame(1, substr_count($response['body'], 'rel="canonical"'));
+        $this->assertStringContainsString('<link rel="canonical" href="http://', $response['body']);
+        $this->assertStringNotContainsString('utm_source', $response['body']);
+    }
+
+    public function testJsonFeedIsValidJsonFeedV11(): void
+    {
+        $this->createPost(['title' => 'Запись для JSON Feed', 'slug' => 'json-feed-post']);
+
+        $response = $this->client->get('/feed.json');
+        $this->assertSame(200, $response['status']);
+
+        $feed = json_decode($response['body'], true);
+        $this->assertIsArray($feed);
+        $this->assertSame('https://jsonfeed.org/version/1.1', $feed['version']);
+        $this->assertArrayHasKey('items', $feed);
+        $this->assertNotEmpty($feed['items']);
+
+        $titles = array_column($feed['items'], 'title');
+        $this->assertContains('Запись для JSON Feed', $titles);
+    }
+
+    public function testCategoryFeedReturnsRssForTheCategory(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO taxonomies (taxonomy, name, slug, created_at) VALUES ('category', 'Питание', 'pitanie', NOW())");
+        $taxId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Пост из категории', 'slug' => 'post-iz-kategorii']);
+        $pdo->exec("INSERT INTO term_relationships (post_id, taxonomy_id) VALUES ($postId, $taxId)");
+
+        $globalFeed = $this->client->get('/feed');
+        $this->assertSame(200, $globalFeed['status']);
+        $this->assertStringContainsString('<rss version="2.0"', $globalFeed['body']);
+        $this->assertStringContainsString('Пост из категории', $globalFeed['body']);
+
+        $response = $this->client->get('/category/pitanie/feed');
+        $this->assertSame(200, $response['status']);
+        $this->assertStringContainsString('<rss version="2.0"', $response['body']);
+        $this->assertStringContainsString('Питание', $response['body']);
+        $this->assertStringContainsString('Пост из категории', $response['body']);
+        $this->assertStringContainsString('/category/pitanie/feed', $response['body']);
+
+        $missing = $this->client->get('/category/net-takoy/feed');
+        $this->assertSame(404, $missing['status']);
+    }
+
+    public function testWebmentionReceiveModerateAndDisplay(): void
+    {
+        $pdo = self::$app->pdo();
+        // Включить Webmention, модерацию, без проверки источника (localhost недоступен извне).
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('webmention.enabled','1'),('webmention.moderation','1'),('webmention.verify_source','0')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $postId = $this->createPost(['title' => 'Пост про вебменшен', 'slug' => 'webmention-post']);
+        $target = self::$app->url('/webmention-post');
+        $source = 'https://takolet.example/post/1';
+
+        // Отправляем входящий Webmention, будто внешний сайт сослался на пост.
+        $result = $this->client->request(self::$app->url('/webmention'), [
+            'source' => $source,
+            'target' => $target,
+        ], false);
+        $this->assertSame(202, $result['status'], $result['body']);
+
+        // Упоминание появилось на модерации.
+        $row = $pdo->query("SELECT * FROM webmentions WHERE source = '$source'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertNotFalse($row);
+        $this->assertSame('pending', $row['status']);
+        $this->assertSame($postId, (int) $row['post_id']);
+
+        // В админке виден список и вкладка.
+        $adminPage = $this->client->get('/admin/webmentions')['body'];
+        $this->assertStringContainsString($source, $adminPage);
+
+        // Одобряем.
+        $token = $this->client->csrf($adminPage);
+        $this->client->request('/admin/webmentions/status', [
+            'csrf' => $token,
+            'id' => (string) $row['id'],
+            'status' => 'approved',
+        ], false);
+
+        // Публичная страница показывает блок «Обсуждение в вебе».
+        $public = $this->client->get('/webmention-post')['body'];
+        $this->assertStringContainsString('Обсуждение в вебе', $public);
+        $this->assertStringContainsString($source, $public);
+    }
+
+    public function testWebmentionRejectsBadTarget(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('webmention.enabled','1'),('webmention.verify_source','0')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $result = $this->client->request(self::$app->url('/webmention'), [
+            'source' => 'https://external.example/foo',
+            'target' => self::$app->url('/ne-sushchestvuyushchiy-post'),
+        ], false);
+        $this->assertSame(400, $result['status']);
+    }
+
+    public function testWebmentionDisabledRejects(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('webmention.enabled','0')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $this->createPost(['title' => 'Пост без вебменшена', 'slug' => 'no-webmention']);
+
+        $result = $this->client->request(self::$app->url('/webmention'), [
+            'source' => 'https://external.example/foo',
+            'target' => self::$app->url('/no-webmention'),
+        ], false);
+        $this->assertSame(400, $result['status']);
+    }
+
+    public function testMastodonRelMeAppearsWhenConfigured(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('webmention.mastodon_url','https://mastodon.social/@itadmin')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $this->createPost(['title' => 'Пост с rel me', 'slug' => 'rel-me-post']);
+
+        $public = $this->client->get('/rel-me-post')['body'];
+        $this->assertStringContainsString('<link rel="me" href="https://mastodon.social/@itadmin">', $public);
+        $this->assertStringContainsString('rel="noopener me"', $public);
+
+        // Пустой URL — rel="me" не выводится.
+        $pdo->exec("UPDATE settings SET setting_value = '' WHERE setting_key = 'webmention.mastodon_url'");
+        $publicEmpty = $this->client->get('/rel-me-post')['body'];
+        $this->assertStringNotContainsString('rel="me" href=', $publicEmpty);
+    }
+
+    public function testPluginHookInjectsIntoPostContent(): void
+    {
+        $dir = self::$app->dir . '/plugins/hooks-demo';
+        @mkdir($dir, 0777, true);
+        file_put_contents($dir . '/plugin.json', json_encode([
+            'name' => 'Hooks demo',
+            'version' => '1.0.0',
+            'api' => 1,
+            'class' => 'Plugins\\HooksDemo\\Plugin',
+            'file' => 'plugin.php',
+        ], JSON_UNESCAPED_SLASHES));
+        file_put_contents($dir . '/plugin.php', '<?php
+namespace Plugins\\HooksDemo;
+use App\\Services\\Plugins\\AbstractPlugin;
+final class Plugin extends AbstractPlugin
+{
+    public function register(): void
+    {
+        $this->addAction("post.content.after", function (): void {
+            echo "<div id=\"hooks-demo-marker\">HOOK_WORKS</div>";
+        });
+    }
+}');
+
+        // Ставим плагин активным и публикуем пост.
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('plugins.enabled', '[\"hooks-demo\"]')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+        $this->createPost(['title' => 'Пост с хуком', 'slug' => 'post-s-hukom']);
+
+        $body = $this->client->get('/post-s-hukom')['body'];
+        $this->assertStringContainsString('HOOK_WORKS', $body);
+        $this->assertStringContainsString('hooks-demo-marker', $body);
+    }
+
+    public function testTwoFactorLoginRequiresCodeForAdmin(): void
+    {
+        $pdo = self::$app->pdo();
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetchColumn();
+
+        // Включаем 2FA для админа напрямую в БД (модель в тест-процессе без HLEB не работает).
+        $secret = \App\Services\Security\Totp::generateSecret();
+        $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
+        $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
+        $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
+            ->execute([
+                \App\Services\Security\Totp::encrypt($secret),
+                (string) json_encode($hashes),
+                $adminId,
+            ]);
+
+        // Политика: требовать и разрешать 2FA для админа.
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $client = self::$app->client();
+        $loginPage = $client->get('/login')['body'];
+        $token = $client->csrf($loginPage);
+
+        $afterPass = $client->request('/login', [
+            'csrf' => $token,
+            'email' => self::$app->email,
+            'password' => self::$app->password,
+        ], false);
+        $this->assertSame(302, $afterPass['status']);
+        $this->assertStringContainsString('/login/2fa', $afterPass['location']);
+
+        // Без кода вход не завершён: /account ведёт на /login.
+        $accountRedirect = $client->request('/account', null, false);
+        $this->assertSame(302, $accountRedirect['status']);
+        $this->assertStringContainsString('/login', $accountRedirect['location']);
+
+        $twoFaPage = $client->get('/login/2fa')['body'];
+        $twoFaToken = $client->csrf($twoFaPage);
+        $bad = $client->request('/login/2fa', [
+            'csrf' => $twoFaToken,
+            'code' => '000000',
+        ], false);
+        // Неверный код → возврат на форму (редирект), вход не выполнен.
+        $this->assertSame(302, $bad['status']);
+        $this->assertStringContainsString('/login/2fa', $bad['location']);
+
+        $code = \App\Services\Security\Totp::code($secret, time());
+        $good = $client->request('/login/2fa', [
+            'csrf' => $twoFaToken,
+            'code' => $code,
+        ], false);
+        $this->assertSame(302, $good['status']);
+        $this->assertStringContainsString('/account', $good['location']);
+
+        // Сбросить 2FA и требование роли, чтобы не ломать вход админа дальше.
+        $pdo->prepare("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=?")
+            ->execute([$adminId]);
+        $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='auth.totp_required_roles'");
+    }
+
+    public function testTwoFactorRecoveryCodeAllowsLogin(): void
+    {
+        $pdo = self::$app->pdo();
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetchColumn();
+        $secret = \App\Services\Security\Totp::generateSecret();
+        $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
+        $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
+        $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
+            ->execute([
+                \App\Services\Security\Totp::encrypt($secret),
+                (string) json_encode($hashes),
+                $adminId,
+            ]);
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+        $client = self::$app->client();
+        $token = $client->csrf($client->get('/login')['body']);
+        $client->request('/login', [
+            'csrf' => $token, 'email' => self::$app->email, 'password' => self::$app->password,
+        ], false);
+
+        $twoFaPage = $client->get('/login/2fa')['body'];
+        $twoFaToken = $client->csrf($twoFaPage);
+
+        $ok = $client->request('/login/2fa', [
+            'csrf' => $twoFaToken,
+            'code' => $recovery[0]['plain'],
+        ], false);
+
+        $this->assertSame(302, $ok['status']);
+        $this->assertStringContainsString('/account', $ok['location']);
+
+        $stored = $pdo->query('SELECT totp_recovery FROM users WHERE id = ' . $adminId)->fetchColumn();
+        $this->assertSame(9, count(json_decode((string) $stored, true)));
+
+        // Сбросить 2FA и требование роли, чтобы не ломать вход админа дальше.
+        $pdo->prepare("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=?")
+            ->execute([$adminId]);
+        $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='auth.totp_required_roles'");
+    }
+
+    public function testAuthorPageShowsAuthoredPostsAndHidesWhenDisabled(): void
+    {
+        $pdo = self::$app->pdo();
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetchColumn();
+        $username = $pdo->query("SELECT username FROM users WHERE id = " . $adminId)->fetchColumn();
+
+        $this->createPost(['title' => 'Пост от автора', 'slug' => 'author-post', 'author_id' => $adminId]);
+
+        // Страница открыта по умолчанию.
+        $page = $this->client->get('/author/' . $username)['body'];
+        $this->assertStringContainsString('Пост от автора', $page);
+        $this->assertStringContainsString($username, $page);
+
+        // Автор скрыл страницу → 404.
+        $pdo->prepare("UPDATE users SET show_author_page = 0 WHERE id = ?")->execute([$adminId]);
+        $hidden = $this->client->get('/author/' . $username);
+        $this->assertSame(404, $hidden['status']);
+
+        // Вернуть обратно, чтобы не ломать другие тесты.
+        $pdo->prepare("UPDATE users SET show_author_page = 1 WHERE id = ?")->execute([$adminId]);
+    }
+
+    public function testRevisionDiffShowsChanges(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost(['title' => 'Текущий заголовок', 'slug' => 'diff-post']);
+
+        $content = json_encode(['time' => 0, 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Старый текст']]]], JSON_UNESCAPED_UNICODE);
+        $pdo->prepare("INSERT INTO post_revisions (post_id, title, content_json, created_by, reason, created_at)
+                       VALUES (?, 'Прежний заголовок', ?, 1, 'save', NOW())")
+            ->execute([$postId, $content]);
+        $revisionId = (int) $pdo->lastInsertId();
+
+        $response = $this->client->get('/admin/posts/' . $postId . '/revisions/' . $revisionId . '/diff');
+
+        $this->assertSame(200, $response['status']);
+        $this->assertStringContainsString('Прежний заголовок', $response['body']);
+        $this->assertStringContainsString('Текущий заголовок', $response['body']);
+        $this->assertStringContainsString('изменено', $response['body']);
+        $this->assertStringNotContainsString('hl-debugpan', $response['body']);
+    }
+
+    public function testCommentTextCanBeEdited(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost(['title' => 'Пост с комментарием', 'slug' => 'comment-post']);
+
+        $pdo->prepare("INSERT INTO comments (post_id, user_id, content, status, created_at, updated_at)
+                       VALUES (?, 1, 'Исходный текст комментария', 'approved', NOW(), NOW())")
+            ->execute([$postId]);
+        $commentId = (int) $pdo->lastInsertId();
+
+        $page = $this->client->get('/admin/comments')['body'];
+        $token = $this->client->csrf($page);
+        $this->assertNotSame('', $token);
+
+        $result = $this->client->request('/admin/comments/update', [
+            'csrf' => $token,
+            'id' => (string) $commentId,
+            'content' => 'Изменённый текст комментария',
+        ], false);
+
+        $this->assertSame(302, $result['status']);
+
+        $content = $pdo->query('SELECT content FROM comments WHERE id = ' . $commentId)->fetchColumn();
+        $this->assertSame('Изменённый текст комментария', $content);
+
+        $audit = $pdo->query("SELECT action FROM audit_logs ORDER BY id DESC LIMIT 1")->fetchColumn();
+        $this->assertSame('comment.update', $audit);
+    }
+
+    public function testMediaCoverCanBeAssignedToPost(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO media (disk, path, mime, width, height, bytes, alt, created_at)
+                    VALUES ('local', 'uploads/2026/12/cover-test.webp', 'image/webp', 800, 600, 1000, 'Обложка', NOW())");
+        $mediaId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Пост с обложкой', 'slug' => 'post-s-oblozhkoy']);
+
+        $page = $this->client->get('/admin/media')['body'];
+        $token = $this->client->csrf($page);
+        $this->assertNotSame('', $token);
+
+        $result = $this->client->request('/admin/media/cover', [
+            'csrf' => $token,
+            'media_id' => (string) $mediaId,
+            'post_id' => (string) $postId,
+        ], false);
+
+        $this->assertSame(302, $result['status']);
+
+        $coverId = $pdo->query('SELECT cover_id FROM posts WHERE id = ' . $postId)->fetchColumn();
+        $this->assertSame($mediaId, (int) $coverId);
+    }
+
+    public function testMarkdownExportReturnsDocument(): void
+    {
+        $postId = $this->createPost(['title' => 'Экспорт в Markdown', 'slug' => 'eksport-markdown']);
+
+        $response = $this->client->get('/admin/posts/' . $postId . '/markdown');
+
+        $this->assertSame(200, $response['status']);
+        $this->assertStringContainsString('title: "Экспорт в Markdown"', $response['body']);
+        $this->assertStringContainsString('# Экспорт в Markdown', $response['body']);
+        $this->assertStringContainsString('Текущий текст', $response['body']);
+        $this->assertStringNotContainsString('hl-debugpan', $response['body']);
+    }
+
+    /** Контактная форма: сообщение сохраняется и админ получает уведомление на сайте. */
+    public function testContactFormStoresMessageAndNotifiesAdmin(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM contact_messages");
+        $pdo->exec("DELETE FROM notifications WHERE type = 'contact.message'");
+
+        $guest = new TestClient(self::$app);
+        $page = $guest->get('/contact')['body'];
+        $this->assertStringContainsString('name="contact_started"', $page);
+        $this->assertStringContainsString('name="website"', $page);
+
+        $guest->request('/contact', [
+            'name' => 'Читатель',
+            'email' => 'reader@example.com',
+            'subject' => 'Вопрос по движку',
+            'message' => 'Здравствуйте! Подскажите, как включить webmention на сайте?',
+            'contact_started' => (string) (time() - 30),
+            'website' => '',
+        ], false);
+
+        $row = $pdo->query('SELECT name, email, subject, message, is_read FROM contact_messages')->fetchAll();
+        $this->assertCount(1, $row);
+        $this->assertSame('Читатель', $row[0]['name']);
+        $this->assertSame('reader@example.com', $row[0]['email']);
+        $this->assertStringContainsString('webmention', (string) $row[0]['message']);
+        $this->assertSame(0, (int) $row[0]['is_read']);
+
+        $notified = (int) $pdo->query(
+            "SELECT COUNT(*) FROM notifications WHERE user_id = 1 AND type = 'contact.message'"
+        )->fetchColumn();
+        $this->assertSame(1, $notified);
+
+        // Админка показывает сообщение и умеет отмечать прочитанным.
+        $admin = $this->client->get('/admin/messages')['body'];
+        $this->assertStringContainsString('Вопрос по движку', $admin);
+
+        $id = (int) $pdo->query('SELECT id FROM contact_messages LIMIT 1')->fetchColumn();
+        $this->client->request('/admin/messages/read', [
+            'csrf' => $this->client->csrf($admin),
+            'id' => (string) $id,
+        ], false);
+
+        $this->assertSame(1, (int) $pdo->query('SELECT is_read FROM contact_messages WHERE id = ' . $id)->fetchColumn());
+    }
+
+    /** Ловушка в контактной форме: бот получает «успех», но сообщение не сохраняется. */
+    public function testContactFormHoneypotIsSilent(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec('DELETE FROM contact_messages');
+
+        $guest = new TestClient(self::$app);
+        $guest->get('/contact');
+
+        $result = $guest->request('/contact', [
+            'name' => 'Bot',
+            'email' => 'bot@example.com',
+            'subject' => 'Casino',
+            'message' => 'Best offers here, visit our site right now!',
+            'contact_started' => (string) (time() - 30),
+            'website' => 'http://spam.example',
+        ], false);
+
+        $this->assertSame(302, $result['status']);
+        $this->assertStringContainsString('sent=1', $result['location']);
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM contact_messages')->fetchColumn());
+    }
+
+    /** Страница подписки перечисляет ленты и не обещает писем. */
+    public function testSubscribePageListsFeeds(): void
+    {
+        $body = $this->client->get('/subscribe')['body'];
+
+        $this->assertStringContainsString('/feed.json', $body);
+        $this->assertStringContainsString('RSS 2.0', $body);
+        $this->assertStringContainsString('rel="alternate"', $this->client->get('/')['body']);
+    }
+
+    /** «Похожие записи»: общая категория важнее тега, список добирается до трёх. */
+    public function testRelatedPostsPreferCategoryOverTag(): void
+    {
+        $pdo = self::$app->pdo();
+
+        $main = $this->createPost(['title' => 'Главный пост', 'slug' => 'rel-main-' . bin2hex(random_bytes(2))]);
+        $byCategory = $this->createPost(['title' => 'Сосед по категории', 'slug' => 'rel-cat-' . bin2hex(random_bytes(2))]);
+        $byTag = $this->createPost(['title' => 'Сосед по тегу', 'slug' => 'rel-tag-' . bin2hex(random_bytes(2))]);
+
+        $suffix = bin2hex(random_bytes(3));
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug) VALUES ('category', 'Тестовая категория', ?)")
+            ->execute(['test-cat-' . $suffix]);
+        $category = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug) VALUES ('tag', 'Тестовый тег', ?)")
+            ->execute(['test-tag-' . $suffix]);
+        $tag = (int) $pdo->lastInsertId();
+
+        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)');
+        $link->execute([$main, $category]);
+        $link->execute([$byCategory, $category]);
+        $link->execute([$main, $tag]);
+        $link->execute([$byTag, $tag]);
+
+        $slug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $main)->fetchColumn();
+        $body = $this->client->get('/' . $slug)['body'];
+
+        $posCategory = mb_strpos($body, 'Сосед по категории');
+        $posTag = mb_strpos($body, 'Сосед по тегу');
+        $this->assertNotFalse($posCategory, 'пост из той же категории должен быть в блоке');
+        $this->assertNotFalse($posTag, 'пост с общим тегом должен быть в блоке');
+        $this->assertLessThan($posTag, $posCategory, 'категория весит больше тега');
+    }
+
+    /** Листинги: meta description берётся из термина, а не из общего описания сайта. */
+    public function testListingPagesUseOwnMetaDescriptions(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug, description) VALUES ('category', 'SEO-категория', ?, 'Описание категории для мета-тега')")
+            ->execute(['seo-cat-' . $suffix]);
+        $categoryId = (int) $pdo->lastInsertId();
+
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug, description) VALUES ('tag', 'SEO-тег', ?, '')")
+            ->execute(['seo-tag-' . $suffix]);
+        $tagId = (int) $pdo->lastInsertId();
+
+        $first = $this->createPost(['title' => 'Запись SEO 1', 'slug' => 'seo-one-' . $suffix]);
+        $second = $this->createPost(['title' => 'Запись SEO 2', 'slug' => 'seo-two-' . $suffix]);
+
+        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)');
+        $link->execute([$first, $categoryId]);
+        $link->execute([$first, $tagId]);
+        $link->execute([$second, $categoryId]);
+        $link->execute([$second, $tagId]);
+
+        // Категория со своим описанием.
+        $category = $this->client->get('/category/seo-cat-' . $suffix)['body'];
+        $this->assertStringContainsString(
+            '<meta name="description" content="Описание категории для мета-тега">',
+            $category
+        );
+        $this->assertStringContainsString('<title>SEO-категория — категория —', $category);
+
+        // Тег без описания — собираем из названия и количества.
+        $tag = $this->client->get('/tag/seo-tag-' . $suffix)['body'];
+        $this->assertStringContainsString('SEO-тег', $tag);
+        $this->assertStringContainsString('Записей', $tag);
+
+        // Общее описание сайта на листингах больше не используется.
+        $default = (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'seo.description_default'")->fetchColumn();
+        if ($default !== '') {
+            $this->assertStringNotContainsString($default, $category);
+            $this->assertStringNotContainsString($default, $tag);
+        }
+
+        // Архив тоже получает своё описание.
+        $archive = $this->client->get('/archive')['body'];
+        $this->assertStringContainsString('Архив блога по месяцам', $archive);
+
+        // Вторая страница листинга не дублирует первую.
+        $previous = $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'site.posts_per_page'")->fetchColumn();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('site.posts_per_page', '1')
+            ON DUPLICATE KEY UPDATE setting_value = '1'");
+
+        try {
+            $pageTwo = $this->client->get('/category/seo-cat-' . $suffix . '?page=2')['body'];
+            $this->assertStringContainsString('страница 2', $pageTwo);
+            $this->assertStringContainsString('Страница 2', $pageTwo);
+        } finally {
+            if ($previous === false || $previous === null) {
+                $pdo->exec("DELETE FROM settings WHERE setting_key = 'site.posts_per_page'");
+            } else {
+                $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_key = 'site.posts_per_page'")
+                    ->execute([(string) $previous]);
+            }
+        }
+    }
+
+    /** SEO-поля термина из админки перекрывают автоматические title и description. */
+    public function testCategorySeoFieldsOverrideListingMeta(): void
+    {
+        $suffix = bin2hex(random_bytes(3));
+        $slug = 'seo-fields-' . $suffix;
+
+        $createPage = $this->client->get('/admin/categories/create')['body'];
+        $this->assertStringContainsString('name="seo_title"', $createPage);
+        $this->assertStringContainsString('name="seo_description"', $createPage);
+
+        $this->client->request('/admin/categories', [
+            'csrf' => $this->client->csrf($createPage),
+            'name' => 'SEO-поля',
+            'slug' => $slug,
+            'description' => 'Обычное описание категории',
+            'seo_title' => 'Своё SEO-название категории',
+            'seo_description' => 'Своё SEO-описание для выдачи.',
+        ], false);
+
+        $pdo = self::$app->pdo();
+        $row = $pdo->query("SELECT id, description, seo_title, seo_description FROM taxonomies WHERE slug = " . $pdo->quote($slug))->fetchAll();
+        $this->assertCount(1, $row, 'категория должна создаться');
+        $this->assertSame('Обычное описание категории', $row[0]['description']);
+        $this->assertSame('Своё SEO-название категории', $row[0]['seo_title']);
+        $this->assertSame('Своё SEO-описание для выдачи.', $row[0]['seo_description']);
+
+        $page = $this->client->get('/category/' . $slug)['body'];
+        $this->assertStringContainsString('<title>Своё SEO-название категории —', $page);
+        $this->assertStringContainsString('<meta name="description" content="Своё SEO-описание для выдачи.">', $page);
+        // Обычное описание остаётся в тексте страницы, но не в meta.
+        $this->assertStringContainsString('<p class="m-lead">Обычное описание категории</p>', $page);
+
+        // Пустые SEO-поля — возврат к автоматике из обычного описания.
+        $id = (int) $row[0]['id'];
+        $editPage = $this->client->get('/admin/categories/' . $id . '/edit')['body'];
+        $this->assertStringContainsString('Своё SEO-название категории', $editPage);
+
+        $this->client->request('/admin/categories/' . $id, [
+            'csrf' => $this->client->csrf($editPage),
+            'name' => 'SEO-поля',
+            'slug' => $slug,
+            'description' => 'Обычное описание категории',
+            'seo_title' => '',
+            'seo_description' => '',
+        ], false);
+
+        $cleared = $pdo->query("SELECT seo_title, seo_description FROM taxonomies WHERE id = " . $id)->fetchAll();
+        $this->assertNull($cleared[0]['seo_title']);
+        $this->assertNull($cleared[0]['seo_description']);
+
+        $page = $this->client->get('/category/' . $slug)['body'];
+        $this->assertStringContainsString('<title>SEO-поля — категория —', $page);
+        $this->assertStringContainsString('content="Обычное описание категории"', $page);
+    }
+
+    /** JSON-LD листинга: CollectionPage, ItemList и BreadcrumbList. */
+    public function testListingJsonLdHasCollectionAndBreadcrumbs(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $slug = 'jsonld-cat-' . $suffix;
+
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug, description) VALUES ('category', 'JSON-LD категория', ?, 'Описание для разметки')")
+            ->execute([$slug]);
+        $categoryId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Запись в JSON-LD', 'slug' => 'jsonld-post-' . $suffix]);
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+            ->execute([$postId, $categoryId]);
+
+        $html = $this->client->get('/category/' . $slug)['body'];
+        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $html, $matches);
+        $this->assertArrayHasKey(1, $matches, 'на странице должен быть JSON-LD');
+
+        $data = json_decode($matches[1], true);
+        $this->assertIsArray($data, 'JSON-LD должен быть валидным JSON');
+
+        $byType = [];
+        foreach ($data['@graph'] as $node) {
+            $byType[$node['@type']] = $node;
+        }
+
+        $this->assertArrayHasKey('CollectionPage', $byType);
+        $page = $byType['CollectionPage'];
+        $this->assertSame('JSON-LD категория — категория', $page['name'] ?? null);
+
+        // Коллекция ссылается на отдельный узел ItemList в графе.
+        $this->assertArrayHasKey('ItemList', $byType);
+        $list = $byType['ItemList'];
+        $this->assertSame($page['mainEntity']['@id'], $list['@id']);
+        $this->assertSame(1, $list['numberOfItems']);
+        $this->assertSame('Запись в JSON-LD', $list['itemListElement'][0]['name']);
+        $this->assertSame(1, $list['itemListElement'][0]['position']);
+
+        $this->assertArrayHasKey('BreadcrumbList', $byType);
+        $crumbs = $byType['BreadcrumbList']['itemListElement'];
+        $this->assertCount(3, $crumbs);
+        $this->assertSame(['Главная', 'Категории', 'JSON-LD категория'], array_column($crumbs, 'name'));
+        $this->assertSame([1, 2, 3], array_column($crumbs, 'position'));
+
+        // Архив за месяц тоже размечен как коллекция.
+        $month = date('Y') . '/' . (int) date('n');
+        $archive = $this->client->get('/archive/' . $month)['body'];
+        $this->assertStringContainsString('"@type":"CollectionPage"', $archive);
+    }
+
+    /** Тонкие теги и пустые категории: noindex, follow и отсутствие в sitemap. */
+    public function testThinListingsAreNoindexAndOutOfSitemap(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+
+        // Тег с одной записью — ниже порога индексации (по умолчанию 3).
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug) VALUES ('tag', 'Тонкий тег', ?)")
+            ->execute(['thin-tag-' . $suffix]);
+        $tagId = (int) $pdo->lastInsertId();
+
+        // Категория без записей.
+        $pdo->prepare("INSERT INTO taxonomies (taxonomy, name, slug) VALUES ('category', 'Пустая категория', ?)")
+            ->execute(['empty-cat-' . $suffix]);
+        $categoryId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Единственная запись тега', 'slug' => 'thin-post-' . $suffix]);
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+            ->execute([$postId, $tagId]);
+
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('seo.tags_min_posts', '3')
+            ON DUPLICATE KEY UPDATE setting_value = '3'");
+
+        $tagPage = $this->client->get('/tag/thin-tag-' . $suffix)['body'];
+        $this->assertStringContainsString('<meta name="robots" content="noindex, follow">', $tagPage);
+
+        $categoryPage = $this->client->get('/category/empty-cat-' . $suffix)['body'];
+        $this->assertStringContainsString('<meta name="robots" content="noindex, follow">', $categoryPage);
+
+        // Обычная категория с записями индексируется.
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+            ->execute([$postId, $categoryId]);
+        $filled = $this->client->get('/category/empty-cat-' . $suffix)['body'];
+        $this->assertStringNotContainsString('name="robots"', $filled);
+
+        $sitemap = $this->client->get('/sitemap.xml')['body'];
+        $this->assertStringNotContainsString('/tag/thin-tag-' . $suffix, $sitemap);
+        $this->assertStringContainsString('/category/empty-cat-' . $suffix, $sitemap, 'категория с записью должна быть в карте');
+        $this->assertStringContainsString('<lastmod>', $sitemap);
+
+        // Порог 0 — индексируем все теги.
+        $pdo->exec("UPDATE settings SET setting_value = '0' WHERE setting_key = 'seo.tags_min_posts'");
+        $tagPage = $this->client->get('/tag/thin-tag-' . $suffix)['body'];
+        $this->assertStringNotContainsString('name="robots"', $tagPage);
+
+        $pdo->exec("UPDATE settings SET setting_value = '3' WHERE setting_key = 'seo.tags_min_posts'");
+    }
+
+    /** Галочка «в sitemap» у записи: без неё ни карты, ни индекса. */
+    public function testPostSitemapFlagControlsIndexing(): void
+    {
+        $suffix = bin2hex(random_bytes(3));
+        $hiddenSlug = 'no-sitemap-' . $suffix;
+        $shownSlug = 'in-sitemap-' . $suffix;
+
+        $this->createPost(['title' => 'Скрытая из карты', 'slug' => $hiddenSlug, 'in_sitemap' => 0]);
+        $this->createPost(['title' => 'Видимая в карте', 'slug' => $shownSlug, 'in_sitemap' => 1]);
+
+        $sitemap = $this->client->get('/sitemap.xml')['body'];
+        $this->assertStringNotContainsString('/' . $hiddenSlug, $sitemap);
+        $this->assertStringContainsString('/' . $shownSlug, $sitemap);
+
+        $hidden = $this->client->get('/' . $hiddenSlug)['body'];
+        $this->assertStringContainsString('<meta name="robots" content="noindex, follow">', $hidden);
+
+        $shown = $this->client->get('/' . $shownSlug)['body'];
+        $this->assertStringNotContainsString('name="robots"', $shown);
+    }
+
+    /** Страница автора: своё описание и разметка ProfilePage. */
+    public function testAuthorPageHasOwnSeoAndProfileSchema(): void
+    {
+        $pdo = self::$app->pdo();
+        $username = (string) $pdo->query('SELECT username FROM users WHERE id = 1')->fetchColumn();
+
+        $page = $this->client->get('/author/' . $username)['body'];
+
+        $this->assertStringContainsString('<meta name="description" content="Записи автора ' . $username, $page);
+        $this->assertStringContainsString('Опубликовано материалов:', $page);
+        $this->assertStringContainsString('"@type":"ProfilePage"', $page);
+        $this->assertStringContainsString('"@type":"Person"', $page);
+        $this->assertStringContainsString('"name":"' . $username . '"', $page);
+
+        // Крошки на странице автора.
+        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $page, $matches);
+        $data = json_decode($matches[1], true);
+        $this->assertIsArray($data);
+
+        $crumbs = null;
+        foreach ($data['@graph'] as $node) {
+            if (($node['@type'] ?? '') === 'BreadcrumbList') {
+                $crumbs = $node['itemListElement'];
+            }
+        }
+
+        $this->assertNotNull($crumbs);
+        $this->assertSame(['Главная', $username], array_column($crumbs, 'name'));
+    }
+
+    /** Служебные страницы получают своё описание вместо общего. */
+    public function testServicePagesHaveOwnDescriptions(): void    {
+        $contact = $this->client->get('/contact')['body'];
+        $this->assertStringContainsString('Связаться с автором блога', $contact);
+
+        $subscribe = $this->client->get('/subscribe')['body'];
+        $this->assertStringContainsString('Подписка на новые записи блога без писем', $subscribe);
+
+        $default = (string) self::$app->pdo()
+            ->query("SELECT setting_value FROM settings WHERE setting_key = 'seo.description_default'")
+            ->fetchColumn();
+
+        if ($default !== '') {
+            $this->assertStringNotContainsString($default, $contact);
+            $this->assertStringNotContainsString($default, $subscribe);
+        }
+    }
+
+    /** SEO-поля статической страницы: сохраняются и попадают в head. */
+    public function testPageSeoFieldsFromAdmin(): void
+    {
+        $suffix = bin2hex(random_bytes(3));
+        $slug = 'about-seo-' . $suffix;
+
+        $create = $this->client->get('/admin/pages/create')['body'];
+        $this->assertStringContainsString('name="seo_title"', $create);
+        $this->assertStringContainsString('name="seo_description"', $create);
+
+        $this->client->request('/admin/pages', [
+            'csrf' => $this->client->csrf($create),
+            'title' => 'О проекте',
+            'slug' => $slug,
+            'status' => 'published',
+            'in_sitemap' => '1',
+            'seo_title' => 'О проекте — своё название',
+            'seo_description' => 'Коротко о том, зачем этот блог существует.',
+        ], false);
+
+        $pdo = self::$app->pdo();
+        $row = $pdo->query("SELECT id, seo_title, seo_description FROM posts WHERE slug = " . $pdo->quote($slug))->fetchAll();
+        $this->assertCount(1, $row, 'страница должна создаться');
+        $this->assertSame('О проекте — своё название', $row[0]['seo_title']);
+
+        $page = $this->client->get('/' . $slug)['body'];
+        $this->assertStringContainsString('<title>О проекте — своё название —', $page);
+        $this->assertStringContainsString('content="Коротко о том, зачем этот блог существует."', $page);
+
+        // Снятая галочка «в sitemap» убирает страницу из индекса.
+        $id = (int) $row[0]['id'];
+        $edit = $this->client->get('/admin/pages/' . $id . '/edit')['body'];
+        $this->client->request('/admin/pages/' . $id, [
+            'csrf' => $this->client->csrf($edit),
+            'title' => 'О проекте',
+            'slug' => $slug,
+            'status' => 'published',
+            'seo_title' => 'О проекте — своё название',
+            'seo_description' => 'Коротко о том, зачем этот блог существует.',
+        ], false);
+
+        $hidden = $this->client->get('/' . $slug)['body'];
+        $this->assertStringContainsString('name="robots" content="noindex, follow"', $hidden);
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     */
+    private function createPost(array $overrides = []): int
+    {
+        $pdo = self::$app->pdo();
+
+        $data = array_merge([
+            'type' => 'post',
+            'status' => 'published',
+            'title' => 'Тестовая запись',
+            'slug' => 'test-post-' . bin2hex(random_bytes(2)),
+            'content_json' => json_encode(['time' => 0, 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текущий текст']]]], JSON_UNESCAPED_UNICODE),
+            'author_id' => 1,
+            'in_sitemap' => 1,
+            'published_at' => date('Y-m-d H:i:s', time() - 60),
+        ], $overrides);
+
+        $columns = array_keys($data);
+        $placeholders = implode(',', array_fill(0, count($columns), '?'));
+        $statement = $pdo->prepare(
+            'INSERT INTO posts (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
+        );
+        $statement->execute(array_values($data));
+
+        return (int) $pdo->lastInsertId();
+    }
+}

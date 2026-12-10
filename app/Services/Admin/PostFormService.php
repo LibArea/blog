@@ -167,14 +167,17 @@ final class PostFormService
         $status = (string) $this->request->post('status')->asString();
         $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
 
+        $seoTitle = trim((string) $this->request->post('seo_title')->asString());
+        $seoDescription = trim((string) $this->request->post('seo_description')->asString());
+
         return [
             'title' => mb_substr($title, 0, 200),
             'slug' => $slug,
             'excerpt' => null,
             'content_json' => $this->contentJson(),
             'cover_id' => null,
-            'seo_title' => null,
-            'seo_description' => null,
+            'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
+            'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
             'in_sitemap' => $this->request->post('in_sitemap')->asString() === '1' ? 1 : 0,
             'status' => $status,
             'published_at' => $this->publishedAt($status),

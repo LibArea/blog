@@ -28,6 +28,23 @@
                    value="{{ term.description|default('')|e('html') }}">
         </div>
 
+        <hr class="my-4">
+
+        <div class="mb-2">
+            <label class="form-label" for="seo_title">{{ __('admin.tax_seo_title_label') }}</label>
+            <input type="text" id="seo_title" name="seo_title" class="form-control" maxlength="191"
+                   placeholder="{{ __('admin.tax_seo_placeholder') }}"
+                   value="{{ term.seo_title|default('')|e('html') }}">
+        </div>
+
+        <div class="mb-2">
+            <label class="form-label" for="seo_description">{{ __('admin.tax_seo_description_label') }}</label>
+            <textarea id="seo_description" name="seo_description" class="form-control" rows="2" maxlength="255"
+                      placeholder="{{ __('admin.tax_seo_placeholder') }}">{{ term.seo_description|default('')|e('html') }}</textarea>
+        </div>
+
+        <p class="form-text mb-3">{{ __('admin.tax_seo_hint') }}</p>
+
         <div class="d-flex gap-2">
             <button type="submit" class="btn btn-primary">{{ __('common.save') }}</button>
             <a href="{{ base }}" class="btn btn-outline-secondary">{{ __('admin.cancel') }}</a>

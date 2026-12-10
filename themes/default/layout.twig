@@ -15,7 +15,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ seo_title_block|e('html') }}</title>
-    {% if setting('service.demo') == '1' %}<meta name="robots" content="noindex, nofollow">{% endif %}
+    {% set robots_meta = seo.robots is defined and seo.robots is not empty ? seo.robots : (setting('service.demo') == '1' ? 'noindex, nofollow' : '') %}
+    {% if robots_meta is not empty %}<meta name="robots" content="{{ robots_meta|e('html') }}">{% endif %}
 
     {% set meta_description = seo.description is defined and seo.description is not empty
         ? seo.description
@@ -58,7 +59,7 @@
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
-    <script type="application/ld+json">{{ seo_schema(post|default(null))|raw }}</script>
+    <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
 </head>
 <body class="m-body m-font-{{ font|e('html') }} m-width-{{ width|e('html') }}"
       {% if setting('design.show_progress', '1') == '1' %}data-progress="1"{% endif %}>

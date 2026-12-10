@@ -230,6 +230,36 @@ can be tested without SMTP.
   `/register`, `/search` and points to the sitemap. In demo and maintenance mode it returns a full `Disallow: /`;
 - in `<head>` — canonical, OpenGraph, Twitter Card and `link rel=alternate` for RSS and JSON Feed.
 
+Listing pages (category, tag, archive, `/categories`) build their meta description in
+`App\Services\Seo\ListingSeo`: first the term's own «Description» field, otherwise a template with
+the name and post count; the result is capped at 160 characters, and paginated pages get the page
+number in both title and description. The global `seo.description_default` only remains a fallback
+for the home page and service pages.
+
+Categories and tags have their own **SEO title** and **SEO description** fields
+(`taxonomies.seo_title`, `taxonomies.seo_description`, edited in the admin area). Resolution order:
+SEO description → term description → generated template; the SEO title replaces the
+“{name} — category” template. Empty fields mean “build it automatically”.
+
+Listing JSON-LD is built by `App\Services\Seo\ListingSchema`: a `CollectionPage` with a nested
+`ItemList` (posts of the current page) and a `BreadcrumbList` on category, tag, archive,
+archive-month and category-list pages. The title and description in the markup match the meta tags,
+and all URLs are absolute.
+
+Thin pages: empty categories and tags with fewer posts than «Minimum posts for a tag to be indexed»
+(the SEO settings tab, 3 by default) are served with `noindex, follow` and left out of
+`sitemap.xml`. A value of 0 indexes every tag. In the sitemap the home page, archive, categories
+and tags now carry `lastmod` — the date of their latest post (computed with two aggregate queries
+instead of one query per term).
+
+The per-post “in sitemap” checkbox works both ways: when cleared, the post is left out of
+`sitemap.xml` and served with `noindex, follow`. Author pages have their own description,
+`ProfilePage` markup (`Person` + an `ItemList` of posts + breadcrumbs) and `noindex` when the
+author has no published posts.
+
+Static pages (`/admin/pages`) have the same “SEO title” and “SEO description” fields as posts and
+the same “in sitemap” checkbox: when cleared, the page leaves the sitemap and gets `noindex`.
+
 The site URL used in those links comes from `APP_URL` in `.env` (or from the current request
 if the variable is not set).
 

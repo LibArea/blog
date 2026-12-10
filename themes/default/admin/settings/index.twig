@@ -132,6 +132,12 @@
                               maxlength="255">{{ values['seo.description_default']|e('html') }}</textarea>
                     <div class="form-text">{{ __('settings.seo_description_hint') }}</div>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_tags_min_posts">{{ __('settings.seo_tags_min_posts') }}</label>
+                    <input type="number" id="seo_tags_min_posts" name="seo_tags_min_posts" class="form-control"
+                           min="0" max="50" value="{{ values['seo.tags_min_posts']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_tags_min_posts_hint') }}</div>
+                </div>
 
             {% elseif tab == 'antispam' %}
                 <h3 class="h6">{{ __('settings.antispam_heading') }}</h3>

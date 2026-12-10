@@ -10,14 +10,16 @@ use App\Services\I18n\TranslatorService;
 use App\Services\Http\Url;
 
 /**
- * JSON-LD разметка schema.org: Organization, WebSite, BlogPosting, BreadcrumbList.
+ * JSON-LD разметка schema.org: Organization, WebSite, BlogPosting, CollectionPage,
+ * ItemList и BreadcrumbList.
  */
 final class StructuredData
 {
     /**
      * @param array<string, mixed>|null $post подготовленная запись (PostContent::decorate)
+     * @param array<string, mixed>|null $listing описание страницы-списка (ListingSchema)
      */
-    public static function json(?array $post = null): string
+    public static function json(?array $post = null, ?array $listing = null): string
     {
         $base = Url::base();
         $siteName = trim(Settings::value('site.name')) ?: 'Блог';
@@ -92,7 +94,7 @@ final class StructuredData
             $crumbs = [[
                 '@type' => 'ListItem',
                 'position' => 1,
-                'name' => 'Главная',
+                'name' => TranslatorService::instance()->t('crumbs.home'),
                 'item' => $base . '/',
             ]];
             if (!empty($post['category_name'])) {
@@ -117,12 +119,164 @@ final class StructuredData
             ];
         }
 
+        if ($listing !== null) {
+            $pageUrl = (string) ($listing['url'] ?? $base);
+
+            if (($listing['type'] ?? 'CollectionPage') === 'ProfilePage') {
+                $graph[] = self::profile($listing, $websiteId);
+            } else {
+                $graph[] = self::collection($listing, $websiteId);
+            }
+
+            if (($listing['items'] ?? []) !== []) {
+                $graph[] = self::itemList((array) $listing['items'], $pageUrl . '#items');
+            }
+
+            if (($listing['crumbs'] ?? []) !== []) {
+                $graph[] = self::breadcrumbs((array) $listing['crumbs'], $pageUrl . '#breadcrumbs');
+            }
+        }
+
         $json = json_encode(
             ['@context' => 'https://schema.org', '@graph' => $graph],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
         );
 
         return is_string($json) ? $json : '{}';
+    }
+
+    /**
+     * Страница-список: CollectionPage.
+     *
+     * @param array<string, mixed> $listing
+     * @return array<string, mixed>
+     */
+    private static function collection(array $listing, string $websiteId): array
+    {
+        $url = (string) ($listing['url'] ?? '');
+        $title = trim((string) ($listing['title'] ?? ''));
+        $description = trim((string) ($listing['description'] ?? ''));
+        $items = (array) ($listing['items'] ?? []);
+
+        $page = [
+            '@type' => 'CollectionPage',
+            '@id' => $url . '#collection',
+            'url' => $url,
+            'isPartOf' => ['@id' => $websiteId],
+            'inLanguage' => TranslatorService::instance()->locale(),
+        ];
+
+        if ($title !== '') {
+            $page['name'] = $title;
+        }
+        if ($description !== '') {
+            $page['description'] = mb_substr($description, 0, 300);
+        }
+        if ($items !== []) {
+            $page['mainEntity'] = ['@id' => $url . '#items'];
+        }
+
+        return $page;
+    }
+
+    /**
+     * Страница автора: ProfilePage с Person в mainEntity.
+     *
+     * @param array<string, mixed> $listing
+     * @return array<string, mixed>
+     */
+    private static function profile(array $listing, string $websiteId): array
+    {
+        $url = (string) ($listing['url'] ?? '');
+        $title = trim((string) ($listing['title'] ?? ''));
+        $description = trim((string) ($listing['description'] ?? ''));
+        $person = (array) ($listing['person'] ?? []);
+
+        $page = [
+            '@type' => 'ProfilePage',
+            '@id' => $url . '#profile',
+            'url' => $url,
+            'isPartOf' => ['@id' => $websiteId],
+            'inLanguage' => TranslatorService::instance()->locale(),
+        ];
+
+        $name = trim((string) ($person['name'] ?? ''));
+        if ($name !== '') {
+            $page['mainEntity'] = [
+                '@type' => 'Person',
+                'name' => $name,
+                'url' => $url,
+            ];
+
+            $image = trim((string) ($person['image'] ?? ''));
+            if ($image !== '') {
+                $page['mainEntity']['image'] = $image;
+            }
+        }
+
+        if ($title !== '') {
+            $page['name'] = $title;
+        }
+        if ($description !== '') {
+            $page['description'] = mb_substr($description, 0, 300);
+        }
+
+        return $page;
+    }
+
+    /**
+     * Список записей страницы-списка.
+     *
+     * @param array<int, mixed> $items
+     * @return array<string, mixed>
+     */
+    private static function itemList(array $items, string $id): array
+    {
+        $elements = [];
+        foreach (array_values($items) as $index => $item) {
+            $element = [
+                '@type' => 'ListItem',
+                'position' => $index + 1,
+                'url' => (string) ($item['url'] ?? ''),
+            ];
+
+            $name = trim((string) ($item['name'] ?? ''));
+            if ($name !== '') {
+                $element['name'] = $name;
+            }
+
+            $elements[] = $element;
+        }
+
+        return [
+            '@type' => 'ItemList',
+            '@id' => $id,
+            'numberOfItems' => count($elements),
+            'itemListElement' => $elements,
+        ];
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $crumbs
+     * @return array<string, mixed>
+     */
+    private static function breadcrumbs(array $crumbs, string $id): array
+    {
+        $elements = [];
+        foreach (array_values($crumbs) as $index => $crumb) {
+            $elements[] = [
+                '@type' => 'ListItem',
+                'position' => $index + 1,
+                'name' => (string) ($crumb['name'] ?? ''),
+                'item' => (string) ($crumb['url'] ?? ''),
+            ];
+        }
+
+        return [
+            '@type' => 'BreadcrumbList',
+            '@id' => $id,
+            'itemListElement' => $elements,
+        ];
     }
 
     private static function iso(string $value): string

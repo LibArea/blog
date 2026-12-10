@@ -25,6 +25,8 @@ use App\Services\I18n\TranslatorService;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Security\Csrf;
+use App\Services\Seo\ListingSchema;
+use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -50,9 +52,14 @@ final class BlogController extends Controller
      */
     public function categories(): string
     {
+        $categories = Taxonomy::all(Taxonomy::CATEGORY);
+        $seo = ListingSeo::categories(count($categories));
+
         return $this->container->viewFinder()->render('blog/categories', [
             'title' => $this->t('categories.title'),
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'seo' => $seo,
+            'listing' => ListingSchema::categories($seo, $categories),
+            'categories' => $categories,
         ]);
     }
 
@@ -74,8 +81,12 @@ final class BlogController extends Controller
         $posts = PostContent::decorate(Taxonomy::posts(Taxonomy::CATEGORY, $slug, $perPage, $offset));
         $total = Taxonomy::countPosts(Taxonomy::CATEGORY, $slug);
 
+        $seo = ListingSeo::category($category, $total, $page);
+
         return $this->container->viewFinder()->render('blog/category', [
             'title' => (string) $category['name'],
+            'seo' => $seo,
+            'listing' => ListingSchema::category($category, $seo, $posts, $page),
             'category' => $category,
             'posts' => $posts,
             'pager' => [
@@ -104,8 +115,12 @@ final class BlogController extends Controller
         $posts = PostContent::decorate(Taxonomy::posts(Taxonomy::TAG, $slug, $perPage, $offset));
         $total = Taxonomy::countPosts(Taxonomy::TAG, $slug);
 
+        $seo = ListingSeo::tag($tag, $total, $page);
+
         return $this->container->viewFinder()->render('blog/tag', [
             'title' => (string) $tag['name'],
+            'seo' => $seo,
+            'listing' => ListingSchema::tag($tag, $seo, $posts, $page),
             'tag' => $tag,
             'posts' => $posts,
             'pager' => [
@@ -187,6 +202,8 @@ return $this->container->viewFinder()->render('blog/post', [
                 'description' => (string) ($post['seo_description'] ?: $post['excerpt']),
                 // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
                 'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
+                // Снятая галочка «в sitemap» убирает запись и из индекса.
+                'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
             ],
             'post' => $post,
             'post_title' => $postTitle,
@@ -228,6 +245,8 @@ return $this->container->viewFinder()->render('blog/post', [
             'seo' => [
                 'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
                 'description' => (string) (($page['seo_description'] ?? '') !== '' ? $page['seo_description'] : ''),
+                // Снятая галочка «в sitemap» убирает страницу и из индекса.
+                'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
             ],
             'page' => $page,
             'content_html' => PostContent::contentHtml($page),
@@ -413,12 +432,17 @@ return $this->container->viewFinder()->render('blog/post', [
 
         $posts = PostContent::decorate(PostQuery::latestByAuthor((int) $author['id'], $perPage, $offset));
 
+        $avatarPath = UserQuery::avatarPath((int) $author['id']);
+        $seo = ListingSeo::author($author, $total, $page);
+
         return $this->container->viewFinder()->render('blog/author', [
             'hide_sidebar' => true,
             'title' => (string) ($author['username'] ?? ''),
+            'seo' => $seo,
+            'listing' => ListingSchema::author($seo, $posts, $author, $page, $avatarPath),
             'author' => $author,
             'posts' => $posts,
-            'avatar_path' => UserQuery::avatarPath((int) $author['id']),
+            'avatar_path' => $avatarPath,
             'pager' => [
                 'page' => $page,
                 'last_page' => $lastPage,
@@ -465,12 +489,15 @@ return $this->container->viewFinder()->render('blog/post', [
     {
         if ($year !== null && $month !== null) {
             $posts = PostContent::decorate(PostQuery::byYearMonth($year, $month));
+            $seo = ListingSeo::archiveMonth($year, $month, count($posts));
 
             return $this->container->viewFinder()->render('blog/archive', [
                 'title' => $this->t('archive.page_title', [
                     'year' => (string) $year,
                     'month' => \str_pad((string) $month, 2, '0', STR_PAD_LEFT),
                 ]),
+                'seo' => $seo,
+                'listing' => ListingSchema::archiveMonth($seo, $posts, $year, $month),
                 'posts' => $posts,
                 'year' => $year,
                 'month' => $month,
@@ -478,8 +505,12 @@ return $this->container->viewFinder()->render('blog/post', [
             ]);
         }
 
+        $seo = ListingSeo::archive(PostQuery::countPublished());
+
         return $this->container->viewFinder()->render('blog/archive', [
             'title' => $this->t('archive.title'),
+            'seo' => $seo,
+            'listing' => ListingSchema::archive($seo),
             'posts' => [],
             'year' => null,
             'month' => null,

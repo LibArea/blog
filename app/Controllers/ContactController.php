@@ -47,6 +47,10 @@ final class ContactController extends Controller
 
         return $this->container->viewFinder()->render('blog/contact', [
             'title' => $this->t('contact.title'),
+            'seo' => [
+                'title' => $this->t('contact.title'),
+                'description' => $this->t('contact.meta_description'),
+            ],
             'sent' => (string) $this->request()->get('sent')?->asString() === '1',
             'prefill_name' => (string) ($user['username'] ?? ''),
             'prefill_email' => (string) ($user['email'] ?? ''),

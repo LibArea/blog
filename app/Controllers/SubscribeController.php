@@ -41,6 +41,10 @@ final class SubscribeController extends Controller
 
         return $this->container->viewFinder()->render('blog/subscribe', [
             'title' => $this->t('subscribe.title'),
+            'seo' => [
+                'title' => $this->t('subscribe.title'),
+                'description' => $this->t('subscribe.meta_description'),
+            ],
             'categories' => $categories,
         ]);
     }

@@ -234,7 +234,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
             new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),
-        new TwigFunction('seo_schema', static fn (?array $post = null): string => \App\Services\Seo\StructuredData::json($post), ['is_safe' => ['html']]),
+        new TwigFunction('seo_schema', static fn (?array $post = null, ?array $listing = null): string => \App\Services\Seo\StructuredData::json($post, $listing), ['is_safe' => ['html']]),
             new TwigFunction('current_url', static fn () => \App\Services\Http\Url::current()),
             new TwigFunction('canonical_url', static fn () => \App\Services\Http\Url::canonical()),
             new TwigFunction('captcha_enabled', static fn (string $form = 'register') => \App\Services\Security\Captcha::enabledFor($form)),

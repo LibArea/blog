@@ -23,9 +23,11 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/xml; charset=utf-8');
 
+        $lastPostUpdate = PostQuery::lastPublishedUpdate();
+
         $urls = [
-            ['loc' => Url::absolute('/'), 'priority' => '1.0', 'changefreq' => 'daily'],
-            ['loc' => Url::absolute('/archive'), 'priority' => '0.5', 'changefreq' => 'weekly'],
+            ['loc' => Url::absolute('/'), 'lastmod' => $lastPostUpdate, 'priority' => '1.0', 'changefreq' => 'daily'],
+            ['loc' => Url::absolute('/archive'), 'lastmod' => $lastPostUpdate, 'priority' => '0.5', 'changefreq' => 'weekly'],
             ['loc' => Url::absolute('/categories'), 'priority' => '0.5', 'changefreq' => 'weekly'],
         ];
 
@@ -38,17 +40,34 @@ final class SeoController extends Controller
             ];
         }
 
+        $categoryUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::CATEGORY);
         foreach (Taxonomy::all(Taxonomy::CATEGORY) as $category) {
+            // Пустые категории не индексируются — и в карту сайта не попадают.
+            if ((int) ($category['cnt'] ?? 0) < 1) {
+                continue;
+            }
+
+            $slug = (string) $category['slug'];
             $urls[] = [
-                'loc' => Url::absolute('/category/' . $category['slug']),
+                'loc' => Url::absolute('/category/' . $slug),
+                'lastmod' => $categoryUpdated[$slug] ?? null,
                 'priority' => '0.4',
                 'changefreq' => 'weekly',
             ];
         }
 
+        $minTagPosts = Settings::number('seo.tags_min_posts', 0, 50);
+        $tagUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::TAG);
         foreach (Taxonomy::all(Taxonomy::TAG) as $tag) {
+            // Тонкие теги отдаются с noindex — в карте сайта им места нет.
+            if ($minTagPosts > 0 && (int) ($tag['cnt'] ?? 0) < $minTagPosts) {
+                continue;
+            }
+
+            $slug = (string) $tag['slug'];
             $urls[] = [
-                'loc' => Url::absolute('/tag/' . $tag['slug']),
+                'loc' => Url::absolute('/tag/' . $slug),
+                'lastmod' => $tagUpdated[$slug] ?? null,
                 'priority' => '0.3',
                 'changefreq' => 'weekly',
             ];
