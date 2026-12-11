@@ -123,6 +123,12 @@ final class AdminMiddleware extends Middleware
     /** Путь подходит, если у пользователя есть capability для любого его префикса. */
     private function pathAllowed(string $adminPath, int $userId): bool
     {
+        // Главная панели — обзор: её видят все роли, у которых есть хоть один
+        // административный раздел. Список записей живёт отдельно, в /admin/posts.
+        if ($adminPath === '/') {
+            return $this->anyAdminRight($userId);
+        }
+
         foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
                 return Gate::allows($userId, $cap);
@@ -131,6 +137,18 @@ final class AdminMiddleware extends Middleware
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).
         return Gate::allows($userId, 'settings.manage');
+    }
+
+    /** Есть ли у роли хоть один административный раздел. */
+    private function anyAdminRight(int $userId): bool
+    {
+        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
+            if ($prefix !== '/' && Gate::allows($userId, $cap)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Прямой заход в раздел (не редирект с корня). */

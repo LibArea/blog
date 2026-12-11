@@ -57,6 +57,7 @@ final class Settings extends Model
         'captcha.on_register' => '1',
         'captcha.on_login' => '0',
         'captcha.on_comment' => '0',
+        'captcha.on_contact' => '0',
         'mail.transport' => 'none',
         'mail.host' => '',
         'mail.port' => '587',
@@ -146,6 +147,23 @@ final class Settings extends Model
         return array_merge(self::DEFAULTS, self::all());
     }
 
+    /**
+     * Удалить все настройки с заданным префиксом ключа.
+     *
+     * Нужно при удалении плагина: его настройки лежат как `plugin.{slug}.*`,
+     * и при повторной установке старые значения не должны всплыть.
+     */
+    public static function removePrefix(string $prefix): int
+    {
+        $statement = Db::run(
+            'DELETE FROM `' . self::TABLE . '` WHERE `setting_key` LIKE ?',
+            [$prefix . '%']
+        );
+
+        self::clearCache();
+
+        return $statement->rowCount();
+    }
     public static function set(string $key, string $value): void
     {
         Db::run(

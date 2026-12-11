@@ -131,7 +131,9 @@
                 {% endfor %}
             </span>
             <a href="/feed">RSS</a>
-                {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
+            <a href="/subscribe">{{ __('nav.subscribe') }}</a>
+            <a href="/contact">{{ __('nav.contact') }}</a>
+            {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
         </span>
     </div>
     {{ do_action('footer.end') }}

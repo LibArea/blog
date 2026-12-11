@@ -50,9 +50,16 @@ final class AuthService extends Container
 
     private static bool $avatarLoaded = false;
 
+    /**
+     * Авторизован ли посетитель.
+     *
+     * Проверяется не только наличие id в сессии, но и сама запись: аккаунт
+     * могли удалить или заблокировать, пока сессия жива. Иначе шаблоны получали
+     * user = null при check() = true и падали на обращении к его полям.
+     */
     public function check(): bool
     {
-        return Session::get(self::SESSION_ID) !== null;
+        return $this->id() !== null && $this->user() !== null;
     }
 
     public function id(): ?int

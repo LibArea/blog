@@ -142,7 +142,12 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
     white-space: nowrap;
     margin-left: auto;
 }
-.h-user { font-weight: bold; }
+/* Имя пользователя — единый стиль для всех мест темы.
+   Цвет и насыщенность меняются только здесь. */
+.h-user,
+a.h-user { color: #8b4513; font-weight: 600; }
+a.h-user { text-decoration: none; text-transform: none; }
+a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-admin-link { color: var(--hdanger); font-weight: bold; }
 .h-inline-form { display: inline; margin: 0; }
 .h-text-btn {
@@ -318,54 +323,53 @@ font-size: 35px; }
 .h-post-content:empty { display: none; }
 
 
-.h-post-date {
-    font-size: 12px;
+/* Подвал карточки: коробка с ячейками, как в классической ленте. */
+.h-post-foot {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin: 4px 0 18px;
+    border: 1px solid var(--hborder);
+    background: var(--hsurface);
+    font-size: 13px;
+    line-height: 1;
     color: var(--hmuted);
 }
 
-
-/* Инфопанель внизу карточки */
-.h-infopanel {
-	display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  border: 1px solid #e5e5e5;
-  padding: 0 10px;
-  color: var(--hmuted);
-  font-size: 13px;
-}
-.h-post-author {
-    padding: 0px 10px;
-    margin: 6px 0;
-    font-size: 13px;
-    white-space: nowrap;
-}
-.h-post-comments,
-.h-post-like {
+.h-post-foot__cell {
     display: inline-flex;
     align-items: center;
-    font-size: 13px;
-    line-height: 1;
     gap: 4px;
+    padding: 7px 10px;
+    border-right: 1px solid var(--hborder);
+    color: var(--hmuted);
+    text-decoration: none;
     white-space: nowrap;
-    padding: 0px 10px;
-    margin: 6px 0;
 }
-.h-post-comments { color: var(--hlink); }
 
-/* Иконки внутри инфопанели и цифры — жёстко по центру, не зависят от em */
-.h-post-like .icon,
-.h-post-comments .icon {
+.h-post-foot__cell:last-child {
+    border-right: 0;
+}
+
+.h-post-foot a.h-post-foot__cell:hover {
+    color: var(--hlink-hover);
+    text-decoration: none;
+}
+
+.h-post-foot__comments {
+    color: var(--hlink);
+}
+
+.h-post-foot__rating {
+    color: #008000;
+}
+
+.h-post-foot__rating .icon {
     width: 13px;
     height: 13px;
     flex: none;
-}
-.h-post-like-count {
-    display: inline-block;
-    font-size: 13px;
-    line-height: 1;
-    vertical-align: middle;
+    fill: currentColor;
+    opacity: 1;
 }
 
 .h-post-more {
@@ -384,12 +388,24 @@ font-size: 35px; }
     flex-wrap: wrap;
     gap: 6px;
 }
+.h-list-tags li { list-style: none; }
 .h-list-tags li::before { content: ""; }
 .h-list-tags a {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid var(--hborder);
+    border-radius: 3px;
+    background: var(--hpanel);
     font-size: 11.5px;
-    color: var(--hfg);
+    line-height: 1.4;
+    color: var(--hmuted);
+    text-decoration: none;
 }
-.h-list-tags a:hover { color: var(--hlink-hover); }
+.h-list-tags a:hover {
+    color: var(--hlink);
+    border-color: var(--hlink);
+    background: var(--hactive);
+}
 
 /* ===== Сайдбар: «Прямой эфир» ===== */
 .h-box {
@@ -416,8 +432,9 @@ font-size: 35px; }
     font-size: 12px;
     line-height: 1.35;
 }
-.h-comment-item:hover { background: var(--hrow-hover); text-decoration: none; }
-.h-comment-user { color: var(--hcomment-user); font-weight: bold; }
+.h-comment-item a { text-decoration: none; }
+.h-comment-item a:hover { text-decoration: underline; }
+.h-comment-item:hover { background: var(--hrow-hover); }
 .h-comment-preview { color: var(--hmuted); }
 
 /* ===== Общий список ===== */
@@ -446,7 +463,7 @@ font-size: 35px; }
   margin-bottom: 20px;
 }
 
-.h-post-meta a { color: var(--hlink); }
+.h-post-meta a:not(.h-user) { color: var(--hlink); }
 .h-meta-cat { color: inherit; }
 .h-meta-cat:hover { color: var(--hlink); }
 .h-title {
@@ -639,7 +656,6 @@ font-size: 35px; }
     font-size: 12px; color: var(--hmuted);
     margin-bottom: 3px;
 }
-.h-comment-author { font-weight: bold; color: var(--hlink); }
 .h-comment-permalink {
     color: var(--hmuted);
     font-size: 11px;

@@ -128,11 +128,15 @@ final class BackupService
     }
 
     /**
-     * @return array{0:int,1:int} [таблиц, строк]
+     * Подключение к базе из .env.
+     *
+     * Отдельное от фреймворка: сюда идут и дамп, и восстановление, поэтому
+     * оно не должно зависеть от текущих настроек приложения и логирования
+     * запросов — восстановление прогоняет тысячи INSERT.
      */
-    private function dumpDatabase(string $file): array
+    public static function connection(): PDO
     {
-        $pdo = new PDO(
+        return new PDO(
             'mysql:host=' . (getenv('DB_HOST') ?: 'localhost')
             . ';port=' . (getenv('DB_PORT') ?: '3306')
             . ';dbname=' . (getenv('DB_NAME') ?: '')
@@ -141,6 +145,14 @@ final class BackupService
             (string) (getenv('DB_PASS') ?: ''),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
+    }
+
+    /**
+     * @return array{0:int,1:int} [таблиц, строк]
+     */
+    private function dumpDatabase(string $file): array
+    {
+        $pdo = self::connection();
 
         $fh = fopen($file, 'wb');
         if ($fh === false) {

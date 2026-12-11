@@ -140,6 +140,7 @@ final class PageController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/pages');
+            return;
         }
 
         $page = PostAdminQuery::findForEdit($id);

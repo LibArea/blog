@@ -151,6 +151,7 @@ final class SettingsService
                 'captcha.on_register' => $flag('captcha_register'),
                 'captcha.on_login' => $flag('captcha_login'),
                 'captcha.on_comment' => $flag('captcha_comment'),
+            'captcha.on_contact' => $flag('captcha_contact'),
             ],
             'mail' => [
                 'mail.transport' => in_array($transport = trim((string) $this->request->post('mail_transport')->asString()), ['none', 'smtp', 'mail', 'log'], true) ? $transport : 'none',

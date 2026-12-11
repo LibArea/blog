@@ -19,6 +19,22 @@
     </div>
 </div>
 
+<div class="card mb-4">
+    <div class="card-body">
+        <h2 class="h6 mb-2">{{ __('admin.import_export_title') }}</h2>
+        <p class="small text-secondary mb-3">{{ __('admin.import_export_hint') }}</p>
+        <form method="post" action="/admin/import/export" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <label class="form-label" for="export_file">{{ __('admin.import_export_file') }}</label>
+            <div class="d-flex flex-wrap align-items-start gap-2">
+                <input class="form-control flex-grow-1" style="max-width: 460px;" type="file"
+                       id="export_file" name="export_file" accept=".zip,.json" required>
+                <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.import_export_button') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card">
     <div class="card-body">
         <h2 class="h6 mb-2">{{ __('admin.import_what') }}</h2>

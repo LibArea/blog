@@ -42,6 +42,7 @@ final class ThemeController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/themes');
+            return;
         }
 
         $file = $_FILES['theme_zip'] ?? null;
@@ -74,6 +75,7 @@ final class ThemeController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/themes');
+            return;
         }
 
         $flag = fn (string $field): string =>
@@ -107,6 +109,7 @@ final class ThemeController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/themes');
+            return;
         }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
@@ -127,6 +130,7 @@ final class ThemeController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/themes');
+            return;
         }
 
         $slug = trim((string) $this->request()->post('slug')->asString());

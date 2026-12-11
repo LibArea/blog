@@ -105,11 +105,15 @@
                 {% set comments = latest_comments(8) %}
                 {% if comments is not empty %}
                     {% for c in comments %}
-                        <a href="/{{ c.post_slug }}#comment-{{ c.id }}" class="h-comment-item">
-                            <span class="h-comment-user">{{ c.user_name is not empty ? c.user_name|e('html') : __('comment.guest') }}</span>
+                        <div class="h-comment-item">
+                            {% if c.user_name is not empty %}
+                                <a class="h-user" href="/author/{{ c.user_name|url_encode }}">{{ c.user_name|e('html') }}</a>
+                            {% else %}
+                                <span class="h-user">{{ __('comment.guest') }}</span>
+                            {% endif %}
                             <span class="h-arrow">→</span>
-                            <span class="h-comment-preview">{{ c.preview|default('')|e('html') }}</span>
-                        </a>
+                            <a class="h-comment-preview" href="/{{ c.post_slug }}#comment-{{ c.id }}">{{ c.preview|default('')|e('html') }}</a>
+                        </div>
                     {% endfor %}
                 {% else %}
                     <span class="h-side-empty">{{ __('comment.empty_min') }}</span>
@@ -137,6 +141,8 @@
             <a href="/lang/ru" class="{{ current_locale == 'ru' ? 'h-lang-active' : '' }}">RU</a>
             <a href="/lang/en" class="{{ current_locale == 'en' ? 'h-lang-active' : '' }}">EN</a>
             <a href="/feed">RSS</a>
+            <a href="/subscribe">{{ __('nav.subscribe') }}</a>
+            <a href="/contact">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
         </span>
     </div>

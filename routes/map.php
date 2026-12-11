@@ -2,6 +2,7 @@
 
 use App\Controllers\Admin\PluginListController;
 use App\Controllers\Admin\PageController;
+use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\PostController;
 use App\Controllers\Admin\TaxonomyController;
 use App\Controllers\Admin\MediaController;
@@ -111,7 +112,8 @@ Route::toGroup()
     ->prefix('/admin')
     ->middleware(AdminMiddleware::class);
 
-    Route::get('/', null)->controller(PostController::class, 'index');
+    Route::get('/', null)->controller(DashboardController::class, 'index');
+    Route::get('/posts', null)->controller(PostController::class, 'index');
     Route::get('/posts/create', null)->controller(PostController::class, 'create');
     Route::post('/posts', null)->controller(PostController::class, 'store');
     Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit');
@@ -129,6 +131,8 @@ Route::toGroup()
     Route::get('/plugins', null)->controller(PluginListController::class, 'plugins');
     Route::post('/plugins/activate', null)->controller(PluginListController::class, 'activatePlugin');
     Route::post('/plugins/deactivate', null)->controller(PluginListController::class, 'deactivatePlugin');
+    Route::post('/plugins/install', null)->controller(PluginListController::class, 'installPlugin');
+    Route::post('/plugins/delete', null)->controller(PluginListController::class, 'deletePlugin');
     // Настройки плагина: общая страница для любого плагина с секцией settings.
     Route::get('/plugins/{slug}', null)->controller(PluginAdminController::class, 'show');
     Route::post('/plugins/{slug}', null)->controller(PluginAdminController::class, 'save');
@@ -159,6 +163,7 @@ Route::toGroup()
 
     Route::get('/import', null)->controller(ImportController::class, 'index');
     Route::post('/import', null)->controller(ImportController::class, 'upload');
+    Route::post('/import/export', null)->controller(ImportController::class, 'importExport');
 
     Route::get('/settings', null)->controller(SettingsController::class, 'settingsPage');
     Route::post('/settings', null)->controller(SettingsController::class, 'saveSettings');
@@ -204,6 +209,8 @@ Route::toGroup()
     Route::post('/status/cron', null)->controller(SystemController::class, 'cronTest');
 
     Route::get('/status/backup/{file}', null)->controller(SystemController::class, 'downloadBackup');
+    Route::post('/status/restore', null)->controller(SystemController::class, 'restoreBackup');
+    Route::get('/status/export', null)->controller(SystemController::class, 'exportContent');
     Route::post('/settings/mail-test', null)->controller(SettingsController::class, 'mailTest');
 
     Route::get('/users', null)->controller(UserController::class, 'users');

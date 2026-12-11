@@ -80,6 +80,7 @@ final class CommentController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/comments/deleted');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -99,6 +100,7 @@ final class CommentController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/comments');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -139,6 +141,7 @@ final class CommentController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to($back);
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -170,6 +173,7 @@ final class CommentController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/comments');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();

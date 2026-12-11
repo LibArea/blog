@@ -21,7 +21,7 @@
             {% else %}
                 <span class="user-menu__avatar user-menu__avatar--fallback" aria-hidden="true">{{ (menu_user.username|default('?'))|slice(0, 1)|upper }}</span>
             {% endif %}
-            <span class="user-menu__name">{{ menu_user.username|default(__('nav.user'))|e('html') }}</span>
+            <span class="user-menu__name m-user">{{ menu_user.username|default(__('nav.user'))|e('html') }}</span>
             <span class="user-menu__caret" aria-hidden="true">▾</span>
         </button>
 

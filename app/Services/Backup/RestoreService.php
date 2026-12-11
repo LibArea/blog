@@ -1,0 +1,335 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Backup;
+
+use App\Services\System\CacheCleaner;
+use PharData;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Восстановление сайта из архива BackupService.
+ *
+ * Архив содержит db.sql, .env, installed.lock и файлы uploads. Порядок такой:
+ *   1. копия архива во временный файл (чтобы авто-бэкап не удалил источник);
+ *   2. страховочный бэкап текущего состояния — без него restore не начинается;
+ *   3. дамп базы;
+ *   4. файлы uploads;
+ *   5. сброс кэша.
+ *
+ * Если дамп упал с ошибкой, текущее состояние возвращается из страховочной
+ * копии: наполовину восстановленная база хуже, чем отказ от восстановления.
+ */
+final class RestoreService
+{
+    /** Дамп больше этого размера не грузим в память — нужен mysql из консоли. */
+    private const MAX_DUMP_BYTES = 33_554_432;
+
+    public function __construct(private readonly string $root)
+    {
+    }
+
+    /**
+     * @param bool $withEnv вернуть ещё .env и installed.lock (по умолчанию нет:
+     *                      на другом хостинге они сломают подключение к базе)
+     * @param bool $uploads распаковывать файлы из архива
+     * @param bool $rollback откатываться на страховочную копию при ошибке дампа
+     * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
+     */
+    public function restore(string $file, bool $withEnv = false, bool $uploads = true, bool $rollback = true): array
+    {
+        $source = $this->resolveArchive($file);
+        if ($source === null) {
+            return ['ok' => false, 'error' => 'Архив не найден в storage/backups: ' . basename($file)];
+        }
+
+        if (!class_exists(PharData::class)) {
+            return ['ok' => false, 'error' => 'Расширение Phar недоступно — архив не прочитать.'];
+        }
+
+        // Авто-бэкап чистит старые копии по лимиту и мог бы удалить сам источник.
+        $working = $this->copyToTemp($source);
+        if ($working === null) {
+            return ['ok' => false, 'error' => 'Не удалось подготовить архив к восстановлению.'];
+        }
+
+        try {
+            $archive = new PharData($working);
+        } catch (Throwable $e) {
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'Архив повреждён: ' . $e->getMessage()];
+        }
+
+        if (!isset($archive['db.sql'])) {
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'В архиве нет db.sql — это не копия этого движка.'];
+        }
+
+        // Страховочная копия не подчищается лимитом: восстановление не должно
+        // удалять чьи-то старые копии ради своей.
+        $safety = (new BackupService($this->root))->create(9999);
+        if (!$safety['ok']) {
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'Страховочная копия не создана, восстановление отменено: ' . $safety['error']];
+        }
+
+        try {
+            $statements = $this->importDatabase((string) $archive['db.sql']->getContent());
+        } catch (Throwable $e) {
+            @unlink($working);
+
+            $rolledBack = false;
+            if ($rollback) {
+                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false);
+                $rolledBack = $rollbackResult['ok'];
+            }
+
+            return [
+                'ok' => false,
+                'error' => 'Дамп не применён: ' . $e->getMessage()
+                    . ($rolledBack ? ' Состояние возвращено из страховочной копии.' : ' Откат не удался — восстановите вручную: ' . basename($safety['path'])),
+            ];
+        }
+
+        $files = 0;
+        if ($uploads) {
+            $files = $this->extractUploads($working);
+        }
+
+        if ($withEnv) {
+            $this->extractRootFile($working, '.env');
+            $this->extractRootFile($working, 'installed.lock');
+        }
+
+        // Кэш страниц и шаблонов описывает прежние данные — после подмены базы он неверен.
+        CacheCleaner::clear(true);
+        unset($archive);
+        @unlink($working);
+
+        return [
+            'ok' => true,
+            'file' => basename($source),
+            'statements' => $statements,
+            'uploads' => $files,
+            'safety' => basename($safety['path']),
+            'rolled_back' => false,
+        ];
+    }
+
+    /** Проверка и нормализация имени архива: только backup-*.tar.gz внутри storage/backups. */
+    private function resolveArchive(string $file): ?string
+    {
+        $name = basename($file);
+        if (!preg_match('/^backup-[A-Za-z0-9._-]+\.tar\.gz$/', $name)) {
+            return null;
+        }
+
+        $path = $this->root . '/storage/backups/' . $name;
+
+        return is_file($path) ? $path : null;
+    }
+
+    /** Копия архива рядом с бэкапами: PharData не любит «чужие» расширения. */
+    private function copyToTemp(string $source): ?string
+    {
+        $target = $this->root . '/storage/backups/.restore-' . bin2hex(random_bytes(6)) . '.tar.gz';
+
+        return @copy($source, $target) ? $target : null;
+    }
+
+    /** Применить дамп: по одному запросу, без multi_query. @return int запросов */
+    private function importDatabase(string $sql): int
+    {
+        if ($sql === '') {
+            throw new RuntimeException('db.sql пуст.');
+        }
+
+        if (strlen($sql) > self::MAX_DUMP_BYTES) {
+            throw new RuntimeException('дамп больше 32 МБ — восстановите его через mysql из консоли.');
+        }
+
+        $statements = self::splitStatements($sql);
+        if ($statements === []) {
+            throw new RuntimeException('в db.sql не найдено ни одного запроса.');
+        }
+
+        $pdo = BackupService::connection();
+        $done = 0;
+
+        foreach ($statements as $statement) {
+            $pdo->exec($statement);
+            $done++;
+        }
+
+        return $done;
+    }
+
+    /**
+     * Разбор SQL на запросы с учётом кавычек и комментариев.
+     *
+     * Простой explode(';') ломается на точке с запятой внутри строки —
+     * а в дампе такие значения встречаются в текстах постов.
+     *
+     * @return list<string>
+     */
+    public static function splitStatements(string $sql): array
+    {
+        $statements = [];
+        $buffer = '';
+        $length = strlen($sql);
+        $quote = null;
+        $lineComment = false;
+        $blockComment = false;
+
+        for ($i = 0; $i < $length; $i++) {
+            $char = $sql[$i];
+
+            if ($lineComment) {
+                if ($char === "\n") {
+                    $lineComment = false;
+                    $buffer .= "\n";
+                }
+
+                continue;
+            }
+
+            if ($blockComment) {
+                if ($char === '*' && ($sql[$i + 1] ?? '') === '/') {
+                    $blockComment = false;
+                    $i++;
+                }
+
+                continue;
+            }
+
+            if ($quote !== null) {
+                $buffer .= $char;
+
+                // Обратный слэш экранирует следующий символ (кроме `identifier`).
+                if ($char === '\\' && $quote !== '`') {
+                    if ($i + 1 < $length) {
+                        $buffer .= $sql[$i + 1];
+                        $i++;
+                    }
+
+                    continue;
+                }
+
+                if ($char === $quote) {
+                    // Две одинаковые кавычки подряд — это кавычка внутри строки.
+                    if (($sql[$i + 1] ?? '') === $quote) {
+                        $buffer .= $sql[$i + 1];
+                        $i++;
+
+                        continue;
+                    }
+
+                    $quote = null;
+                }
+
+                continue;
+            }
+
+            if ($char === '-' && ($sql[$i + 1] ?? '') === '-' && in_array($sql[$i + 2] ?? ' ', [' ', "\n", "\t"], true)) {
+                $lineComment = true;
+                $i++;
+
+                continue;
+            }
+
+            if ($char === '#') {
+                $lineComment = true;
+
+                continue;
+            }
+
+            if ($char === '/' && ($sql[$i + 1] ?? '') === '*') {
+                $blockComment = true;
+                $i++;
+
+                continue;
+            }
+
+            if ($char === "'" || $char === '"' || $char === '`') {
+                $quote = $char;
+                $buffer .= $char;
+
+                continue;
+            }
+
+            if ($char === ';') {
+                $statement = trim($buffer);
+                if ($statement !== '') {
+                    $statements[] = $statement;
+                }
+                $buffer = '';
+
+                continue;
+            }
+
+            $buffer .= $char;
+        }
+
+        $tail = trim($buffer);
+        if ($tail !== '') {
+            $statements[] = $tail;
+        }
+
+        return $statements;
+    }
+
+    /** @return int число восстановленных файлов */
+    private function extractUploads(string $archivePath): int
+    {
+        $target = $this->root . '/public/uploads';
+        if (!is_dir($target) && !@mkdir($target, 0775, true) && !is_dir($target)) {
+            return 0;
+        }
+
+        $archive = new PharData($archivePath);
+        $restored = 0;
+
+        foreach (new \RecursiveIteratorIterator($archive) as $entry) {
+            /** @var \PharFileInfo $entry */
+            if (!$entry->isFile()) {
+                continue;
+            }
+
+            $full = str_replace('\\', '/', $entry->getPathname());
+            $position = strpos($full, '/uploads/');
+            if ($position === false) {
+                continue;
+            }
+
+            $relative = substr($full, $position + 1);
+            // Защита от ../ в именах файлов архива.
+            if (str_contains($relative, '..')) {
+                continue;
+            }
+
+            $destination = $target . '/' . substr($relative, strlen('uploads/'));
+            $dir = dirname($destination);
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                continue;
+            }
+
+            if (@copy($full, $destination)) {
+                $restored++;
+            }
+        }
+
+        return $restored;
+    }
+
+    private function extractRootFile(string $archivePath, string $name): void
+    {
+        if (@copy('phar://' . $archivePath . '/' . $name, $this->root . '/' . $name)) {
+            return;
+        }
+    }
+}

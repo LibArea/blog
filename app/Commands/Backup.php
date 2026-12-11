@@ -17,8 +17,7 @@ use Hleb\Base\Task;
  *   php console backup [keep]
  *
  * Восстановление:
- *   mysql -u user -p dbname < db.sql
- *   tar -xzf backup-...tar.gz -C /путь/к/проекту
+ *   php console restore backup-...tar.gz
  */
 class Backup extends Task
 {
@@ -41,7 +40,7 @@ class Backup extends Task
         if ((int) $result['removed'] > 0) {
             echo 'Удалено старых копий: ' . $result['removed'] . PHP_EOL;
         }
-        echo 'Восстановление: mysql < db.sql, затем tar -xzf ... -C корень_проекта' . PHP_EOL;
+        echo 'Восстановление: php console restore ' . basename($result['path']) . PHP_EOL;
 
         return self::SUCCESS_CODE;
     }

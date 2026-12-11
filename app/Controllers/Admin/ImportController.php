@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Auth\AuthService;
+use App\Services\Export\ContentImport;
 use App\Services\Import\WordPressImporter;
 use App\Services\Import\WordPressWxr;
 use App\Services\Security\Audit;
@@ -32,6 +33,69 @@ final class ImportController extends Controller
         ]);
     }
 
+    /**
+     * Импорт архива «Экспорт контента» (POST).
+     *
+     * Принимает ZIP с export.json или сам JSON. Пароли, секреты и настройки
+     * не переносятся; пользователи создаются с недоступным паролем.
+     */
+    public function importExport(): void
+    {
+        if (!$this->validCsrf('/admin/import')) {
+            return;
+        }
+
+        $file = $_FILES['export_file'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+            || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))
+        ) {
+            Session::setFlash('admin_error', $this->t('admin.import_no_file'));
+            Redirect::to('/admin/import');
+        }
+
+        $name = strtolower((string) ($file['name'] ?? ''));
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        if (!in_array($extension, ['zip', 'json'], true)) {
+            Session::setFlash('admin_error', $this->t('admin.import_bad_ext'));
+            Redirect::to('/admin/import');
+        }
+
+        if ((int) ($file['size'] ?? 0) > ContentImport::MAX_BYTES) {
+            Session::setFlash('admin_error', $this->t('admin.import_too_big', ['mb' => 64]));
+            Redirect::to('/admin/import');
+        }
+
+        $auth = new AuthService();
+        $adminId = (int) ($auth->user()['id'] ?? 0);
+
+        $result = (new ContentImport(dirname(__DIR__, 3)))->import((string) $file['tmp_name'], $adminId);
+
+        if (!$result['ok']) {
+            Session::setFlash('admin_error', $this->t('admin.import_export_error', ['error' => $this->t($result['error'])]));
+            Redirect::to('/admin/import');
+
+            return;
+        }
+
+        Audit::log('content.import_export', 'settings', null, [
+            'posts' => $result['posts'],
+            'pages' => $result['pages'],
+            'comments' => $result['comments'],
+        ]);
+
+        Session::setFlash('admin', $this->t('admin.import_export_report', [
+            'posts' => $result['posts'],
+            'pages' => $result['pages'],
+            'comments' => $result['comments'],
+            'users' => $result['users'],
+            'terms' => $result['terms'],
+            'media' => $result['media'],
+            'menu' => $result['menu'],
+            'skipped' => $result['skipped'],
+        ]));
+
+        Redirect::to('/admin/import');
+    }
     /** Загрузить WXR и выполнить импорт (POST). */
     public function upload(): void
     {

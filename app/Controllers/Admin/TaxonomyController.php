@@ -286,6 +286,7 @@ final class TaxonomyController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to($base);
+            return;
         }
 
         $term = Taxonomy::find($id);
@@ -314,6 +315,7 @@ final class TaxonomyController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_expired'));
             Redirect::to($base);
+            throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $name = trim((string) $this->request()->post('name')->asString());

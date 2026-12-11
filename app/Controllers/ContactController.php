@@ -8,6 +8,7 @@ use App\Models\ContactMessage;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
 use App\Services\Notifications\Notify;
+use App\Services\Security\Captcha;
 use App\Services\Security\Csrf;
 use App\Services\Security\SpamChecker;
 use App\Services\Security\Throttle;
@@ -39,6 +40,26 @@ final class ContactController extends Controller
         return TranslatorService::instance()->t($key, $params);
     }
 
+    /**
+     * Текст ошибки формы по коду из адреса.
+     *
+     * Ошибка передаётся в query-параметре, а не через flash: страница формы
+     * кэшируется для гостей, и флеш-сообщение в кэш не попадает.
+     */
+    private function errorMessage(string $code): string
+    {
+        $key = match ($code) {
+            'session' => 'error.session_expired',
+            'too_many' => 'contact.too_many',
+            'contacts' => 'contact.invalid_contacts',
+            'short' => 'contact.too_short',
+            'captcha' => 'contact.captcha_failed',
+            default => '',
+        };
+
+        return $key === '' ? '' : $this->t($key);
+    }
+
     /** Страница с формой. */
     public function show(): string
     {
@@ -52,6 +73,7 @@ final class ContactController extends Controller
                 'description' => $this->t('contact.meta_description'),
             ],
             'sent' => (string) $this->request()->get('sent')?->asString() === '1',
+            'error' => $this->errorMessage((string) $this->request()->get('error')?->asString('')),
             'prefill_name' => (string) ($user['username'] ?? ''),
             'prefill_email' => (string) ($user['email'] ?? ''),
             'max_length' => ContactMessage::MAX_LENGTH,
@@ -64,8 +86,8 @@ final class ContactController extends Controller
         $request = $this->request();
 
         if (!Csrf::validate($request->post('csrf')->asString())) {
-            Session::setFlash('contact_error', $this->t('error.session_expired'));
-            Redirect::to('/contact');
+            Redirect::to('/contact?error=session');
+            return;
         }
 
         $name = trim((string) $request->post('name')->asString());
@@ -83,18 +105,22 @@ final class ContactController extends Controller
         }
 
         if (!Throttle::attempt('contact:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
-            Session::setFlash('contact_error', $this->t('contact.too_many'));
-            Redirect::to('/contact');
+            Redirect::to('/contact?error=too_many');
         }
 
         if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Session::setFlash('contact_error', $this->t('contact.invalid_contacts'));
-            Redirect::to('/contact');
+            Redirect::to('/contact?error=contacts');
         }
 
         if (mb_strlen($text) < ContactMessage::MIN_LENGTH) {
-            Session::setFlash('contact_error', $this->t('contact.too_short'));
-            Redirect::to('/contact');
+            Redirect::to('/contact?error=short');
+        }
+
+        // Капча — как у комментариев: только для гостей, включённая в настройках
+        // и настроенная целиком (провайдер и оба ключа).
+        if ($user === null && Captcha::enabledFor('contact')
+            && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
+            Redirect::to('/contact?error=captcha');
         }
 
         $started = $request->post('contact_started')->asPositiveInt();

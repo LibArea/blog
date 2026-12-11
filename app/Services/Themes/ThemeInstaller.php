@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
+use App\Services\Filesystem\DirectoryMove;
 use App\Services\Security\Audit;
 use ZipArchive;
 
@@ -64,7 +65,7 @@ final class ThemeInstaller
                 return ['status' => 'error', 'error' => 'admin.theme_zip_no_manifest'];
             }
 
-            if (!@rename($source, $target)) {
+            if (!DirectoryMove::to($source, $target)) {
                 return ['status' => 'error', 'error' => 'admin.theme_unpack_failed'];
             }
 

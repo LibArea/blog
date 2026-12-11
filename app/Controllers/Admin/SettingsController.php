@@ -75,6 +75,7 @@ final class SettingsController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_expired'));
             Redirect::to($initialBack);
+            return;
         }
 
         $result = (new SettingsService(

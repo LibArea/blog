@@ -44,6 +44,7 @@ final class WebmentionAdminController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/webmentions');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -63,6 +64,7 @@ final class WebmentionAdminController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/webmentions');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();

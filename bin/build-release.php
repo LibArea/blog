@@ -123,7 +123,7 @@ foreach (['app', 'bin', 'config', 'db', 'docs', 'plugins', 'public', 'routes', '
     $copied += copyTree($root . '/' . $dir, $temp . '/' . $dir, $dir);
 }
 
-foreach (['composer.json', 'composer.lock', 'console', '.env.example', '.htaccess', 'README.md', 'README.ru.md', 'LICENSE', 'CHANGELOG.md'] as $file) {
+foreach (['composer.json', 'composer.lock', 'console', '.env.example', '.htaccess', 'README.md', 'README.ru.md', 'LICENSE', 'CHANGELOG.md', 'VERSION'] as $file) {
     if (is_file($root . '/' . $file)) {
         @copy($root . '/' . $file, $temp . '/' . $file);
         $copied++;

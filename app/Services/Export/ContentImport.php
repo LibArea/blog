@@ -1,0 +1,475 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Export;
+
+use App\Models\Db;
+use App\Models\PostContent;
+use PharData;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Импорт архива, собранного ContentExport.
+ *
+ * Это перенос контента, а не восстановление сайта: пароли и секреты в экспорт
+ * не попадают, поэтому пользователи создаются с недоступным паролем и должны
+ * сбросить его через «Забыли пароль». Изображения импортируются только те,
+ * чьи файлы уже лежат в public/uploads (их приносит бэкап).
+ *
+ * Импорт идёт в текущую базу и рассчитан на перенос в чистую установку или
+ * добавление контента на другой сайт; повторный импорт создаст дубликаты
+ * с суффиксом в слаге.
+ */
+final class ContentImport
+{
+    public const FORMAT = 'libarea-blog-export';
+
+    public const MAX_BYTES = 64 * 1024 * 1024;
+
+    public function __construct(private readonly string $root)
+    {
+    }
+
+    /**
+     * @param int $fallbackAuthor автор для записей, чьего автора не нашлось
+     * @return array{ok:false,error:string}|array{
+     *   ok:true,posts:int,pages:int,comments:int,users:int,terms:int,media:int,menu:int,skipped:int,warnings:list<string>
+     * }
+     */
+    public function import(string $path, int $fallbackAuthor = 0): array
+    {
+        $data = $this->payload($path);
+        if (!isset($data['json'])) {
+            return ['ok' => false, 'error' => (string) ($data['error'] ?? 'export.import_bad_file')];
+        }
+
+        $json = $data['json'];
+        $warnings = [];
+
+        $posts = is_array($json['posts'] ?? null) ? $json['posts'] : [];
+        $terms = is_array($json['terms'] ?? null) ? $json['terms'] : [];
+        $comments = is_array($json['comments'] ?? null) ? $json['comments'] : [];
+        $users = is_array($json['users'] ?? null) ? $json['users'] : [];
+        $media = is_array($json['media'] ?? null) ? $json['media'] : [];
+        $menu = is_array($json['menu'] ?? null) ? $json['menu'] : [];
+        $links = is_array($json['post_terms'] ?? null) ? $json['post_terms'] : [];
+
+        if ($posts === []) {
+            return ['ok' => false, 'error' => 'export.import_empty'];
+        }
+
+        $skipped = 0;
+        $userMap = [];
+        $termMap = [];
+        $postMap = [];
+        $commentMap = [];
+
+        try {
+            Db::run('START TRANSACTION');
+
+            // 1. Пользователи: существующих ищем по email, новых создаём без пароля.
+            foreach ($users as $user) {
+                $oldId = (int) ($user['id'] ?? 0);
+                $email = trim((string) ($user['email'] ?? ''));
+                if ($oldId <= 0 || $email === '') {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $existing = Db::run('SELECT `id` FROM `users` WHERE `email` = ? LIMIT 1', [$email])->fetchColumn();
+                if ($existing !== false) {
+                    $userMap[$oldId] = (int) $existing;
+
+                    continue;
+                }
+
+                $username = $this->uniqueUsername((string) ($user['username'] ?? 'user' . $oldId));
+                $role = (string) ($user['role'] ?? 'user');
+                if (!in_array($role, ['user', 'moderator', 'editor', 'admin'], true)) {
+                    $role = 'user';
+                }
+
+                Db::run(
+                    "INSERT INTO `users` (`username`, `email`, `password`, `role`, `is_active`,
+                        `show_author_page`, `notify_replies`, `notify_activity`, `created_at`, `updated_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+                    [
+                        $username,
+                        $email,
+                        password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                        $role,
+                        (int) ($user['is_active'] ?? 1),
+                        (int) ($user['show_author_page'] ?? 1),
+                        (int) ($user['notify_replies'] ?? 1),
+                        (int) ($user['notify_activity'] ?? 1),
+                        (string) ($user['created_at'] ?? date('Y-m-d H:i:s')),
+                    ]
+                );
+
+                $userMap[$oldId] = (int) Db::run('SELECT LAST_INSERT_ID()')->fetchColumn();
+            }
+
+            // 2. Медиа: только те записи, чьи файлы есть на диске.
+            $mediaMap = [];
+            $mediaCount = 0;
+            foreach ($media as $item) {
+                $path = trim((string) ($item['path'] ?? ''));
+                // В базе путь хранится без ведущего слэша (uploads/...), а к public
+                // его нужно приклеить как /uploads/... — иначе файл не находится.
+                $file = $this->root . '/public/' . ltrim($path, '/');
+                if ($path === '' || !is_file($file)) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                Db::run(
+                    "INSERT INTO `media` (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (string) ($item['disk'] ?? 'local'),
+                        $userMap[(int) ($item['user_id'] ?? 0)] ?? null,
+                        (string) ($item['purpose'] ?? 'post'),
+                        $path,
+                        (string) ($item['mime'] ?? 'application/octet-stream'),
+                        (int) ($item['width'] ?? 0),
+                        (int) ($item['height'] ?? 0),
+                        (int) ($item['bytes'] ?? 0),
+                        (string) ($item['alt'] ?? ''),
+                        (string) ($item['created_at'] ?? date('Y-m-d H:i:s')),
+                    ]
+                );
+
+                $mediaMap[(int) ($item['id'] ?? 0)] = (int) Db::run('SELECT LAST_INSERT_ID()')->fetchColumn();
+                $mediaCount++;
+            }
+
+            // 3. Термины: одноимённые категории и теги переиспользуем.
+            $termCount = 0;
+            foreach ($terms as $term) {
+                $oldId = (int) ($term['id'] ?? 0);
+                $taxonomy = (string) ($term['taxonomy'] ?? '');
+                $slug = (string) ($term['slug'] ?? '');
+                if ($oldId <= 0 || $slug === '' || !in_array($taxonomy, ['category', 'tag'], true)) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $existing = Db::run(
+                    'SELECT `id` FROM `taxonomies` WHERE `taxonomy` = ? AND `slug` = ? LIMIT 1',
+                    [$taxonomy, $slug]
+                )->fetchColumn();
+
+                if ($existing !== false) {
+                    $termMap[$oldId] = (int) $existing;
+
+                    continue;
+                }
+
+                Db::run(
+                    "INSERT INTO `taxonomies` (`taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `created_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, NOW())",
+                    [
+                        $taxonomy,
+                        (string) ($term['name'] ?? $slug),
+                        $slug,
+                        (string) ($term['description'] ?? ''),
+                        $term['seo_title'] ?? null,
+                        $term['seo_description'] ?? null,
+                    ]
+                );
+
+                $termMap[$oldId] = (int) Db::run('SELECT LAST_INSERT_ID()')->fetchColumn();
+                $termCount++;
+            }
+
+            // 4. Записи и страницы.
+            $postsCount = 0;
+            $pagesCount = 0;
+
+            foreach ($posts as $post) {
+                $oldId = (int) ($post['id'] ?? 0);
+                if ($oldId <= 0) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $type = ($post['type'] ?? 'post') === 'page' ? 'page' : 'post';
+                $status = in_array(($post['status'] ?? 'draft'), ['draft', 'published', 'pending', 'trash'], true)
+                    ? (string) $post['status']
+                    : 'draft';
+
+                $title = (string) ($post['title'] ?? '');
+                $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title);
+                $contentJson = $post['content_json'] ?? null;
+
+                Db::run(
+                    "INSERT INTO `posts`
+                     (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+                      `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`,
+                      `comments_closed`, `published_at`, `created_at`, `updated_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        $type,
+                        $status,
+                        $title,
+                        $slug,
+                        (string) ($post['excerpt'] ?? ''),
+                        $contentJson,
+                        PostContent::searchableText($title, is_string($contentJson) ? $contentJson : null),
+                        PostContent::readingForContent(is_string($contentJson) ? $contentJson : null),
+                        $mediaMap[(int) ($post['cover_id'] ?? 0)] ?? null,
+                        $userMap[(int) ($post['author_id'] ?? 0)] ?? ($fallbackAuthor > 0 ? $fallbackAuthor : null),
+                        $post['seo_title'] ?? null,
+                        $post['seo_description'] ?? null,
+                        (int) ($post['in_sitemap'] ?? 1),
+                        (int) ($post['is_pinned'] ?? 0),
+                        (int) ($post['comments_closed'] ?? 0),
+                        $post['published_at'] ?? null,
+                        (string) ($post['created_at'] ?? date('Y-m-d H:i:s')),
+                        (string) ($post['updated_at'] ?? date('Y-m-d H:i:s')),
+                    ]
+                );
+
+                $postMap[$oldId] = (int) Db::run('SELECT LAST_INSERT_ID()')->fetchColumn();
+
+                if ($type === 'page') {
+                    $pagesCount++;
+                } else {
+                    $postsCount++;
+                }
+            }
+
+            // 5. Связи записей с категориями и тегами.
+            foreach ($links as $oldPostId => $postTerms) {
+                $newPostId = $postMap[(int) $oldPostId] ?? 0;
+                if ($newPostId <= 0 || !is_array($postTerms)) {
+                    continue;
+                }
+
+                foreach ($postTerms as $term) {
+                    $taxonomy = (string) ($term['taxonomy'] ?? '');
+                    $slug = (string) ($term['slug'] ?? '');
+                    if ($taxonomy === '' || $slug === '') {
+                        continue;
+                    }
+
+                    $termId = Db::run(
+                        'SELECT `id` FROM `taxonomies` WHERE `taxonomy` = ? AND `slug` = ? LIMIT 1',
+                        [$taxonomy, $slug]
+                    )->fetchColumn();
+
+                    if ($termId === false) {
+                        continue;
+                    }
+
+                    Db::run(
+                        'INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
+                        [$newPostId, (int) $termId]
+                    );
+                }
+            }
+
+            // 6. Комментарии: сначала строки, потом родители (id меняются).
+            $commentsCount = 0;
+            $parents = [];
+
+            foreach ($comments as $comment) {
+                $oldId = (int) ($comment['id'] ?? 0);
+                $newPostId = $postMap[(int) ($comment['post_id'] ?? 0)] ?? 0;
+                if ($oldId <= 0 || $newPostId <= 0) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $status = in_array(($comment['status'] ?? 'approved'), ['pending', 'approved', 'spam'], true)
+                    ? (string) $comment['status']
+                    : 'approved';
+
+                Db::run(
+                    "INSERT INTO `comments` (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
+                        `content`, `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`)
+                     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        $newPostId,
+                        $userMap[(int) ($comment['user_id'] ?? 0)] ?? null,
+                        $comment['author_name'] ?? null,
+                        $comment['author_email'] ?? null,
+                        (string) ($comment['content'] ?? ''),
+                        $status,
+                        (string) ($comment['created_at'] ?? date('Y-m-d H:i:s')),
+                        (string) ($comment['updated_at'] ?? date('Y-m-d H:i:s')),
+                        $comment['edited_at'] ?? null,
+                        $comment['deleted_at'] ?? null,
+                    ]
+                );
+
+                $commentMap[$oldId] = (int) Db::run('SELECT LAST_INSERT_ID()')->fetchColumn();
+                $parents[$oldId] = (int) ($comment['parent_id'] ?? 0);
+                $commentsCount++;
+            }
+
+            foreach ($parents as $oldId => $oldParent) {
+                $newId = $commentMap[$oldId] ?? 0;
+                $newParent = $commentMap[$oldParent] ?? 0;
+                if ($newId > 0 && $newParent > 0) {
+                    Db::run('UPDATE `comments` SET `parent_id` = ? WHERE `id` = ?', [$newParent, $newId]);
+                }
+            }
+
+            // 7. Меню.
+            $menuCount = 0;
+            foreach ($menu as $item) {
+                $label = trim((string) ($item['label'] ?? ''));
+                if ($label === '') {
+                    $skipped++;
+
+                    continue;
+                }
+
+                Db::run(
+                    "INSERT INTO `menu_items` (`menu`, `label`, `url`, `page_id`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
+                     VALUES (?, ?, ?, NULL, ?, ?, ?, NOW(), NOW())",
+                    [
+                        (string) ($item['menu'] ?? 'main'),
+                        $label,
+                        (string) ($item['url'] ?? '/'),
+                        (string) ($item['target'] ?? ''),
+                        (int) ($item['sort_order'] ?? 0),
+                        (int) ($item['is_active'] ?? 1),
+                    ]
+                );
+
+                $menuCount++;
+            }
+
+            Db::run('COMMIT');
+        } catch (Throwable $e) {
+            try {
+                Db::run('ROLLBACK');
+            } catch (Throwable) {
+                // Откат не удался — сообщение об ошибке важнее.
+            }
+
+            return ['ok' => false, 'error' => 'export.import_failed'];
+        }
+
+        $omitted = $json['meta']['omitted_settings'] ?? [];
+        if (is_array($omitted) && $omitted !== []) {
+            $warnings[] = 'export.import_settings_skipped';
+        }
+
+        return [
+            'ok' => true,
+            'posts' => $postsCount,
+            'pages' => $pagesCount,
+            'comments' => $commentsCount,
+            'users' => count($userMap),
+            'terms' => $termCount,
+            'media' => $mediaCount,
+            'menu' => $menuCount,
+            'skipped' => $skipped,
+            'warnings' => $warnings,
+        ];
+    }
+
+    /**
+     * Прочитать export.json из ZIP или из отдельного файла.
+     *
+     * @return array{json:array<string,mixed>}|array{error:string}
+     */
+    private function payload(string $path): array
+    {
+        if (!is_file($path) || filesize($path) === 0 || filesize($path) > self::MAX_BYTES) {
+            return ['error' => 'export.import_bad_file'];
+        }
+
+        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
+        try {
+            if ($extension === 'zip') {
+                $raw = $this->fromZip($path);
+            } else {
+                $raw = (string) file_get_contents($path);
+            }
+        } catch (Throwable) {
+            return ['error' => 'export.import_bad_file'];
+        }
+
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            $raw = substr($raw, 3);
+        }
+
+        $json = json_decode($raw, true);
+        if (!is_array($json)) {
+            return ['error' => 'export.import_bad_json'];
+        }
+
+        $format = (string) ($json['meta']['format'] ?? '');
+        if ($format !== self::FORMAT) {
+            return ['error' => 'export.import_wrong_format'];
+        }
+
+        if ((int) ($json['meta']['format_version'] ?? 0) > 1) {
+            return ['error' => 'export.import_newer_format'];
+        }
+
+        return ['json' => $json];
+    }
+
+    private function fromZip(string $path): string
+    {
+        if (!class_exists(PharData::class)) {
+            throw new RuntimeException('Phar недоступен.');
+        }
+
+        $archive = new PharData($path);
+        if (!isset($archive['export.json'])) {
+            throw new RuntimeException('В архиве нет export.json.');
+        }
+
+        return (string) $archive['export.json']->getContent();
+    }
+
+    private function uniqueSlug(string $slug, string $title): string
+    {
+        $slug = trim($slug);
+        if ($slug === '') {
+            $slug = 'item-' . bin2hex(random_bytes(3));
+        }
+
+        $base = $slug;
+        $suffix = 1;
+
+        while (Db::run('SELECT 1 FROM `posts` WHERE `slug` = ? LIMIT 1', [$slug])->fetchColumn() !== false) {
+            $suffix++;
+            $slug = $base . '-' . $suffix;
+        }
+
+        return $slug;
+    }
+
+    private function uniqueUsername(string $username): string
+    {
+        $username = trim($username);
+        if ($username === '') {
+            $username = 'user';
+        }
+
+        $base = $username;
+        $suffix = 1;
+
+        while (Db::run('SELECT 1 FROM `users` WHERE `username` = ? LIMIT 1', [$username])->fetchColumn() !== false) {
+            $suffix++;
+            $username = $base . $suffix;
+        }
+
+        return $username;
+    }
+}

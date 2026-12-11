@@ -203,10 +203,10 @@ final class ControllerEvent extends Event
         $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
 
-        Response::setHeader('X-Frame-Options', 'DENY');
-        Response::setHeader('X-Content-Type-Options', 'nosniff');
-        Response::setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-        Response::setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        header('X-Frame-Options: DENY');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
         $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
         $cspScriptSrc = $debugOn ? "'self' 'unsafe-inline'" : "'self'";
 
@@ -224,9 +224,12 @@ final class ControllerEvent extends Event
             // Настройки недоступны — оставляем строгий CSP.
         }
 
-        Response::setHeader(
-            'Content-Security-Policy',
-            "default-src 'self'; "
+        // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()
+        // завершает запрос через exit, и отложенные заголовки Response до клиента
+        // не доходят — CSP оставался бы статическим из public/index.php, без доменов капчи.
+        header(
+            'Content-Security-Policy: '
+            . "default-src 'self'; "
             . "img-src 'self' data: https:; "
             . "style-src 'self' 'unsafe-inline'; "
             . "script-src $cspScriptSrc; "
@@ -236,13 +239,13 @@ final class ControllerEvent extends Event
         );
 
         if ($secure) {
-            Response::setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
         }
 
         // Демо-стенд не должен попадать в поиск.
         try {
             if (\App\Models\Settings::flag('service.demo')) {
-                Response::setHeader('X-Robots-Tag', 'noindex, nofollow');
+                header('X-Robots-Tag: noindex, nofollow');
             }
         } catch (\Throwable) {
             // Настройки недоступны — заголовок просто не ставим.

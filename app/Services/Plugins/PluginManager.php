@@ -66,6 +66,12 @@ final class PluginManager
         $this->logFile = dirname(__DIR__, 3) . '/storage/logs/plugins.log';
     }
 
+    /** Сбросить кэш найденных плагинов: нужен после установки нового из ZIP. */
+    public static function forgetDiscovered(): void
+    {
+        self::$discovered = null;
+    }
+
     /**
      * Все найденные плагины (slug => манифест).
      *

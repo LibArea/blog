@@ -34,7 +34,18 @@ final class ImageProcessor
 
     public function __construct()
     {
-        $this->publicDir = defined('HLEB_PUBLIC_DIR')
+        $this->publicDir = self::publicDir();
+    }
+
+    /**
+     * Публичная папка проекта — единственное место, где она вычисляется.
+     *
+     * HLEB_PUBLIC_DIR определяют обе точки входа, но в юнит-тестах её нет,
+     * поэтому фолбэк по расположению файла остаётся.
+     */
+    private static function publicDir(): string
+    {
+        return defined('HLEB_PUBLIC_DIR')
             ? (string) HLEB_PUBLIC_DIR
             : dirname(__DIR__, 3) . '/public';
     }
@@ -404,10 +415,7 @@ final class ImageProcessor
             return '/' . $path;
         }
 
-        $publicDir = defined('HLEB_PUBLIC_DIR')
-            ? (string) HLEB_PUBLIC_DIR
-            : dirname(__DIR__, 3) . '/public';
-
+        $publicDir = self::publicDir();
         $candidates = array_merge([$width], $width <= 480 ? [480] : ($width <= 1024 ? [1024, 480] : []));
 
         foreach ($candidates as $w) {
@@ -439,10 +447,7 @@ final class ImageProcessor
             return $cache[$key];
         }
 
-        $publicDir = defined('HLEB_PUBLIC_DIR')
-            ? (string) HLEB_PUBLIC_DIR
-            : dirname(__DIR__, 3) . '/public';
-
+        $publicDir = self::publicDir();
         $size = @getimagesize($publicDir . '/' . ltrim($resolved, '/'));
         if (!is_array($size) || (int) $size[0] <= 0 || (int) $size[1] <= 0) {
             return $cache[$key] = null;
@@ -459,10 +464,7 @@ final class ImageProcessor
             return '';
         }
 
-        $publicDir = defined('HLEB_PUBLIC_DIR')
-            ? (string) HLEB_PUBLIC_DIR
-            : dirname(__DIR__, 3) . '/public';
-
+        $publicDir = self::publicDir();
         $last = self::WIDTHS[count(self::WIDTHS) - 1];
         $parts = [];
 
@@ -493,10 +495,7 @@ final class ImageProcessor
     /** Удалить файл и все его варианты (-480, -1024, ...). */
     public static function deleteFiles(string $path): void
     {
-        $publicDir = defined('HLEB_PUBLIC_DIR')
-            ? (string) HLEB_PUBLIC_DIR
-            : dirname(__DIR__, 3) . '/public';
-
+        $publicDir = self::publicDir();
         $path = ltrim($path, '/');
         // Базовое имя без суффикса варианта, если он есть.
         $base = (string) preg_replace('/-\d+(?=\.\w+$)/', '', $path);

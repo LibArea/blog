@@ -84,6 +84,27 @@
     </div>
 </div>
 <div class="card mt-4">
+    <div class="card-header fw-semibold">{{ __('status.version_title') }}</div>
+    <div class="card-body">
+        <dl class="row mb-0 small">
+            <dt class="col-sm-4">{{ __('status.version_engine') }}</dt>
+            <dd class="col-sm-8 mb-1"><code>{{ version|e('html') }}</code></dd>
+            <dt class="col-sm-4">{{ __('status.version_schema') }}</dt>
+            <dd class="col-sm-8 mb-1">
+                {% if schema %}
+                    <code>{{ schema|e('html') }}</code>{% if schema_date %} · {{ schema_date|e('html') }}{% endif %}
+                {% else %}
+                    <span class="text-secondary">{{ __('status.version_schema_none') }}</span>
+                {% endif %}
+            </dd>
+            <dt class="col-sm-4">{{ __('status.version_php') }}</dt>
+            <dd class="col-sm-8 mb-1"><code>{{ php_version|e('html') }}</code></dd>
+        </dl>
+        <div class="form-text mt-2">{{ __('status.version_hint') }}</div>
+    </div>
+</div>
+
+<div class="card mt-4">
     <div class="card-header fw-semibold">{{ __('status.backup_title') }}</div>
     <div class="card-body">
         <p class="mb-3">{{ __('status.backup_hint') }}</p>
@@ -103,15 +124,34 @@
                             <div class="fw-semibold small">{{ b.name|e('html') }}</div>
                             <div class="small text-secondary">{{ b.time|date_locale('short_time') }} · {{ (b.size / 1024)|round }} КБ</div>
                         </div>
-                        <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-download"></i>
-                        </a>
+                        <div class="d-flex gap-2">
+                            <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm"
+                               title="{{ __('status.backup_download') }}">
+                                <i class="bi bi-download"></i>
+                            </a>
+                            <form method="post" action="/admin/status/restore"
+                                  data-confirm="{{ __('status.restore_confirm')|e('html') }}">
+                                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                <input type="hidden" name="file" value="{{ b.name|e('html') }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm"
+                                        title="{{ __('status.restore_action') }}">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </form>
+                        </div>
                     </li>
                 {% endfor %}
             </ul>
         {% else %}
             <p class="text-secondary small mb-0">{{ __('status.backup_empty') }}</p>
         {% endif %}
+
+        <hr class="my-3">
+
+        <p class="mb-2 small">{{ __('status.export_hint') }}</p>
+        <a href="/admin/status/export" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-box-arrow-down me-1"></i> {{ __('status.export_action') }}
+        </a>
     </div>
 </div>
 

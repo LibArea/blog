@@ -163,6 +163,7 @@ final class MediaController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/media');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -195,6 +196,7 @@ final class MediaController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/media');
+            return;
         }
 
         $id = $this->request()->post('id')->asPositiveInt();
@@ -215,6 +217,7 @@ final class MediaController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/media');
+            return;
         }
 
         $raw = $this->request()->post('ids')->value();
@@ -262,6 +265,7 @@ final class MediaController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin/media');
+            return;
         }
 
         $mediaId = $this->request()->post('media_id')->asPositiveInt();

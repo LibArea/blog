@@ -1,0 +1,267 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <h1 class="h4 mb-1">{{ __('dashboard.title') }}</h1>
+        <p class="text-secondary small mb-0">{{ __('dashboard.subtitle') }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if auth.can('post.edit') %}
+            <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
+        {% endif %}
+        {% if auth.can('page.manage') %}
+            <a href="/admin/pages/create" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
+        {% endif %}
+        {% if auth.can('media.manage') %}
+            <a href="/admin/media" class="btn btn-outline-secondary btn-sm"><i class="bi bi-images me-1"></i>{{ __('dashboard.quick_media') }}</a>
+        {% endif %}
+        {% if auth.can('settings.manage') %}
+            <a href="/admin/settings" class="btn btn-outline-secondary btn-sm"><i class="bi bi-gear me-1"></i>{{ __('dashboard.quick_settings') }}</a>
+        {% endif %}
+        {% if auth.can('system.manage') %}
+            <a href="/admin/status" class="btn btn-outline-secondary btn-sm"><i class="bi bi-heart-pulse me-1"></i>{{ __('dashboard.quick_status') }}</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    {% if auth.can('post.edit') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/posts" class="dash-stat dash-stat--indigo text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-file-earmark-text"></i></div>
+            <div class="dash-stat__value">{{ summary.posts.all }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.posts') }}</div>
+            <div class="dash-stat__meta">
+                {{ summary.posts.draft }} {{ __('dashboard.draft') }}
+                {% if summary.posts.scheduled > 0 %} · {{ summary.posts.scheduled }} {{ __('dashboard.scheduled_count') }}{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if auth.can('comment.moderate') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/comments" class="dash-stat dash-stat--amber text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-chat-dots"></i></div>
+            <div class="dash-stat__value">{{ summary.comments.total }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.comments') }}</div>
+            <div class="dash-stat__meta {{ summary.comments.pending > 0 ? 'text-warning-emphasis fw-semibold' : '' }}">
+                {% if summary.comments.pending > 0 %}{{ summary.comments.pending }} {{ __('dashboard.pending') }}{% else %}{{ summary.comments.approved }} ок{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if auth.can('user.manage') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/users" class="dash-stat dash-stat--emerald text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-people"></i></div>
+            <div class="dash-stat__value">{{ summary.users.active }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.users') }}</div>
+            <div class="dash-stat__meta">
+                {{ __('dashboard.all') }}: {{ summary.users.total }}{% if summary.users.banned > 0 %} · бан: {{ summary.users.banned }}{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if auth.can('media.manage') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/media" class="dash-stat dash-stat--sky text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-images"></i></div>
+            <div class="dash-stat__value">{{ summary.media }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.media') }}</div>
+            <div class="dash-stat__meta">&nbsp;</div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if auth.can('message.manage') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/messages" class="dash-stat dash-stat--rose text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-envelope"></i></div>
+            <div class="dash-stat__value">{{ summary.messages.total }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.messages') }}</div>
+            <div class="dash-stat__meta {{ summary.messages.unread > 0 ? 'text-danger-emphasis fw-semibold' : '' }}">
+                {% if summary.messages.unread > 0 %}{{ summary.messages.unread }} {{ __('dashboard.unread') }}{% else %}&nbsp;{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if auth.can('webmention.moderate') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/webmentions" class="dash-stat dash-stat--violet text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-link-45deg"></i></div>
+            <div class="dash-stat__value">{{ summary.webmentions }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.webmentions') }}</div>
+            <div class="dash-stat__meta">
+                {% if summary.webmentions > 0 %}{{ __('dashboard.pending') }}{% else %}&nbsp;{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-xl-7">
+        <div class="card h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">{{ __('dashboard.activity') }}</span>
+                <span class="small text-secondary">{{ __('dashboard.activity_legend') }}</span>
+            </div>
+            <div class="card-body">
+                <div class="dash-chart">
+                    {% for day in activity %}
+                        <div class="dash-chart__day" title="{{ day.label }}: {{ day.posts }} / {{ day.comments }}">
+                            <div class="dash-chart__bars">
+                                <span class="dash-chart__bar dash-chart__bar--posts" style="height: {{ day.height_posts }}%"></span>
+                                <span class="dash-chart__bar dash-chart__bar--comments" style="height: {{ day.height_comments }}%"></span>
+                            </div>
+                            <div class="dash-chart__label">{{ day.label }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <div class="card h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center"><span class="fw-semibold">{{ __('dashboard.system') }}</span><a href="/admin/status" class="small text-decoration-none">{{ __('dashboard.quick_status') }} <i class="bi bi-arrow-right-short"></i></a></div>
+            <div class="card-body">
+                {% if system.errors > 0 or system.warnings > 0 %}
+                    <a class="alert alert-warning py-2 small mb-3 d-flex justify-content-between align-items-center gap-2 text-decoration-none"
+                       href="/admin/status">
+                        <span>{{ __('dashboard.checks_problems', {errors: system.errors, warnings: system.warnings}) }}</span>
+                        <span class="text-nowrap">{{ __('dashboard.checks_link') }} <i class="bi bi-arrow-right-short"></i></span>
+                    </a>
+                {% else %}
+                    <div class="alert alert-success py-2 small mb-3">
+                        <i class="bi bi-check-circle me-1"></i>{{ __('dashboard.checks_ok') }}
+                    </div>
+                {% endif %}
+
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-secondary fw-normal">{{ __('dashboard.version') }}</dt>
+                    <dd class="col-7 mb-1"><code>{{ system.engine|e('html') }}</code></dd>
+
+                    <dt class="col-5 text-secondary fw-normal">{{ __('dashboard.schema') }}</dt>
+                    <dd class="col-7 mb-1">
+                        {% if system.schema %}
+                            <code>{{ system.schema|e('html') }}</code>{% if system.schema_date %} · {{ system.schema_date|e('html') }}{% endif %}
+                        {% else %}
+                            <span class="text-secondary">—</span>
+                        {% endif %}
+                    </dd>
+
+                    <dt class="col-5 text-secondary fw-normal">{{ __('dashboard.backup') }}</dt>
+                    <dd class="col-7 mb-1">
+                        {% if system.backup_at %}{{ system.backup_at|date_locale('short_time') }}{% else %}{{ __('dashboard.never') }}{% endif %}
+                    </dd>
+
+                    <dt class="col-5 text-secondary fw-normal">{{ __('dashboard.cron') }}</dt>
+                    <dd class="col-7 mb-0">
+                        {% if system.cron_at %}{{ system.cron_at|date_locale('short_time') }}{% else %}{{ __('dashboard.never') }}{% endif %}
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    {% if auth.can('comment.moderate') %}
+    <div class="col-12 col-xl-6">
+        <div class="card h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">{{ __('dashboard.recent_comments') }}</span>
+                <a href="/admin/comments" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for c in recent_comments %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between gap-2">
+                            <div class="small fw-semibold text-truncate">
+                                {{ c.author_name ? c.author_name|e('html') : (c.user_name ? c.user_name|e('html') : '—') }}
+                                <span class="text-secondary fw-normal">→ {{ c.post_title ? c.post_title|e('html') : '—' }}</span>
+                            </div>
+                            <span class="badge text-bg-{{ c.status == 'approved' ? 'success' : (c.status == 'pending' ? 'warning' : 'secondary') }} align-self-start">
+                                {{ c.status|e('html') }}
+                            </span>
+                        </div>
+                        <div class="small text-secondary text-truncate">{{ c.content|striptags|slice(0, 140)|e('html') }}</div>
+                        <div class="small text-secondary">{{ c.created_at|date_locale('short_time') }}</div>
+                    </div>
+                {% else %}
+                    <div class="list-group-item small text-secondary">{{ __('dashboard.empty') }}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if auth.can('post.edit') %}
+    <div class="col-12 col-xl-6">
+        <div class="card h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">{{ __('dashboard.recent_posts') }}</span>
+                <a href="/admin/posts" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for p in recent_posts %}
+                    <a href="/admin/posts/{{ p.id }}/edit" class="list-group-item list-group-item-action d-flex justify-content-between gap-2">
+                        <span class="text-truncate small">{{ p.title|e('html') }}</span>
+                        <span class="badge text-bg-{{ p.status == 'published' ? 'success' : 'secondary' }} align-self-start">{{ p.status|e('html') }}</span>
+                    </a>
+                {% else %}
+                    <div class="list-group-item small text-secondary">{{ __('dashboard.empty') }}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if scheduled %}
+    <div class="col-12 col-xl-6">
+        <div class="card h-100">
+            <div class="card-header bg-transparent fw-semibold">{{ __('dashboard.scheduled') }}</div>
+            <div class="list-group list-group-flush">
+                {% for p in scheduled %}
+                    <a href="/admin/posts/{{ p.id }}/edit" class="list-group-item list-group-item-action">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="text-truncate small">{{ p.title|e('html') }}</span>
+                            <span class="small text-secondary text-nowrap">{{ p.published_at|date_locale('short_time') }}</span>
+                        </div>
+                    </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if auth.can('message.manage') %}
+    <div class="col-12 col-xl-6">
+        <div class="card h-100">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">{{ __('dashboard.recent_messages') }}</span>
+                <a href="/admin/messages" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for m in recent_messages %}
+                    <a href="/admin/messages" class="list-group-item list-group-item-action">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="small fw-semibold text-truncate">{{ m.name|e('html') }}</span>
+                            {% if not m.is_read %}<span class="badge text-bg-danger align-self-start">{{ __('dashboard.unread') }}</span>{% endif %}
+                        </div>
+                        <div class="small text-secondary text-truncate">{{ m.message|striptags|slice(0, 120)|e('html') }}</div>
+                        <div class="small text-secondary">{{ m.created_at|date_locale('short_time') }}</div>
+                    </a>
+                {% else %}
+                    <div class="list-group-item small text-secondary">{{ __('dashboard.empty') }}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

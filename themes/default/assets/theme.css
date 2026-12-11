@@ -501,10 +501,13 @@ html { scroll-behavior: smooth; }
     margin-bottom: 4px;
 }
 
-.m-comment-author {
+.m-user,
+a.m-user {
     color: var(--m-text);
     font-weight: 600;
 }
+a.m-user { text-decoration: none; text-transform: none; }
+a.m-user:hover { color: var(--m-accent); }
 
 .m-comment-body { font-size: 15.5px; }
 
@@ -669,8 +672,6 @@ html { scroll-behavior: smooth; }
     align-items: center;
     gap: 10px;
 }
-
-.m-footer-user { color: var(--m-muted); }
 
 /* РќР°РІРёРіР°С†РёСЏ РїРѕРґРІР°Р»Р°: Р°СЂС…РёРІ, РєР°С‚РµРіРѕСЂРёРё Рё РїРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєРѕРµ РјРµРЅСЋ. */
 .m-footer-nav {
@@ -1411,7 +1412,7 @@ html { scroll-behavior: smooth; }
 .account-section[open] > summary::after { content: 'в–ґ'; }
 .account-section__body { padding: 16px; }
 
-/* Кнопка «Редактировать» у заголовка поста (видна обладателям post.edit). */
+/* пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ (пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ post.edit). */
 .m-post-actions { margin: 2px 0 14px; }
 .m-post-edit {
     display: inline-flex;

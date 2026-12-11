@@ -388,6 +388,7 @@ return $this->container->viewFinder()->render('blog/post', [
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('comment_error', $this->t('error.session_expired'));
             Redirect::to($back);
+            return;
         }
 
         $actions = new CommentActions(new CommentPolicy($viewer));

@@ -9,8 +9,8 @@
     <div class="m-alert m-alert-ok">{{ __('contact.sent') }}</div>
 {% endif %}
 
-{% if get_flash('contact_error') %}
-    <div class="m-alert m-alert-error">{{ get_flash('contact_error')|e('html') }}</div>
+{% if error %}
+    <div class="m-alert m-alert-error">{{ error|e('html') }}</div>
 {% endif %}
 
 <form method="post" action="/contact" class="m-form">
@@ -32,6 +32,10 @@
     <label>{{ __('contact.message') }}
         <textarea name="message" rows="6" required minlength="{{ 10 }}" maxlength="{{ max_length }}"></textarea>
     </label>
+
+    {% if not auth.check() %}
+        {{ captcha_widget('contact') }}
+    {% endif %}
 
     {% if setting('antispam.honeypot', '1') == '1' %}
     <div class="hp-field" aria-hidden="true">

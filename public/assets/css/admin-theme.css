@@ -324,3 +324,127 @@
 
 /* Переход к блоку «Вид сайта» не прячется под закреплённой шапкой. */
 #design { scroll-margin-top: 72px; }
+
+/* --- Навигация: группы разделов ------------------------------------------ */
+
+.admin-sidebar .nav-link {
+    border-radius: .5rem;
+    padding: .4rem .6rem;
+    margin-bottom: 1px;
+}
+
+.admin-nav-title {
+    margin: 1rem .35rem .35rem;
+    font-size: .6875rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, .45);
+}
+
+/* --- Обзор: карточки-счётчики -------------------------------------------- */
+
+.dash-stat {
+    --dash: #4f46e5;
+    --dash-bg: rgba(79, 70, 229, .12);
+
+    display: block;
+    height: 100%;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .85rem;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+
+.dash-stat:hover {
+    transform: translateY(-2px);
+    border-color: var(--dash);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .08);
+    color: var(--bs-body-color);
+}
+
+.dash-stat__icon {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-bottom: .6rem;
+    border-radius: .65rem;
+    background: var(--dash-bg);
+    color: var(--dash);
+    font-size: 1.1rem;
+}
+
+.dash-stat__value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.dash-stat__label {
+    font-size: .8125rem;
+    color: var(--bs-secondary-color);
+}
+
+.dash-stat__meta {
+    margin-top: .3rem;
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+}
+
+.dash-stat--amber   { --dash: #d97706; --dash-bg: rgba(217, 119, 6, .14); }
+.dash-stat--emerald { --dash: #059669; --dash-bg: rgba(5, 150, 105, .14); }
+.dash-stat--sky     { --dash: #0284c7; --dash-bg: rgba(2, 132, 199, .14); }
+.dash-stat--rose    { --dash: #e11d48; --dash-bg: rgba(225, 29, 72, .12); }
+.dash-stat--violet  { --dash: #7c3aed; --dash-bg: rgba(124, 58, 237, .14); }
+
+/* --- Обзор: график активности -------------------------------------------- */
+
+.dash-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: .35rem;
+    height: 170px;
+}
+
+.dash-chart__day {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 100%;
+    min-width: 0;
+}
+
+.dash-chart__bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 100%;
+}
+
+.dash-chart__bar {
+    flex: 1 1 0;
+    min-height: 2px;
+    border-radius: 3px 3px 0 0;
+}
+
+.dash-chart__bar--posts { background: #4f46e5; }
+.dash-chart__bar--comments { background: #f59e0b; }
+
+.dash-chart__label {
+    margin-top: .35rem;
+    font-size: .625rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+@media (max-width: 575.98px) {
+    .dash-chart__label { font-size: .55rem; transform: rotate(-45deg); }
+    .dash-chart { height: 130px; }
+}

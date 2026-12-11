@@ -6,13 +6,16 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Backup\BackupService;
+use App\Services\Backup\RestoreService;
 use App\Services\Content\ContentAudit;
+use App\Services\Export\ContentExport;
 use App\Services\Health\Readiness;
 use App\Services\Http\BinaryResponse;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\System\CacheCleaner;
+use App\Services\System\Version;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -48,7 +51,7 @@ final class SystemController extends Controller
         $maintenance = new Maintenance();
 
         $backups = [];
-        foreach (glob(dirname(__DIR__, 2) . '/storage/backups/backup-*.tar.gz') ?: [] as $file) {
+        foreach (glob(dirname(__DIR__, 3) . '/storage/backups/backup-*.tar.gz') ?: [] as $file) {
             $backups[] = [
                 'name' => basename($file),
                 'size' => (int) filesize($file),
@@ -63,6 +66,10 @@ final class SystemController extends Controller
             'checks' => $checks,
             'errors' => $errors,
             'warnings' => $warnings,
+            'version' => Version::current(),
+            'schema' => Version::schema(),
+            'schema_date' => Version::schemaDate(Version::schema()),
+            'php_version' => PHP_VERSION,
             'cron_url' => '/cron/' . $maintenance->token(),
             'cron_last' => $maintenance->lastRunAt(),
             'backups' => $backups,
@@ -167,9 +174,10 @@ final class SystemController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_expired'));
             Redirect::to('/admin/status');
+            return;
         }
 
-        $result = (new BackupService(dirname(__DIR__, 2)))->create();
+        $result = (new BackupService(dirname(__DIR__, 3)))->create();
 
         if ($result['ok']) {
             Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'])]));
@@ -189,7 +197,7 @@ final class SystemController extends Controller
             throw new Http404NotFoundException();
         }
 
-        $path = dirname(__DIR__, 2) . '/storage/backups/' . $name;
+        $path = dirname(__DIR__, 3) . '/storage/backups/' . $name;
         if (!is_file($path)) {
             throw new Http404NotFoundException();
         }
@@ -224,4 +232,65 @@ final class SystemController extends Controller
 
         BinaryResponse::send((string) file_get_contents($path), $mime, ['Cache-Control' => 'public, max-age=3600']);
     }
+
+
+    /**
+     * Скачать экспорт контента (GET).
+     *
+     * Архив собирается во временный файл в storage/exports и сразу удаляется:
+     * держать копии контента на диске незачем, это не резервная копия.
+     */
+    public function exportContent(): string
+    {
+        $result = (new ContentExport(dirname(__DIR__, 3)))->build();
+
+        if (!$result['ok']) {
+            Session::setFlash('admin_error', $this->t('status.export_failed', ['error' => $result['error']]));
+            Redirect::to('/admin/status');
+
+            return '';
+        }
+
+        $name = basename($result['path']);
+        $content = (string) file_get_contents($result['path']);
+        @unlink($result['path']);
+
+        BinaryResponse::send($content, 'application/zip', [
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Content-Length' => (string) strlen($content),
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+    /**
+     * Восстановить сайт из выбранной копии (POST).
+     *
+     * Сервис сам делает страховочную копию, а при ошибке дампа возвращает её
+     * обратно. Само действие необратимо для всего, что появилось после копии,
+     * поэтому кнопка спрашивает подтверждение.
+     */
+    public function restoreBackup(): void
+    {
+        if (!$this->validCsrf('/admin/status')) {
+            return;
+        }
+
+        $file = (string) $this->request()->post('file')->asString('');
+
+        $result = (new RestoreService(dirname(__DIR__, 3)))->restore($file);
+
+        if ($result['ok']) {
+            Session::setFlash('admin', $this->t('status.restore_done', [
+                'name' => $result['file'],
+                'statements' => $result['statements'],
+                'uploads' => $result['uploads'],
+                'safety' => $result['safety'],
+            ]));
+        } else {
+            Session::setFlash('admin_error', $this->t('status.restore_failed', ['error' => $result['error']]));
+        }
+
+        Redirect::to('/admin/status');
+    }
+
 }
+

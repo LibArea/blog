@@ -12,7 +12,7 @@
         {% else %}
             <span class="h-comment-avatar h-avatar-fallback" aria-hidden="true">{{ author_name|slice(0, 1)|upper }}</span>
         {% endif %}
-        <span class="h-comment-author">{{ author_name|e('html') }}</span>
+        <span class="h-user">{{ author_name|e('html') }}</span>
         <a class="h-comment-permalink" href="#comment-{{ c.id }}" title="{{ __('comment.permalink') }}">#{{ c.id }}</a>
         <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date_locale('short_time') }}</time>
         {% if c.edited_at %}<span class="h-comment-edited" title="{{ c.edited_at|date_locale('short_time')|e('html') }}">{{ __('comment.edited') }}</span>{% endif %}
@@ -68,7 +68,7 @@
     <div class="h-post-meta">
         {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
         {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}" class="h-meta-cat">{{ post.category_name|lower|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · <a href="/author/{{ post.author_name|e('html') }}" class="h-meta-author">{{ post.author_name|e('html') }}</a>{% endif %}
+        {% if post.author_name %} · <a href="/author/{{ post.author_name|e('html') }}" class="h-user">{{ post.author_name|e('html') }}</a>{% endif %}
         <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
     </div>
 

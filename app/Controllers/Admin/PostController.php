@@ -13,8 +13,8 @@ use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
+use App\Services\Export\PostMarkdown;
 use App\Services\Http\BinaryResponse;
-use App\Services\Markdown\EditorJsToMarkdown;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Webmention\WebmentionOutgoingService;
@@ -286,6 +286,7 @@ final class PostController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin');
+            return;
         }
 
         Post::softDelete($id);
@@ -301,6 +302,7 @@ final class PostController extends Controller
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin?status=deleted');
+            return;
         }
 
         Post::restore($id);
@@ -319,42 +321,7 @@ final class PostController extends Controller
             throw new Http404NotFoundException();
         }
 
-        $md = (new EditorJsToMarkdown())->convert((string) ($post['content_json'] ?? ''));
-
-        $category = '';
-        $tags = [];
-        foreach (Taxonomy::forPostAllTypes((int) $post['id']) as $term) {
-            if (($term['taxonomy'] ?? '') === 'category') {
-                $category = (string) $term['name'];
-            } elseif (($term['taxonomy'] ?? '') === 'tag') {
-                $tags[] = (string) $term['name'];
-            }
-        }
-
-        $quote = static fn (string $value): string => '"' . str_replace('"', '\\"', $value) . '"';
-
-        $front = ['---'];
-        $front[] = 'title: ' . $quote((string) $post['title']);
-        $front[] = 'slug: ' . (string) $post['slug'];
-        $front[] = 'date: ' . (string) ($post['published_at'] ?? '');
-        $front[] = 'status: ' . (string) $post['status'];
-        if ($category !== '') {
-            $front[] = 'category: ' . $quote($category);
-        }
-        if ($tags !== []) {
-            $front[] = 'tags: [' . implode(', ', array_map($quote, $tags)) . ']';
-        }
-        if (!empty($post['excerpt'])) {
-            $front[] = 'description: ' . $quote((string) $post['excerpt']);
-        }
-        if (!empty($post['cover_path'])) {
-            $front[] = 'cover: ' . $quote((string) $post['cover_path']);
-        }
-        $front[] = '---';
-
-        $document = implode("\n", $front)
-            . "\n\n# " . trim((string) $post['title']) . "\n\n"
-            . $md . "\n";
+        $document = (new PostMarkdown())->render($post, Taxonomy::forPostAllTypes((int) $post['id']));
 
         $slug = (string) $post['slug'] !== '' ? (string) $post['slug'] : 'post-' . $post['id'];
 

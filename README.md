@@ -96,7 +96,13 @@ will not do anything again. Configuration lives in `.env`, which must never be c
 ## First login
 
 The administrator is created in the setup wizard — you choose the login and password.
-`/admin` is available to the `admin` role only (enforced by the `AdminMiddleware`).
+Access to `/admin` is checked by `AdminMiddleware` against role capabilities: the administrator
+sees everything, an editor sees content, a moderator sees comments and messages.
+
+The `/admin` landing page is an overview: counters for posts, comments, users, media and messages,
+a 14-day activity chart, upcoming publications, the latest comments and a status block
+(version, database schema, backup, maintenance). The sidebar is grouped into overview, content,
+discussion, people, appearance and system.
 
 ## Features
 
@@ -125,7 +131,8 @@ The administrator is created in the setup wizard — you choose the login and pa
   of the feed, categories, tags and archive, with a “Pinned” label next to the title.
 - Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
-  with a `plugin.json` manifest and are toggled in `/admin/plugins`.
+with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
+plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted). An existing plugin is not\noverwritten.
 - Security: strict session cookies (HttpOnly, SameSite=Lax, Secure in production), CSP,
   X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS (over HTTPS), CSRF tokens.
 
@@ -163,7 +170,7 @@ Settings → Comments:
 Comments can be closed globally (Settings → Comments) or per post — the “Close comments”
 checkbox in the publishing card. Existing comments stay visible, the form is replaced with
 a “Comments are closed” notice, and the server rejects the POST even if the form is bypassed.
-Closed posts are marked with a badge in `/admin`.
+Closed posts are marked with a badge in `/admin/posts`.
 
 Comment deletion is soft: the row stays in the database with `deleted_at` and appears
 under the “Deleted” tab (administrators only) where it can be restored. Replies by other
@@ -196,7 +203,8 @@ Settings → Captcha. Two providers are supported:
 - **Yandex SmartCaptcha** — client key and server key from Yandex Cloud.
 
 Captcha is active only when a provider is selected and both of its keys are filled in.
-The “on registration”, “on login” and “on comment” switches decide where it is displayed and verified.
+The “on registration”, “on login”, “on comment” and “on contact form” switches decide where it is
+displayed and verified.
 Comment captcha applies to guests only: signed-in users do not pass it.
 Only registration is enabled by default.
 
@@ -360,15 +368,53 @@ or maintenance failure shows up in the admin bell, and the “Status” page rep
 not run for N days” and stuck queue tasks.
 
 A backup is `db.sql`, `.env`, `installed.lock` and every file from `uploads/`
-in a single `tar.gz`. Restore: `mysql ... < db.sql`, then unpack the archive
-into the project root. Readiness is checked by `php console doctor` or the
-“Status” page in the admin panel.
+in a single `tar.gz`. Restore:
+
+```bash
+php console restore backup-20261211-044635.tar.gz         # database and uploads
+php console restore backup-20261211-044635.tar.gz 1       # plus .env and installed.lock
+php console restore backup-20261211-044635.tar.gz 0 0     # database only
+```
+
+A safety backup is created automatically before restoring, and it is applied back if
+the dump fails. The same action is available in the admin panel: “Status” → button on
+the backup row. The current `.env` is not overwritten by default — on another host it
+would break the database connection.
+
+The engine version (`VERSION` file) and the schema version (latest migration) are shown
+on the “Status” page. If the schema lags behind the files after an update, run
+`php console migrate`.
+
+**Importing such an export** is the way back:
+
+```bash
+php console import storage/exports/export-0.6.3-20261211-044635.zip
+```
+
+In the admin panel: “Import” → “Import your own export”. Posts, pages, categories and tags,
+comments with threads, users, media and menu are transferred. Passwords and settings are
+not: users are created with an unusable password and must reset it via “Forgot password”.
+Images are imported only when the files exist in `public/uploads` — a backup brings them.
+The import runs in a transaction.
+
+**Content export** is not a backup but a way to take the data out of the engine:
+
+```bash
+php console export            # archive in storage/exports
+```
+
+The archive holds `export.json` (posts, pages, taxonomies, comments, users, media, menu,
+settings) and Markdown of every post with front matter. Passwords, TOTP secrets and
+service keys are not exported; images are not duplicated. In the admin panel use the
+“Export content” button on the “Status” page.
+
+Readiness is checked by `php console doctor` or the “Status” page in the admin panel.
 
 ## Tests
 
 ```bash
 composer test      # PHPUnit
-composer stan      # PHPStan, level 6
+composer stan      # PHPStan, level 8
 ```
 
 Unit tests need no database. Integration tests (`tests/Integration`) start the built-in PHP
@@ -406,8 +452,9 @@ Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `media.
 
 ## Security
 
-- Headers and CSP are set in `public/index.php` (`script-src 'self'`, no CDN); the session is
-  HttpOnly + SameSite=Lax + Secure in production.
+- Headers and CSP are set in `public/index.php` (`script-src 'self'`, no CDN) and repeated in
+  `App\Bootstrap\Events\ControllerEvent::securityHeaders()` for pages served from the cache,
+  which bypass the response object; the session is HttpOnly + SameSite=Lax + Secure in production.
 - CSRF is verified in every POST form, and signing in calls `session_regenerate_id()`.
 - Passwords: `password_hash`, minimum length 8, letters and digits required, common passwords and
   matches with the email/username are rejected (`App\Services\Security\PasswordPolicy`).
@@ -420,6 +467,9 @@ Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `media.
   open redirects are closed.
 - Service directories (`app`, `config`, `db`, `routes`, `storage`, `vendor`) contain an `.htaccess`
   with `Require all denied` in case the site is served from the project root instead of `public/`.
+
+The full trust model, the protection table and the deliberate trade-offs are in
+[docs/security.md](docs/security.md).
 
 ## Themes and appearance
 
@@ -479,9 +529,13 @@ Themes are covered in [docs/themes.md](docs/themes.md): manifest, template looku
 page variables, shared components (reactions, comments with edit and delete) and the
 permission table.
 
+Security is covered in [docs/security.md](docs/security.md): the trust model, the
+mechanisms behind SQL-injection, XSS, CSRF and upload protection, and the deliberate
+trade-offs that should not be “fixed” without understanding why they exist.
+
 ## Posts: search, filters, bulk actions
 
-The `/admin` list supports:
+The `/admin/posts` list supports:
 
 - search by title, slug and excerpt;
 - status tabs with counters: all / published / scheduled / drafts / deleted;

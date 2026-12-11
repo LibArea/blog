@@ -43,6 +43,7 @@ final class PostFormService
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             Session::setFlash('admin_error', ($this->t)('error.session_expired'));
             Redirect::to('/admin');
+            throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $title = trim((string) $this->request->post('title')->asString());
@@ -153,6 +154,7 @@ final class PostFormService
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             Session::setFlash('admin_error', ($this->t)('error.session_expired'));
             Redirect::to('/admin/pages');
+            throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $title = trim((string) $this->request->post('title')->asString());

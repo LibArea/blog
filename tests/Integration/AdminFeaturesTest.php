@@ -61,7 +61,7 @@ final class AdminFeaturesTest extends TestCase
 
     public function testAdminPagesOpen(): void
     {
-        foreach (['/admin', '/admin/status', '/admin/media', '/admin/tags', '/admin/comments'] as $path) {
+        foreach (['/admin', '/admin/posts', '/admin/status', '/admin/media', '/admin/tags', '/admin/comments'] as $path) {
             $this->assertSame(200, $this->client->get($path)['status'], $path);
         }
     }
@@ -400,10 +400,10 @@ final class AdminFeaturesTest extends TestCase
             'published_at' => date('Y-m-d H:i:s', time() + 2 * 86400),
         ]);
 
-        $scheduled = $this->client->get('/admin?status=scheduled')['body'];
+        $scheduled = $this->client->get('/admin/posts?status=scheduled')['body'];
         $this->assertStringContainsString('Будущая публикация', $scheduled);
 
-        $published = $this->client->get('/admin?status=published')['body'];
+        $published = $this->client->get('/admin/posts?status=published')['body'];
         $this->assertStringNotContainsString('Будущая публикация', $published);
 
         $dashboard = $this->client->get('/admin')['body'];
@@ -800,6 +800,22 @@ final class Plugin extends AbstractPlugin
         $this->assertSame($mediaId, (int) $coverId);
     }
 
+    public function testFailedCsrfDoesNotDeleteMedia(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO media (disk, path, mime, width, height, bytes, alt, created_at)
+                    VALUES ('local', 'uploads/2026/12/csrf-guard.webp', 'image/webp', 10, 10, 10, 'CSRF', NOW())");
+        $mediaId = (int) $pdo->lastInsertId();
+
+        $result = $this->client->request('/admin/media/delete', [
+            'csrf' => 'forged-token',
+            'id' => (string) $mediaId,
+        ], false);
+
+        $this->assertSame(302, $result['status']);
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM media WHERE id = ' . $mediaId)->fetchColumn());
+    }
+
     public function testMarkdownExportReturnsDocument(): void
     {
         $postId = $this->createPost(['title' => 'Экспорт в Markdown', 'slug' => 'eksport-markdown']);
@@ -882,6 +898,23 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM contact_messages')->fetchColumn());
     }
 
+    /**
+     * Ошибки контактной формы передаются в адресе, а не через flash:
+     * страница кэшируется для гостей, и сообщение из сессии до них не доходило.
+     */
+    public function testContactErrorIsShownFromQueryString(): void
+    {
+        $guest = new TestClient(self::$app);
+
+        $withError = $guest->get('/contact?error=captcha')['body'];
+        $this->assertStringContainsString('не робот', $withError);
+
+        $clean = $guest->get('/contact')['body'];
+        $this->assertStringNotContainsString('не робот', $clean);
+
+        $unknown = $guest->get('/contact?error=nonsense')['body'];
+        $this->assertStringNotContainsString('не робот', $unknown);
+    }
     /** Страница подписки перечисляет ленты и не обещает писем. */
     public function testSubscribePageListsFeeds(): void
     {

@@ -126,7 +126,7 @@
                 {% endfor %}
             </span>
             {% if auth.check() %}
-                <span class="m-footer-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</span>
+                <span class="m-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</span>
             {% endif %}
             <a href="/feed">RSS</a>
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
