@@ -28,6 +28,7 @@ use App\Controllers\PluginAssetController;
 use App\Controllers\ThemeAssetController;
 use App\Controllers\SeoController;
 use App\Controllers\SubscribeController;
+use App\Controllers\ApiController;
 use App\Controllers\WebmentionController;
 use App\Middlewares\AdminMiddleware;
 
@@ -85,6 +86,7 @@ Route::get('/register', null)->controller(AuthController::class, 'registerForm')
 Route::post('/register', null)->controller(AuthController::class, 'register');
 Route::get('/account', null)->controller(AuthController::class, 'account');
 Route::get('/notifications', null)->controller(NotificationsController::class, 'index');
+Route::get('/notifications/open/{id}', null)->controller(NotificationsController::class, 'open');
 Route::post('/notifications/read', null)->controller(NotificationsController::class, 'read');
 Route::post('/notifications/read-all', null)->controller(NotificationsController::class, 'readAll');
     Route::post('/account/profile', null)->controller(AuthController::class, 'profileUpdate');
@@ -214,6 +216,11 @@ Route::endGroup();
 
 // Маршруты активных плагинов (префикс /plugin/{slug}).
 require __DIR__ . '/plugins.php';
+
+// Read-only API (публичные данные, без сессии и записи).
+Route::get('/api/posts', null)->controller(ApiController::class, 'posts');
+Route::get('/api/post/{slug}', null)->controller(ApiController::class, 'post');
+Route::get('/api/taxonomies', null)->controller(ApiController::class, 'taxonomies');
 
 // Отдельный пост — корневой путь /{slug}. Должен быть последним,
 // чтобы фиксированные маршруты обрабатывались с приоритетом.

@@ -52,10 +52,12 @@ final class AdminMiddleware extends Middleware
         '/import' => 'import.run',
         '/content' => 'settings.manage',
         '/status' => 'system.manage',
-        '/' => 'settings.manage',
+        // Корень админки — это список постов. Раньше здесь требовались права
+        // настроек, и редактор получал 403 на главной странице панели.
+        '/' => 'post.edit',
     ];
 
-    /** Раздел, куда ведёт редирект при отсутствии доступа к запрошенному пути. */
+    /** Раздел, куда ведёт редирект, если у роли нет прав ни на один раздел. */
     private const FALLBACK_PATH = '/admin/comments';
 
     public function index(): mixed
@@ -81,17 +83,38 @@ final class AdminMiddleware extends Middleware
             $adminPath = '/';
         }
 
-        // Корень админки и всё, что не попало в карту, требует прав настроек.
         if (!$this->pathAllowed($adminPath, $id)) {
-            // Прямой заход в чужой раздел — 403. Для всех остальных — редирект
-            // на доступный, чтобы не раскрывать существование раздела.
-            if ($this->isDirectHit($adminPath)) {
+            // Корень панели — не чужой раздел, а общая точка входа: уводим туда,
+            // где у роли действительно есть права. Иначе редактор без прав на
+            // настройки получал бы 403 прямо на входе в админку.
+            $target = $this->firstAllowedPath($id);
+
+            if ($adminPath !== '/' && $this->isDirectHit($adminPath)) {
                 throw new Http403ForbiddenException('Доступ запрещён');
             }
 
-            Redirect::to(self::FALLBACK_PATH);
+            Redirect::to($target ?? self::FALLBACK_PATH);
 
             return false;
+        }
+
+        return null;
+    }
+
+    /**
+     * Первый раздел панели, доступный роли. Порядок — как в карте прав,
+     * поэтому редактор попадает в посты, модератор — в комментарии.
+     */
+    private function firstAllowedPath(int $userId): ?string
+    {
+        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
+            if ($prefix === '/') {
+                continue;
+            }
+
+            if (Gate::allows($userId, $cap)) {
+                return '/admin' . $prefix;
+            }
         }
 
         return null;

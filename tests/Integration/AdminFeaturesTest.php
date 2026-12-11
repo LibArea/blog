@@ -1214,6 +1214,42 @@ final class Plugin extends AbstractPlugin
         }
     }
 
+    /** Переход по ссылке уведомления отмечает его прочитанным. */
+    public function testNotificationLinkMarksItRead(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->prepare("INSERT INTO notifications (user_id, type, url, data_json, created_at)
+            VALUES (1, 'comment.reply', '/vtoraya-zapis#comment-7', '{}', NOW())")
+            ->execute();
+        $id = (int) $pdo->lastInsertId();
+
+        $home = $this->client->get('/')['body'];
+        $this->assertStringContainsString('/notifications/open/' . $id, $home);
+
+        $result = $this->client->request('/notifications/open/' . $id, null, false);
+        $this->assertSame(302, $result['status']);
+        $this->assertStringContainsString('/vtoraya-zapis#comment-7', $result['location']);
+        $this->assertNotNull(
+            $pdo->query('SELECT read_at FROM notifications WHERE id = ' . $id)->fetchColumn(),
+            'уведомление должно стать прочитанным'
+        );
+
+        // Чужое или несуществующее уведомление — просто на список.
+        $missing = $this->client->request('/notifications/open/999999', null, false);
+        $this->assertSame(302, $missing['status']);
+        $this->assertStringContainsString('/notifications', $missing['location']);
+
+        // Внешний адрес не превращается в открытый редирект.
+        $pdo->prepare("INSERT INTO notifications (user_id, type, url, data_json, created_at)
+            VALUES (1, 'comment.reply', 'https://evil.example/x', '{}', NOW())")
+            ->execute();
+        $evilId = (int) $pdo->lastInsertId();
+
+        $evil = $this->client->request('/notifications/open/' . $evilId, null, false);
+        $this->assertStringContainsString('/notifications', $evil['location']);
+        $this->assertStringNotContainsString('evil.example', $evil['location']);
+    }
+
     /** SEO-поля статической страницы: сохраняются и попадают в head. */
     public function testPageSeoFieldsFromAdmin(): void
     {

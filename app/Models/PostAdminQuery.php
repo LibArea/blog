@@ -122,6 +122,14 @@ final class PostAdminQuery
             $posts[] = $row;
         }
 
+        // Пустая страница за пределами выдачи: COUNT(*) OVER () не с чем вернуть.
+        if ($posts === [] && $offset > 0) {
+            $total = (int) Db::run(
+                "SELECT COUNT(*) FROM `posts` p $where",
+                $params
+            )->fetchColumn();
+        }
+
         return [$posts, $total];
     }
 
@@ -219,6 +227,10 @@ final class PostAdminQuery
             }
             unset($row['total']);
             $posts[] = $row;
+        }
+
+        if ($posts === [] && $offset > 0) {
+            $total = self::countTrashed();
         }
 
         return [$posts, $total];

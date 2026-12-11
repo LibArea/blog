@@ -280,10 +280,12 @@ return [
     'admin.install_file_banner_text' => 'Обнаружен public/install.php. Для безопасности удалите его или закройте доступ — иначе кто-то сможет попытаться переустановить блог.',
 
     // ---- Аутентификация ----
-    'auth.login_title' => 'Вход',
+'auth.login_title' => 'Вход',
     'auth.login_submit' => 'Войти',
     'auth.email' => 'Email',
     'auth.password' => 'Пароль',
+    'auth.show_password' => 'Показать пароль',
+    'auth.remember_me' => 'Запомнить меня',
     'auth.forgot' => 'Забыли пароль?',
     'auth.no_account' => 'Нет аккаунта?',
     'auth.have_account' => 'Уже есть аккаунт?',

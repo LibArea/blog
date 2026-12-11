@@ -15,6 +15,26 @@ $sessionCookieName = (string) (ini_get('session.name') ?: 'PHPSESSID');
 $hasSessionCookie = !empty($_COOKIE[$sessionCookieName]) || !empty($_COOKIE['PHPSESSID']);
 $needsSession = $hasSessionCookie || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET';
 
+/*
+ * «Запомнить меня».
+ *
+ * Долгоживущая cookie сессии сама по себе не помогает: сервер хранит данные
+ * сессии в файле и удаляет их по session.gc_maxlifetime (по умолчанию 24 минуты
+ * простоя). Пользователь возвращался через полчаса — cookie на месте, сессии
+ * уже нет, и его выбрасывало на форму входа.
+ *
+ * Флаг mts_remember ставится при входе с галочкой и живёт столько же, сколько
+ * cookie. Пока он есть, поднимаем время жизни сессии до срока cookie — на всех
+ * запросах, а не только на том, где пользователь входил.
+ */
+$rememberLifetime = class_exists(\App\Services\Auth\AuthService::class)
+    ? \App\Services\Auth\AuthService::REMEMBER_SECONDS
+    : 2592000;
+$rememberSession = !empty($_COOKIE['mts_remember']);
+if ($rememberSession) {
+    ini_set('session.gc_maxlifetime', (string) $rememberLifetime);
+}
+
 
 /*
  * This file contains user settings that can be overridden in modules when creating
@@ -112,7 +132,8 @@ return [
     │ secure    — только по HTTPS (включено в production, выключено на localhost)
     */
     'session.options' => [
-        'lifetime' => 0,
+        // С «Запомнить меня» cookie сессии живёт столько же, сколько серверная.
+        'lifetime' => $rememberSession ? $rememberLifetime : 0,
         'httponly' => true,
         'samesite' => 'Lax',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')

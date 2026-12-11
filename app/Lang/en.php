@@ -284,6 +284,8 @@ return [
     'auth.login_submit' => 'Log in',
     'auth.email' => 'Email',
     'auth.password' => 'Password',
+    'auth.show_password' => 'Show password',
+    'auth.remember_me' => 'Remember me',
     'auth.forgot' => 'Forgot your password?',
     'auth.no_account' => 'No account?',
     'auth.have_account' => 'Already have an account?',

@@ -74,8 +74,10 @@
                     <div class="form-text">{{ __('auth.notify_activity_hint') }}</div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="profile_current_password">{{ __('auth.current_password') }}</label>
-                    <input class="form-control" id="profile_current_password" name="current_password" type="password" autocomplete="current-password">
+                    {% include 'auth/parts/password-field.twig' with {
+                        field_id: 'profile_current_password', field_name: 'current_password',
+                        label: __('auth.current_password'), autoid: 'current-password'
+                    } only %}
                     <div class="form-text">{{ __('auth.current_password_hint') }}</div>
                 </div>
                 <button class="btn btn-primary" type="submit">{{ __('auth.save_profile') }}</button>
@@ -89,17 +91,23 @@
             <form method="post" action="/account/password" class="mb-4">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <div class="mb-3">
-                    <label class="form-label" for="password_current">{{ __('auth.current_password') }}</label>
-                    <input class="form-control" id="password_current" name="current_password" type="password" autocomplete="current-password" required>
+                    {% include 'auth/parts/password-field.twig' with {
+                        field_id: 'password_current', field_name: 'current_password',
+                        label: __('auth.current_password'), required: true, autoid: 'current-password'
+                    } only %}
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="password_new">{{ __('auth.reset_password') }}</label>
-                    <input class="form-control" id="password_new" name="password" type="password" autocomplete="new-password" required>
+                    {% include 'auth/parts/password-field.twig' with {
+                        field_id: 'password_new', field_name: 'password',
+                        label: __('auth.reset_password'), required: true, autoid: 'new-password'
+                    } only %}
                     <div class="form-text">{{ __('auth.reset_hint') }}</div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="password_confirm">{{ __('auth.password_confirm') }}</label>
-                    <input class="form-control" id="password_confirm" name="password_confirmation" type="password" autocomplete="new-password" required>
+                    {% include 'auth/parts/password-field.twig' with {
+                        field_id: 'password_confirm', field_name: 'password_confirmation',
+                        label: __('auth.password_confirm'), required: true, autoid: 'new-password'
+                    } only %}
                 </div>
                 <button class="btn btn-primary" type="submit">{{ __('auth.save_password') }}</button>
             </form>

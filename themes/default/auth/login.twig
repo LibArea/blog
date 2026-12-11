@@ -20,7 +20,21 @@
 
                     <div class="mb-3">
                         <label class="form-label" for="password">{{ __('auth.password') }}</label>
-                        <input type="password" id="password" name="password" class="form-control" required>
+                        <div class="input-group">
+                            <input type="password" id="password" name="password" class="form-control" required autocomplete="current-password">
+                            <button type="button" class="btn btn-input" data-password-toggle
+                                    aria-label="{{ __('auth.show_password') }}">
+                                <svg class="pwt-eye" data-state="closed" width="1.1em" height="1.1em" viewBox="0 0 24 24"
+                                     fill="currentColor" aria-hidden="true" focusable="false">
+                                    <path d="M12 5c-5 0-9.4 3.5-11 7 1.6 3.5 6 7 11 7s9.4-3.5 11-7c-1.6-3.5-6-7-11-7zm0 2.5A4.5 4.5 0 0 1 16.5 12 4.5 4.5 0 0 1 12 16.5 4.5 4.5 0 0 1 7.5 12 4.5 4.5 0 0 1 12 7.5zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="remember" name="remember" value="1">
+                        <label class="form-check-label" for="remember">{{ __('auth.remember_me') }}</label>
                     </div>
 
                     {{ captcha_widget('login') }}

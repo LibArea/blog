@@ -7,3 +7,7 @@
     <link rel="stylesheet"
           href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
 {% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/password-toggle.js') }}?v={{ asset_version('js/password-toggle.js') }}"></script>
+{% endblock %}

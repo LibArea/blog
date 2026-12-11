@@ -21,7 +21,7 @@ final class CommentPolicyTest extends TestCase
     /** @return array<string, mixed> */
     private function viewer(int $id, string $role = 'user'): array
     {
-        return ['id' => $id, 'role' => $role, 'username' => 'u' . $id];
+        return ['id' => $id, 'role' => $role, 'username' => 'u' . $id, 'is_active' => 1, 'deleted_at' => null];
     }
 
     public function testGuestCannotEditOrDelete(): void

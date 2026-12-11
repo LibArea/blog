@@ -23,6 +23,19 @@ final class AuthService extends Container
     /** Сессионный маркер: id пользователя, ожидающего второй шаг 2FA. */
     public const SESSION_PENDING_2FA = 'pending_2fa_user_id';
 
+    /** Сессионный маркер: выбрано «Запомнить меня» (долгая жизнь cookie сессии). */
+    public const SESSION_REMEMBER = 'remember_me';
+
+    /** Срок жизни сессионной cookie при «Запомнить меня» (секунды: 30 дней). */
+    public const REMEMBER_SECONDS = 2592000;
+
+    /**
+     * Публичный флаг «сессия долгая». Нужен, чтобы на каждом следующем запросе
+     * поднять session.gc_maxlifetime до того, как PHP стартует сессию
+     * (см. config/main.php): без этого файл сессии удалялся через 24 минуты.
+     */
+    public const REMEMBER_FLAG_COOKIE = 'mts_remember';
+
     /**
      * Текущий пользователь (кэш на запрос) или null.
      *
@@ -119,8 +132,12 @@ final class AuthService extends Container
      *
      * @return array{ok:bool, error?:string, need_2fa?:bool}
      */
-    public function attempt(string $email, string $password): array
+    public function attempt(string $email, string $password, bool $remember = false): array
     {
+        // Запомнить выбор на случай двухшагового входа (2FA): флаг переживает
+        // шаги, т.к. применяется в login().
+        Session::set(self::SESSION_REMEMBER, $remember);
+
         $user = UserQuery::findByEmail($email);
 
         if ($user === null) {
@@ -174,6 +191,15 @@ final class AuthService extends Container
         return in_array($role, $allowed, true);
     }
 
+    /** Роли, для которых 2FA рекомендована (напоминание в профиле). Не блокирует вход.
+     *
+     * @return array<int, string>
+     */
+    public function requiredRoles(): array
+    {
+        return $this->rolesFromSetting('auth.totp_required_roles');
+    }
+
     /** Роли, для которых 2FA активна (из настроек).
      *
      * @return array<int, string>
@@ -181,18 +207,6 @@ final class AuthService extends Container
     public function allowedRoles(): array
     {
         return $this->rolesFromSetting('auth.totp_allowed_roles');
-    }
-
-    /**
-     * Роли, для которых 2FA рекомендована (напоминание в профиле).
-     *
-     * Это не блокировка входа: пользователь сам решает, включать ли 2FA.
-     *
-     * @return array<int, string>
-     */
-    public function requiredRoles(): array
-    {
-        return $this->rolesFromSetting('auth.totp_required_roles');
     }
 
     /**
@@ -296,18 +310,87 @@ final class AuthService extends Container
         Session::set('user_role', User::role($user));
         Session::set('is_banned', UserQuery::isBanned((int) $user['id']));
 
+        // «Запомнить меня»: делаем cookie сессии долгоживущей (переживает
+        // закрытие браузера). Флаг мог быть проставлен первым шагом входа.
+        if (Session::get(self::SESSION_REMEMBER)) {
+            Session::set(self::SESSION_REMEMBER, null);
+            $this->persistSessionCookie(self::REMEMBER_SECONDS);
+        } else {
+            // Галочку сняли — снимаем и прошлый долгий вход, иначе сессия
+            // останется долгой от предыдущего входа с этого браузера.
+            $this->clearRememberFlag();
+        }
+
         self::$loaded = false;
         self::$current = null;
         self::$avatarLoaded = false;
         self::$avatar = null;
     }
 
-    /** Выход: очистить сессию. */
+    /**
+     * Переустановить cookie сессии с заданным сроком жизни (после входа)
+     * и поставить флаг «сессия долгая».
+     */
+    private function persistSessionCookie(int $lifetime): void
+    {
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+
+        $name = (string) session_name();
+        $id = (string) session_id();
+
+        setcookie($name, $id, [
+            'expires' => time() + $lifetime,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+
+        // Значение не секрет: оно лишь разрешает PHP дольше хранить сессию
+        // (см. config/main.php). Отдельная кука нужна потому, что по самой
+        // сессионной куке нельзя отличить «долгую» от «до закрытия браузера».
+        setcookie(self::REMEMBER_FLAG_COOKIE, '1', [
+            'expires' => time() + $lifetime,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    /** Снять флаг долгой сессии, если он остался от прошлого входа. */
+    private function clearRememberFlag(): void
+    {
+        if (!isset($_COOKIE[self::REMEMBER_FLAG_COOKIE])) {
+            return;
+        }
+
+        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+
+        setcookie(self::REMEMBER_FLAG_COOKIE, '', [
+            'expires' => time() - 3600,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+
+        unset($_COOKIE[self::REMEMBER_FLAG_COOKIE]);
+    }
+
+    /** Выход: очистить сессию и снять флаг долгого входа. */
     public function logout(): void
     {
+        $this->clearRememberFlag();
         Session::clear();
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
+            $this->persistSessionCookie(0);
         }
 
         self::$loaded = false;

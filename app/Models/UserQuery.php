@@ -115,9 +115,12 @@ final class UserQuery extends Model
     }
 
     /**
-     * Список пользователей для админки вместе с общим числом под фильтром —
-     * одним запросом. total берётся из того же результата (COUNT(*) OVER ()),
-     * поэтому список и счётчик не могут разойтись.
+     * Список пользователей для админки вместе с общим числом под фильтром.
+     *
+     * total берётся из того же результата (COUNT(*) OVER ()). Счётчики постов
+     * и «одна и та же сессия» считаются отдельными запросами только для
+     * пользователей текущей страницы — агрегаты по всей таблице на каждый
+     * показ списка были заметно дороже.
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
@@ -132,8 +135,6 @@ final class UserQuery extends Model
                     lb.`reason` AS `ban_reason`,
                     lb.`expires_at` AS `ban_expires_at`,
                     CASE WHEN lb.`id` IS NOT NULL THEN 1 ELSE 0 END AS `ban_active`,
-                    COALESCE(pc.`cnt`, 0) AS `posts_count`,
-                    COALESCE(ipc.`cnt`, 0) AS `ip_user_count`,
                     COUNT(*) OVER () AS `total`
              FROM `" . self::TABLE . "` u
              LEFT JOIN (
@@ -147,18 +148,6 @@ final class UserQuery extends Model
                      GROUP BY `user_id`
                  ) b2 ON b2.`user_id` = b1.`user_id` AND b2.`mid` = b1.`id`
              ) lb ON lb.`user_id` = u.`id`
-             LEFT JOIN (
-                 SELECT `author_id`, COUNT(*) AS `cnt`
-                 FROM `posts`
-                 WHERE `deleted_at` IS NULL
-                 GROUP BY `author_id`
-             ) pc ON pc.`author_id` = u.`id`
-             LEFT JOIN (
-                 SELECT `last_login_ip`, COUNT(*) AS `cnt`
-                 FROM `" . self::TABLE . "`
-                 WHERE `last_login_ip` IS NOT NULL AND `last_login_ip` <> '' AND `deleted_at` IS NULL
-                 GROUP BY `last_login_ip`
-             ) ipc ON ipc.`last_login_ip` = u.`last_login_ip`
              $where
              ORDER BY u.`id` ASC
              LIMIT ? OFFSET ?",
@@ -175,7 +164,73 @@ final class UserQuery extends Model
             $users[] = $row;
         }
 
-        return [$users, $total];
+        if ($users === []) {
+            // Пустая страница за пределами выдачи: COUNT(*) OVER () вернуть нечего.
+            if ($offset > 0) {
+                $total = (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "` u $where", $params)->fetchColumn();
+            }
+
+            return [[], $total];
+        }
+
+        return [self::withActivityCounters($users), $total];
+    }
+
+    /**
+     * Досчитывает посты и число аккаунтов с того же IP — только для показанных
+     * пользователей.
+     *
+     * @param array<int, array<string, mixed>> $users
+     * @return array<int, array<string, mixed>>
+     */
+    private static function withActivityCounters(array $users): array
+    {
+        $ids = array_map(static fn (array $u): int => (int) $u['id'], $users);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+        $postRows = Db::run(
+            "SELECT `author_id`, COUNT(*) AS `cnt`
+             FROM `posts`
+             WHERE `deleted_at` IS NULL AND `author_id` IN ($placeholders)
+             GROUP BY `author_id`",
+            $ids
+        )->fetchAll();
+
+        $postsByAuthor = [];
+        foreach ((array) $postRows as $row) {
+            $postsByAuthor[(int) $row['author_id']] = (int) $row['cnt'];
+        }
+
+        $ips = [];
+        foreach ($users as $user) {
+            $ip = (string) ($user['last_login_ip'] ?? '');
+            if ($ip !== '') {
+                $ips[$ip] = $ip;
+            }
+        }
+
+        $usersByIp = [];
+        if ($ips !== []) {
+            $ipPlaceholders = implode(',', array_fill(0, count($ips), '?'));
+            $ipRows = Db::run(
+                "SELECT `last_login_ip`, COUNT(*) AS `cnt`
+                 FROM `" . self::TABLE . "`
+                 WHERE `deleted_at` IS NULL AND `last_login_ip` IN ($ipPlaceholders)
+                 GROUP BY `last_login_ip`",
+                array_values($ips)
+            )->fetchAll();
+
+            foreach ((array) $ipRows as $row) {
+                $usersByIp[(string) $row['last_login_ip']] = (int) $row['cnt'];
+            }
+        }
+
+        foreach ($users as $index => $user) {
+            $users[$index]['posts_count'] = $postsByAuthor[(int) $user['id']] ?? 0;
+            $users[$index]['ip_user_count'] = $usersByIp[(string) ($user['last_login_ip'] ?? '')] ?? 0;
+        }
+
+        return $users;
     }
 
     /** Сколько пользователей забанено сейчас (для бейджа в меню). */

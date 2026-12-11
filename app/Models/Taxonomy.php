@@ -119,6 +119,21 @@ final class Taxonomy extends Model
             $posts[] = $row;
         }
 
+        // Страница за пределами выдачи: COUNT(*) OVER () вернуть нечего,
+        // считаем общее число отдельно, иначе пагинация схлопывается в одну страницу.
+        if ($posts === [] && $offset > 0) {
+            $total = (int) Db::run(
+                "SELECT COUNT(*) FROM `posts` p
+                 JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+                 JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+                 WHERE t.`taxonomy` = ? AND t.`slug` = ?
+                   AND p.`type` = 'post' AND p.`status` = 'published'
+                   AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                   AND p.`deleted_at` IS NULL",
+                [$taxonomy, $slug]
+            )->fetchColumn();
+        }
+
         return [$posts, $total];
     }
 

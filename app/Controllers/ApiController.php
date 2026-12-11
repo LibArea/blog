@@ -30,6 +30,12 @@ final class ApiController extends Controller
     /** Максимум записей на страницу (защита от «дай мне всё»). */
     private const MAX_LIMIT = 50;
 
+    /**
+     * Потолок номера страницы: ограничивает OFFSET, иначе `?page=100000000`
+     * заставляет MySQL перебирать миллионы строк.
+     */
+    private const MAX_PAGE = 1000;
+
     /** Лимит запросов с одного IP за окно. */
     private const RATE_LIMIT = 60;
     private const RATE_WINDOW = 60;
@@ -42,7 +48,7 @@ final class ApiController extends Controller
             return $this->error(429, 'Too many requests');
         }
 
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = min(self::MAX_PAGE, max(1, $this->request()->get('page')?->asPositiveInt() ?? 1));
         $limit = max(1, min(self::MAX_LIMIT, $this->request()->get('limit')?->asPositiveInt() ?? 20));
         $offset = ($page - 1) * $limit;
 
@@ -207,7 +213,11 @@ final class ApiController extends Controller
         BinaryResponse::send(
             (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'application/json; charset=utf-8',
-            ['Cache-Control' => 'no-store']
+            [
+                'Cache-Control' => 'no-store',
+                // Сырой JSON в выдаче не нужен: канонический адрес — HTML-страница.
+                'X-Robots-Tag' => 'noindex',
+            ]
         );
     }
 
@@ -219,7 +229,10 @@ final class ApiController extends Controller
         BinaryResponse::send(
             (string) json_encode(['error' => $message], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'application/json; charset=utf-8',
-            ['Cache-Control' => 'no-store']
+            [
+                'Cache-Control' => 'no-store',
+                'X-Robots-Tag' => 'noindex',
+            ]
         );
     }
 }

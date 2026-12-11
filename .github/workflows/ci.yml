@@ -46,7 +46,10 @@ jobs:
       - name: Composer
         run: composer install --no-interaction --prefer-dist --no-progress
 
-      - name: PHPStan (level 6)
+      - name: Security audit
+        run: composer audit --no-dev --format=plain
+
+      - name: PHPStan
         run: php vendor/bin/phpstan analyse -c phpstan.neon --no-progress
 
       - name: Lang scan

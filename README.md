@@ -505,7 +505,7 @@ Bulk publishing fills in `published_at` when it was empty.
 
 ## Users
 
-`/admin/users`: search by name, email and exact IP, role changes (`user` / `moderator` / `admin`),
+`/admin/users`: search by name, email and exact IP, role changes (`user` / `moderator` / `editor` / `admin`),
 ban with duration and reason, unban, and soft deletion (the account is hidden and sign-in is blocked).
 A banned user cannot sign in, and a failed attempt does not reveal whether the account is banned.
 Operator mistakes are guarded against: you cannot ban or delete yourself, nor remove the role from

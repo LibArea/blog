@@ -33,11 +33,14 @@ if (PHP_SAPI !== 'cli') {
 
 $check = false;
 $verbose = false;
+$asJson = false;
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--check') {
         $check = true;
     } elseif ($arg === '--verbose') {
         $verbose = true;
+    } elseif ($arg === '--json') {
+        $asJson = true;
     }
 }
 
@@ -49,13 +52,18 @@ foreach (array_slice($argv, 1) as $arg) {
 function collectUsedKeys(string $root): array
 {
     $used = [];
+    $prefixes = [];
 
     foreach (allFiles($root . '/themes') as $file) {
         if (substr($file, -5) !== '.twig') {
             continue;
         }
-        foreach (extractTwigKeys((string) file_get_contents($file)) as $key) {
+        $contents = (string) file_get_contents($file);
+        foreach (extractTwigKeys($contents) as $key) {
             $used[$key][] = shortPath($root, $file);
+        }
+        foreach (extractConcatPrefixesTwig($contents) as $prefix) {
+            $prefixes[$prefix][] = shortPath($root, $file);
         }
     }
 
@@ -63,14 +71,19 @@ function collectUsedKeys(string $root): array
         if (substr($file, -4) !== '.php' || str_contains(str_replace('\\', '/', $file), '/Lang/')) {
             continue;
         }
-        foreach (extractPhpKeys((string) file_get_contents($file)) as $key) {
+        $contents = (string) file_get_contents($file);
+        foreach (extractPhpKeys($contents) as $key) {
             $used[$key][] = shortPath($root, $file);
+        }
+        foreach (extractConcatPrefixesPhp($contents) as $prefix) {
+            $prefixes[$prefix][] = shortPath($root, $file);
         }
     }
 
     ksort($used);
+    ksort($prefixes);
 
-    return $used;
+    return ['keys' => $used, 'prefixes' => $prefixes];
 }
 
 /** Все файлы в каталоге рекурсивно. */
@@ -105,11 +118,12 @@ function allFiles(string $dir): array
  */
 function extractTwigKeys(string $contents): array
 {
-    $strip = '/\b(?:do_action|apply_filters|theme_asset|plugin_asset|asset)\s*\([^)]*\)/i';
-    $contents = (string) preg_replace($strip, '', $contents);
-
     $keys = [];
-    $pattern = '/\b(?:__|t|n)\s*\(\s*[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]\s*(?![~})])/i';
+    // \b перед функцией, чтобы не матчить окончания слов (captcha_widget('comment')).
+    // Пути вроде asset('js/x.js') не проходят [a-z][a-zA-Z0-9_.]* из-за слэша,
+    // поэтому отдельный вырез asset()/do_action() не нужен и только ломался на
+    // вложенных скобках.
+    $pattern = '/\b(?:__|t|n)\s*\(\s*[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]/i';
     if (preg_match_all($pattern, $contents, $m)) {
         $keys = $m[1];
     }
@@ -118,23 +132,57 @@ function extractTwigKeys(string $contents): array
 }
 
 /**
- * Ключи из PHP: t('a.b'), ->t('a.b'), TranslatorService::instance()->t('a.b').
+ * Ключи из PHP: t('a.b'), ->t('a.b'), TranslatorService::instance()->t('a.b'),
+ * ($this->t)('a.b').
  *
- * Ключ-префикс конкатенации t('status.check_' . $key) отсекается негативным
- * просмотром (после закрывающей кавычки идёт « . »).
+ * Ключ-префикс конкатенации t('status.check_' . $key) распознаётся позже,
+ * в обработке результата (префиксы конкатенации), поэтому здесь регекс
+ * собирает все строковые литералы после вызова перевода.
  *
  * @return list<string>
  */
 function extractPhpKeys(string $contents): array
 {
     $keys = [];
+
+    // Обычные вызовы: ->t('..'), t('..'), TranslatorService::instance()->t('..').
     $pattern = '/(?:\b\-\>t|\bt|TranslatorService::instance\(\)->t)\s*\(\s*'
-        . '[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]\s*(?!\.)/i';
+        . '[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]/i';
     if (preg_match_all($pattern, $contents, $m)) {
-        $keys = $m[1];
+        $keys = array_merge($keys, $m[1]);
+    }
+
+    // ($this->t)('..') — вызов через скобки от выражения, PHP-паттерн.
+    $paren = '/\(\s*\$this->t\s*\)\s*\(\s*[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]/i';
+    if (preg_match_all($paren, $contents, $m)) {
+        $keys = array_merge($keys, $m[1]);
     }
 
     return array_values(array_unique($keys));
+}
+
+/** Префиксы конкатенации из PHP: 'status.check_' . $key. */
+function extractConcatPrefixesPhp(string $contents): array
+{
+    $prefixes = [];
+    $pattern = '/[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]\s*\.\s*\$[a-zA-Z_]/i';
+    if (preg_match_all($pattern, $contents, $m)) {
+        $prefixes = $m[1];
+    }
+
+    return array_values(array_unique($prefixes));
+}
+
+/** Префиксы конкатенации из Twig: 'role.' ~ role. */
+function extractConcatPrefixesTwig(string $contents): array
+{
+    $prefixes = [];
+    $pattern = '/[\'"]([a-z][a-zA-Z0-9_.]*)[\'"]\s*~\s*[a-zA-Z_]/i';
+    if (preg_match_all($pattern, $contents, $m)) {
+        $prefixes = $m[1];
+    }
+
+    return array_values(array_unique($prefixes));
 }
 
 /** Относительный путь от корня (для вывода). */
@@ -178,15 +226,13 @@ function isDynamicBasePresent(array $ru, array $en, string $prefix): bool
     return false;
 }
 
-// Динамические префиксы ключей, собираемых конкатенацией ('status.check_' . $key).
-// Статически их «полный ключ» не вычислить — проверяем, что для префикса
-// есть хотя бы один полный ключ в словаре (значит, база переведена).
-$dynamicPrefixes = [
-    'post.mention_', 'reaction.kind_',
-    'role.', 'status.check_',
-];
+// Собрать ключи и префиксы конкатенации. Префиксы ('status.check_' . $key,
+// 'role.' ~ role) определяются автоматически по факту конкатенации — без
+// хардкода, чтобы новый префикс не терялся.
+$usedData = collectUsedKeys($root);
+$used = $usedData['keys'];
+$concatPrefixes = $usedData['prefixes'];
 
-$used = collectUsedKeys($root);
 $ru = loadLang($root, 'ru');
 $en = loadLang($root, 'en');
 
@@ -195,12 +241,18 @@ $missingDefined = [];
 $dynamicOK = [];
 $dynamicBroken = [];
 foreach ($used as $key => $files) {
-    // Префиксы конкатенации.
+    // Хардкода нет: префикс — это найденная конкатенация ('...' . $var / '...' ~ var).
     $isDynamic = null;
-    foreach ($dynamicPrefixes as $prefix) {
-        if (str_starts_with($key, $prefix)) {
-            $isDynamic = $prefix;
-            break;
+    if (isset($concatPrefixes[$key])) {
+        // Сам ключ является префиксом конкатенации: __('role.' ~ role) даёт
+        // префикс 'role.', который и есть «ключ» здесь.
+        $isDynamic = $key;
+    } else {
+        foreach (array_keys($concatPrefixes) as $prefix) {
+            if (str_starts_with($key, $prefix)) {
+                $isDynamic = $prefix;
+                break;
+            }
         }
     }
 
@@ -235,6 +287,28 @@ $onlyInRu = array_values(array_diff($ruKeys, $enKeys));
 
 $hasProblems = $missingDefined !== [] || $onlyInEn !== [] || $onlyInRu !== [] || $dynamicBroken !== [];
 
+// Машиночитаемый вывод для CI/-сторонних потребителей.
+if ($asJson) {
+    $payload = [
+        'ok' => !$hasProblems,
+        'used_keys' => count($used),
+        'ru' => count($ru),
+        'en' => count($en),
+        'missing' => array_keys($missingDefined),
+        'dynamic_ok' => array_keys($dynamicOK),
+        'dynamic_broken' => array_keys($dynamicBroken),
+        'only_en' => $onlyInEn,
+        'only_ru' => $onlyInRu,
+    ];
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+
+    if ($check && $hasProblems) {
+        exit(1);
+    }
+
+    exit(0);
+}
+
 $line = str_repeat('-', 60);
 
 echo $line . "\n";
@@ -266,6 +340,11 @@ if ($dynamicBroken !== []) {
     echo "\n[!] Динамические префиксы БЕЗ переведённой базы (нет ни одного полного ключа в словаре):\n";
     foreach ($dynamicBroken as $key => $files) {
         echo "  - $key\n";
+        if ($verbose) {
+            foreach (array_slice($files, 0, 5) as $f) {
+                echo "      в " . $f . "\n";
+            }
+        }
     }
 }
 

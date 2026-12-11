@@ -24,12 +24,16 @@
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label" for="password">{{ __('auth.password') }}</label>
-                            <input type="password" id="password" name="password" class="form-control" required minlength="8">
+                            {% include 'auth/parts/password-field.twig' with {
+                                field_id: 'password', field_name: 'password', label: __('auth.password'),
+                                required: true, autoid: 'new-password', attrs: 'minlength="8"'
+                            } only %}
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label" for="password_confirmation">{{ __('auth.password_confirm') }}</label>
-                            <input type="password" id="password_confirmation" name="password_confirmation" class="form-control" required>
+                            {% include 'auth/parts/password-field.twig' with {
+                                field_id: 'password_confirmation', field_name: 'password_confirmation',
+                                label: __('auth.password_confirm'), required: true, autoid: 'new-password'
+                            } only %}
                         </div>
                     </div>
 

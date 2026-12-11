@@ -35,7 +35,6 @@ declare(strict_types=1);
  *   plugin.manage      — плагины
  *   audit.view         — журнал действий
  *   import.run         — импорт
- *   export.run         — экспорт
  */
 
 return [
@@ -74,7 +73,6 @@ return [
         'system.manage',
         'audit.view',
         'import.run',
-        'export.run',
     ],
 
 ];

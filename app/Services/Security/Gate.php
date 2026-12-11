@@ -69,13 +69,20 @@ final class Gate
      */
     private static function compute(int $userId, string $cap, ?array $user): bool
     {
-        // Роль не передана — берём из базы, учитывая активность и бан.
+        // Роль не передана — берём из базы.
         if ($user === null) {
             $row = UserQuery::findById($userId);
-            if ($row === null || !User::isActive($row)) {
+            if ($row === null) {
                 return false;
             }
             $user = $row;
+        }
+
+        // Неактивный аккаунт прав не имеет, даже если массив пользователя
+        // передали готовым: иначе заблокированный редактор сохранял бы доступ
+        // в обход проверки активности.
+        if (!User::isActive($user)) {
+            return false;
         }
 
         $role = User::role($user);

@@ -105,6 +105,7 @@ final class AuthController extends Controller
 
         $email = trim((string) $this->request()->post('email')->asString());
         $password = (string) $this->request()->post('password')->asString();
+        $remember = (string) $this->request()->post('remember')->asString() === '1';
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->backWithError('email', $this->t('error.invalid_email'), '/login');
@@ -120,7 +121,7 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('auth.too_many_login'), '/login');
         }
 
-        $result = $this->service()->attempt($email, $password);
+        $result = $this->service()->attempt($email, $password, $remember);
 
         if (!empty($result['need_2fa'])) {
             Throttle::clear($throttleKey);

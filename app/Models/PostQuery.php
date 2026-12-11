@@ -34,6 +34,22 @@ final class PostQuery
     }
 
     /**
+     * Общее число записей по условию — для пустой страницы за пределами выдачи.
+     *
+     * `COUNT(*) OVER ()` живёт в строках результата, поэтому на странице без
+     * строк total взять неоткуда: без досчёта пагинация показывала «1 страница».
+     *
+     * @param array<int, int|string> $params
+     */
+    private static function countPage(string $where, array $params = []): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `posts` p WHERE " . $where,
+            $params
+        )->fetchColumn();
+    }
+
+    /**
      * Лента опубликованных записей вместе с общим числом — одним запросом.
      *
      * Список и total берутся из одного результата (`COUNT(*) OVER ()`),
@@ -63,6 +79,10 @@ final class PostQuery
             }
             unset($row['total']);
             $posts[] = $row;
+        }
+
+        if ($posts === [] && $offset > 0) {
+            $total = self::countPage(self::PUBLIC_WHERE);
         }
 
         return [$posts, $total];
@@ -95,6 +115,10 @@ final class PostQuery
             }
             unset($row['total']);
             $posts[] = $row;
+        }
+
+        if ($posts === [] && $offset > 0) {
+            $total = self::countPage(self::PUBLIC_WHERE . " AND p.`author_id` = ?", [$authorId]);
         }
 
         return [$posts, $total];
@@ -196,27 +220,26 @@ final class PostQuery
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
 
+        $where = self::PUBLIC_WHERE;
+        $params = [];
+
         if (self::useFulltext($query)) {
-            $rows = Db::run(
-                $select . "
-                 WHERE " . self::PUBLIC_WHERE . "
-                   AND MATCH(p.`search_text`) AGAINST (?)
-                 ORDER BY p.`published_at` DESC
-                 LIMIT ? OFFSET ?",
-                [$query, $limit, $offset]
-            )->fetchAll();
+            $where .= " AND MATCH(p.`search_text`) AGAINST (?)";
+            $params[] = $query;
         } else {
             $like = '%' . self::escapeLike($query) . '%';
-
-            $rows = Db::run(
-                $select . "
-                 WHERE " . self::PUBLIC_WHERE . "
-                   AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')
-                 ORDER BY p.`published_at` DESC
-                 LIMIT ? OFFSET ?",
-                [$like, $like, $limit, $offset]
-            )->fetchAll();
+            $where .= " AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')";
+            $params[] = $like;
+            $params[] = $like;
         }
+
+        $rows = Db::run(
+            $select . "
+             WHERE " . $where . "
+             ORDER BY p.`published_at` DESC
+             LIMIT ? OFFSET ?",
+            [...$params, $limit, $offset]
+        )->fetchAll();
 
         $total = 0;
         $posts = [];
@@ -226,6 +249,10 @@ final class PostQuery
             }
             unset($row['total']);
             $posts[] = $row;
+        }
+
+        if ($posts === [] && $offset > 0) {
+            $total = self::countPage($where, $params);
         }
 
         return [$posts, $total];
