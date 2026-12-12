@@ -21,13 +21,12 @@ declare(strict_types=1);
  * Список возможностей (добавляйте по мере появления точек расширения):
  *   comment.moderate   — модерация и правка комментариев
  *   comment.view_deleted — просмотр корзины удалённых комментариев
- *   post.edit          — управление постами (создание, правка, публикация)
+ *   content.edit       — контент любого типа: создание, правка, публикация
  *   media.manage       — медиатека (загрузка, удаление, alt)
  *   taxonomy.manage    — категории и теги
  *   user.manage        — пользователи (роли, баны, удаление)
  *   settings.manage    — настройки сайта
  *   system.manage      — статус, бэкапы, чистка кэша, обслуживание
- *   page.manage        — статические страницы
  *   menu.manage        — меню сайта
  *   webmention.moderate — модерация webmention
  *   message.manage     — обращения из формы контакта
@@ -49,20 +48,18 @@ return [
 
     'editor' => [
         'comment.moderate',
-        'post.edit',
+        'content.edit',
         'media.manage',
         'taxonomy.manage',
-        'page.manage',
         'menu.manage',
     ],
 
     'admin' => [
         'comment.moderate',
         'comment.view_deleted',
-        'post.edit',
+        'content.edit',
         'media.manage',
         'taxonomy.manage',
-        'page.manage',
         'menu.manage',
         'webmention.moderate',
         'message.manage',

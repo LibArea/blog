@@ -58,6 +58,7 @@ final class Settings extends Model
         'captcha.on_login' => '0',
         'captcha.on_comment' => '0',
         'captcha.on_contact' => '0',
+        'captcha.on_questions' => '0',
         'mail.transport' => 'none',
         'mail.host' => '',
         'mail.port' => '587',
@@ -86,6 +87,8 @@ final class Settings extends Model
         'webmention.mastodon_url' => '',
         'auth.totp_required_roles' => 'admin',
         'auth.totp_allowed_roles' => 'admin',
+        'questions.enabled' => '0',
+        'questions.public' => '0',
     ];
 
     /** @var array<string, string>|null */

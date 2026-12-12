@@ -1,8 +1,37 @@
-﻿{% extends 'layout.twig' %}
+{% extends 'blog/record.twig' %}
 
+{% set record = post %}
 {% set emojis = {'like': '👍', 'heart': '❤️', 'fire': '🔥', 'laugh': '😂', 'wow': '😮', 'sad': '😢'} %}
 
-{% macro comment(c, can_reply, reactions, emojis, level) %}
+{% block record_meta %}
+    <div class="h-post-meta">
+        {% if record.published_at %}<time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>{% endif %}
+        {% if record.category_name is defined and record.category_name %} · <a href="/category/{{ record.category_slug|e('html') }}" class="h-meta-cat{% if record.category_color %} h-cat-{{ record.category_color }}{% endif %}">{{ record.category_name|lower|e('html') }}</a>{% endif %}
+        {% if record.author_name is defined and record.author_name %} · <a href="/author/{{ record.author_name|e('html') }}" class="h-user">{{ record.author_name|e('html') }}</a>{% endif %}
+        {% if record.reading is defined %} <span> · {{ __('post.reading_min', {count: record.reading}) }}</span>{% endif %}
+    </div>
+{% endblock %}
+
+{% block record_after %}
+    {% if reaction_kinds is defined %}
+        {% include 'blog/parts/reactions.twig' with {
+            'reactions_type': 'post',
+            'reactions_id': record.id,
+            'reactions_counts': reaction_counts|default({}),
+            'reactions_actor': reaction_actor|default(null),
+            'reactions_kinds': reaction_kinds,
+            'reactions_enabled': reactions_enabled|default(false)
+        } only %}
+    {% endif %}
+
+    {% if tags is defined and tags %}
+        <div class="h-tags">
+            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block record_after_article %}{% macro comment(c, can_reply, reactions, emojis, level) %}
 {% set level = level|default(1) %}
 <li class="h-comment" id="comment-{{ c.id }}">
     <div class="h-comment-head">
@@ -46,78 +75,6 @@
     {% endif %}
 </li>
 {% endmacro %}
-
-{% block content %}
-<article class="h-article">
-    <a href="/" class="h-back">{{ __('post.back_to_all') }}</a>
-
-    {% if preview_mode is defined and preview_mode %}
-        <div class="h-preview-note">{{ __('post.preview_banner') }}</div>
-    {% endif %}
-
-    <h1 class="h-title">{{ post_title|default(post.title)|e('html') }}</h1>
-
-{% if auth.can('post.edit') %}
-    <div class="h-post-actions">
-        <a class="h-post-edit" href="/admin/posts/{{ post.id }}/edit" title="{{ __('admin.post_edit_title') }}">
-            {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
-        </a>
-    </div>
-{% endif %}
-
-    <div class="h-post-meta">
-        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-        {% if post.category_name %} · <a href="/category/{{ post.category_slug|e('html') }}" class="h-meta-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}">{{ post.category_name|lower|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · <a href="/author/{{ post.author_name|e('html') }}" class="h-user">{{ post.author_name|e('html') }}</a>{% endif %}
-        <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
-    </div>
-
-    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
-        {% set coverSize = image_size(post.cover_path, 1024) %}<img class="h-cover"
-             src="{{ image_path(post.cover_path, 1024) }}"
-             {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 800px) 100vw, 720px"{% endif %}
-             {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
-             alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
-    {% endif %}
-
-    {% if post.excerpt %}
-        <p class="h-lead">{{ post.excerpt|e('html') }}</p>
-    {% endif %}
-
-    {% if toc is defined and toc|length >= 3 %}
-        <nav class="h-toc" aria-label="{{ __('post.toc') }}">
-            <div class="h-toc-title">{{ __('post.toc') }}</div>
-            <ol>
-                {% for item in toc %}
-                    <li class="h-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
-                {% endfor %}
-            </ol>
-        </nav>
-    {% endif %}
-
-    {{ do_action('post.content.before', post is defined ? post : null) }}
-    <div class="h-content">{{ content_html|raw }}</div>
-    {{ do_action('post.content.after', post is defined ? post : null) }}
-
-    {% if reaction_kinds is defined %}
-        {% include 'blog/parts/reactions.twig' with {
-            'reactions_type': 'post',
-            'reactions_id': post.id,
-            'reactions_counts': reaction_counts|default({}),
-            'reactions_actor': reaction_actor|default(null),
-            'reactions_kinds': reaction_kinds,
-            'reactions_enabled': reactions_enabled|default(false)
-        } only %}
-    {% endif %}
-
-    {% if tags %}
-        <div class="h-tags">
-            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
-        </div>
-    {% endif %}
-</article>
-
-
 
 {% if not (preview_mode is defined and preview_mode) %}
 <section id="comments" class="h-comments">
@@ -208,7 +165,7 @@
             {% for item in related %}
                 <li class="h-related-item{{ item.cover_image ? '' : ' h-related-item--text' }}">
                     <div class="h-related-body">
-                        <a class="h-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
+                        <a class="h-related-link" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
                         {% if item.card_excerpt %}<p class="h-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
                         <span class="h-related-meta">
                             {% if item.published_at %}{{ date_relative(item.published_at) }}{% endif %}
@@ -216,7 +173,7 @@
                         </span>
                     </div>
                     {% if item.cover_image %}
-                        <a class="h-related-thumb" href="/{{ item.slug }}" tabindex="-1" aria-hidden="true">
+                        <a class="h-related-thumb" href="{{ item.url|e('html') }}" tabindex="-1" aria-hidden="true">
                             {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
                         </a>
                     {% endif %}

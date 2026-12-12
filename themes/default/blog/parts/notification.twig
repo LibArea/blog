@@ -13,6 +13,8 @@
         {{ __('notify.pending_webmentions', {count: d.count|default(1)}) }}
     {%- elseif n.type == 'webmention.received' -%}
         {{ __('notify.webmention', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
+    {%- elseif n.type == 'question.pending' -%}
+        {{ __('notify.question_pending', {count: d.count|default(1)}) }}
     {%- elseif n.type == 'contact.message' -%}
         {{ __('notify.contact_message', {name: d.name|default(__('notify.someone'))}) }}
     {%- elseif n.type == 'system.backup_failed' -%}

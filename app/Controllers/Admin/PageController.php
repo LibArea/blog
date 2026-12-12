@@ -36,10 +36,13 @@ final class PageController extends Controller
     /** Список публичных страниц. */
     public function pagesList(): string
     {
+        // Тот же список контента, что у постов и вопросов: тип — параметр.
+        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0);
+
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
             'active' => 'pages',
-            'pages' => PostAdminQuery::pages(),
+            'pages' => $pages,
             'csrf' => Csrf::token(),
         ]);
     }

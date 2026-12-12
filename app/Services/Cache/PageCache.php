@@ -107,8 +107,15 @@ final class PageCache
         // Хост в ключе: canonical/og/ссылки строятся от HTTP_HOST, поэтому
         // ответ, сгенерированный для чужого Host, не должен отдаваться другим.
         $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        // Тема в ключе: после смены оформления старый HTML не должен отдаваться до TTL.
+        $theme = '';
+        try {
+            $theme = \App\Bootstrap\BaseContainer::instance()->themes()->active();
+        } catch (\Throwable) {
+            // Вне запроса (юнит-тесты) контейнера нет — ключ остаётся прежним.
+        }
 
-        return sha1($locale . '|' . $host . '|' . $uri);
+        return sha1($locale . '|' . $host . '|' . $theme . '|' . $uri);
     }
 
     /**

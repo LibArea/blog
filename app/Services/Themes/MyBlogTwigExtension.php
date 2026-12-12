@@ -206,10 +206,16 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 return $url;
             }),
             // Пункты меню административной панели из манифестов активных плагинов.
+            // Показываем только те, на которые у роли есть право.
             new TwigFunction('plugin_admin_menu', static function (): array {
                 $path = parse_url(\App\Services\Http\Url::current(), PHP_URL_PATH);
+                $auth = self::authService();
+                $menu = BaseContainer::instance()->plugins()->adminMenu(is_string($path) ? $path : '/');
 
-                return BaseContainer::instance()->plugins()->adminMenu(is_string($path) ? $path : '/');
+                return array_values(array_filter(
+                    $menu,
+                    static fn (array $item): bool => $auth->can($item['capability'])
+                ));
             }),
             // Метаданные записи из таблицы post_meta: post_meta(post.id, 'key', default).
             new TwigFunction('post_meta', static function (int $postId, string $key, mixed $default = null): mixed {
@@ -295,6 +301,15 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('pending_comments_count', static function (): int {
                 try {
                     return \App\Models\Comment::countPending();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            }),
+            new TwigFunction('pending_questions_count', static function (): int {
+                try {
+                    return (int) \App\Models\Db::run(
+                        "SELECT COUNT(*) FROM `posts` WHERE `type` = 'question' AND `status` = 'pending' AND `deleted_at` IS NULL"
+                    )->fetchColumn();
                 } catch (\Throwable) {
                     return 0;
                 }

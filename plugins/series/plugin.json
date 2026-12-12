@@ -1,0 +1,34 @@
+{
+    "name": "Серия статей",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Объединяет записи в цикл: блок «часть 3 из 7» с навигацией, шорткод [series] и страница серии /series/{slug}. Поля серии — в форме записи.",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\Series\\Plugin",
+    "routes": {"file": "routes.php", "prefix": "/series"},
+    "settings": {
+        "fields": {
+            "heading": {
+                "type": "string",
+                "label": "Заголовок блока",
+                "default": "Серия"
+            },
+            "part": {
+                "type": "string",
+                "label": "Подпись части",
+                "default": "Часть {order} из {total}",
+                "help": "{order} — номер части, {total} — сколько всего частей."
+            },
+            "prev": {
+                "type": "string",
+                "label": "Ссылка «назад»",
+                "default": "Предыдущая часть"
+            },
+            "next": {
+                "type": "string",
+                "label": "Ссылка «вперёд»",
+                "default": "Следующая часть"
+            }
+        }
+    }
+}

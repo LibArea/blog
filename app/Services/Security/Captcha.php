@@ -10,7 +10,7 @@ use App\Models\Settings;
  * Капча: Google reCAPTCHA v2 и Яндекс SmartCaptcha.
  *
  * Настройки: captcha.provider (none|recaptcha|smartcaptcha), ключи сайта и секрета,
- * а также флаги captcha.on_register / captcha.on_login / captcha.on_comment / captcha.on_contact.
+ * а также флаги captcha.on_register / captcha.on_login / captcha.on_comment / captcha.on_questions / captcha.on_contact.
  */
 final class Captcha
 {
@@ -62,6 +62,7 @@ final class Captcha
             'login' => Settings::flag('captcha.on_login'),
             'comment' => Settings::flag('captcha.on_comment'),
             'contact' => Settings::flag('captcha.on_contact'),
+            'questions' => Settings::flag('captcha.on_questions'),
             default => false,
         };
     }

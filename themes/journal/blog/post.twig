@@ -1,112 +1,64 @@
-{% extends 'layout.twig' %}
+{% extends 'blog/record.twig' %}
 
-{% block content %}
-<a href="/" class="m-back">{{ __('post.back_to_all') }}</a>
+{% set record = post %}
 
-{% if preview_mode is defined and preview_mode %}
-    <div class="m-preview-note">{{ __('post.preview_banner') }}</div>
-{% endif %}
-
-<h1 class="j-post-title">{{ post_title|default(post.title)|e('html') }}</h1>
-
-{% if auth.can('post.edit') %}
-    <div class="j-post-actions">
-        <a class="j-post-edit" href="/admin/posts/{{ post.id }}/edit" title="{{ __('admin.post_edit_title') }}">
-            {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
-        </a>
+{% block record_meta %}
+    <div class="j-card-meta j-post-meta">
+        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
+        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
+        {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
+        {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
     </div>
-{% endif %}
-
-<div class="j-card-meta j-post-meta">
-    {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-    {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
-    {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
-    {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
-</div>
-
-{% if post.cover_path and setting('design.show_cover', '1') == '1' %}
-    {% set coverSize = image_size(post.cover_path, 1024) %}<img class="j-cover"
-         src="{{ image_path(post.cover_path, 1024) }}"
-         {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 900px) 100vw, 760px"{% endif %}
-         {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
-         alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
-{% endif %}
-
-{% if post.excerpt %}
-    <p class="j-lead-excerpt">{{ post.excerpt|e('html') }}</p>
-{% endif %}
-
-{% if toc is defined and toc|length >= 3 %}
-    <nav class="j-toc j-toc-top" aria-label="{{ __('post.toc') }}">
-        <div class="j-toc-title">{{ __('post.toc') }}</div>
-        <ol>
-            {% for item in toc %}
-                <li class="j-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
-            {% endfor %}
-        </ol>
-    </nav>
-{% endif %}
-
-{{ do_action('post.content.before', post is defined ? post : null) }}
-<div class="m-content j-content">{{ content_html|raw }}</div>
-{{ do_action('post.content.after', post is defined ? post : null) }}
-
-{% if tags %}
-    <aside class="j-tags" aria-labelledby="j-tags-label">
-        <span class="j-tags-label" id="j-tags-label">{{ __('post.tags') }}</span>
-        <ul class="j-tags-list">
-            {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a></li>{% endfor %}
-        </ul>
-    </aside>
-{% endif %}
-
-{% include 'blog/parts/reactions.twig' with {
-    'reactions_type': 'post',
-    'reactions_id': post.id,
-    'reactions_counts': reaction_counts|default({}),
-    'reactions_actor': reaction_actor|default(null),
-    'reactions_kinds': reaction_kinds|default(['like']),
-    'reactions_enabled': reactions_enabled|default(false)
-} only %}
-
-
-
-{% include 'blog/parts/comments.twig' %}
-
-{% include 'blog/parts/mentions.twig' %}
-
-{% if related is defined and related is not empty %}
-    <section class="j-related">
-        <h2 class="j-side-title">{{ __('post.related') }}</h2>
-        <ul class="j-related-list">
-            {% for item in related %}
-                <li class="j-related-item{{ item.cover_image ? '' : ' j-related-item--text' }}">
-                    <div class="j-related-body">
-                        <a class="j-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
-                        {% if item.card_excerpt %}<p class="j-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
-                        <span class="j-related-meta">
-                            {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
-                            {% if item.reading %} · {{ __('post.reading', {count: item.reading}) }}{% endif %}
-                        </span>
-                    </div>
-                    {% if item.cover_image %}
-                        <a class="j-related-thumb" href="/{{ item.slug }}" tabindex="-1" aria-hidden="true">
-                            {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
-                        </a>
-                    {% endif %}
-                </li>
-            {% endfor %}
-        </ul>
-    </section>
-{% endif %}
 {% endblock %}
 
-{% block layout %}
-<div class="j-wrap j-post-shell">
-    <main class="j-main">
-        {{ block('content') }}
-    </main>
-</div>
+{% block record_after %}
+    {% if tags %}
+        <aside class="j-tags" aria-labelledby="j-tags-label">
+            <span class="j-tags-label" id="j-tags-label">{{ __('post.tags') }}</span>
+            <ul class="j-tags-list">
+                {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a></li>{% endfor %}
+            </ul>
+        </aside>
+    {% endif %}
+
+    {% include 'blog/parts/reactions.twig' with {
+        'reactions_type': 'post',
+        'reactions_id': post.id,
+        'reactions_counts': reaction_counts|default({}),
+        'reactions_actor': reaction_actor|default(null),
+        'reactions_kinds': reaction_kinds|default(['like']),
+        'reactions_enabled': reactions_enabled|default(false)
+    } only %}
+{% endblock %}
+
+{% block record_after_article %}
+    {% include 'blog/parts/comments.twig' %}
+    {% include 'blog/parts/mentions.twig' %}
+
+    {% if related is defined and related is not empty %}
+        <section class="j-related">
+            <h2 class="j-side-title">{{ __('post.related') }}</h2>
+            <ul class="j-related-list">
+                {% for item in related %}
+                    <li class="j-related-item{{ item.cover_image ? '' : ' j-related-item--text' }}">
+                        <div class="j-related-body">
+                            <a class="j-related-link" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                            {% if item.card_excerpt %}<p class="j-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
+                            <span class="j-related-meta">
+                                {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
+                                {% if item.reading %} · {{ __('post.reading', {count: item.reading}) }}{% endif %}
+                            </span>
+                        </div>
+                        {% if item.cover_image %}
+                            <a class="j-related-thumb" href="{{ item.url|e('html') }}" tabindex="-1" aria-hidden="true">
+                                {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
+                            </a>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
 {% endblock %}
 
 {% block scripts %}

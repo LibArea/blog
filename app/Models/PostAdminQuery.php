@@ -96,9 +96,9 @@ final class PostAdminQuery
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function adminPage(string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
+    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
     {
-        [$where, $params] = self::adminWhere($query, $status);
+        [$where, $params] = self::adminWhere($type, $query, $status);
 
         $rows = Db::run(
             "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
@@ -135,15 +135,17 @@ final class PostAdminQuery
 
     /** Счётчики по статусам — для вкладок списка.
      * @return array<string, int> */
-    public static function adminCounts(): array
+    public static function adminCounts(string $type = 'post'): array
     {
         $row = Db::run(
             "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
+                    COALESCE(SUM(`status` = 'pending'), 0) AS `pending`,
                     COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
                     COALESCE(SUM(`status` = 'published' AND `published_at` > NOW()), 0) AS `scheduled`
              FROM `posts`
-             WHERE `type` = 'post' AND `deleted_at` IS NULL"
+             WHERE `type` = ? AND `deleted_at` IS NULL",
+            [$type]
         )->fetch();
 
         return [
@@ -151,17 +153,21 @@ final class PostAdminQuery
             'published' => (int) ($row['published'] ?? 0),
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
-            'deleted' => self::countTrashed(),
+            'pending' => (int) ($row['pending'] ?? 0),
+            'deleted' => self::countTrashed($type),
         ];
     }
 
     /** @return array{0:string,1:array<int, string>} */
-    private static function adminWhere(string $query, string $status): array
+    private static function adminWhere(string $type, string $query, string $status): array
     {
-        $where = "WHERE p.`type` = 'post' AND p.`deleted_at` IS NULL";
-        $params = [];
+        $where = 'WHERE p.`type` = ?' . ($status === 'deleted' ? ' AND p.`deleted_at` IS NOT NULL' : ' AND p.`deleted_at` IS NULL');
+        $params = [$type];
 
-        if ($status === 'scheduled') {
+        if ($status === 'pending') {
+            $where .= ' AND p.`status` = ?';
+            $params[] = 'pending';
+        } elseif ($status === 'scheduled') {
             $where .= ' AND p.`status` = ? AND p.`published_at` IS NOT NULL AND p.`published_at` > NOW()';
             $params[] = 'published';
         } elseif ($status === 'published') {
@@ -185,24 +191,7 @@ final class PostAdminQuery
     }
 
     /**
-     * Публичные страницы для админки.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public static function pages(): array
-    {
-        $rows = Db::run(
-            "SELECT `id`, `title`, `slug`, `status`, `in_sitemap`, `updated_at`, `published_at`
-             FROM `posts`
-             WHERE `type` = 'page' AND `deleted_at` IS NULL
-             ORDER BY `updated_at` DESC"
-        )->fetchAll();
-
-        return (array) $rows;
-    }
-
-    /**
-     * Посты в корзине вместе с общим числом — одним запросом.
+     * Корзина: записи с deleted_at, с автором и обложкой.
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
@@ -236,8 +225,11 @@ final class PostAdminQuery
         return [$posts, $total];
     }
 
-    public static function countTrashed(): int
+    public static function countTrashed(string $type = 'post'): int
     {
-        return (int) Db::run("SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL")->fetchColumn();
+        return (int) Db::run(
+            'SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL AND `type` = ?',
+            [$type]
+        )->fetchColumn();
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Controllers\Admin\PluginListController;
 use App\Controllers\Admin\PageController;
+use App\Controllers\Admin\QuestionController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\PostController;
 use App\Controllers\Admin\TaxonomyController;
@@ -28,6 +29,7 @@ use App\Controllers\PluginAdminController;
 use App\Controllers\PluginAssetController;
 use App\Controllers\ThemeAssetController;
 use App\Controllers\SeoController;
+use App\Controllers\QuestionsController;
 use App\Controllers\SubscribeController;
 use App\Controllers\ApiController;
 use App\Controllers\WebmentionController;
@@ -69,6 +71,12 @@ Route::get('/archive/{year}/{month?}', null)->controller(BlogController::class, 
 Route::get('/contact', null)->controller(ContactController::class, 'show')->name('contact');
 Route::post('/contact', null)->controller(ContactController::class, 'submit');
 Route::get('/subscribe', null)->controller(SubscribeController::class, 'show')->name('subscribe');
+
+// Вопросы автору: форма раньше страницы, иначе /questions/ask уйдёт в slug.
+Route::get('/questions', null)->controller(QuestionsController::class, 'index');
+Route::get('/questions/ask', null)->controller(QuestionsController::class, 'askForm');
+Route::post('/questions/ask', null)->controller(QuestionsController::class, 'ask');
+Route::get('/questions/{slug}', null)->controller(QuestionsController::class, 'show');
 Route::get('/categories', null)->controller(BlogController::class, 'categories')->name('categories');
 Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed');
 Route::get('/category/{slug}', null)->controller(BlogController::class, 'category');
@@ -196,6 +204,14 @@ Route::toGroup()
     Route::post('/themes/design', null)->controller(ThemeController::class, 'saveDesign');
     Route::post('/themes/install', null)->controller(ThemeController::class, 'install');
     Route::post('/themes/delete', null)->controller(ThemeController::class, 'delete');
+    Route::get('/questions', null)->controller(QuestionController::class, 'index');
+    Route::post('/questions/{id}/approve', null)->controller(QuestionController::class, 'approve');
+    Route::post('/questions/{id}/reject', null)->controller(QuestionController::class, 'reject');
+    Route::post('/questions/{id}/fields', null)->controller(QuestionController::class, 'saveFields');
+    Route::post('/questions/{id}/delete', null)->controller(QuestionController::class, 'destroy');
+    Route::post('/questions/{id}/restore', null)->controller(QuestionController::class, 'restore');
+    Route::post('/questions/{id}/purge', null)->controller(QuestionController::class, 'purge');
+
     Route::get('/pages', null)->controller(PageController::class, 'pagesList');
     Route::get('/pages/create', null)->controller(PageController::class, 'pageCreate');
     Route::post('/pages', null)->controller(PageController::class, 'pageStore');

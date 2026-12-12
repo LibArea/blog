@@ -64,7 +64,7 @@ final class SettingsController extends Controller
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'comments', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'], true);
+        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'], true);
     }
 
     public function saveSettings(): void

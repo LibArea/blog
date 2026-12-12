@@ -1,0 +1,27 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+    <style>
+        .series-page { margin: 28px 0; padding: 0; list-style: none; }
+        .series-page__item { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--m-border, #e3e6ea); }
+        .series-page__num { min-width: 28px; color: var(--m-muted, #6b7280); font-variant-numeric: tabular-nums; }
+        .series-page__time { margin-left: auto; color: var(--m-muted, #6b7280); font-size: 13px; white-space: nowrap; }
+    </style>
+
+    <article>
+        <h1>{{ series_title|e('html') }}</h1>
+        <p class="m-muted">Все части цикла — по порядку публикации.</p>
+
+        <ol class="series-page">
+            {% for part in parts %}
+                <li class="series-page__item">
+                    <span class="series-page__num">{{ part.series_order }}</span>
+                    <a href="/{{ part.slug|e('html') }}">{{ part.title|e('html') }}</a>
+                    {% if part.published_at %}
+                        <time class="series-page__time" datetime="{{ part.published_at|date('c') }}">{{ part.published_at|date_locale('short') }}</time>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+    </article>
+{% endblock %}

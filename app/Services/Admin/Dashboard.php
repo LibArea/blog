@@ -41,7 +41,7 @@ final class Dashboard
      */
     public function summary(): array
     {
-        $posts = PostAdminQuery::adminCounts();
+        $posts = PostAdminQuery::adminCounts('post');
         $comments = Comment::counts();
 
         $total = 0;
@@ -71,9 +71,33 @@ final class Dashboard
                 'unread' => ContactMessage::countUnread(),
             ],
             'webmentions' => Webmention::countPending(),
+            'questions' => $this->questions(),
         ];
     }
 
+    /**
+     * Вопросы читателей: всего, ждут проверки, опубликованы.
+     *
+     * @return array{total:int,pending:int,published:int}
+     */
+    private function questions(): array
+    {
+        $row = Db::run(
+            "SELECT
+                COALESCE(SUM(`deleted_at` IS NULL), 0) AS `total`,
+                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'pending'), 0) AS `pending`,
+                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'published'), 0) AS `published`
+             FROM `posts` WHERE `type` = 'question'"
+        )->fetch();
+
+        $row = is_array($row) ? $row : [];
+
+        return [
+            'total' => (int) ($row['total'] ?? 0),
+            'pending' => (int) ($row['pending'] ?? 0),
+            'published' => (int) ($row['published'] ?? 0),
+        ];
+    }
     /**
      * Публикации и комментарии по дням за последние N дней.
      *

@@ -1,22 +1,18 @@
-{% extends 'layout.twig' %}
+{% extends 'blog/record.twig' %}
 
-{% block content %}
-<h1 class="j-post-title">{{ page.title|e('html') }}</h1>
+{% set record = page %}
 
-{% if page.updated_at %}
-    <div class="j-card-meta j-post-meta">
-        {{ __('page.updated') }}
-        <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
-    </div>
-{% endif %}
+{% block record_title %}<h1 class="j-post-title">{{ page.title|e('html') }}</h1>{% endblock %}
 
-<div class="m-content j-content">{{ content_html|raw }}</div>
+{% block record_meta %}
+    {% if page.updated_at %}
+        <div class="j-card-meta j-post-meta">
+            {{ __('page.updated') }}
+            <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
+        </div>
+    {% endif %}
 {% endblock %}
 
-{% block layout %}
-<div class="j-wrap j-post-shell">
-    <main class="j-main">
-        {{ block('content') }}
-    </main>
-</div>
+{% block record_content %}
+    <div class="m-content j-content">{{ content_html|raw }}</div>
 {% endblock %}

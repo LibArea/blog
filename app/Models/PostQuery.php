@@ -27,6 +27,60 @@ final class PostQuery
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL";
 
+    /**
+     * Опубликованная запись типа по slug.
+     *
+     * Один запрос на любой тип: `posts.type` — данные, а не ветка в контроллере.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedByType(string $type, string $slug): ?array
+    {
+        $row = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`type` = ? AND p.`slug` = ?
+               AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$type, $slug]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Страница записей одного типа.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publishedByTypePage(string $type, int $limit, int $offset = 0): array
+    {
+        $rows = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`type` = ?
+               AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             ORDER BY p.`published_at` DESC, p.`id` DESC
+             LIMIT ? OFFSET ?",
+            [$type, $limit, $offset]
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    /** Сколько опубликованных записей типа. */
+    public static function countPublishedByType(string $type): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `posts`
+             WHERE `type` = ? AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL",
+            [$type]
+        )->fetchColumn();
+    }
     public static function countPublished(): int
     {
         return (int) Db::run(
@@ -172,6 +226,38 @@ final class PostQuery
     }
 
     /**
+     * Опубликованные записи по списку id, в порядке публикации.
+     *
+     * Для подборок и серий: id приходят из своей таблицы (метаданные, связи),
+     * а фильтр «опубликовано» должен остаться в одном месте.
+     *
+     * @param array<int, int> $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publishedByIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $ids),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+        $rows = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`id` IN (" . $placeholders . ") AND " . self::PUBLIC_WHERE . "
+             ORDER BY p.`published_at` ASC, p.`id` ASC",
+            $ids
+        )->fetchAll();
+
+        return (array) $rows;
+    }
+
+    /**
      * Самая первая созданная опубликованная страница: её показывают в навигации
      * темы как постоянный раздел сайта.
      *
@@ -186,21 +272,6 @@ final class PostQuery
                AND `deleted_at` IS NULL
              ORDER BY `created_at` ASC, `id` ASC
              LIMIT 1"
-        )->fetch();
-
-        return $row === false ? null : $row;
-    }
-
-    /** @return array<string, mixed>|null */
-    public static function findPageBySlug(string $slug): ?array
-    {
-        $row = Db::run(
-            "SELECT * FROM `posts`
-             WHERE `type` = 'page' AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL AND `slug` = ?
-             LIMIT 1",
-            [$slug]
         )->fetch();
 
         return $row === false ? null : $row;
@@ -222,8 +293,23 @@ final class PostQuery
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
 
-        $where = self::PUBLIC_WHERE;
-        $params = [];
+        // Поиск идёт только по типам, у которых он включён в реестре.
+        $types = [];
+        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
+            if (\App\Services\Content\PostTypes::inSearch($type)) {
+                $types[] = $type;
+            }
+        }
+        if ($types === []) {
+            return [[], 0];
+        }
+
+        $typePlaceholders = implode(', ', array_fill(0, count($types), '?'));
+
+        $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL";
+        $params = $types;
 
         if (self::useFulltext($query)) {
             $where .= " AND MATCH(p.`search_text`) AGAINST (?)";
@@ -376,17 +462,34 @@ final class PostQuery
      *
      * @return array<int, array<string, mixed>>
      */
+    /**
+     * Записи для карты сайта: только типы, у которых включён sitemap.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public static function sitemapEntries(): array
     {
+        $types = [];
+        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
+            if (\App\Services\Content\PostTypes::inSitemap($type)) {
+                $types[] = $type;
+            }
+        }
+
+        if ($types === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($types), '?'));
+
         $rows = Db::run(
-            "SELECT `slug`, `updated_at`, `published_at` FROM `posts`
-             WHERE " . self::PUBLIC_WHERE_PLAIN . "
-               AND `in_sitemap` = 1
-             UNION ALL
-             SELECT `slug`, `updated_at`, `published_at` FROM `posts`
-             WHERE `type` = 'page' AND `status` = 'published'
+            "SELECT `type`, `slug`, `updated_at`, `published_at` FROM `posts`
+             WHERE `type` IN (" . $placeholders . ")
+               AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `in_sitemap` = 1 AND `deleted_at` IS NULL
-             ORDER BY `published_at` DESC"
+             ORDER BY `published_at` DESC",
+            $types
         )->fetchAll();
 
         return (array) $rows;

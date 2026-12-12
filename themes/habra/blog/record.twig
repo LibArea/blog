@@ -1,0 +1,81 @@
+{% extends 'layout.twig' %}
+
+{#
+    Обвязка карточки записи в теме habra.
+
+    Тип переопределяет блоки, а не копирует разметку. Блок `record_after_article`
+    стоит вне <article> — туда уходят комментарии и формы.
+#}
+
+{% block content %}
+<article class="h-article">
+    {% block record_back %}
+        <a href="/" class="h-back">{{ __('post.back_to_all') }}</a>
+    {% endblock %}
+
+    {% block record_preview %}
+        {% if preview_mode is defined and preview_mode %}
+            <div class="h-preview-note">{{ __('post.preview_banner') }}</div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_title %}<h1 class="h-title">{{ (record_title|default(record.title))|e('html') }}</h1>{% endblock %}
+
+    {% block record_actions %}
+        {% if record.id and auth.can('content.edit') %}
+            <div class="h-post-actions">
+                <a class="h-post-edit" href="/admin/posts/{{ record.id }}/edit" title="{{ __('admin.post_edit_title') }}">
+                    {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
+                </a>
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_meta %}
+        {% if record.published_at %}
+            <div class="h-post-meta">
+                <time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_lead %}
+        {% if record.excerpt %}
+            <p class="h-lead">{{ record.excerpt|e('html') }}</p>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_cover %}
+        {% if record.cover_path is defined and record.cover_path and setting('design.show_cover', '1') == '1' %}
+            {% set coverSize = image_size(record.cover_path, 1024) %}<img class="h-cover"
+                 src="{{ image_path(record.cover_path, 1024) }}"
+                 {%- if image_srcset(record.cover_path) %} srcset="{{ image_srcset(record.cover_path) }}" sizes="(max-width: 800px) 100vw, 720px"{% endif %}
+                 {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
+                 alt="{{ record.title|e('html') }}" fetchpriority="high" decoding="async">
+        {% endif %}
+    {% endblock %}
+
+    {% block record_toc %}
+        {% if toc is defined and toc|length >= 3 %}
+            <nav class="h-toc" aria-label="{{ __('post.toc') }}">
+                <div class="h-toc-title">{{ __('post.toc') }}</div>
+                <ol>
+                    {% for item in toc %}
+                        <li class="h-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
+                    {% endfor %}
+                </ol>
+            </nav>
+        {% endif %}
+    {% endblock %}
+
+    {{ do_action('post.content.before', record is defined ? record : null) }}
+    {% block record_content %}
+        <div class="h-content">{{ content_html|raw }}</div>
+    {% endblock %}
+    {{ do_action('post.content.after', record is defined ? record : null) }}
+
+    {% block record_after %}{% endblock %}
+</article>
+
+{% block record_after_article %}{% endblock %}
+{% endblock %}

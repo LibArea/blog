@@ -22,6 +22,7 @@ use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
+use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
@@ -133,17 +134,37 @@ final class BlogController extends Controller
     }
 
     /**
-     * Показ одного поста по slug.
+     * Запись по адресу /{slug}.
+     *
+     * Тип выбирается по реестру: перебираем типы с этим маршрутом в порядке
+     * приоритета, а не «если не пост — значит страница». Новый тип с корневым
+     * адресом подключится сам, без правки этого метода.
      */
     public function post(string $slug): string
     {
-        $post = PostQuery::findBySlug($slug);
+        foreach (PostTypes::routable() as $type => $config) {
+            if (($config['route'] ?? '') !== '/{slug}') {
+                continue;
+            }
 
-        if ($post === null) {
-            // Не запись — возможно, публичная страница (/pravila, /o-bloge).
-            return $this->renderPage($slug);
+            $post = PostQuery::findPublishedByType($type, $slug);
+            if ($post === null) {
+                continue;
+            }
+
+            return $type === 'page' ? $this->renderPage($post) : $this->renderPost($post);
         }
 
+        throw new Http404NotFoundException($this->t('error.404.title'));
+    }
+
+    /**
+     * Страница записи: комментарии, реакции, похожие, метаданные.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function renderPost(array $post): string
+    {
         $post = PostContent::decorate([$post])[0];
 
         $hooks = $this->container->hooks();
@@ -199,7 +220,7 @@ final class BlogController extends Controller
             unset($c);
         }
 
-return $this->container->viewFinder()->render('blog/post', [
+return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
             'title' => (string) ($post['seo_title'] ?: $postTitle),
             'seo' => [
                 'title' => (string) ($post['seo_title'] ?: $postTitle),
@@ -238,16 +259,15 @@ return $this->container->viewFinder()->render('blog/post', [
         ]);
     }
 
-    /** Публичная страница: /{slug}, если записи с таким адресом нет. */
-    private function renderPage(string $slug): string
+    /**
+     * Публичная страница типа `page`, найденная резолвером адреса.
+     *
+     * @param array<string, mixed> $page
+     */
+    private function renderPage(array $page): string
     {
-        $page = PostQuery::findPageBySlug($slug);
 
-        if ($page === null) {
-            throw new Http404NotFoundException($this->t('error.404.title'));
-        }
-
-        return $this->container->viewFinder()->render('blog/page', [
+        return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
             'title' => (string) $page['title'],
             'seo' => [
                 'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
@@ -288,7 +308,7 @@ return $this->container->viewFinder()->render('blog/post', [
         $rawContent = (string) ($post['content_json'] ?? '');
         $renderer = new EditorJsRenderer();
 
-        return $this->container->viewFinder()->render('blog/post', [
+        return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
             'title' => $this->t('post.preview_title'),
             'seo' => [
                 'title' => $this->t('post.preview_title'),

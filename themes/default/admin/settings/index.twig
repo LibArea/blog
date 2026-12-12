@@ -4,11 +4,12 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'] ? tab : 'site' %}
+{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'] ? tab : 'site' %}
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'questions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=questions">{{ __('settings.tab_questions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'antispam' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=antispam">{{ __('settings.tab_antispam') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
@@ -57,6 +58,20 @@
                     <label class="form-check-label" for="registration_enabled">{{ __('settings.registration_enabled') }}</label>
                 </div>
 
+            {% elseif tab == 'questions' %}
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="questions_enabled" name="questions_enabled"
+                           value="1" {{ values['questions.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="questions_enabled">{{ __('settings.questions_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.questions_enabled_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="questions_public" name="questions_public"
+                           value="1" {{ values['questions.public'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="questions_public">{{ __('settings.questions_public') }}</label>
+                    <div class="form-text">{{ __('settings.questions_public_hint') }}</div>
+                </div>
+                <p class="text-body-secondary mb-0"><a href="/admin/questions">{{ __('admin.nav_questions') }}</a></p>
             {% elseif tab == 'comments' %}
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="comments_enabled" name="comments_enabled"
@@ -247,6 +262,11 @@
                            value="1" {{ values['captcha.on_comment'] == '1' ? 'checked' : '' }}>
                     <label class="form-check-label" for="captcha_comment">{{ __('settings.captcha_comment') }}</label>
                     <div class="form-text">{{ __('settings.captcha_comment_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="captcha_questions" name="captcha_questions"
+                           value="1" {{ values['captcha.on_questions'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_questions">{{ __('settings.captcha_questions') }}</label>
                 </div>
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="captcha_contact" name="captcha_contact"

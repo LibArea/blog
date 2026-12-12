@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Controllers\Concerns\Translates;
+use App\Services\Auth\AuthService;
 use App\Services\Plugins\PluginSettings;
 use Hleb\Base\Controller;
+use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
 use App\Services\Security\Csrf;
 use Hleb\Static\Redirect;
@@ -27,6 +29,7 @@ use Hleb\Static\Session;
     public function show(string $slug): string
     {
         $manifest = $this->manifestOr404($slug);
+        $this->requireCapability($manifest);
         $store = new PluginSettings($slug, (array) ($manifest['settings']['fields'] ?? []));
 
         $custom = (string) ($manifest['settings']['template'] ?? '');
@@ -54,6 +57,7 @@ use Hleb\Static\Session;
     public function save(string $slug): void
     {
         $manifest = $this->manifestOr404($slug);
+        $this->requireCapability($manifest);
 
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_expired'));
@@ -77,6 +81,23 @@ use Hleb\Static\Session;
         $store->save($input);
         Session::setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => (string) $manifest['name']]));
         Redirect::to('/admin/plugins/' . $slug);
+    }
+
+    /**
+     * Право из манифеста: по умолчанию plugin.manage (как раздел «Плагины»).
+     *
+     * Страница плагина — общий раздел ядра, поэтому без проверки редактор
+     * открыл бы настройки плагина, объявившего `settings.manage`.
+     *
+     * @param array<string, mixed> $manifest
+     */
+    private function requireCapability(array $manifest): void
+    {
+        $capability = (string) ($manifest['capability'] ?? 'plugin.manage');
+
+        if (!(new AuthService())->can($capability)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
     }
 
     /**

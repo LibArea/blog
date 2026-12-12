@@ -1,0 +1,162 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+    <ul class="nav nav-pills flex-wrap gap-1">
+        <li class="nav-item"><a class="nav-link {{ not deleted and status == '' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin/questions">{{ __('admin.questions_all') }} ({{ counts.all }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ not deleted and status == 'pending' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin/questions?status=pending">{{ __('admin.questions_pending') }} ({{ counts.pending }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ not deleted and status == 'published' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin/questions?status=published">{{ __('admin.questions_published') }} ({{ counts.published }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ not deleted and status == 'draft' ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin/questions?status=draft">{{ __('admin.questions_drafts') }} ({{ counts.draft }})</a></li>
+        <li class="nav-item"><a class="nav-link {{ deleted ? 'active' : 'bg-body-secondary' }}"
+                                href="/admin/questions?deleted=1">{{ __('admin.questions_deleted') }} ({{ counts.deleted }})</a></li>
+    </ul>
+
+    <form method="get" action="/admin/questions" class="d-flex gap-2" style="min-width:240px;">
+        {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+        {% if deleted %}<input type="hidden" name="deleted" value="1">{% endif %}
+        <input type="search" name="q" value="{{ query|default('')|e('html') }}" class="form-control form-control-sm" placeholder="{{ __('admin.questions_search') }}">
+        <button class="btn btn-outline-secondary btn-sm">{{ __('admin.search') }}</button>
+        {% if query|default('') %}<a href="/admin/questions{% if deleted %}?deleted=1{% elseif status %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
+    </form>
+</div>
+
+<p class="text-secondary small">{{ deleted ? __('admin.questions_deleted_hint') : __('admin.questions_hint') }}</p>
+
+{% if questions is not empty %}
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" style="min-width: 640px;">
+                <thead class="table-light">
+                    <tr>
+                        <th>{{ __('admin.th_title') }}</th>
+                        <th>{{ __('admin.questions_author') }}</th>
+                        <th>{{ __('admin.th_status') }}</th>
+                        <th>{{ deleted ? __('admin.questions_deleted_at') : __('admin.th_created') }}</th>
+                        <th class="text-end"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in questions %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ q.title|e('html') }}</div>
+                                {% if q.has_answer %}
+                                    <span class="badge text-bg-info">{{ __('admin.question_has_answer') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-secondary small">{{ q.author_name|default('—')|e('html') }}</td>
+                            <td>
+                                {% if q.status == 'published' %}
+                                    <span class="badge text-bg-success">{{ __('admin.status_published') }}</span>
+                                {% elseif q.status == 'pending' %}
+                                    <span class="badge text-bg-warning">{{ __('admin.questions_pending') }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">{{ __('admin.status_draft') }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-secondary small">
+                                {% if deleted %}
+                                    {{ q.deleted_at|date_locale('short_time') }}
+                                {% else %}
+                                    {{ q.created_at|date_locale('short_time') }}
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                {% if deleted %}
+                                    <form method="post" action="/admin/questions/{{ q.id }}/restore" class="d-inline">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_restore') }}</button>
+                                    </form>
+                                    <form method="post" action="/admin/questions/{{ q.id }}/purge" class="d-inline" data-confirm="{{ __('admin.question_purge_confirm') }}">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.question_purge') }}</button>
+                                    </form>
+                                {% else %}
+                                    <a href="/questions/{{ q.slug|e('html') }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0 me-3" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
+
+                                    {% if q.status != 'published' %}
+                                        <form method="post" action="/admin/questions/{{ q.id }}/approve" class="d-inline">
+                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                            <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_approve') }}</button>
+                                        </form>
+                                    {% else %}
+                                        <form method="post" action="/admin/questions/{{ q.id }}/reject" class="d-inline">
+                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                            <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_reject') }}</button>
+                                        </form>
+                                    {% endif %}
+
+                                    <form method="post" action="/admin/questions/{{ q.id }}/delete" class="d-inline" data-confirm="{{ __('admin.question_delete_confirm') }}">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.delete') }}</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% if not deleted %}
+                        <tr>
+                            <td colspan="5" class="bg-body-tertiary">
+                                {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
+                                <form method="post" action="/admin/questions/{{ q.id }}/fields" class="d-flex flex-column gap-2">
+                                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                    {% for name, field in fieldDefs %}
+                                        {% set value = q.fields[name]|default('') %}
+                                        {% set id = 'field-' ~ name ~ '-' ~ q.id %}
+                                        <label class="form-label small mb-0" for="{{ id }}">
+                                            {% if field.label matches '/^[a-z0-9._-]+$/i' %}{{ __(field.label) }}{% else %}{{ field.label|e('html') }}{% endif %}
+                                        </label>
+                                        {% if field.type == 'text' %}
+                                            <textarea id="{{ id }}" name="{{ name }}" rows="3" class="form-control">{{ value|e('html') }}</textarea>
+                                        {% elseif field.type == 'select' %}
+                                            <select id="{{ id }}" name="{{ name }}" class="form-select">
+                                                <option value=""></option>
+                                                {% for key, label in field.options %}
+                                                    <option value="{{ key|e('html') }}" {{ value == key ? 'selected' : '' }}>{{ label|e('html') }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        {% elseif field.type == 'bool' %}
+                                            <input class="form-check-input" type="checkbox" id="{{ id }}" name="{{ name }}" value="1" {{ value ? 'checked' : '' }}>
+                                        {% elseif field.type == 'int' %}
+                                            <input type="number" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|e('html') }}">
+                                        {% else %}
+                                            <input type="text" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|e('html') }}">
+                                        {% endif %}
+                                        {% if field.help %}
+                                            <div class="form-text">{{ __(field.help) }}</div>
+                                        {% endif %}
+                                    {% endfor %}
+                                    <div>
+                                        <button class="btn btn-sm btn-outline-primary">{{ __('admin.question_answer_save') }}</button>
+                                    </div>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if pager.last_page > 1 %}
+        {% set querySuffix = (deleted ? '&deleted=1' : (status ? '&status=' ~ status : '')) ~ (query|default('') ? '&q=' ~ (query|url_encode) : '') %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {{ pager.page <= 1 ? 'disabled' : '' }}">
+                    <a class="page-link" href="/admin/questions?page={{ pager.page - 1 }}{{ querySuffix }}">{{ __('pager.prev') }}</a>
+                </li>
+                <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: pager.page, last_page: pager.last_page}) }}</span></li>
+                <li class="page-item {{ pager.page >= pager.last_page ? 'disabled' : '' }}">
+                    <a class="page-link" href="/admin/questions?page={{ pager.page + 1 }}{{ querySuffix }}">{{ __('pager.next') }}</a>
+                </li>
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="alert alert-secondary mb-0">{{ query|default('') ? __('admin.questions_not_found') : (deleted ? __('admin.questions_deleted_empty') : __('admin.questions_empty')) }}</div>
+{% endif %}
+{% endblock %}

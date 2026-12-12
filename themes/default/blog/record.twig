@@ -1,0 +1,45 @@
+{% extends 'layout.twig' %}
+
+{#
+    Общая обвязка страницы записи любого типа.
+
+    Тип переопределяет только блоки: заголовок, метаданные, лид, обложку и то,
+    что стоит после контента. Тема может переопределить блоки, не копируя
+    разметку целиком — так карточка записи остаётся одной на все типы.
+
+    Ожидает переменные: `record` (запись), `content_html`, `record_title`.
+    Хуки `post.content.before` и `post.content.after` работают для всех типов.
+#}
+
+{% block content %}
+<article class="m-article">
+    {% block record_back %}{% endblock %}
+
+    {% block record_title %}<h1 class="m-title">{{ (record_title|default(record.title))|e('html') }}</h1>{% endblock %}
+
+    {% block record_actions %}{% endblock %}
+
+    {% block record_meta %}
+        {% if record.published_at %}
+            <div class="m-meta">
+                <time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_lead %}{% endblock %}
+    {% block record_cover %}{% endblock %}
+    {% block record_toc %}{% endblock %}
+
+    {{ do_action('post.content.before', record is defined ? record : null) }}
+    {% block record_content %}
+        <div class="m-content">{{ content_html|raw }}</div>
+    {% endblock %}
+    {{ do_action('post.content.after', record is defined ? record : null) }}
+
+    {% block record_after %}{% endblock %}
+</article>
+
+{# Блок вне статьи: комментарии, формы, скрипты. #}
+{% block record_after_article %}{% endblock %}
+{% endblock %}

@@ -2,7 +2,7 @@
     <ul class="h-list">
         {% for post in posts %}
             <li>
-                <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
+                <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
                 {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                 <span class="h-list-meta">
                     {% if post.category_name %} · <a class="h-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}

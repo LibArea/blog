@@ -1,0 +1,31 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="m-page-title">{{ title|e('html') }}</h1>
+
+{% if posts %}
+    <ul class="m-list">
+        {% for post in posts %}
+            <li>
+                <a href="/questions/{{ post.slug|e('html') }}">{{ post.title|e('html') }}</a>
+                <span class="m-list-meta">
+                    {% if post.published_at %}{{ date_relative(post.published_at, true) }}{% endif %}
+                    {% if post.card_excerpt %} · {{ post.card_excerpt|e('html') }}{% endif %}
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="m-empty">{{ __('questions.empty') }}</p>
+{% endif %}
+
+{% if pager.last_page > 1 %}
+    <nav class="m-pager">
+        {% if pager.page > 1 %}<a href="/questions?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+        <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+        {% if pager.page < pager.last_page %}<a href="/questions?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+    </nav>
+{% endif %}
+
+<p><a class="m-btn" href="/questions/ask">{{ __('questions.ask_button') }}</a></p>
+{% endblock %}

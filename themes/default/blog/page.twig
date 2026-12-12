@@ -1,16 +1,12 @@
-{% extends 'layout.twig' %}
+{% extends 'blog/record.twig' %}
 
-{% block content %}
-<article class="m-article">
-    <h1 class="m-title">{{ page.title|e('html') }}</h1>
+{% set record = page %}
 
+{% block record_meta %}
     {% if page.updated_at %}
         <div class="m-meta">
             {{ __('page.updated') }}
             <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
         </div>
     {% endif %}
-
-    <div class="m-content">{{ content_html|raw }}</div>
-</article>
 {% endblock %}

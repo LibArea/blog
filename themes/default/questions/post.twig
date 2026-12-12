@@ -1,0 +1,20 @@
+{% extends 'blog/record.twig' %}
+
+{% set record = question %}
+
+{% block record_meta %}
+    <div class="m-meta">
+        {% if question.published_at %}<time datetime="{{ question.published_at|date('c') }}">{{ question.published_at|date_locale('long') }}</time>{% endif %}
+        {% set asked_by = question.meta.question_name|default('') %}
+        {% if asked_by %} · <span class="m-user">{{ asked_by|e('html') }}</span>{% endif %}
+    </div>
+{% endblock %}
+
+{% block record_after %}
+    {% if answer %}
+        <section class="question-answer">
+            <h2 class="question-answer__title">{{ __('questions.answer_title') }}</h2>
+            <div class="question-answer__body">{{ answer|e('html') }}</div>
+        </section>
+    {% endif %}
+{% endblock %}

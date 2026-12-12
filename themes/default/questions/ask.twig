@@ -1,0 +1,54 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<h1 class="m-page-title">{{ title|e('html') }}</h1>
+
+{% if sent %}
+    <p class="m-alert m-alert-ok">{{ __('questions.thanks') }}</p>
+{% endif %}
+
+{% if error %}
+    <p class="m-alert m-alert-error">
+        {% if error == 'session' %}{{ __('error.session_expired') }}
+        {% elseif error == 'too_many' %}{{ __('questions.error_too_many') }}
+        {% elseif error == 'contacts' %}{{ __('questions.error_contacts') }}
+        {% elseif error == 'short' %}{{ __('questions.error_short') }}
+        {% elseif error == 'captcha' %}{{ __('questions.error_captcha') }}
+        {% else %}{{ __('questions.error_common') }}{% endif %}
+    </p>
+{% endif %}
+
+{% if not sent %}
+<form method="post" action="/questions/ask" class="m-form">
+    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+    {% if not user %}
+        <label class="form-label" for="q-name">{{ __('questions.name') }}</label>
+        <input type="text" id="q-name" name="name" required maxlength="60">
+
+        <label class="form-label" for="q-email">{{ __('questions.email') }}</label>
+        <input type="email" id="q-email" name="email" required maxlength="190">
+        <div class="m-note">{{ __('questions.email_hint') }}</div>
+    {% endif %}
+
+    <label class="form-label" for="q-title">{{ __('questions.subject') }}</label>
+    <input type="text" id="q-title" name="title" required minlength="5" maxlength="180">
+
+    <label class="form-label" for="q-body">{{ __('questions.body') }}</label>
+    <textarea id="q-body" name="body" rows="8" required minlength="20" maxlength="5000"></textarea>
+
+    {% if captcha is defined and captcha %}
+        <div class="mb-3">{{ captcha|raw }}</div>
+    {% endif %}
+
+    {# Ловушка для ботов: человек это поле не видит и не заполняет. #}
+    <div class="hp-field" aria-hidden="true">
+        <label for="q-website">Website</label>
+        <input type="text" id="q-website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+
+    <button class="m-btn" type="submit">{{ __('questions.submit') }}</button>
+    <div class="m-note">{{ __('questions.moderation_hint') }}</div>
+</form>
+{% endif %}
+{% endblock %}

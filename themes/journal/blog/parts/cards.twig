@@ -3,7 +3,7 @@
         {% for post in posts %}
             <li class="j-card{{ post.cover_image ? '' : ' j-card-no-thumb' }}">
                 {% if post.cover_image %}
-                    <a class="j-card-thumb" href="/{{ post.slug }}" tabindex="-1" aria-hidden="true">
+                    <a class="j-card-thumb" href="{{ post.url|e('html') }}" tabindex="-1" aria-hidden="true">
                         {% set thumbSize = image_size(post.cover_image, 640) %}<img src="{{ image_path(post.cover_image, 640) }}"
                              {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 900px) 260px, 40vw"{% endif %}
                              {%- if thumbSize %} width="{{ thumbSize.width }}" height="{{ thumbSize.height }}"{% endif %}
@@ -17,7 +17,7 @@
                         {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="j-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}
                     </div>
                     <h2 class="j-card-title">
-                        <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% if post.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
+                        <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% if post.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                     </h2>
                     {% if post.card_excerpt_html %}
                         <p class="j-card-excerpt">{{ post.card_excerpt_html|raw }}</p>

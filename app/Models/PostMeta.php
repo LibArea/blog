@@ -139,6 +139,41 @@ final class PostMeta
         return $result;
     }
 
+    /**
+     * id записей, у которых ключ равен значению.
+     *
+     * Нужен выборкам «все части серии»: значение хранится в JSON, сравнение
+     * идёт по той же кодировке, что и запись.
+     *
+     * @return array<int, int>
+     */
+    public static function findIds(string $key, mixed $value): array
+    {
+        if (!self::isValidKey($key)) {
+            return [];
+        }
+
+        $encoded = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) {
+            return [];
+        }
+
+        $rows = Db::run(
+            'SELECT `post_id` FROM `' . self::TABLE . '` WHERE `meta_key` = ? AND `meta_value` = ?',
+            [$key, $encoded]
+        )->fetchAll();
+
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['post_id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
     /** Удалить все метаданные поста или один ключ. */
     public static function delete(int $postId, ?string $key = null): void
     {

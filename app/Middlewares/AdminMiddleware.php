@@ -36,13 +36,14 @@ final class AdminMiddleware extends Middleware
      */
     private const PATH_CAPABILITIES = [
         '/comments' => 'comment.moderate',
-        '/posts' => 'post.edit',
+        '/posts' => 'content.edit',
         '/media' => 'media.manage',
         '/categories' => 'taxonomy.manage',
         '/tags' => 'taxonomy.manage',
-        '/pages' => 'page.manage',
+        '/pages' => 'content.edit',
         '/menu' => 'menu.manage',
         '/plugins' => 'plugin.manage',
+        '/questions' => 'content.edit',
         '/themes' => 'theme.manage',
         '/webmentions' => 'webmention.moderate',
         '/messages' => 'message.manage',
@@ -54,7 +55,7 @@ final class AdminMiddleware extends Middleware
         '/status' => 'system.manage',
         // Корень админки — это список постов. Раньше здесь требовались права
         // настроек, и редактор получал 403 на главной странице панели.
-        '/' => 'post.edit',
+        '/' => 'content.edit',
     ];
 
     /** Раздел, куда ведёт редирект, если у роли нет прав ни на один раздел. */

@@ -32,9 +32,9 @@
             <a class="user-menu__item" role="menuitem" href="/account">{{ __('nav.profile_settings') }}</a>
             <a class="user-menu__item" role="menuitem" href="/account/comments">{{ __('nav.my_comments') }}</a>
 
-            {% if auth.isAdmin() or auth.isModerator() or auth.can('post.edit') %}
+            {% if auth.isAdmin() or auth.isModerator() or auth.can('content.edit') %}
                 <span class="user-menu__divider" aria-hidden="true"></span>
-                {% if auth.isAdmin() or auth.can('post.edit') %}
+                {% if auth.isAdmin() or auth.can('content.edit') %}
                     <a class="user-menu__item" role="menuitem" href="/admin">{{ __('nav.admin') }}</a>
                 {% endif %}
                 {% if auth.isModerator() or auth.can('comment.moderate') %}

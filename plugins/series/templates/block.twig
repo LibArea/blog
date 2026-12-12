@@ -1,0 +1,45 @@
+{% if parts is not empty and parts|length > 1 %}
+    <style>
+        .series-box { margin: 28px 0 8px; padding: 16px 18px; border: 1px solid var(--m-border, #e3e6ea); border-radius: 8px; }
+        .series-box__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+        .series-box__label { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--m-muted, #6b7280); }
+        .series-box__title { font-weight: 600; }
+        .series-box__part { font-size: 14px; color: var(--m-muted, #6b7280); margin-bottom: 10px; }
+        .series-box__list { margin: 0; padding-left: 22px; }
+        .series-box__list li { margin: 4px 0; }
+        .series-box__list li[aria-current] { font-weight: 600; }
+        .series-box__nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 14px; }
+        .series-box__empty { flex: 1; }
+    </style>
+
+    <aside class="series-box" aria-label="{{ labels.heading|e('html') }}">
+        <div class="series-box__head">
+            <span class="series-box__label">{{ labels.heading|e('html') }}</span>
+            <a class="series-box__title" href="/series/{{ slug|e('html') }}">{{ title|e('html') }}</a>
+        </div>
+        <div class="series-box__part">{{ labels.part|e('html') }}</div>
+
+        <ol class="series-box__list">
+            {% for part in parts %}
+                <li{% if part.id == current_id %} aria-current="page"{% endif %}>
+                    {% if part.id == current_id %}
+                        {{ part.title|e('html') }}
+                    {% else %}
+                        <a href="/{{ part.slug|e('html') }}">{{ part.title|e('html') }}</a>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+
+        <div class="series-box__nav">
+            {% if prev %}
+                <a href="/{{ prev.slug|e('html') }}">← {{ labels.prev|e('html') }}</a>
+            {% else %}
+                <span class="series-box__empty"></span>
+            {% endif %}
+            {% if next %}
+                <a href="/{{ next.slug|e('html') }}">{{ labels.next|e('html') }} →</a>
+            {% endif %}
+        </div>
+    </aside>
+{% endif %}

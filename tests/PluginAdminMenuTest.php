@@ -51,7 +51,7 @@ final class PluginAdminMenuTest extends TestCase
         ]);
 
         $this->assertSame(
-            [['label' => 'Портфолио', 'url' => '/admin/portfolio', 'icon' => 'briefcase']],
+            [['label' => 'Портфолио', 'url' => '/admin/portfolio', 'icon' => 'briefcase', 'capability' => null]],
             $manager->manifest('portfolio')['admin_menu']
         );
     }

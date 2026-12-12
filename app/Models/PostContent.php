@@ -294,6 +294,9 @@ final class PostContent
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
             $post['meta'] = $meta[(int) $post['id']] ?? [];
+            // Адрес зависит от типа: у вопроса свой префикс, у записи — корень.
+            $post['type'] = (string) ($post['type'] ?? 'post');
+            $post['url'] = \App\Services\Content\PostTypes::url((string) $post['type'], (string) $post['slug']);
             if (array_key_exists('excerpt', $post)) {
                 $post['excerpt'] = self::cleanText((string) $post['excerpt']);
             }

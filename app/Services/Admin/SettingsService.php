@@ -111,6 +111,10 @@ final class SettingsService
                 'comments.mode' => trim((string) $this->request->post('comments_mode')->asString()) === 'flat' ? 'flat' : 'threaded',
                 'comments.max_depth' => (string) max(1, min(5, $this->request->post('comments_max_depth')->asPositiveInt() ?: 3)),
             ],
+            'questions' => [
+                'questions.enabled' => $flag('questions_enabled'),
+                'questions.public' => $flag('questions_public'),
+            ],
             'reactions' => [
                 'reactions.posts_mode' => $postsMode = $this->reactionMode('reactions_posts_mode'),
                 'reactions.comments_mode' => $commentsMode = $this->reactionMode('reactions_comments_mode'),
@@ -151,7 +155,8 @@ final class SettingsService
                 'captcha.on_register' => $flag('captcha_register'),
                 'captcha.on_login' => $flag('captcha_login'),
                 'captcha.on_comment' => $flag('captcha_comment'),
-            'captcha.on_contact' => $flag('captcha_contact'),
+                'captcha.on_contact' => $flag('captcha_contact'),
+                'captcha.on_questions' => $flag('captcha_questions'),
             ],
             'mail' => [
                 'mail.transport' => in_array($transport = trim((string) $this->request->post('mail_transport')->asString()), ['none', 'smtp', 'mail', 'log'], true) ? $transport : 'none',

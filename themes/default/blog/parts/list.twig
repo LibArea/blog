@@ -2,7 +2,7 @@
     <ul class="m-list">
         {% for post in posts %}
             <li>
-                <a href="/{{ post.slug }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
+                <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                 <span class="m-list-meta">
                     {% if post.published_at %}{{ date_relative(post.published_at, true) }}{% endif %}
                     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="m-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}

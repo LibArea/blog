@@ -7,10 +7,10 @@
         <p class="text-secondary small mb-0">{{ __('dashboard.subtitle') }}</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        {% if auth.can('post.edit') %}
+        {% if auth.can('content.edit') %}
             <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
         {% endif %}
-        {% if auth.can('page.manage') %}
+        {% if auth.can('content.edit') %}
             <a href="/admin/pages/create" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
         {% endif %}
         {% if auth.can('media.manage') %}
@@ -26,7 +26,7 @@
 </div>
 
 <div class="row g-3 mb-4">
-    {% if auth.can('post.edit') %}
+    {% if auth.can('content.edit') %}
     <div class="col-6 col-lg-3">
         <a href="/admin/posts" class="dash-stat dash-stat--indigo text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-file-earmark-text"></i></div>
@@ -53,6 +53,18 @@
     </div>
     {% endif %}
 
+    {% if auth.can('content.edit') %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/questions" class="dash-stat dash-stat--violet text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-patch-question"></i></div>
+            <div class="dash-stat__value">{{ summary.questions.total }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.questions') }}</div>
+            <div class="dash-stat__meta {{ summary.questions.pending > 0 ? 'text-warning-emphasis fw-semibold' : '' }}">
+                {% if summary.questions.pending > 0 %}{{ summary.questions.pending }} {{ __('dashboard.pending') }}{% else %}{{ summary.questions.published }} {{ __('dashboard.published') }}{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
     {% if auth.can('user.manage') %}
     <div class="col-6 col-lg-3">
         <a href="/admin/users" class="dash-stat dash-stat--emerald text-decoration-none">
@@ -200,7 +212,7 @@
     </div>
     {% endif %}
 
-    {% if auth.can('post.edit') %}
+    {% if auth.can('content.edit') %}
     <div class="col-12 col-xl-6">
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">

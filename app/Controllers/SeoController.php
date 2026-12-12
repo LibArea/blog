@@ -33,7 +33,7 @@ final class SeoController extends Controller
 
         foreach (PostQuery::sitemapEntries() as $row) {
             $urls[] = [
-                'loc' => Url::absolute('/' . $row['slug']),
+                'loc' => Url::absolute(\App\Services\Content\PostTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'])),
                 'lastmod' => $row['updated_at'] ?? $row['published_at'] ?? null,
                 'priority' => '0.8',
                 'changefreq' => 'monthly',

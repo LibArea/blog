@@ -39,6 +39,26 @@ final class Gate
     }
 
     /**
+     * Все известные возможности из конфига.
+     *
+     * Нужны проверкам манифестов плагинов: объявленное право должно существовать,
+     * иначе опечатка превратит плагин в «доступен всем».
+     *
+     * @return array<int, string>
+     */
+    public static function known(): array
+    {
+        $all = [];
+        foreach (self::capabilities() as $list) {
+            foreach ((array) $list as $cap) {
+                $all[(string) $cap] = true;
+            }
+        }
+
+        return array_keys($all);
+    }
+
+    /**
      * Есть ли у пользователя данная возможность.
      *
      * @param array<string, mixed>|null $user готовый массив пользователя,

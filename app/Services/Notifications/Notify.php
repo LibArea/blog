@@ -197,6 +197,27 @@ final class Notify
     }
 
     /**
+     * Новый вопрос читателя — агрегат для редакторов и администраторов.
+     *
+     * Адресаты берутся по роли: у редактора есть `content.edit`,
+     * у модератора — нет, поэтому модераторам не шлём.
+     */
+    public function questionPending(int $id, string $title): void
+    {
+        $this->safe(function () use ($id, $title): void {
+            if ($id <= 0) {
+                return;
+            }
+
+            $data = ['title' => mb_substr($title, 0, 200), 'count' => 1];
+
+            foreach (UserQuery::idsByRole(['admin', 'editor']) as $userId) {
+                Notification::bumpAggregate($userId, Notification::QUESTION_PENDING, '/admin/questions?status=pending', $data);
+            }
+        });
+    }
+
+    /**
      * Новое сообщение с формы обратной связи — админам и модераторам.
      *
      * @param array<string, mixed> $message

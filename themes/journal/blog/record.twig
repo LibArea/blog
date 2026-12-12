@@ -1,0 +1,89 @@
+{% extends 'layout.twig' %}
+
+{#
+    Обвязка карточки записи в теме journal. Тип переопределяет блоки,
+    а не копирует разметку; `record_after_article` — вне статьи.
+#}
+
+{% block content %}
+<article class="j-article">
+    {% block record_back %}
+        <a href="/" class="m-back">{{ __('post.back_to_all') }}</a>
+    {% endblock %}
+
+    {% block record_preview %}
+        {% if preview_mode is defined and preview_mode %}
+            <div class="m-preview-note">{{ __('post.preview_banner') }}</div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_title %}
+        <h1 class="j-post-title">{{ (record_title|default(record.title))|e('html') }}</h1>
+    {% endblock %}
+
+    {% block record_actions %}
+        {% if record.id and auth.can('content.edit') %}
+            <div class="j-post-actions">
+                <a class="j-post-edit" href="/admin/posts/{{ record.id }}/edit" title="{{ __('admin.post_edit_title') }}">
+                    {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
+                </a>
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_meta %}
+        {% if record.published_at %}
+            <div class="j-card-meta j-post-meta">
+                <time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>
+            </div>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_lead %}
+        {% if record.excerpt %}
+            <p class="j-lead-excerpt">{{ record.excerpt|e('html') }}</p>
+        {% endif %}
+    {% endblock %}
+
+    {% block record_cover %}
+        {% if record.cover_path is defined and record.cover_path and setting('design.show_cover', '1') == '1' %}
+            {% set coverSize = image_size(record.cover_path, 1024) %}<img class="j-cover"
+                 src="{{ image_path(record.cover_path, 1024) }}"
+                 {%- if image_srcset(record.cover_path) %} srcset="{{ image_srcset(record.cover_path) }}" sizes="(max-width: 900px) 100vw, 760px"{% endif %}
+                 {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
+                 alt="{{ record.title|e('html') }}" fetchpriority="high" decoding="async">
+        {% endif %}
+    {% endblock %}
+
+    {% block record_toc %}
+        {% if toc is defined and toc|length >= 3 %}
+            <nav class="j-toc j-toc-top" aria-label="{{ __('post.toc') }}">
+                <div class="j-toc-title">{{ __('post.toc') }}</div>
+                <ol>
+                    {% for item in toc %}
+                        <li class="j-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>
+                    {% endfor %}
+                </ol>
+            </nav>
+        {% endif %}
+    {% endblock %}
+
+    {{ do_action('post.content.before', record is defined ? record : null) }}
+    {% block record_content %}
+        <div class="m-content j-content">{{ content_html|raw }}</div>
+    {% endblock %}
+    {{ do_action('post.content.after', record is defined ? record : null) }}
+
+    {% block record_after %}{% endblock %}
+</article>
+
+{% block record_after_article %}{% endblock %}
+{% endblock %}
+
+{% block layout %}
+<div class="j-wrap j-post-shell">
+    <main class="j-main">
+        {{ block('content') }}
+    </main>
+</div>
+{% endblock %}

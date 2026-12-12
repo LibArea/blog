@@ -10,7 +10,7 @@
 
     <h1 class="m-title">{{ post_title|default(post.title)|e('html') }}</h1>
 
-    {% if auth.can('post.edit') %}
+    {% if auth.can('content.edit') %}
         <div class="m-post-actions">
             <a class="m-post-edit" href="/admin/posts/{{ post.id }}/edit" title="{{ __('admin.post_edit_title') }}">
                 {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>

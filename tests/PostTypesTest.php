@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\Content\PostTypes;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Реестр типов: ядро спрашивает «что это за тип», а не перебирает 'post'/'page'.
+ */
+final class PostTypesTest extends TestCase
+{
+    protected function tearDown(): void
+    {
+        PostTypes::forget();
+    }
+
+    public function testKnownTypesAreLoaded(): void
+    {
+        $this->assertSame(['post', 'page', 'question'], array_keys(PostTypes::all()));
+        $this->assertTrue(PostTypes::exists('question'));
+        $this->assertFalse(PostTypes::exists('product'));
+    }
+
+    public function testAddressFollowsTypeRoute(): void
+    {
+        $this->assertSame('/privet', PostTypes::url('post', 'privet'));
+        $this->assertSame('/o-bloge', PostTypes::url('page', 'o-bloge'));
+        $this->assertSame('/questions/kak-nastroit', PostTypes::url('question', 'kak-nastroit'));
+    }
+
+    public function testFeedAndSearchFlags(): void
+    {
+        $this->assertTrue(PostTypes::inFeed('post'));
+        $this->assertFalse(PostTypes::inFeed('question'));
+
+        $this->assertTrue(PostTypes::inSearch('post'));
+        $this->assertTrue(PostTypes::inSearch('question'));
+    }
+
+    public function testSitemapFlags(): void
+    {
+        $this->assertTrue(PostTypes::inSitemap('post'));
+        $this->assertTrue(PostTypes::inSitemap('page'));
+        $this->assertTrue(PostTypes::inSitemap('question'));
+    }
+
+    public function testCommentsOnlyForPosts(): void
+    {
+        $this->assertTrue(PostTypes::hasComments('post'));
+        $this->assertFalse(PostTypes::hasComments('page'));
+        $this->assertFalse(PostTypes::hasComments('question'));
+    }
+
+    public function testCapabilityPerType(): void
+    {
+        $this->assertSame('content.edit', PostTypes::capability('post'));
+        $this->assertSame('content.edit', PostTypes::capability('page'));
+        $this->assertSame('content.edit', PostTypes::capability('question'));
+        $this->assertSame('content.edit', PostTypes::capability('unknown'));
+    }
+
+    public function testPriorityOrdersPostBeforePage(): void
+    {
+        // routable() читает настройку публичности из БД, поэтому порядок
+        // проверяем по конфигу: post раньше page, page раньше question.
+        $this->assertLessThan(PostTypes::get('page')['priority'], PostTypes::get('post')['priority']);
+        $this->assertLessThan(PostTypes::get('question')['priority'], PostTypes::get('page')['priority']);
+    }
+
+    public function testQuestionIsPrivateByDefault(): void
+    {
+        $this->assertFalse((bool) PostTypes::get('question')['public']);
+        $this->assertSame('questions.public', PostTypes::get('question')['settings_flag']);
+    }
+}

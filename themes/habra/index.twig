@@ -17,12 +17,12 @@
                     <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
                     <span class="h-arw">→</span>
                 {% endif %}
-                <a href="/{{ post.slug }}" class="h-post-link">{{ post.title|e('html') }}</a>
+                <a href="{{ post.url|e('html') }}" class="h-post-link">{{ post.title|e('html') }}</a>
                 {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
             </h2>
 
             {% if post.cover_image %}
-                <a class="h-post-photo" href="/{{ post.slug }}">
+                <a class="h-post-photo" href="{{ post.url|e('html') }}">
                     {% set coverSize = image_size(post.cover_image, 1024) %}<img src="{{ image_path(post.cover_image, 1024) }}"
                          {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="100vw"{% endif %}
                          {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
@@ -32,7 +32,7 @@
 
             {% if post.card_excerpt_html %}
                 <div class="h-post-content">{{ post.card_excerpt_html|raw }}</div>
-                <a class="h-post-more" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
+                <a class="h-post-more" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
             {% endif %}
 
             {% if post.tags is defined and post.tags is not empty %}
@@ -50,7 +50,7 @@
                 {% if post.published_at %}
                     <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long_time') }}</time>
                 {% endif %}
-                <a class="h-post-foot__cell h-post-foot__comments" href="/{{ post.slug }}#comments">{{ __('post.comments', {count: post.comments_count|default(0)}) }}</a>
+                <a class="h-post-foot__cell h-post-foot__comments" href="{{ post.url|e('html') }}#comments">{{ __('post.comments', {count: post.comments_count|default(0)}) }}</a>
                 {% if post.reactions_count is defined and post.reactions_count > 0 %}
                     <span class="h-post-foot__cell h-post-foot__rating">{% include 'blog/parts/icon.twig' with {name: 'like'} only %} {{ post.reactions_count }}</span>
                 {% endif %}

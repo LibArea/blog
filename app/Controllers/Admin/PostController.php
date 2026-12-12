@@ -58,7 +58,7 @@ final class PostController extends Controller
         if ($deleted) {
             [$posts, $total] = PostAdminQuery::trashedPage($limit, $offset);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage($query, $status, $limit, $offset);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $offset);
         }
 
         return $this->adminRender('admin/posts/index', [
@@ -67,7 +67,7 @@ final class PostController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => PostAdminQuery::adminCounts(),
+            'counts' => PostAdminQuery::adminCounts('post'),
             'total' => $total,
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, $limit),

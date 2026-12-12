@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Controllers\Concerns\Translates;
+use App\Models\Post;
+use App\Models\PostContent;
+use App\Models\PostMeta;
+use App\Models\PostQuery;
+use App\Models\Settings;
+use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
+use App\Services\Notifications\Notify;
+use App\Services\Pagination\Paginator;
+use App\Services\Security\Captcha;
+use App\Services\Security\Csrf;
+use App\Services\Security\SpamChecker;
+use App\Services\Security\Throttle;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Request;
+use Hleb\Static\Session;
+
+/**
+ * Вопросы автору: публичный тип записей `question`.
+ *
+ * Отдельный контроллер, потому что у вопросов другой жизненный цикл:
+ * приходят от гостя, ждут модерации, а показываются только если владелец
+ * включил публичность (`questions.public`).
+ */
+final class QuestionsController extends Controller
+{
+    use Translates;
+
+    /** Сколько вопросов на страницу списка. */
+    private const PER_PAGE = 15;
+
+    /** Ограничение частоты отправки: попыток за окно. */
+    private const RATE_LIMIT = 3;
+
+    private const RATE_WINDOW = 600;
+
+    /** Минимальная длина вопроса. */
+    private const MIN_LENGTH = 20;
+
+    /** Включён ли сбор вопросов вообще. */
+    private function enabled(): bool
+    {
+        return Settings::flag('questions.enabled');
+    }
+
+    /** Список опубликованных вопросов. */
+    public function index(): string
+    {
+        $this->requirePublic();
+
+        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+
+        [$pager, $posts] = Paginator::load(
+            $page,
+            self::PER_PAGE,
+            static fn (int $limit, int $offset): array => [
+                PostQuery::publishedByTypePage('question', $limit, $offset),
+                PostQuery::countPublishedByType('question'),
+            ]
+        );
+
+        $posts = PostContent::decorate($posts);
+
+        return $this->container->viewFinder()->render('questions/index', [
+            'title' => $this->t('questions.title'),
+            'seo' => [
+                'title' => $this->t('questions.title'),
+                'description' => $this->t('questions.meta_description'),
+            ],
+            'posts' => $posts,
+            'pager' => $pager->toArray(),
+        ]);
+    }
+
+    /** Страница вопроса. */
+    public function show(string $slug): string
+    {
+        $this->requirePublic();
+
+        $question = PostQuery::findPublishedByType('question', $slug);
+        if ($question === null) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $question = PostContent::decorate([$question])[0];
+
+        return $this->container->viewFinder()->render('questions/post', [
+            'title' => (string) $question['title'],
+            'seo' => [
+                'title' => (string) $question['title'],
+                'description' => (string) PostContent::cardExcerpt($question),
+            ],
+            'question' => $question,
+            'content_html' => PostContent::contentHtml($question),
+            'answer' => (string) PostMeta::get((int) $question['id'], 'question_answer', ''),
+        ]);
+    }
+
+    /** Форма «задать вопрос». */
+    public function askForm(): string
+    {
+        if (!$this->enabled()) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        return $this->container->viewFinder()->render('questions/ask', [
+            'title' => $this->t('questions.ask_title'),
+            'seo' => [
+                'title' => $this->t('questions.ask_title'),
+                'description' => $this->t('questions.ask_description'),
+                // Форма не индексируется: дубль страницы без ценности для поиска.
+                'robots' => 'noindex, follow',
+            ],
+            'user' => $user,
+            'sent' => (string) $this->request()->get('sent')?->asString() === '1',
+            'error' => (string) $this->request()->get('error')?->asString(''),
+            'csrf' => Csrf::token(),
+            'captcha' => $user === null && Captcha::enabledFor('questions') ? Captcha::widget('questions') : '',
+        ]);
+    }
+
+    /** Приём вопроса (POST). */
+    public function ask(): void
+    {
+        if (!$this->enabled()) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $request = $this->request();
+
+        if (!Csrf::validate($request->post('csrf')->asString())) {
+            Redirect::to('/questions/ask?error=session');
+            return;
+        }
+
+        $honeypot = trim((string) $request->post('website')->asString());
+        if ($honeypot !== '') {
+            Redirect::to('/questions/ask?sent=1');
+        }
+
+        if (!Throttle::attempt('questions:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
+            Redirect::to('/questions/ask?error=too_many');
+            return;
+        }
+
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        $name = trim((string) $request->post('name')->asString());
+        $email = trim((string) $request->post('email')->asString());
+        $title = trim((string) $request->post('title')->asString());
+        $text = trim((string) $request->post('body')->asString());
+
+        if ($user === null) {
+            if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                Redirect::to('/questions/ask?error=contacts');
+                return;
+            }
+        }
+        if (mb_strlen($title) < 5 || mb_strlen($text) < self::MIN_LENGTH) {
+            Redirect::to('/questions/ask?error=short');
+            return;
+        }
+
+        if ($user === null && Captcha::enabledFor('questions')
+            && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
+            Redirect::to('/questions/ask?error=captcha');
+            return;
+        }
+
+        $spam = SpamChecker::check([
+            'content' => $title . ' ' . $text,
+            'is_guest' => $user === null,
+            'seconds' => null,
+            'honeypot' => $honeypot,
+            'links' => SpamChecker::linkCount($text),
+        ]);
+
+        if ($spam['verdict'] === SpamChecker::SPAM) {
+            // Спам не сохраняем и не подсказываем боту, что его поймали.
+            Redirect::to('/questions/ask?sent=1');
+            return;
+        }
+
+        $contentJson = (string) json_encode([
+            'blocks' => [[
+                'type' => 'paragraph',
+                'data' => ['text' => $text],
+            ]],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $id = Post::createPost([
+            'type' => 'question',
+            'status' => 'pending',
+            'title' => $title,
+            'slug' => Post::uniqueSlug($title),
+            'content_json' => $contentJson,
+            'author_id' => (int) ($user['id'] ?? 0) ?: null,
+            'published_at' => null,
+        ]);
+
+        PostMeta::set($id, 'question_name', $user['username'] ?? $name);
+        if ($email !== '') {
+            PostMeta::set($id, 'question_email', $email);
+        }
+
+        (new Notify())->questionPending($id, $title);
+
+        Session::setFlash('questions', $this->t('questions.thanks'));
+
+        Redirect::to('/questions/ask?sent=1');
+    }
+
+    /** Публичный список и страницы вопросов существуют только при включённой публичности. */
+    private function requirePublic(): void
+    {
+        if (!PostTypes::isPublic('question')) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+    }
+}

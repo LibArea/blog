@@ -32,6 +32,9 @@ final class Notification
     /** Ваш пост упомянули на другом сайте. */
     public const WEBMENTION = 'webmention.received';
 
+    /** Новый вопрос читателя ждёт проверки (ролевое, агрегируется). */
+    public const QUESTION_PENDING = 'question.pending';
+
     /** Сообщение с формы обратной связи (ролевое). */
     public const CONTACT_MESSAGE = 'contact.message';
 

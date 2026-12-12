@@ -13,7 +13,7 @@ final class GateTest extends TestCase
 {
     public function testAdminGetsEveryCapability(): void
     {
-        $this->assertTrue(Gate::allows(900001, 'post.edit', $this->user(900001, 'admin')));
+        $this->assertTrue(Gate::allows(900001, 'content.edit', $this->user(900001, 'admin')));
         $this->assertTrue(Gate::allows(900001, 'settings.manage', $this->user(900001, 'admin')));
     }
 
@@ -21,13 +21,13 @@ final class GateTest extends TestCase
     {
         $editor = $this->user(900002, 'editor');
 
-        $this->assertTrue(Gate::allows(900002, 'post.edit', $editor));
+        $this->assertTrue(Gate::allows(900002, 'content.edit', $editor));
         $this->assertFalse(Gate::allows(900002, 'user.manage', $editor));
     }
 
     public function testPlainUserHasNoAdminRights(): void
     {
-        $this->assertFalse(Gate::allows(900003, 'post.edit', $this->user(900003, 'user')));
+        $this->assertFalse(Gate::allows(900003, 'content.edit', $this->user(900003, 'user')));
     }
 
     public function testInactiveAccountLosesRightsEvenWithPreparedArray(): void
@@ -35,7 +35,7 @@ final class GateTest extends TestCase
         $inactive = $this->user(900004, 'admin');
         $inactive['is_active'] = 0;
 
-        $this->assertFalse(Gate::allows(900004, 'post.edit', $inactive));
+        $this->assertFalse(Gate::allows(900004, 'content.edit', $inactive));
     }
 
     public function testDeletedAccountLosesRights(): void

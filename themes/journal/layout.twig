@@ -76,7 +76,7 @@
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
             <span class="m-header-auth">
-                {% if auth.can('post.edit') %}
+                {% if auth.can('content.edit') %}
                     <a href="/admin/posts/create" class="m-icon-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
                 {% endif %}
                 <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>

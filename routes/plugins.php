@@ -20,11 +20,14 @@ use App\Middlewares\AdminMiddleware;
 $manager = BaseContainer::instance()->plugins();
 
 foreach ($manager->routeGroups() as $group) {
+    // Плагин может занять свой «человеческий» префикс (/series/...), иначе — /plugin/{slug}.
+    $prefix = (string) ($group['prefix'] ?? '') ?: '/plugin/' . $group['slug'];
+
     try {
         if ($group['admin']) {
-            Route::toGroup()->prefix('/plugin/' . $group['slug'])->middleware(AdminMiddleware::class);
+            Route::toGroup()->prefix($prefix)->middleware(AdminMiddleware::class);
         } else {
-            Route::toGroup()->prefix('/plugin/' . $group['slug']);
+            Route::toGroup()->prefix($prefix);
         }
 
         require $group['file'];

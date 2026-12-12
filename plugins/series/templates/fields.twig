@@ -1,0 +1,21 @@
+<div class="card mb-3">
+    <div class="card-header fw-semibold">Серия статей</div>
+    <div class="card-body">
+        <label class="form-label" for="series_title">Название серии</label>
+        <input type="text" id="series_title" name="series_title" class="form-control mb-3"
+               value="{{ title|e('html') }}" placeholder="Например: HLEB2 с нуля">
+        <div class="form-text mb-3">Пустое поле убирает запись из серии.</div>
+
+        <label class="form-label" for="series_slug">Адрес серии</label>
+        <div class="input-group mb-3">
+            <span class="input-group-text">/series/</span>
+            <input type="text" id="series_slug" name="series_slug" class="form-control"
+                   value="{{ slug|e('html') }}" placeholder="hleb2-s-nulya">
+        </div>
+        <div class="form-text mb-3">Одинаковый адрес объединяет записи в один цикл. Пусто — соберётся из названия.</div>
+
+        <label class="form-label" for="series_order">Номер части</label>
+        <input type="number" id="series_order" name="series_order" class="form-control"
+               value="{{ order > 0 ? order : 1 }}" min="1" step="1">
+    </div>
+</div>

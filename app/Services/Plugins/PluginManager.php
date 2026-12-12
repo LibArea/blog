@@ -7,6 +7,7 @@ namespace App\Services\Plugins;
 use App\Models\Settings;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
+use App\Services\Security\Gate;
 
 /**
  * Менеджер плагинов.
@@ -47,6 +48,21 @@ final class PluginManager
 
     /** Типы полей настроек плагина. */
     public const FIELD_TYPES = ['string', 'text', 'int', 'bool', 'select'];
+
+    /**
+     * Первые сегменты адресов, занятые ядром.
+     *
+     * Свой префикс маршрутов плагина не должен их перекрывать: иначе плагин
+     * молча заменит `/category` или `/search` своими страницами.
+     */
+    private const RESERVED_PREFIXES = [
+        'admin', 'plugin', 'theme-asset',
+        'sitemap.xml', 'feed', 'feed.json', 'robots.txt', 'webmention',
+        'maintenance', 'healthz', 'cron', 'preview', 'lang', 'search', 'archive',
+        'contact', 'subscribe', 'categories', 'category', 'author', 'tag',
+        'comment', 'reactions', 'login', 'logout', 'register', 'verify-email',
+        'forgot', 'reset', 'account', 'notifications',
+    ];
 
     private readonly string $pluginsPath;
 
@@ -131,6 +147,7 @@ final class PluginManager
     public function routeGroups(): array
     {
         $groups = [];
+        $taken = [];
 
         foreach ($this->enabled() as $slug) {
             $manifest = $this->all()[$slug] ?? null;
@@ -138,9 +155,26 @@ final class PluginManager
                 continue;
             }
             foreach ($manifest['routes'] ?? [] as $route) {
-                if (is_file($route['file'])) {
-                    $groups[] = ['slug' => $slug, 'file' => $route['file'], 'admin' => (bool) $route['admin']];
+                if (!is_file($route['file'])) {
+                    continue;
                 }
+
+                $prefix = (string) ($route['prefix'] ?? '') ?: '/plugin/' . $slug;
+
+                // Два плагина с одним префиксом молча перекрыли бы друг друга.
+                if (isset($taken[$prefix])) {
+                    $this->error($slug, sprintf('префикс %s уже занят плагином %s', $prefix, $taken[$prefix]));
+
+                    continue;
+                }
+                $taken[$prefix] = $slug;
+
+                $groups[] = [
+                    'slug' => $slug,
+                    'file' => $route['file'],
+                    'admin' => (bool) $route['admin'],
+                    'prefix' => $route['prefix'] ?? null,
+                ];
             }
         }
 
@@ -261,6 +295,7 @@ final class PluginManager
             'class' => trim((string) ($data['class'] ?? '')),
             'file' => trim((string) ($data['file'] ?? 'plugin.php')) ?: 'plugin.php',
             'api' => $api,
+            'capability' => $this->normalizeCapability($slug, $data['capability'] ?? null),
             'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
             'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
             'settings' => $this->normalizeSettings($slug, $dir, $data['settings'] ?? null),
@@ -275,7 +310,7 @@ final class PluginManager
      * Пункт — объект {label, url, icon}. URL обязан быть относительным:
      * плагин не должен утащить админа на чужой домен из внутреннего меню.
      *
-     * @return array<int, array{label:string,url:string,icon:string}>
+     * @return array<int, array{label:string,url:string,icon:string,capability:string|null}>
      */
     private function normalizeAdminMenu(string $slug, mixed $raw): array
     {
@@ -314,7 +349,13 @@ final class PluginManager
                 $icon = '';
             }
 
-            $menu[] = ['label' => $label, 'url' => $url, 'icon' => $icon];
+            $menu[] = [
+                'label' => $label,
+                'url' => $url,
+                'icon' => $icon,
+                // null — наследуем право плагина; своё право пункта проверяется так же.
+                'capability' => isset($item['capability']) ? $this->normalizeCapability($slug, $item['capability']) : null,
+            ];
         }
 
         return $menu;
@@ -323,7 +364,7 @@ final class PluginManager
     /**
      * Пункты админ-меню активных плагинов.
      *
-     * @return array<int, array{label:string,url:string,icon:string,slug:string,active:bool}>
+     * @return array<int, array{label:string,url:string,icon:string,slug:string,capability:string,active:bool}>
      */
     public function adminMenu(string $currentPath = '/'): array
     {
@@ -347,6 +388,7 @@ final class PluginManager
                     'url' => $url,
                     'icon' => (string) $item['icon'],
                     'slug' => $slug,
+                    'capability' => (string) ($item['capability'] ?: ($manifest['capability'] ?? 'plugin.manage')),
                     'active' => $itemPath !== '/' && str_starts_with($path, $itemPath),
                 ];
             }
@@ -372,6 +414,7 @@ final class PluginManager
         foreach ($items as $item) {
             $file = is_array($item) ? ($item['file'] ?? '') : $item;
             $admin = is_array($item) ? (bool) ($item['admin'] ?? false) : false;
+            $prefix = is_array($item) ? $this->normalizePrefix($slug, $item['prefix'] ?? null) : null;
 
             if (!is_string($file) || $file === '') {
                 $this->error($slug, 'секция routes без имени файла');
@@ -386,10 +429,73 @@ final class PluginManager
                 continue;
             }
 
-            $routes[] = ['file' => $path, 'admin' => $admin];
+            $routes[] = ['file' => $path, 'admin' => $admin, 'prefix' => $prefix];
         }
 
         return $routes;
+    }
+
+    /**
+     * Право, которое требуется для админ-страницы плагина и его пункта меню.
+     *
+     * По умолчанию `plugin.manage` — как у раздела «Плагины». Плагин, который
+     * управляет настройками сайта, объявляет `settings.manage` и не открывается
+     * редактору, у которого этого права нет.
+     */
+    private function normalizeCapability(string $slug, mixed $raw): string
+    {
+        $default = 'plugin.manage';
+
+        if (!is_string($raw) || trim($raw) === '') {
+            return $default;
+        }
+
+        $capability = trim($raw);
+
+        if (!preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/', $capability)) {
+            $this->error($slug, sprintf('некорректное имя capability «%s», используется %s', $capability, $default));
+
+            return $default;
+        }
+
+        if (!in_array($capability, Gate::known(), true)) {
+            $this->error($slug, sprintf('capability «%s» не объявлена в config/capabilities.php, используется %s', $capability, $default));
+
+            return $default;
+        }
+
+        return $capability;
+    }
+    /**
+     * Префикс группы маршрутов плагина.
+     *
+     * null — штатный `/plugin/{slug}`. Свой префикс нужен, когда адрес должен
+     * выглядеть частью сайта (`/series/...`), а не техническим путём плагина.
+     * `/admin` запрещён: иначе плагин открыл бы админский URL без AdminMiddleware.
+     */
+    private function normalizePrefix(string $slug, mixed $raw): ?string
+    {
+        if ($raw === null || $raw === '' || $raw === false) {
+            return null;
+        }
+
+        $prefix = '/' . trim((string) $raw, '/');
+
+        if (strlen($prefix) > 60 || !preg_match('#^/[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$#i', $prefix)) {
+            $this->error($slug, sprintf('недопустимый префикс маршрутов «%s»', (string) $raw));
+
+            return null;
+        }
+
+        $first = explode('/', trim($prefix, '/'))[0];
+
+        if (in_array($first, self::RESERVED_PREFIXES, true)) {
+            $this->error($slug, sprintf('префикс %s занят ядром', $prefix));
+
+            return null;
+        }
+
+        return $prefix;
     }
 
     /** Секция assets: имя папки со статикой. */
