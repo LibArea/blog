@@ -13,10 +13,12 @@ use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
 use App\Services\Export\PostMarkdown;
 use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Security\Gate;
 use App\Services\Pagination\Paginator;
 use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
@@ -82,6 +84,8 @@ final class PostController extends Controller
      */
     public function create(): string
     {
+        $this->authorizeType('post');
+
         return $this->adminRender('admin/posts/edit', [
             'title' => $this->t('admin.post_new_title'),
             'active' => 'posts',
@@ -98,6 +102,8 @@ final class PostController extends Controller
      */
     public function store(): void
     {
+        $this->authorizeType('post');
+
         $data = $this->forms()->validatePostData();
 
         $authorId = (new AuthService())->id();
@@ -126,6 +132,8 @@ final class PostController extends Controller
         if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
+
+        $this->authorizeType((string) $post['type']);
 
         $currentCategory = null;
         $allCategories = Taxonomy::all(Taxonomy::CATEGORY);
@@ -165,6 +173,8 @@ final class PostController extends Controller
         if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
+
+        $this->authorizeType((string) $post['type']);
 
         $data = $this->forms()->validatePostData($id);
 
@@ -208,8 +218,12 @@ final class PostController extends Controller
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.session_expired')]);
         }
 
-        if (PostAdminQuery::findForEdit($id) === null) {
+        $autosaveType = PostAdminQuery::typeOf($id);
+        if ($autosaveType === null) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.404.title')]);
+        }
+        if (!Gate::allowsCurrent(PostTypes::capability($autosaveType))) {
+            return (string) json_encode(['ok' => 0, 'message' => $this->t('error.403.title')]);
         }
 
         $contentJson = $this->forms()->contentJson();
@@ -233,6 +247,8 @@ final class PostController extends Controller
      */
     public function bulk(): void
     {
+        $this->authorizeType('post');
+
         if (!$this->validCsrf('/admin')) {
             return;
         }
@@ -284,6 +300,8 @@ final class PostController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
+        $this->authorizeType((string) $post['type']);
+
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin');
@@ -301,6 +319,8 @@ final class PostController extends Controller
     /** Восстановить мягко удалённый пост (POST). */
     public function restorePost(int $id): void
     {
+        $this->authorizeRecord($id);
+
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
             Redirect::to('/admin?status=deleted');
@@ -318,6 +338,8 @@ final class PostController extends Controller
     /** Экспорт записи в Markdown (GET). */
     public function exportMarkdown(string $id): string
     {
+        $this->authorizeRecord((int) $id);
+
         $post = PostAdminQuery::findById((int) $id);
         if ($post === null) {
             throw new Http404NotFoundException();

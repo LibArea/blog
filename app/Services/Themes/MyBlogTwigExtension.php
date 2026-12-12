@@ -7,6 +7,7 @@ namespace App\Services\Themes;
 use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
 use App\Services\I18n\TranslatorService;
 use Hleb\Static\Session;
 use Hleb\Static\Settings as HlebSettings;
@@ -148,6 +149,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог')),
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
+            // Право типа записи: шаблоны админки проверяют auth.can(type_capability('post')).
+            new TwigFunction('type_capability', static fn (string $type): string => PostTypes::capability($type)),
             // Статика плагина: plugin_asset('ai-assistant', 'app.js') с версией файла.
             // Статика активной темы: themes/{slug}/assets; при отсутствии файла —
             // из базовой темы, затем из общих public/assets.

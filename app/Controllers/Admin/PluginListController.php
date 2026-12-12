@@ -6,6 +6,8 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Settings;
+use App\Services\Content\PluginTypes;
+use App\Services\Content\PostTypes;
 use App\Services\Plugins\PluginInstaller;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -27,12 +29,16 @@ final class PluginListController extends Controller
     {
         $manager = $this->container->plugins();
 
+        // Прочитать типы плагинов до вывода: иначе ошибки секции types
+        // останутся только в логе.
+        PostTypes::all();
+
         return $this->adminRender('admin/plugins/index', [
             'title' => $this->t('admin.plugins_title'),
             'active' => 'plugins',
             'plugins' => $manager->all(),
             'enabled' => $manager->enabled(),
-            'errors' => $manager->errors(),
+            'errors' => array_merge($manager->errors(), PluginTypes::errors()),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -104,6 +110,10 @@ final class PluginListController extends Controller
 
         $slug = trim((string) $this->request()->post('slug')->asString());
         $manager = $this->container->plugins();
+
+        // Прочитать типы плагинов до вывода: иначе ошибки секции types
+        // останутся только в логе.
+        PostTypes::all();
 
         if ($slug === '' || !isset($manager->all()[$slug])) {
             Session::setFlash('admin_error', $this->t('admin.plugin_not_found'));

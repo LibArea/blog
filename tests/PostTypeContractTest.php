@@ -48,6 +48,31 @@ final class PostTypeContractTest extends TestCase
         }
     }
 
+    public function testEveryTypeCapabilityIsDeclared(): void
+    {
+        $known = \App\Services\Security\Gate::known();
+
+        foreach (PostTypes::all() as $type => $config) {
+            $capability = (string) ($config['capability'] ?? '');
+            $this->assertNotSame('', $capability, $type . ': пустое право');
+            $this->assertContains($capability, $known, $type . ': право не объявлено в config/capabilities.php');
+        }
+    }
+
+    public function testTypeCanDeclareOwnCapability(): void
+    {
+        PostTypes::useTypes([
+            'review' => PostTypes::normalizeType('review', [
+                'label' => 'Отзывы',
+                'route' => '/reviews/{slug}',
+                'template' => 'blog/page',
+                'capability' => 'content.edit',
+            ]),
+        ]);
+
+        $this->assertSame('content.edit', PostTypes::capability('review'));
+        $this->assertSame('content.edit', PostTypes::capability('missing'));
+    }
     public function testFixtureTypeBehavesLikeAnyOther(): void
     {
         PostTypes::useTypes([

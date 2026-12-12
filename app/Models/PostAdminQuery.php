@@ -30,6 +30,14 @@ final class PostAdminQuery
         return $row === false ? null : $row;
     }
 
+    /** Тип записи по id, включая записи в корзине; null — записи нет. */
+    public static function typeOf(int $id): ?string
+    {
+        $type = Db::run("SELECT `type` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
+
+        return is_string($type) && $type !== '' ? $type : null;
+    }
+
     /** Пост для редактирования в админке (включая неопубликованные).
      * @return array<string, mixed>|null */
     public static function findForEdit(int $id): ?array

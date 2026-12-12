@@ -26,13 +26,13 @@
             <nav class="nav flex-column mb-auto admin-nav">
                 <a class="nav-link {{ active is defined and active == 'dashboard' ? 'active' : '' }}" href="/admin"><i class="bi bi-speedometer2 me-2"></i>{{ __('admin.overview') }}</a>
 
-                {% if auth.can('content.edit') or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') %}
+                {% if auth.can(type_capability('post')) or auth.can(type_capability('page')) or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_content') }}</div>
                 {% endif %}
-                {% if auth.can('content.edit') %}
+                {% if auth.can(type_capability('post')) %}
                 <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="/admin/posts"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
                 {% endif %}
-                {% if auth.can('content.edit') %}
+                {% if auth.can(type_capability('page')) %}
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="/admin/pages"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
                 {% endif %}
                 {% if auth.can('media.manage') %}
@@ -49,7 +49,7 @@
                 {% if auth.can('comment.moderate') or auth.can('webmention.moderate') or auth.can('message.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_discussion') }}</div>
                 {% endif %}
-                {% if auth.can('content.edit') %}
+                {% if auth.can(type_capability('question')) %}
                 <a class="nav-link {{ active is defined and active == 'questions' ? 'active' : '' }}" href="/admin/questions"><i class="bi bi-patch-question me-2"></i>{{ __('admin.nav_questions') }}{% set qc = pending_questions_count() %}{% if qc > 0 %} <span class="badge text-bg-warning ms-1">{{ qc }}</span>{% endif %}</a>
                 {% endif %}
                 {% if auth.can('comment.moderate') %}
@@ -111,7 +111,7 @@
                         data-bs-toggle="offcanvas" data-bs-target="#adminMenu" aria-controls="adminMenu" aria-label="{{ __('nav.menu') }}">
                     <i class="bi bi-list"></i>
                 </button>
-                {% if auth.can('content.edit') and (active is not defined or active == 'posts' or active == 'dashboard') %}
+                {% if auth.can(type_capability('post')) and (active is not defined or active == 'posts' or active == 'dashboard') %}
                     <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> {{ __('post.new') }}</a>
                 {% endif %}
             </div>

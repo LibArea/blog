@@ -7,10 +7,10 @@
         <p class="text-secondary small mb-0">{{ __('dashboard.subtitle') }}</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        {% if auth.can('content.edit') %}
+        {% if auth.can(type_capability('post')) %}
             <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
         {% endif %}
-        {% if auth.can('content.edit') %}
+        {% if auth.can(type_capability('page')) %}
             <a href="/admin/pages/create" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
         {% endif %}
         {% if auth.can('media.manage') %}
@@ -26,7 +26,7 @@
 </div>
 
 <div class="row g-3 mb-4">
-    {% if auth.can('content.edit') %}
+    {% if auth.can(type_capability('post')) %}
     <div class="col-6 col-lg-3">
         <a href="/admin/posts" class="dash-stat dash-stat--indigo text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-file-earmark-text"></i></div>
@@ -53,7 +53,7 @@
     </div>
     {% endif %}
 
-    {% if auth.can('content.edit') %}
+    {% if auth.can(type_capability('question')) %}
     <div class="col-6 col-lg-3">
         <a href="/admin/questions" class="dash-stat dash-stat--violet text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-patch-question"></i></div>
@@ -212,7 +212,7 @@
     </div>
     {% endif %}
 
-    {% if auth.can('content.edit') %}
+    {% if auth.can(type_capability('post')) %}
     <div class="col-12 col-xl-6">
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">

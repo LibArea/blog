@@ -41,24 +41,64 @@ final class PostTypes
                 continue;
             }
 
-            $types[$key] = $config + [
-                'public' => false,
-                'settings_flag' => null,
-                'route' => null,
-                'list_route' => null,
-                'template' => null,
-                'list_template' => null,
-                'feed' => false,
-                'search' => false,
-                'sitemap' => false,
-                'comments' => false,
-                'capability' => 'content.edit',
-                'admin_url' => null,
-                'priority' => 100,
-            ];
+            $types[$key] = self::normalizeType($key, $config);
+        }
+
+        // Типы плагинов добавляются после встроенных: объявить чужое имя нельзя,
+        // а порядок разбора адресов задаёт priority (по умолчанию 100).
+        foreach (PluginTypes::all($types) as $key => $config) {
+            if (!isset($types[$key])) {
+                $types[$key] = $config;
+            }
         }
 
         return self::$types = $types;
+    }
+
+    /**
+     * Привести описание типа к внутреннему виду.
+     *
+     * Общая точка для `config/post_types.php` и плагинов: оба источника дают
+     * одинаковый набор ключей, поэтому ядро не отличает свой тип от чужого.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public static function normalizeType(string $key, array $config): array
+    {
+        $type = $config + [
+            'label' => $key,
+            'public' => false,
+            'settings_flag' => null,
+            'route' => null,
+            'list_route' => null,
+            'template' => null,
+            'list_template' => null,
+            'feed' => false,
+            'search' => false,
+            'sitemap' => false,
+            'comments' => false,
+            'capability' => 'content.edit',
+            'admin_url' => null,
+            'priority' => 100,
+        ];
+
+        $type['label'] = trim((string) $type['label']) !== '' ? (string) $type['label'] : $key;
+        $type['priority'] = (int) $type['priority'];
+
+        foreach (['public', 'feed', 'search', 'sitemap', 'comments'] as $flag) {
+            $type[$flag] = is_bool($type[$flag])
+                ? $type[$flag]
+                : filter_var($type[$flag], FILTER_VALIDATE_BOOL);
+        }
+
+        foreach (['route', 'list_route', 'template', 'list_template', 'admin_url', 'settings_flag', 'capability'] as $name) {
+            if ($type[$name] !== null) {
+                $type[$name] = (string) $type[$name];
+            }
+        }
+
+        return $type;
     }
 
     /** @return array<string, mixed>|null */

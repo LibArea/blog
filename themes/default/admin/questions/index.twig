@@ -1,4 +1,5 @@
 {% extends 'admin/layout.twig' %}
+{% import 'admin/parts/type-fields.twig' as typeFields %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
@@ -103,32 +104,7 @@
                                 {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
                                 <form method="post" action="/admin/questions/{{ q.id }}/fields" class="d-flex flex-column gap-2">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                    {% for name, field in fieldDefs %}
-                                        {% set value = q.fields[name]|default('') %}
-                                        {% set id = 'field-' ~ name ~ '-' ~ q.id %}
-                                        <label class="form-label small mb-0" for="{{ id }}">
-                                            {% if field.label matches '/^[a-z0-9._-]+$/i' %}{{ __(field.label) }}{% else %}{{ field.label|e('html') }}{% endif %}
-                                        </label>
-                                        {% if field.type == 'text' %}
-                                            <textarea id="{{ id }}" name="{{ name }}" rows="3" class="form-control">{{ value|e('html') }}</textarea>
-                                        {% elseif field.type == 'select' %}
-                                            <select id="{{ id }}" name="{{ name }}" class="form-select">
-                                                <option value=""></option>
-                                                {% for key, label in field.options %}
-                                                    <option value="{{ key|e('html') }}" {{ value == key ? 'selected' : '' }}>{{ label|e('html') }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        {% elseif field.type == 'bool' %}
-                                            <input class="form-check-input" type="checkbox" id="{{ id }}" name="{{ name }}" value="1" {{ value ? 'checked' : '' }}>
-                                        {% elseif field.type == 'int' %}
-                                            <input type="number" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|e('html') }}">
-                                        {% else %}
-                                            <input type="text" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|e('html') }}">
-                                        {% endif %}
-                                        {% if field.help %}
-                                            <div class="form-text">{{ __(field.help) }}</div>
-                                        {% endif %}
-                                    {% endfor %}
+                                    {{ typeFields.render(fieldDefs, q.fields|default({}), 'field-' ~ q.id) }}
                                     <div>
                                         <button class="btn btn-sm btn-outline-primary">{{ __('admin.question_answer_save') }}</button>
                                     </div>

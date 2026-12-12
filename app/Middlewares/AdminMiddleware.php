@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Middlewares;
 
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
 use App\Services\Security\Gate;
 use Hleb\Base\Middleware;
 use Hleb\Http403ForbiddenException;
@@ -29,6 +30,9 @@ final class AdminMiddleware extends Middleware
      * Сопоставление префикса пути админ-панели и capabilities, которой
      * он требует. Более общие пути стоят раньше: проверяется по префиксу.
      *
+     * Разделы контента сюда не входят: их право берётся из объявления типа
+     * (`TYPE_PATHS`), чтобы тип мог требовать своё право.
+     *
      * Ключ — префикс пути (без /admin). Порядок важен: `/posts` проверится
      * раньше `/posts/revisions`.
      *
@@ -36,14 +40,11 @@ final class AdminMiddleware extends Middleware
      */
     private const PATH_CAPABILITIES = [
         '/comments' => 'comment.moderate',
-        '/posts' => 'content.edit',
         '/media' => 'media.manage',
         '/categories' => 'taxonomy.manage',
         '/tags' => 'taxonomy.manage',
-        '/pages' => 'content.edit',
         '/menu' => 'menu.manage',
         '/plugins' => 'plugin.manage',
-        '/questions' => 'content.edit',
         '/themes' => 'theme.manage',
         '/webmentions' => 'webmention.moderate',
         '/messages' => 'message.manage',
@@ -56,6 +57,18 @@ final class AdminMiddleware extends Middleware
         // Корень админки — это список постов. Раньше здесь требовались права
         // настроек, и редактор получал 403 на главной странице панели.
         '/' => 'content.edit',
+    ];
+
+    /**
+     * Разделы контента: право берётся из объявления типа, а не из константы.
+     * Тип с собственным правом (`review.manage`) закрывает свой раздел им же.
+     *
+     * @var array<string, string>
+     */
+    private const TYPE_PATHS = [
+        '/posts' => 'post',
+        '/pages' => 'page',
+        '/questions' => 'question',
     ];
 
     /** Раздел, куда ведёт редирект, если у роли нет прав ни на один раздел. */
@@ -103,12 +116,44 @@ final class AdminMiddleware extends Middleware
     }
 
     /**
+     * Карта «путь → право»: разделы контента берут право из типа, остальные —
+     * из PATH_CAPABILITIES.
+     *
+     * @return array<string, string>
+     */
+    private static function pathCapabilities(): array
+    {
+        $map = [];
+
+        foreach (self::TYPE_PATHS as $prefix => $type) {
+            $map[$prefix] = PostTypes::capability($type);
+        }
+
+        return $map + self::PATH_CAPABILITIES;
+    }
+
+    /** Право для пути админки (без /admin); null — путь неизвестен. */
+    public static function capabilityForPath(string $adminPath): ?string
+    {
+        foreach (self::pathCapabilities() as $prefix => $cap) {
+            if ($prefix === '/') {
+                continue;
+            }
+
+            if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
+                return $cap;
+            }
+        }
+
+        return null;
+    }
+    /**
      * Первый раздел панели, доступный роли. Порядок — как в карте прав,
      * поэтому редактор попадает в посты, модератор — в комментарии.
      */
     private function firstAllowedPath(int $userId): ?string
     {
-        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
+        foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($prefix === '/') {
                 continue;
             }
@@ -130,20 +175,16 @@ final class AdminMiddleware extends Middleware
             return $this->anyAdminRight($userId);
         }
 
-        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
-            if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
-                return Gate::allows($userId, $cap);
-            }
-        }
+        $capability = self::capabilityForPath($adminPath);
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).
-        return Gate::allows($userId, 'settings.manage');
+        return Gate::allows($userId, $capability ?? 'settings.manage');
     }
 
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
-        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
+        foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($prefix !== '/' && Gate::allows($userId, $cap)) {
                 return true;
             }
@@ -155,7 +196,7 @@ final class AdminMiddleware extends Middleware
     /** Прямой заход в раздел (не редирект с корня). */
     private function isDirectHit(string $adminPath): bool
     {
-        foreach (self::PATH_CAPABILITIES as $prefix => $cap) {
+        foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
                 return true;
             }

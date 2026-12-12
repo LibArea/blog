@@ -27,6 +27,7 @@ plugins/
     "class": "Plugins\\AiAssistant\\Plugin",
     "file": "plugin.php",
     "routes": {"file": "routes.php", "admin": true},
+    "types": "types.php",
     "assets": "assets",
     "admin_menu": {"label": "Портфолио", "url": "/admin/portfolio", "icon": "briefcase"},
     "settings": {
@@ -50,6 +51,7 @@ plugins/
 | `settings` | Описание полей настроек. `template` — своя форма вместо авто-формы (файл в `templates/`). |
 | `capability` | Право, которое нужно для админ-страницы плагина и его пунктов меню. По умолчанию `plugin.manage` (раздел «Плагины»). Список прав — `config/capabilities.php`; неизвестное имя даёт ошибку и откат к `plugin.manage`. |
 | `admin_menu` | Пункт меню админки или массив пунктов: `{"label": "...", "url": "/admin/...", "icon": "briefcase", "capability": "..."}`. `url` только внутренний (начинается с `/`); `icon` — имя иконки Bootstrap Icons без префикса `bi-`. `capability` у пункта переопределяет право плагина. Пункты активных плагинов показываются отдельным блоком «Плагины» в меню и только тем ролям, у кого есть право. |
+| `types` | Файл с описаниями типов записей или сам массив. Подробнее — «Типы записей». |
 
 Манифест должен быть в UTF-8 **без BOM**: BOM ядро снимает у `plugin.json`,
 но PHP-файл с BOM не выполнится (ошибка `strict_types`), такой плагин
@@ -225,6 +227,98 @@ PostMeta::delete($postId, 'reading_source');
 Сохранять значения удобно на `post.saved`: запись уже имеет `id`. Поля формы
 добавляйте через `admin.post_edit.box` — они попадут внутрь `<form>` записи и
 придут в `$_POST`.
+
+## Типы записей
+
+Плагин может объявить свой тип контента — ядро будет обращаться с ним так же,
+как с `post`, `page` и `question`: адрес, шаблон, поля, участие в поиске,
+ленте и карте сайта.
+
+Секция `types` в манифесте — имя файла относительно папки плагина или готовый
+массив:
+
+```json
+"types": "types.php"
+```
+
+```php
+// plugins/reviews/types.php
+return [
+    'review' => [
+        'label' => 'Отзывы',                       // ключ перевода или готовый текст
+        'public' => true,
+        'route' => '/reviews/{slug}',
+        'list_route' => '/reviews',
+        'template' => '@plugin-reviews/post',      // шаблон страницы
+        'list_template' => '@plugin-reviews/index',// шаблон списка
+        'feed' => false,
+        'search' => true,
+        'sitemap' => true,
+        'comments' => false,
+        'capability' => 'content.edit',
+        'admin_url' => '/admin/reviews',
+        'priority' => 40,
+        'fields' => [
+            'rating' => ['type' => 'int', 'label' => 'Оценка'],
+        ],
+    ],
+];
+```
+
+Страницы типа отдаёт готовый контроллер `App\Controllers\Content\TypeController`:
+наследник называет тип, маршруты ведут на его методы.
+
+```php
+final class ReviewController extends TypeController
+{
+    protected function type(): string
+    {
+        return 'review';
+    }
+}
+```
+
+```php
+// routes.php, префикс группы "/reviews"
+Route::get('/', null)->controller(ReviewController::class, 'index');
+Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
+```
+
+Шаблон страницы получает `post`, `content_html`, `fields` (все метаданные записи)
+и `seo`; шаблон списка — `posts`, `pager`, `title`, `type`. Хуки `post.content` и
+`post.title` работают как у обычной записи, шорткоды раскрываются.
+
+Правила:
+
+- имя типа — строчная латиница, цифры и `_`, до 30 символов; встроенные типы
+  (`post`, `page`, `question`) переопределить нельзя;
+- адрес обязан содержать `{slug}` и не повторять адрес другого типа;
+- шаблон обязателен; `admin_url` — только `/admin/...`; право — из
+  `config/capabilities.php`, иначе откат к `content.edit`;
+- право типа закрывает записи типа в админке; своя страница плагина проверяет
+  его сама через `Gate::allowsCurrent(PostTypes::capability('review'))`;
+- тип без `settings_flag` виден читателям всегда, как `post` и `page`.
+
+Записи типа хранятся в `posts` с нужным `type`, значения полей — в `post_meta`.
+Админку плагин делает сам: список и форма — его маршруты; `PostAdminQuery::adminPage($type)`
+и `PostAdminQuery::adminCounts($type)` дают общий список и счётчики по типу.
+
+Поля в форме рисует общий макрос — своя разметка под каждое поле не нужна:
+
+```twig
+{% import 'admin/parts/type-fields.twig' as typeFields %}
+<form method="post" action="/admin/reviews/{{ post.id }}/fields">
+    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+    {{ typeFields.render(fieldDefs, values, 'field-' ~ post.id) }}
+    <button class="btn btn-sm btn-outline-primary">{{ __('admin.save') }}</button>
+</form>
+```
+
+`fieldDefs` — `PostTypes::fields('review')`, `values` — `TypeFields::values('review', post.id)`,
+третий аргумент — префикс `id`.
+
+Ошибки секции `types` пишутся в `storage/logs/plugins.log` и показываются на
+странице «Плагины»; невалидный тип просто не регистрируется.
 
 ## Маршруты
 

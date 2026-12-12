@@ -1,0 +1,55 @@
+{#
+    Поля типа записи: одна разметка на все типы.
+
+    Описание приходит из PostTypes::fields($type), значения — из TypeFields::values()
+    или post_meta. Новый тип не пишет свою форму: достаточно объявить поля.
+
+    Использование в шаблоне админки:
+
+        {% import 'admin/parts/type-fields.twig' as typeFields %}
+        {{ typeFields.render(fieldDefs, values, 'field-' ~ post.id) }}
+
+    Подпись и подсказка переводятся, если это ключи вида `admin.*`; иначе
+    выводятся как есть.
+#}
+{% macro render(defs, values, prefix) %}
+    {% if defs %}
+        {% for name, field in defs %}
+            {% set value = values[name] is defined ? values[name] : (field.default is defined ? field.default : null) %}
+            {% set id = prefix ~ '-' ~ name %}
+            {% if field.type == 'bool' %}
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="{{ id }}" name="{{ name }}" value="1"
+                        {{ value ? 'checked' : '' }}>
+                    <label class="form-check-label small" for="{{ id }}">
+                        {% if field.label matches '/^[a-z0-9._-]+$/i' %}{{ __(field.label) }}{% else %}{{ field.label|e('html') }}{% endif %}
+                    </label>
+                    {% if field.help is defined and field.help %}
+                        <div class="form-text">{{ __(field.help) }}</div>
+                    {% endif %}
+                </div>
+            {% else %}
+                <label class="form-label small mb-0" for="{{ id }}">
+                    {% if field.label matches '/^[a-z0-9._-]+$/i' %}{{ __(field.label) }}{% else %}{{ field.label|e('html') }}{% endif %}
+                </label>
+                {% if field.type == 'text' %}
+                    <textarea id="{{ id }}" name="{{ name }}" rows="3" class="form-control">{{ value|default('')|e('html') }}</textarea>
+                {% elseif field.type == 'select' %}
+                    <select id="{{ id }}" name="{{ name }}" class="form-select">
+                        <option value=""></option>
+                        {% for key, label in field.options %}
+                            <option value="{{ key|e('html') }}" {{ value is not null and value == key ? 'selected' : '' }}>{{ label|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                {% elseif field.type == 'int' %}
+                    <input type="number" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|default('')|e('html') }}">
+                {% else %}
+                    <input type="text" id="{{ id }}" name="{{ name }}" class="form-control" value="{{ value|default('')|e('html') }}">
+                {% endif %}
+                {% if field.help is defined and field.help %}
+                    <div class="form-text">{{ __(field.help) }}</div>
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endmacro %}
