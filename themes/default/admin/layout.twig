@@ -89,7 +89,15 @@
                 {% endif %}
                 {% if auth.can('system.manage') %}
                 <a class="nav-link {{ active is defined and active == 'status' ? 'active' : '' }}" href="/admin/status"><i class="bi bi-heart-pulse me-2"></i>{{ __('admin.status') }}</a>
-                {% endif %}</nav>
+                {% endif %}
+                {% set plugin_nav = plugin_admin_menu() %}
+                {% if plugin_nav is not empty %}
+                <div class="admin-nav-title">{{ __('admin.nav_plugins') }}</div>
+                {% for item in plugin_nav %}
+                <a class="nav-link {{ item.active ? 'active' : '' }}" href="{{ item.url }}">{% if item.icon is not empty %}<i class="bi bi-{{ item.icon }} me-2"></i>{% endif %}{{ item.label }}</a>
+                {% endfor %}
+                {% endif %}
+                {{ do_action('admin.nav.end') }}</nav>
         </div>
     </div>
 

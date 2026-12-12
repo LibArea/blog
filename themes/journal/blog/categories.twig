@@ -8,7 +8,7 @@
         {% for category in categories %}
             <li>
                 <a href="/category/{{ category.slug }}">
-                    <span class="j-cat-name">{{ category.name|e('html') }}</span>
+                    <span class="j-cat-name{% if category.color %} m-cat m-cat-{{ category.color }}{% endif %}">{{ category.name|e('html') }}</span>
                     {% if category.cnt %}<span class="j-side-count">{{ category.cnt }}</span>{% endif %}
                 </a>
                 {% if category.description %}<div class="j-cat-desc">{{ category.description|e('html') }}</div>{% endif %}

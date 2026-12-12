@@ -8,6 +8,7 @@ declare(strict_types=1);
  *   php bin/build-release.php              # без dev-зависимостей
  *   php bin/build-release.php --keep-dev   # вместе с PHPUnit/PHPStan
  *   php bin/build-release.php --out=D:/myblog.zip
+ *   php bin/build-release.php --no-vendor --prefix=myblog-0.6.4 --out=D:/myblog-github.zip
  *
  * В архив не попадают: .env, tests/, phpstan*, phpunit.xml, .github,
  * кэши и бэкапы storage/, загруженные файлы. Dev-пакеты из vendor
@@ -19,6 +20,8 @@ $root = dirname(__DIR__);
 $args = $argv;
 array_shift($args);
 $keepDev = in_array('--keep-dev', $args, true);
+$noVendor = in_array('--no-vendor', $args, true);
+$prefix = '';
 $out = null;
 $versionArg = null;
 foreach ($args as $arg) {
@@ -27,6 +30,9 @@ foreach ($args as $arg) {
     }
     if (str_starts_with($arg, '--version=')) {
         $versionArg = substr($arg, 10);
+    }
+    if (str_starts_with($arg, '--prefix=')) {
+        $prefix = trim(substr($arg, 9), '/');
     }
 }
 
@@ -118,7 +124,12 @@ mkdir($temp, 0775, true);
 
 $copied = 0;
 
-foreach (['app', 'bin', 'config', 'db', 'docs', 'plugins', 'public', 'routes', 'themes', 'vendor'] as $dir) {
+$sourceDirs = ['app', 'bin', 'config', 'db', 'docs', 'plugins', 'public', 'routes', 'themes'];
+if (!$noVendor) {
+    $sourceDirs[] = 'vendor';
+}
+
+foreach ($sourceDirs as $dir) {
     @mkdir($temp . '/' . $dir, 0775, true);
     $copied += copyTree($root . '/' . $dir, $temp . '/' . $dir, $dir);
 }
@@ -152,7 +163,7 @@ if (is_file($root . '/public/uploads/.htaccess')) {
 
 $removedDev = 0;
 
-if (!$keepDev) {
+if (!$keepDev && !$noVendor) {
     $lock = json_decode((string) @file_get_contents($root . '/composer.lock'), true);
     $devPackages = is_array($lock) ? array_column($lock['packages-dev'] ?? [], 'name') : [];
 
@@ -202,7 +213,7 @@ foreach ($iterator as $file) {
     $absolute = $file->getPathname();
     $relative = str_replace('\\', '/', substr($absolute, strlen($temp) + 1));
 
-    if ($zip->addFile($absolute, $relative)) {
+    if ($zip->addFile($absolute, ($prefix !== '' ? $prefix . '/' : '') . $relative)) {
         $files++;
     }
 }
@@ -217,4 +228,8 @@ echo 'Размер: ' . round($size / 1048576, 1) . ' МБ, файлов: ' . $f
 echo 'Скопировано исходных файлов: ' . $copied . PHP_EOL;
 if (!$keepDev) {
     echo 'Удалено dev-пакетов: ' . $removedDev . PHP_EOL;
+}
+
+if ($noVendor) {
+    echo 'Архив без vendor: после распаковки выполните composer install --no-dev' . PHP_EOL;
 }

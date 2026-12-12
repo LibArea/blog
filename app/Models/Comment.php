@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Model;
 
 /**
@@ -52,6 +53,8 @@ final class Comment extends Model
      */
     public static function latestApproved(int $limit = 10): array
     {
+        $limit = Paginator::clampLimit($limit, 10, 50);
+
         $rows = Db::run(
             "SELECT c.`id`, c.`content`, c.`created_at`,
                     u.`username` AS user_name,
@@ -241,6 +244,8 @@ final class Comment extends Model
      */
     public static function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
     {
+        $limit = Paginator::clampLimit($limit, 50);
+
         $sql = "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
                        u.`username` AS user_name
                 FROM `" . self::TABLE . "` c
@@ -347,6 +352,8 @@ final class Comment extends Model
      */
     public static function forUser(int $userId, int $limit = 20, int $offset = 0): array
     {
+        $limit = Paginator::clampLimit($limit, 20);
+
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
             "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
@@ -409,6 +416,8 @@ final class Comment extends Model
      */
     public static function forAdminDeleted(int $limit = 50, int $offset = 0): array
     {
+        $limit = Paginator::clampLimit($limit, 50);
+
         $rows = Db::run(
             "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
                     u.`username` AS user_name

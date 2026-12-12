@@ -76,6 +76,19 @@ final class HookManager
         return !empty($this->filters[$hook]);
     }
 
+    /**
+     * Имена зарегистрированных фильтров.
+     *
+     * Нужны шорткодам: расширять текст только для известных имён, чтобы
+     * квадратные скобки в коде статьи не превращались в пустоту.
+     *
+     * @return array<int, string>
+     */
+    public function filterNames(): array
+    {
+        return array_keys($this->filters);
+    }
+
     /** Удалить все обработчики хука (или один). Для очистки при деактивации. */
     public function removeAll(string $hook, ?callable $callback = null): void
     {

@@ -7,7 +7,7 @@
     <ul class="h-list">
         {% for category in categories %}
             <li>
-                <a href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                <a class="h-cat{% if category.color %} h-cat-{{ category.color }}{% endif %}" href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
                 {% if category.description %}<span class="h-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
             </li>
         {% endfor %}

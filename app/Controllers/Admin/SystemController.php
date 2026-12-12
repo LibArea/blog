@@ -16,6 +16,7 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\System\CacheCleaner;
 use App\Services\System\Version;
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -152,7 +153,7 @@ final class SystemController extends Controller
             'rows' => Audit::latest($limit, $offset),
             'total' => $total,
             'page' => $page,
-            'last_page' => max(1, (int) ceil($total / $limit)),
+            'last_page' => Paginator::lastPageFor($total, $limit),
         ]);
     }
 

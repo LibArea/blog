@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin\Concerns;
 
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\Translates;
 use App\Services\Security\Csrf;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -14,16 +14,7 @@ use Hleb\Static\Session;
  */
 trait AdminHelpers
 {
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, string|int|float> $params
-     */
-    protected function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
-
+    use Translates;
 
     /** Проверка CSRF для POST-действий админки: при провале — флеш и редирект. */
     protected function validCsrf(string $back): bool

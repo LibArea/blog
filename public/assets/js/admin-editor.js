@@ -301,6 +301,15 @@
             }
         };
 
+        // Инструменты плагинов: скрипт плагина (хук admin.footer) кладёт классы
+        // в window.MyBlogEditorTools = { portfolio: { class: PortfolioTool } }.
+        var extraTools = window.MyBlogEditorTools || {};
+        Object.keys(extraTools).forEach(function (name) {
+            if (!editorConfig.tools[name]) {
+                editorConfig.tools[name] = extraTools[name];
+            }
+        });
+
         // Подключаем image-tool, если он загружен с CDN.
         if (typeof ImageTool !== 'undefined') {
             editorConfig.tools.image = {

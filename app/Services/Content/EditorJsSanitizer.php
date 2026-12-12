@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Bootstrap\BaseContainer;
+use App\Services\Hooks\HookManager;
+
 /**
  * Проверка и нормализация контента EditorJS перед сохранением.
  *
@@ -13,6 +16,14 @@ namespace App\Services\Content;
  */
 final class EditorJsSanitizer
 {
+    /**
+     * Хуки для блоков плагинов: подменяются в тестах, в обычной работе
+     * берутся из контейнера при первом незнакомом типе.
+     */
+    public function __construct(private readonly ?HookManager $hooks = null)
+    {
+    }
+
     /** Предельный размер JSON и число блоков. */
     private const MAX_BYTES = 524288;
     private const MAX_BLOCKS = 500;
@@ -70,11 +81,12 @@ final class EditorJsSanitizer
         }
 
         $type = (string) ($block['type'] ?? '');
+        $data = is_array($block['data'] ?? null) ? $block['data'] : [];
+
         if (!in_array($type, self::TYPES, true)) {
-            return null;
+            return $this->pluginBlock($type, $data);
         }
 
-        $data = is_array($block['data'] ?? null) ? $block['data'] : [];
         $clean = match ($type) {
             'paragraph', 'header', 'quote', 'code', 'delimiter' => $this->textBlock($type, $data),
             'list' => $this->listBlock($data),
@@ -115,6 +127,37 @@ final class EditorJsSanitizer
         }
 
         return $out;
+    }
+
+    /**
+     * Блок плагина: тип неизвестен ядру, поэтому данные проверяет сам плагин.
+     *
+     * Фильтр `editor.block.data` получает `(null, $type, $data)` и возвращает
+     * очищенный массив данных либо null — тогда блок отбрасывается. Плагин
+     * отвечает за схему своего блока: ядро не знает, какие там поля.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>|null
+     */
+    private function pluginBlock(string $type, array $data): ?array
+    {
+        if ($type === '') {
+            return null;
+        }
+
+        $clean = $this->hooks()->applyFilters('editor.block.data', null, $type, $data);
+
+        if (!is_array($clean) || $clean === []) {
+            return null;
+        }
+
+        return ['type' => $type, 'data' => $clean];
+    }
+
+    /** Хуки: переданные явно (тесты) или из контейнера (обычный запрос). */
+    private function hooks(): HookManager
+    {
+        return $this->hooks ?? BaseContainer::instance()->hooks();
     }
 
     /**

@@ -6,7 +6,8 @@ namespace App\Controllers;
 
 use App\Models\ContactMessage;
 use App\Services\Auth\AuthService;
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\FiltersSeo;
+use App\Controllers\Concerns\Translates;
 use App\Services\Notifications\Notify;
 use App\Services\Security\Captcha;
 use App\Services\Security\Csrf;
@@ -21,24 +22,17 @@ use Hleb\Static\Session;
  *
  * Сообщения сохраняются в базу и разбираются в админке; админам приходит
  * уведомление на сайте. Письма не отправляются — это осознанное решение.
- */
-final class ContactController extends Controller
+ */final class ContactController extends Controller
 {
+    use FiltersSeo;
+    use Translates;
+
     /** Количество сообщений, разрешённое с одного IP за окно. */
     private const RATE_LIMIT = 3;
 
     /** Окно лимита в секундах. */
     private const RATE_WINDOW = 3600;
 
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
 
     /**
      * Текст ошибки формы по коду из адреса.
@@ -70,7 +64,7 @@ final class ContactController extends Controller
             'title' => $this->t('contact.title'),
             'seo' => [
                 'title' => $this->t('contact.title'),
-                'description' => $this->t('contact.meta_description'),
+                'description' => $this->seoDescription($this->t('contact.meta_description'), ['type' => 'contact']),
             ],
             'sent' => (string) $this->request()->get('sent')?->asString() === '1',
             'error' => $this->errorMessage((string) $this->request()->get('error')?->asString('')),

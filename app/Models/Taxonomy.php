@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Model;
 
 /**
@@ -17,6 +18,20 @@ final class Taxonomy extends Model
     public const TAG = 'tag';
 
     /**
+     * Палитра для ссылки на категорию. Ключ хранится в базе, цвета задаёт тема:
+     * светлая в основной палитре, тёмная — в блоке `[data-bs-theme="dark"]`.
+     */
+    public const COLORS = ['slate', 'green', 'blue', 'amber', 'red', 'violet', 'teal', 'pink'];
+
+    /** Оставить только известный ключ палитры, иначе null («цвет по умолчанию»). */
+    public static function normalizeColor(?string $color): ?string
+    {
+        $color = $color === null ? null : trim($color);
+
+        return ($color !== null && in_array($color, self::COLORS, true)) ? $color : null;
+    }
+
+    /**
      * Все элементы таксономии с количеством опубликованных постов.
      *
      * @return array<int, array<string, mixed>>
@@ -24,7 +39,7 @@ final class Taxonomy extends Model
     public static function all(string $taxonomy): array
     {
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, COUNT(p.id) AS cnt
+            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, t.color, COUNT(p.id) AS cnt
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
@@ -32,7 +47,7 @@ final class Taxonomy extends Model
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?
-             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description
+             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description, t.color
              ORDER BY t.`name` ASC"
         , [$taxonomy])->fetchAll();
 
@@ -203,7 +218,7 @@ final class Taxonomy extends Model
         }
 
         $like = '%' . addcslashes($query, "\\%_") . '%';
-        $limit = max(1, min(20, $limit));
+        $limit = Paginator::clampLimit($limit, 8, 20);
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
@@ -270,13 +285,22 @@ final class Taxonomy extends Model
         ?string $description = null,
         ?string $seoTitle = null,
         ?string $seoDescription = null,
+        ?string $color = null,
     ): int {
         $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Post::makeSlug($name);
 
         Db::run(
-            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`)
-             VALUES (?, ?, ?, ?, ?, ?)",
-            [$taxonomy, $name, $slug, $description, self::nullIfEmpty($seoTitle), self::nullIfEmpty($seoDescription)]
+            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                $taxonomy,
+                $name,
+                $slug,
+                $description,
+                self::nullIfEmpty($seoTitle),
+                self::nullIfEmpty($seoDescription),
+                self::normalizeColor($color),
+            ]
         );
 
         return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
@@ -320,12 +344,21 @@ final class Taxonomy extends Model
         ?string $description,
         ?string $seoTitle = null,
         ?string $seoDescription = null,
+        ?string $color = null,
     ): void {
         Db::run(
             "UPDATE `" . self::TAXONOMY . "`
-             SET `name` = ?, `slug` = ?, `description` = ?, `seo_title` = ?, `seo_description` = ?
+             SET `name` = ?, `slug` = ?, `description` = ?, `seo_title` = ?, `seo_description` = ?, `color` = ?
              WHERE `id` = ?",
-            [$name, $slug, $description, self::nullIfEmpty($seoTitle), self::nullIfEmpty($seoDescription), $id]
+            [
+                $name,
+                $slug,
+                $description,
+                self::nullIfEmpty($seoTitle),
+                self::nullIfEmpty($seoDescription),
+                self::normalizeColor($color),
+                $id,
+            ]
         );
     }
 
@@ -352,7 +385,7 @@ final class Taxonomy extends Model
     public static function forPostAllTypes(int $postId): array
     {
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name, t.slug
+            "SELECT t.id, t.taxonomy, t.name, t.slug, t.color
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              WHERE tr.`post_id` = ?
@@ -367,7 +400,7 @@ final class Taxonomy extends Model
      * Категория для набора постов: [post_id => ['name'=>..,'slug'=>..]].
      *
      * @param array<int> $postIds
-     * @return array<int, array{name: string, slug: string}>
+     * @return array<int, array{name: string, slug: string, color: ?string}>
      */
     public static function categoryForPosts(array $postIds): array
     {
@@ -378,7 +411,7 @@ final class Taxonomy extends Model
 
         $in = implode(',', $ids);
         $rows = Db::run(
-            "SELECT tr.`post_id`, t.`name`, t.`slug`
+            "SELECT tr.`post_id`, t.`name`, t.`slug`, t.`color`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
              WHERE t.`taxonomy` = 'category' AND tr.`post_id` IN ($in)
@@ -389,7 +422,11 @@ final class Taxonomy extends Model
         foreach ((array) $rows as $r) {
             $pid = (int) $r['post_id'];
             if (!isset($map[$pid])) {
-                $map[$pid] = ['name' => (string) $r['name'], 'slug' => (string) $r['slug']];
+                $map[$pid] = [
+                    'name' => (string) $r['name'],
+                    'slug' => (string) $r['slug'],
+                    'color' => self::normalizeColor(isset($r['color']) ? (string) $r['color'] : null),
+                ];
             }
         }
 

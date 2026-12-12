@@ -185,6 +185,9 @@
                 </div>
             </div>
 
+            {{ do_action('admin.post_edit.box', post is defined ? post : null) }}
+
+
             {% if post is not null %}
                 <div class="card mt-3">
                     <div class="card-header fw-semibold">{{ __('post.revisions') }}</div>

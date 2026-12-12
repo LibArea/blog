@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Pagination\Paginator;
+
 
 /**
  * Публичные выборки записей: лента, страницы, поиск, архив, похожие.
@@ -315,7 +317,7 @@ final class PostQuery
      */
     public static function related(int $postId, int $limit = 3): array
     {
-        $limit = max(1, $limit);
+        $limit = Paginator::clampLimit($limit, 3, 10);
 
         $related = Db::run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,

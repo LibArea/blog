@@ -17,7 +17,7 @@
             </h2>
             <div class="m-meta">
                 {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short') }}</time>{% endif %}
-                {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
+                {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
                 <span> · {{ __('post.reading', {count: post.reading}) }}</span>
                 {% if post.comments_count %}<a class="m-post-item-comments" href="/{{ post.slug }}#comments"> · {% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</a>{% endif %}
             </div>
@@ -29,8 +29,8 @@
                          alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
                 </a>
             {% endif %}
-            {% if post.card_excerpt %}
-                <p class="m-post-item-excerpt">{{ post.card_excerpt|e('html') }}</p>
+            {% if post.card_excerpt_html %}
+                <p class="m-post-item-excerpt">{{ post.card_excerpt_html|raw }}</p>
             {% endif %}
             <a class="m-readmore" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
         </article>

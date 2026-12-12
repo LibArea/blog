@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Bootstrap\BaseContainer;
+use App\Services\Hooks\HookManager;
 use App\Services\Images\ImageProcessor;
 
 /**
@@ -23,6 +25,14 @@ final class EditorJsRenderer
 
     /** Порядковый номер заголовка в текущем документе (для анкоров оглавления). */
     private int $headingIndex = 0;
+
+    /**
+     * Хуки нужны только для блоков плагинов: подменяются в тестах,
+     * в обычной работе берутся из контейнера при первом незнакомом блоке.
+     */
+    public function __construct(private readonly ?HookManager $hooks = null)
+    {
+    }
 
     /**
      * @param string $json данные из колонки post.content_json
@@ -230,9 +240,11 @@ final class EditorJsRenderer
                     $src = ImageProcessor::variantPath($image['url'], 640);
                     $srcset = ImageProcessor::srcset($image['url']);
 
-                    $html .= '<figure class="m-gallery-item"><img src="' . $this->t($src) . '"'
+                    // Картинка-ссылка на оригинал: по клику открывается полноразмерная версия.
+                    $html .= '<figure class="m-gallery-item"><a href="' . $this->t($image['url']) . '" class="m-gallery-link">'
+                        . '<img src="' . $this->t($src) . '"'
                         . ($srcset !== '' ? ' srcset="' . $this->t($srcset) . '" sizes="(max-width: 767px) 100vw, 320px"' : '')
-                        . ' alt="' . $image['alt'] . '" loading="lazy" decoding="async">'
+                        . ' alt="' . $image['alt'] . '" loading="lazy" decoding="async"></a>'
                         . ($image['alt'] !== '' ? '<figcaption>' . $image['alt'] . '</figcaption>' : '')
                         . '</figure>';
                 }
@@ -274,8 +286,19 @@ final class EditorJsRenderer
                 return null;
 
             default:
-                return null;
+                // Блок плагина: он сам решает, как его показать.
+                $rendered = $this->hooks()->applyFilters('editor.block.render', null, $type, $d);
+
+                return is_string($rendered) && $rendered !== '' ? $rendered : null;
         }
+    }
+
+    /**
+     * Хуки: переданные явно (тесты) или из контейнера (обычный запрос).
+     */
+    private function hooks(): HookManager
+    {
+        return $this->hooks ?? BaseContainer::instance()->hooks();
     }
 
     /**

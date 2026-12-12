@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Media;
 use App\Models\PostAdminQuery;
+use App\Services\Pagination\Paginator;
 use App\Services\Http\BinaryResponse;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
@@ -72,7 +73,7 @@ final class MediaController extends Controller
         } else {
             $rows = Media::search($query, $limit, ($page - 1) * $limit);
             $total = Media::countSearch($query);
-            $pages = max(1, (int) ceil($total / $limit));
+            $pages = Paginator::lastPageFor($total, $limit);
         }
 
         $items = [];
@@ -183,6 +184,7 @@ final class MediaController extends Controller
             \App\Services\Images\ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
             Media::delete($id);
             Audit::log('media.delete', 'media', $id);
+            $this->container->hooks()->doAction('media.deleted', $id, (string) ($item['path'] ?? ''));
             Session::setFlash('admin', $this->t('admin.file_deleted'));
         }
 

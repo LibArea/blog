@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\Taxonomy;
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\FiltersSeo;
+use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 
 /**
@@ -13,18 +14,11 @@ use Hleb\Base\Controller;
  *
  * Рассылки на сайте нет — читатель подписывается на RSS/JSON Feed
  * в своей программе, агрегаторе или боте.
- */
-final class SubscribeController extends Controller
+ */final class SubscribeController extends Controller
 {
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
+    use FiltersSeo;
+    use Translates;
+
 
     public function show(): string
     {
@@ -43,7 +37,7 @@ final class SubscribeController extends Controller
             'title' => $this->t('subscribe.title'),
             'seo' => [
                 'title' => $this->t('subscribe.title'),
-                'description' => $this->t('subscribe.meta_description'),
+                'description' => $this->seoDescription($this->t('subscribe.meta_description'), ['type' => 'subscribe']),
             ],
             'categories' => $categories,
         ]);

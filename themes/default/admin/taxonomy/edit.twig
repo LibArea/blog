@@ -45,6 +45,26 @@
 
         <p class="form-text mb-3">{{ __('admin.tax_seo_hint') }}</p>
 
+        <hr class="my-4">
+
+        <div class="mb-2">
+            <span class="form-label d-block">{{ __('admin.tax_color_label') }}</span>
+            <div class="tax-colors">
+                <label class="tax-color">
+                    <input type="radio" name="color" value="" {{ term.color|default('') == '' ? 'checked' : '' }}>
+                    <span class="tax-color-chip tax-color-none">{{ __('color.none') }}</span>
+                </label>
+                {% for color in colors %}
+                    <label class="tax-color" title="{{ __('color.' ~ color) }}">
+                        <input type="radio" name="color" value="{{ color }}" {{ term.color|default('') == color ? 'checked' : '' }}>
+                        <span class="tax-color-chip tax-color-chip-swatch tax-color-{{ color }}"></span>
+                        <span class="visually-hidden">{{ __('color.' ~ color) }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+            <div class="form-text">{{ __('admin.tax_color_hint') }}</div>
+        </div>
+
         <div class="d-flex gap-2">
             <button type="submit" class="btn btn-primary">{{ __('common.save') }}</button>
             <a href="{{ base }}" class="btn btn-outline-secondary">{{ __('admin.cancel') }}</a>

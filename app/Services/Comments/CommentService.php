@@ -13,6 +13,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Http\Url;
 use App\Services\Hooks\HookManager;
 use App\Services\Mail\Mailer;
+use App\Services\Comments\NotificationRules;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Security\Csrf;
@@ -170,7 +171,7 @@ final class CommentService
 
             $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
 
-            $this->notifyAdmin($post, $authorName, $content);
+            $this->notifyAdmin($post, $authorName, $content, $authorEmail, isset($user['id']) ? (int) $user['id'] : null);
 
             // Уведомления на сайте: опубликованный комментарий — участникам,
             // ожидающий модерации — агрегат для админов и модераторов.
@@ -289,11 +290,27 @@ final class CommentService
     }
 
     /**
+     * Учётная запись, которой принадлежит адрес уведомлений.
+     *
+     * Нужна, чтобы не слать письмо о собственном комментарии, даже если
+     * человек пишет не с того адреса, куда приходят уведомления.
+     */
+    private function ownerIdOf(string $email): ?int
+    {
+        $user = UserQuery::findByEmail($email);
+
+        return $user !== null ? (int) ($user['id'] ?? 0) : null;
+    }
+
+    /**
      * Письмо администратору о новом комментарии (если почта настроена).
+     *
+     * О собственном комментарии письма нет: на одиночном блоге автор и админ —
+     * один человек, и получать уведомление о том, что он сам написал, бессмысленно.
      *
      * @param array<string, mixed> $post
      */
-    private function notifyAdmin(array $post, string $author, string $content): void
+    private function notifyAdmin(array $post, string $author, string $content, string $authorEmail = '', ?int $authorId = null): void
     {
         if (!Settings::flag('mail.notify_comments')) {
             return;
@@ -301,6 +318,13 @@ final class CommentService
 
         $to = Settings::value('mail.notify_email');
         if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+            return;
+        }
+
+        // Комментарий написал сам получатель — по адресу или по учётной записи.
+        $recipientOwnerId = $authorId !== null ? $this->ownerIdOf((string) $to) : null;
+
+        if (NotificationRules::isOwnComment($authorEmail, $authorId, (string) $to, $recipientOwnerId)) {
             return;
         }
 

@@ -28,6 +28,7 @@ plugins/
     "file": "plugin.php",
     "routes": {"file": "routes.php", "admin": true},
     "assets": "assets",
+    "admin_menu": {"label": "Портфолио", "url": "/admin/portfolio", "icon": "briefcase"},
     "settings": {
         "fields": {
             "model": {"type": "string", "label": "Модель", "default": "demo"},
@@ -46,7 +47,8 @@ plugins/
 | `api` | Версия API плагинов. Ядро поддерживает `1`. Если плагин требует больше — он не загрузится и попадёт в ошибки. |
 | `routes` | Строка (файл маршрутов) или объект `{"file": "...", "admin": true}`. Массив объектов — несколько групп. |
 | `assets` | Папка со статикой, по умолчанию `assets`. Файлы доступны как `/plugin/{slug}/assets/{file}`. |
-| `settings` | Описание полей настроек. `template` — своя форма вместо авто-формы. |
+| `settings` | Описание полей настроек. `template` — своя форма вместо авто-формы (файл в `templates/`). |
+| `admin_menu` | Пункт меню админки или массив пунктов: `{"label": "...", "url": "/admin/...", "icon": "briefcase"}`. `url` только внутренний (начинается с `/`); `icon` — имя иконки Bootstrap Icons без префикса `bi-`. Пункты активных плагинов показываются отдельным блоком «Плагины» в меню. |
 
 Манифест должен быть в UTF-8 **без BOM**: BOM ядро снимает у `plugin.json`,
 но PHP-файл с BOM не выполнится (ошибка `strict_types`), такой плагин
@@ -88,6 +90,18 @@ final class Plugin extends AbstractPlugin
 | `post.content.before` | перед содержимым записи на странице поста | `$post` |
 | `post.content.after` | после содержимого записи на странице поста | `$post` |
 | `post.card.after` | после каждой карточки записи в ленте | `$post` |
+| `post.deleted` | запись удалена в админке | `$id` |
+| `user.registered` | регистрация читателя | `$id`, `$email`, `$username` |
+| `user.login` | успешный вход | `$user` |
+| `user.logout` | выход | `$userId` |
+| `comment.status_changed` | смена статуса комментария | `$id`, `$status` |
+| `comment.deleted` | комментарий удалён | `$id`, `$by` (`admin`, `moderator`, `author`) |
+| `media.deleted` | файл удалён из медиатеки | `$id`, `$path` |
+| `term.saved` | категория или тег созданы/изменены | `$id`, `$type` (`category`/`tag`), `$action` (`created`/`updated`) |
+| `term.deleted` | категория или тег удалены | `$id`, `$type` |
+| `settings.saved` | сохранены настройки сайта | `$values`, `$section` |
+| `admin.nav.end` | конец меню админки: свой блок ссылок | — |
+| `admin.post_edit.box` | форма записи, после карточки SEO | `$post` или `null` |
 
 Фильтры (`apply_filters`):
 
@@ -95,13 +109,121 @@ final class Plugin extends AbstractPlugin
 |---|---|
 | `post.content` | готовый HTML записи |
 | `post.title` | заголовок записи |
+| `post.excerpt` | анонс для карточки и API: `($text, $post)` |
+| `seo.description` | `meta description` страницы: `($text, $context)`, где `$context['type']` — `post`, `page`, `category`, `tag`, `archive`, `archive_month`, `categories`, `author`, `search`, `contact`, `subscribe` |
 | `comment.spam_check` | признак спама для комментария: `true` — не сохранять |
+| `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
 
 В шаблонах доступны `do_action('hook')` и `apply_filters('hook', value)`.
 
 Сбой обработчика не роняет страницу: исключение перехватывается, пишется
 в `storage/logs/plugins.log`, а действие пропускается (для фильтра остаётся
 предыдущее значение).
+
+## Блоки редактора
+
+Свой блок в контенте записи делается тремя шагами: инструмент в редакторе,
+сохранение данных и рендер на сайте. Ядро знает только встроенные типы,
+поэтому каждый шаг — через свой фильтр.
+
+**1. Инструмент в админском редакторе.** Скрипт плагина (подключается хуком
+`admin.footer`) кладёт класс EditorJS-инструмента в глобальный объект:
+
+```js
+window.MyBlogEditorTools = {
+    portfolio: { class: PortfolioTool }
+};
+```
+
+Ядро добавляет такие инструменты в конфигурацию редактора, если имя ещё
+не занято встроенным (`paragraph`, `header`, `list`, `quote`, `code`,
+`checklist`, `table`, `delimiter`, `gallery`, `image`).
+
+**2. Сохранение.** Незнакомый тип ядро пропускает только через фильтр
+`editor.block.data`: он получает `(null, $type, $data)` и возвращает
+очищенный массив данных либо `null`, чтобы блок отбросить. Схему полей знает
+только плагин, поэтому проверка значений — на нём:
+
+```php
+$hooks->addFilter('editor.block.data', function ($clean, string $type, array $data) {
+    if ($type !== 'portfolio') {
+        return $clean;
+    }
+
+    $album = (int) ($data['album'] ?? 0);
+
+    return $album > 0 ? ['album' => $album] : null;
+});
+```
+
+Поля, которых нет в возвращённом массиве, в базу не попадают.
+
+**3. Рендер.** Встроенные блоки собирает `EditorJsRenderer`, остальные —
+фильтр `editor.block.render` с той же сигнатурой `($html, $type, $data)`;
+возвращать нужно готовый HTML-фрагмент или `null`:
+
+```php
+$hooks->addFilter('editor.block.render', function ($html, string $type, array $data) {
+    return $type === 'portfolio'
+        ? '<div class="portfolio" data-album="' . (int) $data['album'] . '"></div>'
+        : $html;
+});
+```
+
+**О безопасности.** Плагин исполняет код с правами ядра, поэтому его HTML
+вставляется как есть: экранирование и санитайзинг — ответственность плагина.
+Не вставляйте в блок пользовательские строки без `htmlspecialchars` и не
+выводите поля, которых нет в вашем же очищенном массиве из шага 2.
+
+## Шорткоды в тексте
+
+Шорткод — квадратные скобки в тексте записи. Плагин регистрирует фильтр
+`shortcode.{name}` и возвращает HTML:
+
+```php
+$hooks->addFilter('shortcode.gallery', function ($value, array $attrs, array $post): string {
+    return render_album((int) ($attrs['album'] ?? 0));
+});
+```
+
+Теперь `[gallery album=5]` в тексте превращается в альбом. Правила:
+
+- имя — латиница, цифры, дефис, подчёркивание, до 40 символов;
+- аргументы пишутся как `key=value`, `key="два слова"` или `key='...'`;
+- раскрываются **только зарегистрированные** имена: `arr[0]` и `[code]` в статье
+  останутся как есть, если фильтра `shortcode.code` нет;
+- обработчик вернул `null` — шорткод остаётся видимым текстом;
+- за один показ раскрывается не больше 100 шорткодов.
+
+Обработчик отвечает за безопасность HTML: текст приходит уже после
+`EditorJsRenderer`, повторной очистки нет. Собирайте разметку из проверенных
+данных, а не из аргументов, введённых читателем.
+
+## Метаданные записи
+
+Колонки в `posts` плагин добавить не может, поэтому произвольные значения
+хранятся в таблице `post_meta` (пары «ключ — значение», значение в JSON).
+
+```php
+use App\Models\PostMeta;
+
+PostMeta::set($postId, 'reading_source', ['url' => $url, 'title' => $title]);
+$data = PostMeta::get($postId, 'reading_source', []);
+$all  = PostMeta::all($postId);          // ключ => значение
+PostMeta::delete($postId, 'reading_source');
+```
+
+Ключ — латиница, цифры, дефис, подчёркивание (до 100 символов). В ленте
+`PostContent::decorate()` кладёт все метаданные в `post.meta`, в шаблонах
+доступна функция `post_meta(post.id, 'ключ', default)`:
+
+```twig
+{% set source = post_meta(post.id, 'reading_source') %}
+```
+
+Сохранять значения удобно на `post.saved`: запись уже имеет `id`. Поля формы
+добавляйте через `admin.post_edit.box` — они попадут внутрь `<form>` записи и
+придут в `$_POST`.
 
 ## Маршруты
 
@@ -121,6 +243,85 @@ Route::post('/check', null)->controller(CheckController::class, 'run');
 
 Кеш маршрутов пересобирается автоматически при включении и выключении
 плагина; после ручной правки файлов плагина — `php console --update-routes-cache`.
+
+## Шаблоны
+
+Разметка плагина живёт в папке `templates/`, отдельно от кода:
+
+```
+plugins/portfolio/
+├── plugin.json
+├── plugin.php
+└── templates/
+    ├── album.twig
+    └── settings.twig
+```
+
+Namespace `@plugin-{slug}` указывает на `templates/`, поэтому в шаблонах
+короткий путь без лишнего сегмента. Плагин может отдать как отдельный фрагмент,
+так и целую страницу в оформлении текущей темы:
+
+```twig
+{# plugins/portfolio/templates/album.twig #}
+{% extends 'layout.twig' %}
+
+{% block content %}
+    <h1>{{ album.title|e('html') }}</h1>
+    {% include 'blog/parts/icon.twig' with {name: 'image'} only %}
+{% endblock %}
+```
+
+Контроллер рендерит его так же, как любой другой шаблон:
+
+```php
+return $this->container->viewFinder()->render('@plugin-portfolio/album.twig', [
+    'album' => $album,
+]);
+```
+
+Что важно знать:
+
+- папки `templates/` может не быть: тогда namespace указывает на корень плагина
+  (так работали плагины до её появления). Держать шаблоны в корне рядом с
+  `plugin.php` не нужно — при наличии `templates/` корень уже не просматривается;
+- своя форма настроек: `"settings": {"template": "settings.twig"}` — имя
+  пишется от корня шаблонов, префикс `templates/` не нужен и срезается;
+- пути ищутся в активной теме, затем в родительских, затем в `themes/default`,
+  поэтому `extends 'layout.twig'` подхватывает оформление сайта;
+- служебные шаблоны (`admin/`, `auth/`, `errors/`) тема переопределять
+  не может — их политика защищает;
+- тема не может переопределить шаблон плагина: namespace `@plugin-{slug}`
+  указывает прямо в папку шаблонов плагина;
+- для публичной страницы объявите маршрут в `routes.php` без `"admin": true` —
+  адрес будет вида `/plugin/portfolio/album/{id}`.
+
+## Медиа-пикер
+
+Выбор файлов из медиатеки — готовый компонент, его не нужно писать заново.
+На странице плагина подключите партиал и скрипт:
+
+```twig
+{% include 'admin/parts/media-picker.twig' %}
+<script src="{{ asset('js/media-picker.js') }}"></script>
+```
+
+Затем открывайте его из своего JS:
+
+```js
+window.MediaPicker.open({
+    mode: 'multiple',       // 'single' по умолчанию
+    allowNone: false,       // показывать кнопку «Без изображения»
+    addLabel: 'Выбрать',
+    addLabelMany: '{count} · Выбрать',
+    onSelect: function (items) {
+        // items — массив объектов медиа: id, url, alt, width, height
+    }
+});
+```
+
+Компонент сам работает с `/admin/media/picker` и `/admin/media/upload`,
+подставляет CSRF-токен и не требует вашей проверки прав: страница плагина
+с `"admin": true` уже закрыта `AdminMiddleware`.
 
 ## Статика
 
@@ -148,10 +349,11 @@ Route::post('/check', null)->controller(CheckController::class, 'run');
 При сохранении значения проверяются и приводятся к типу: `int` обрезается
 по границам, `select` принимает только объявленные варианты, `bool` — `1`/`0`.
 
-Своя форма: положите `settings.twig` и укажите его в `template`. Шаблон
-подключается как `@plugin-{slug}/settings.twig` и получает переменные
-`plugin`, `slug`, `fields`, `values`, `csrf`. Действие формы — POST на
-`/admin/plugins/{slug}`; CSRF-поле обязательно.
+Своя форма: положите шаблон `templates/settings.twig` и укажите в манифесте
+`"template": "settings.twig"` (имя — от корня шаблонов). Шаблон подключается
+как `@plugin-{slug}/settings.twig` и получает переменные `plugin`, `slug`,
+`fields`, `values`, `csrf`. Действие формы — POST на `/admin/plugins/{slug}`;
+CSRF-поле обязательно.
 
 Секреты (ключи API) в настройки плагина не пишите: они должны жить
 в `.env`, как `APP_KEY`. База данных не подходящее место для платёжных ключей.

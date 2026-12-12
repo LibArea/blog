@@ -145,7 +145,7 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 /* Имя пользователя — единый стиль для всех мест темы.
    Цвет и насыщенность меняются только здесь. */
 .h-user,
-a.h-user { color: #8b4513; font-weight: 600; }
+a.h-user { color: #800000; }
 a.h-user { text-decoration: none; text-transform: none; }
 a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-admin-link { color: var(--hdanger); font-weight: bold; }
@@ -273,15 +273,15 @@ font-size: 35px; }
 
 
 .h-post-title {
-    font-size: 25px;
+    font-size: 21px;
     font-weight: normal;
     line-height: 1.3;
     margin: 0 0 16px;
 }
 .h-post-cat {
-    color: var(--hcat);
+    color: var(--h-cat-color, var(--hcat));
 }
-.h-post-cat:hover { color: var(--hcat); text-decoration: underline; }
+.h-post-cat:hover { color: var(--h-cat-color, var(--hcat)); text-decoration: underline; }
 .h-arw {
     color: var(--hmuted);
     font-weight: bold;
@@ -365,11 +365,7 @@ font-size: 35px; }
 }
 
 .h-post-foot__rating .icon {
-    width: 13px;
-    height: 13px;
-    flex: none;
-    fill: currentColor;
-    opacity: 1;
+    transform: translateY(1px);
 }
 
 .h-post-more {
@@ -464,8 +460,8 @@ font-size: 35px; }
 }
 
 .h-post-meta a:not(.h-user) { color: var(--hlink); }
-.h-meta-cat { color: inherit; }
-.h-meta-cat:hover { color: var(--hlink); }
+.h-meta-cat { color: var(--h-cat-color, inherit); }
+.h-meta-cat:hover { color: var(--h-cat-color, var(--hlink)); }
 .h-title {
     font-size: 24px;
     line-height: 1.25;
@@ -590,7 +586,6 @@ font-size: 35px; }
 }
 .h-toc-title { font-weight: bold; margin-bottom: 6px; }
 .h-toc ol { margin: 0; padding-left: 20px; }
-.h-toc-l2 { margin-left: 10px; }
 
 .h-related { margin-top: 28px; padding-top: 10px; }
 .h-related-title {
@@ -1199,7 +1194,16 @@ font-size: 35px; }
 .account-section[open] > summary::after { content: '▴'; }
 .account-section__body { padding: 16px; }
 
-/* ������ ��������������� (����� ����������� post.edit). */
+
+/* Галерея в тексте записи */
+.m-gallery { margin: 1.35em 0; }
+.m-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.m-gallery-item { margin: 0; }
+.m-gallery-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; display: block; }
+.m-gallery-item figcaption { font-size: 12.5px; color: var(--bs-secondary-color, #6b7280); margin-top: 6px; }
+.m-gallery:not(.m-gallery-grid) .m-gallery-item img { border-radius: 10px; }
+
+/* post.edit */
 .h-post-actions { margin: 4px 0 16px; }
 .h-post-edit {
     display: inline-flex;
@@ -1217,3 +1221,27 @@ font-size: 35px; }
 .h-post-edit:hover { opacity: 1; }
 .h-header-link { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
 .h-header-link .icon-plus { color: var(--hdanger); }
+
+/* ── Цвета категорий (taxonomies.color) ──────────────────────────────
+   Класс задаёт переменную, а базовые правила ссылок её читают, поэтому
+   порядок правил в файле не важен. Пустое значение — var(--hcat). */
+.h-cat { color: var(--h-cat-color, var(--hcat)); }
+.h-cat:hover { text-decoration: underline; }
+
+.h-cat-slate  { --h-cat-color: #5c6b7a; }
+.h-cat-green  { --h-cat-color: #2f7a3f; }
+.h-cat-blue   { --h-cat-color: #2f6bb0; }
+.h-cat-amber  { --h-cat-color: #9a6700; }
+.h-cat-red    { --h-cat-color: #b42318; }
+.h-cat-violet { --h-cat-color: #6d28d9; }
+.h-cat-teal   { --h-cat-color: #0f766e; }
+.h-cat-pink   { --h-cat-color: #b3256b; }
+
+[data-bs-theme="dark"] .h-cat-slate  { --h-cat-color: #a8b6c4; }
+[data-bs-theme="dark"] .h-cat-green  { --h-cat-color: #7ddc9a; }
+[data-bs-theme="dark"] .h-cat-blue   { --h-cat-color: #82b4e8; }
+[data-bs-theme="dark"] .h-cat-amber  { --h-cat-color: #f0c674; }
+[data-bs-theme="dark"] .h-cat-red    { --h-cat-color: #f1998f; }
+[data-bs-theme="dark"] .h-cat-violet { --h-cat-color: #c4b5fd; }
+[data-bs-theme="dark"] .h-cat-teal   { --h-cat-color: #5eead4; }
+[data-bs-theme="dark"] .h-cat-pink   { --h-cat-color: #f9a8d4; }

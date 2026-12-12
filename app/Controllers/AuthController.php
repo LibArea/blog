@@ -10,24 +10,30 @@ use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
+use App\Services\Auth\Requests\AccountRequest;
+use App\Services\Auth\Requests\LoginRequest;
+use App\Services\Auth\Requests\PasswordChangeRequest;
+use App\Services\Auth\Requests\RegisterRequest;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Http\Url;
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\Translates;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Mail\Mailer;
 use App\Services\Security\Captcha;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\Throttle;
+use App\Services\Pagination\Paginator;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
 use App\Services\Security\Csrf;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
-
 final class AuthController extends Controller
 {
+    use Translates;
+
     /**
      * Для неавторизованных страниц.
      */
@@ -55,15 +61,6 @@ final class AuthController extends Controller
         return $user;
     }
 
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
 
     /**
      * Включена ли регистрация пользователей.
@@ -103,15 +100,13 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('error.session_expired'), '/login');
         }
 
-        $email = trim((string) $this->request()->post('email')->asString());
-        $password = (string) $this->request()->post('password')->asString();
-        $remember = (string) $this->request()->post('remember')->asString() === '1';
+        $form = LoginRequest::fromRequest($this->request(), Captcha::fieldName());
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->backWithError('email', $this->t('error.invalid_email'), '/login');
+        if (($error = $form->firstError()) !== null) {
+            $this->backWithError($error['field'], $error['message'], '/login');
         }
 
-        if (Captcha::enabledFor('login') && !Captcha::verify((string) $this->request()->post(Captcha::fieldName())->asString())) {
+        if (Captcha::enabledFor('login') && !Captcha::verify($form->captchaToken())) {
             $this->backWithError('form', $this->t('error.not_robot'), '/login');
         }
 
@@ -121,7 +116,7 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('auth.too_many_login'), '/login');
         }
 
-        $result = $this->service()->attempt($email, $password, $remember);
+        $result = $this->service()->attempt($form->email(), $form->password(), $form->remember());
 
         if (!empty($result['need_2fa'])) {
             Throttle::clear($throttleKey);
@@ -237,49 +232,36 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('error.not_robot'), '/register');
         }
 
-        $username = trim((string) $this->request()->post('username')->asString());
-        $email = trim((string) $this->request()->post('email')->asString());
-        $password = (string) $this->request()->post('password')->asString();
-        $confirm = (string) $this->request()->post('password_confirmation')->asString();
+        $form = RegisterRequest::fromRequest($this->request(), Captcha::fieldName());
 
         // Не больше 5 регистраций с одного адреса за час.
         if (!Throttle::attempt('register:' . Throttle::ip(), 5, 3600)) {
             $this->backWithError('form', $this->t('auth.too_many_register'), '/register');
         }
 
-        if (mb_strlen($username) < 3 || mb_strlen($username) > 50) {
-            $this->backWithError('username', $this->t('auth.username_len'), '/register');
+        if (($error = $form->firstError()) !== null) {
+            $this->backWithError($error['field'], $error['message'], '/register');
         }
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->backWithError('email', $this->t('error.invalid_email'), '/register');
-        }
-
-        $problem = PasswordPolicy::check($password, $email, $username);
-        if ($problem !== null) {
-            $this->backWithError('password', $problem, '/register');
-        }
-
-        if ($password !== $confirm) {
-            $this->backWithError('password', $this->t('auth.password_mismatch'), '/register');
-        }
-
-        if (UserQuery::findByEmail($email) !== null) {
+        if (UserQuery::findByEmail($form->email()) !== null) {
             $this->backWithError('email', $this->t('auth.email_exists'), '/register');
         }
 
         $id = User::create([
-            'username' => $username,
-            'email' => $email,
-            'password' => password_hash($password, PASSWORD_DEFAULT),
+            'username' => $form->username(),
+            'email' => $form->email(),
+            'password' => password_hash($form->password(), PASSWORD_DEFAULT),
             'role' => 'user',
             'is_active' => 1,
         ]);
 
         $token = User::issueEmailVerification($id);
-        $this->sendVerificationEmail($id, $email, $username, $token);
+        $this->sendVerificationEmail($id, $form->email(), $form->username(), $token);
 
-        $this->service()->login(['id' => $id, 'username' => $username, 'role' => 'user']);
+        $this->service()->login(['id' => $id, 'username' => $form->username(), 'role' => 'user']);
+
+        $this->container->hooks()->doAction('user.registered', $id, $form->email(), $form->username());
+
         Session::setFlash('account_success', $this->t('auth.verify_sent'));
 
         Redirect::to('/account');
@@ -482,7 +464,6 @@ final class AuthController extends Controller
      */
     public function profileUpdate(): void
     {
-        $auth = $this->service();
         $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
@@ -493,44 +474,38 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
         }
 
-        $username = trim((string) $this->request()->post('username')->asString());
-        $email = trim((string) $this->request()->post('email')->asString());
-        $current = (string) $this->request()->post('current_password')->asString();
+        $form = AccountRequest::fromRequest($this->request());
 
-        if (mb_strlen($username) < 3 || mb_strlen($username) > 50) {
-            $this->backWithError('account_error', $this->t('auth.username_len'), '/account');
-        }
-
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->backWithError('account_error', $this->t('error.invalid_email'), '/account');
+        if (($error = $form->firstError()) !== null) {
+            $this->backWithError('account_error', $error['message'], '/account');
         }
 
         $oldEmail = (string) ($user['email'] ?? '');
-        $emailChanged = strcasecmp($email, $oldEmail) !== 0;
+        $emailChanged = strcasecmp($form->email(), $oldEmail) !== 0;
 
         if ($emailChanged) {
-            if (!User::verifyPassword($user, $current)) {
+            if (!User::verifyPassword($user, $form->currentPassword())) {
                 $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
             }
 
-            if (UserQuery::emailExists($email, (int) $user['id'])) {
+            if (UserQuery::emailExists($form->email(), (int) $user['id'])) {
                 $this->backWithError('account_error', $this->t('auth.email_exists'), '/account');
             }
         }
 
-        User::updateProfile((int) $user['id'], $username, $email);
-        User::setNotifyReplies((int) $user['id'], $this->request()->post('notify_replies')->asString() === '1');
-        User::setNotifyActivity((int) $user['id'], $this->request()->post('notify_activity')->asString() === '1');
+        User::updateProfile((int) $user['id'], $form->username(), $form->email());
+        User::setNotifyReplies((int) $user['id'], $form->notifyReplies());
+        User::setNotifyActivity((int) $user['id'], $form->notifyActivity());
 
         if ($emailChanged) {
             User::resetEmailVerification((int) $user['id']);
             $verifyToken = User::issueEmailVerification((int) $user['id']);
-            $this->sendVerificationEmail((int) $user['id'], $email, $username, $verifyToken);
-            $this->sendEmailChangedNotice($oldEmail, $username, $email);
+            $this->sendVerificationEmail((int) $user['id'], $form->email(), $form->username(), $verifyToken);
+            $this->sendEmailChangedNotice($oldEmail, $form->username(), $form->email());
         }
         Audit::log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
 
-        Session::set('user_name', $username);
+        Session::set('user_name', $form->username());
         Session::setFlash('account_success', $this->t('auth.profile_saved'));
         Redirect::to('/account');
     }
@@ -540,7 +515,6 @@ final class AuthController extends Controller
      */
     public function passwordUpdate(): void
     {
-        $auth = $this->service();
         $user = $this->requireUser();
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
@@ -550,24 +524,17 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
         }
 
-        $current = (string) $this->request()->post('current_password')->asString();
-        $new = (string) $this->request()->post('password')->asString();
-        $confirm = (string) $this->request()->post('password_confirmation')->asString();
+        $form = PasswordChangeRequest::fromRequest($this->request());
 
-        if (!User::verifyPassword($user, $current)) {
+        if (!User::verifyPassword($user, $form->current())) {
             $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
         }
 
-        $problem = PasswordPolicy::check($new, (string) ($user['email'] ?? ''), (string) ($user['username'] ?? ''));
-        if ($problem !== null) {
-            $this->backWithError('account_error', $problem, '/account');
+        if (($error = $form->firstError((string) ($user['email'] ?? ''), (string) ($user['username'] ?? ''))) !== null) {
+            $this->backWithError('account_error', $error['message'], '/account');
         }
 
-        if ($new !== $confirm) {
-            $this->backWithError('account_error', $this->t('auth.password_mismatch'), '/account');
-        }
-
-        User::setPassword((int) $user['id'], $new);
+        User::setPassword((int) $user['id'], $form->password());
         Audit::log('user.password', 'user', (int) $user['id']);
         Session::setFlash('account_success', $this->t('auth.password_changed'));
         Redirect::to('/account');
@@ -595,7 +562,7 @@ final class AuthController extends Controller
             'comments' => Comment::forUser((int) $user['id'], $limit, $offset),
             'total' => $total,
             'page' => $page,
-            'last_page' => max(1, (int) ceil($total / $limit)),
+            'last_page' => Paginator::lastPageFor($total, $limit),
             'csrf' => Csrf::token(),
             'now' => time(),
             'edit_window' => self::COMMENT_EDIT_MINUTES * 60,
@@ -982,6 +949,13 @@ final class AuthController extends Controller
     private function backWithError(string $key, string $message, string $to = '/'): never
     {
         Session::setFlash($key, $message);
+
+        // Шаблоны форм читают только общий флеш `form`: без дубля сообщение
+        // об ошибке поля (ник, адрес, пароль) не показывалось вовсе.
+        if ($key !== 'form') {
+            Session::setFlash('form', $message);
+        }
+
         Redirect::to($to);
 
         // Redirect завершает запрос; исключение нужно для анализа типов.

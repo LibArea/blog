@@ -11,6 +11,7 @@ use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
 use App\Services\Http\Url;
 use App\Services\Security\Throttle;
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
@@ -49,7 +50,7 @@ final class ApiController extends Controller
         }
 
         $page = min(self::MAX_PAGE, max(1, $this->request()->get('page')?->asPositiveInt() ?? 1));
-        $limit = max(1, min(self::MAX_LIMIT, $this->request()->get('limit')?->asPositiveInt() ?? 20));
+        $limit = Paginator::clampLimit((int) ($this->request()->get('limit')?->asPositiveInt() ?? 20), 20, self::MAX_LIMIT);
         $offset = ($page - 1) * $limit;
 
         [$posts, $total] = PostQuery::latestPublishedPage($limit, $offset);
@@ -73,7 +74,7 @@ final class ApiController extends Controller
                 'page' => $page,
                 'limit' => $limit,
                 'total' => $total,
-                'last_page' => max(1, (int) ceil($total / $limit)),
+                'last_page' => Paginator::lastPageFor($total, $limit),
             ],
         ]);
     }

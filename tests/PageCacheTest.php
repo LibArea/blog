@@ -13,11 +13,18 @@ final class PageCacheTest extends TestCase
 {
     private string $dir = '';
 
+    /** @var array<string, string> */
+    private array $cookies = [];
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/page-cache-' . bin2hex(random_bytes(4));
         mkdir($this->dir, 0775, true);
         PageCache::useDir($this->dir);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['QUERY_STRING'] = '';
+        $this->cookies = $_COOKIE;
+        $_COOKIE = [];
     }
 
     protected function tearDown(): void
@@ -27,6 +34,7 @@ final class PageCacheTest extends TestCase
         }
         @rmdir($this->dir);
         PageCache::useDir(null);
+        $_COOKIE = $this->cookies;
     }
 
     public function testForgetRemovesOnlyMatchingPath(): void
@@ -81,6 +89,76 @@ final class PageCacheTest extends TestCase
 
         $this->assertNull($this->read('/'));
         $this->assertNull($this->read('/archive'));
+    }
+
+    public function testOnlyWhitelistedQueryIsCacheable(): void
+    {
+        $this->assertTrue($this->allowed('/list?page=2'));
+        $this->assertTrue($this->allowed('/search?q=php'));
+        $this->assertTrue($this->allowed('/list?page=2&q=php'));
+
+        $this->assertFalse($this->allowed('/post?utm_source=telegram'));
+        $this->assertFalse($this->allowed('/post?preview=1'));
+        $this->assertFalse($this->allowed('/list?page=2&fbclid=abc'));
+        $this->assertFalse($this->allowed('/post?page=2&random=x'));
+    }
+
+    public function testQueryOrderAndEmptyValuesGiveSameKey(): void
+    {
+        $this->assertSame(
+            $this->keyOf('/list?page=2&q=php'),
+            $this->keyOf('/list?q=php&page=2')
+        );
+        $this->assertSame($this->keyOf('/list'), $this->keyOf('/list?page='));
+        $this->assertNotSame($this->keyOf('/list?page=2'), $this->keyOf('/list?page=3'));
+    }
+
+    public function testOverflowEvictsOldestInsteadOfEverything(): void
+    {
+        for ($i = 0; $i < 300; $i++) {
+            $this->cache('/page-' . $i, 'html ' . $i);
+        }
+
+        // Старшинство задаём вручную: glob отдаёт файлы в порядке файловой системы.
+        // Укладываемся в TTL (600 секунд), иначе read() удалит записи как протухшие.
+        $base = time() - 400;
+        for ($i = 0; $i < 300; $i++) {
+            touch($this->fileOf('/page-' . $i), $base + $i);
+        }
+
+        $this->cache('/page-300', 'html 300');
+
+        $this->assertNull($this->read('/page-0'), 'самая старая запись должна уйти');
+        $this->assertNull($this->read('/page-59'));
+        $this->assertNotNull($this->read('/page-60'), 'свежие записи остаются');
+        $this->assertNotNull($this->read('/page-299'));
+        $this->assertNotNull($this->read('/page-300'));
+
+        $files = glob($this->dir . '/*.html') ?: [];
+        $this->assertLessThan(300, count($files), 'кэш не должен очищаться целиком');
+        $this->assertGreaterThan(200, count($files), 'вытесняется только часть');
+    }
+
+    private function allowed(string $uri): bool
+    {
+        $query = (string) parse_url($uri, PHP_URL_QUERY);
+        $_SERVER['REQUEST_URI'] = $uri;
+        $_SERVER['QUERY_STRING'] = $query;
+
+        return PageCache::allowed();
+    }
+
+    private function keyOf(string $uri): string
+    {
+        $_SERVER['REQUEST_URI'] = $uri;
+        $_SERVER['HTTP_HOST'] = 'cache.test';
+
+        return PageCache::key();
+    }
+
+    private function fileOf(string $uri): string
+    {
+        return $this->dir . '/' . $this->keyOf($uri) . '.html';
     }
 
     private function cache(string $uri, string $html): void

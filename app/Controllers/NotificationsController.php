@@ -6,8 +6,9 @@ namespace App\Controllers;
 
 use App\Models\Notification;
 use App\Services\Auth\AuthService;
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\Translates;
 use App\Services\Security\Csrf;
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -17,6 +18,8 @@ use Hleb\Static\Session;
  */
 final class NotificationsController extends Controller
 {
+    use Translates;
+
     public function index(): string
     {
         $user = $this->requireUser();
@@ -24,9 +27,8 @@ final class NotificationsController extends Controller
 
         $perPage = 30;
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $total = Notification::countForUser($userId);
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min($lastPage, $page);
+        $pager = Paginator::forTotal($page, $perPage, Notification::countForUser($userId));
+        $page = $pager->page();
 
         return $this->container->viewFinder()->render('auth/notifications', [
             'hide_sidebar' => true,
@@ -34,11 +36,7 @@ final class NotificationsController extends Controller
             'items' => Notification::latest($userId, $perPage, ($page - 1) * $perPage),
             'unread' => Notification::unreadCount($userId),
             'csrf' => Csrf::token(),
-            'pager' => [
-                'page' => $page,
-                'last_page' => $lastPage,
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 
@@ -112,9 +110,4 @@ final class NotificationsController extends Controller
         return $user;
     }
 
-    /** @param array<string, scalar> $params */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
 }

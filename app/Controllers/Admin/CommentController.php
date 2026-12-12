@@ -114,6 +114,8 @@ final class CommentController extends Controller
                 (new \App\Services\Notifications\Notify())->commentApproved($id);
             }
 
+            $this->container->hooks()->doAction('comment.status_changed', $id, $status);
+
             Session::setFlash('admin', $this->t('admin.comment_status_updated'));
         }
 
@@ -181,6 +183,7 @@ final class CommentController extends Controller
         if ($id > 0) {
             Comment::delete($id);
             Audit::log('comment.delete', 'comment', $id);
+            $this->container->hooks()->doAction('comment.deleted', $id, 'admin');
             Session::setFlash('admin', $this->t('admin.comment_deleted'));
         }
 

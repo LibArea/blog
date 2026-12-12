@@ -19,7 +19,7 @@
 
 <div class="j-card-meta j-post-meta">
     {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-    {% if post.category_name %} · <a href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
+    {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
     {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
 </div>

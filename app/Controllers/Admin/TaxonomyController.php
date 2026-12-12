@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Post;
 use App\Models\Taxonomy;
+use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -222,6 +223,7 @@ final class TaxonomyController extends Controller
             'base' => $base,
             'public_base' => $publicBase,
             'term' => $term,
+            'colors' => Taxonomy::COLORS,
             'csrf' => Csrf::token(),
         ]);
     }
@@ -235,14 +237,18 @@ final class TaxonomyController extends Controller
     private function termStore(string $type, string $base): void
     {
         $data = $this->validateTermData($base, null);
-        Taxonomy::createTaxonomy(
+        $termId = Taxonomy::createTaxonomy(
             $type,
             $data['name'],
             $data['slug'],
             $data['description'],
             $data['seo_title'],
-            $data['seo_description']
+            $data['seo_description'],
+            $data['color']
         );
+
+        $this->forgetTermPages($type, null, $data['slug']);
+        $this->container->hooks()->doAction('term.saved', $termId, $type, 'created');
 
         Session::setFlash('admin', $this->t('admin.term_created'));
         Redirect::to($base);
@@ -268,8 +274,12 @@ final class TaxonomyController extends Controller
             $data['slug'],
             $data['description'],
             $data['seo_title'],
-            $data['seo_description']
+            $data['seo_description'],
+            $data['color']
         );
+
+        $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug']);
+        $this->container->hooks()->doAction('term.saved', $id, $type, 'updated');
 
         Session::setFlash('admin', $this->t('admin.term_saved'));
         Redirect::to($base);
@@ -292,10 +302,32 @@ final class TaxonomyController extends Controller
         $term = Taxonomy::find($id);
         if ($term !== null && $term['taxonomy'] === $type) {
             Taxonomy::deleteTerm($id);
+            $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null);
+            $this->container->hooks()->doAction('term.deleted', $id, $type);
             Session::setFlash('admin', $this->t('admin.term_deleted'));
         }
 
         Redirect::to($base);
+    }
+
+    /**
+     * Сбросить кэш страниц, где видно название и цвет термина.
+     *
+     * Главная и список категорий показывают термины в ленте и в навигации,
+     * поэтому старый цвет жил бы там до истечения TTL.
+     */
+    private function forgetTermPages(string $type, ?string $oldSlug, ?string $newSlug): void
+    {
+        $prefix = $type === Taxonomy::TAG ? '/tag/' : '/category/';
+        $paths = ['/', $type === Taxonomy::TAG ? '/archive' : '/categories'];
+
+        foreach ([$oldSlug, $newSlug] as $slug) {
+            if ($slug !== null && $slug !== '') {
+                $paths[] = $prefix . $slug;
+            }
+        }
+
+        PageCache::forget($paths);
     }
 
 
@@ -306,7 +338,7 @@ final class TaxonomyController extends Controller
     /**
      * Валидация данных термина таксономии из POST.
      *
-     * @return array{name:string,slug:string,description:?string,seo_title:?string,seo_description:?string}
+     * @return array{name:string,slug:string,description:?string,seo_title:?string,seo_description:?string,color:?string}
      */
     private function validateTermData(string $base, ?int $id): array
     {
@@ -323,6 +355,7 @@ final class TaxonomyController extends Controller
         $description = trim((string) $this->request()->post('description')->asString());
         $seoTitle = trim((string) $this->request()->post('seo_title')->asString());
         $seoDescription = trim((string) $this->request()->post('seo_description')->asString());
+        $color = Taxonomy::normalizeColor((string) $this->request()->post('color')->asString());
 
         if (mb_strlen($name) < 2) {
             Session::setFlash('admin_error', $this->t('admin.name_min_length'));
@@ -341,6 +374,7 @@ final class TaxonomyController extends Controller
             'description' => $description === '' ? null : mb_substr($description, 0, 255),
             'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
             'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
+            'color' => $color,
         ];
     }
 

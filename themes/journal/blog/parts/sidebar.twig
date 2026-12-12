@@ -8,7 +8,7 @@
             <ul class="j-side-list">
                 {% for c in cats %}
                     <li>
-                        <a href="/category/{{ c.slug }}">{{ c.name|e('html') }}</a>
+                        <a class="m-cat{% if c.color %} m-cat-{{ c.color }}{% endif %}" href="/category/{{ c.slug }}">{{ c.name|e('html') }}</a>
                         {% if c.cnt %}<span class="j-side-count">{{ c.cnt }}</span>{% endif %}
                     </li>
                 {% endfor %}

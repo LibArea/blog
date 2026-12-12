@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\Translates;
 use App\Services\Plugins\PluginSettings;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -19,9 +19,10 @@ use Hleb\Static\Session;
  * но плагин может положить рядом свой шаблон `settings.twig` и получить
  * полный контроль над разметкой. Сохранение, CSRF и флеш-сообщения —
  * всегда на стороне ядра, чтобы плагину не приходилось писать контроллер.
- */
-final class PluginAdminController extends Controller
+ */final class PluginAdminController extends Controller
 {
+    use Translates;
+
     /** Страница настроек плагина. */
     public function show(string $slug): string
     {
@@ -94,11 +95,4 @@ final class PluginAdminController extends Controller
         return $manifest;
     }
 
-    /**
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
 }

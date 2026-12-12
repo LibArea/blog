@@ -93,6 +93,7 @@ final class SettingsController extends Controller
         Settings::setMany($result['values']);
 
         Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
+        $this->container->hooks()->doAction('settings.saved', $result['values'], $result['section']);
         Session::setFlash('admin', $this->t('admin.settings_saved'));
         Redirect::to($back);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
@@ -332,6 +333,9 @@ final class AuthService extends Container
         self::$current = null;
         self::$avatarLoaded = false;
         self::$avatar = null;
+
+        // Плагины узнают о входе: и после пароля, и после второго шага 2FA.
+        BaseContainer::instance()->hooks()->doAction('user.login', $user);
     }
 
     /**
@@ -393,6 +397,9 @@ final class AuthService extends Container
     /** Выход: очистить сессию и снять флаг долгого входа. */
     public function logout(): void
     {
+        // Id нужен плагинам уже после очистки сессии, поэтому запоминаем заранее.
+        $id = (int) Session::get(self::SESSION_ID);
+
         $this->clearRememberFlag();
         Session::clear();
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -404,5 +411,7 @@ final class AuthService extends Container
         self::$current = null;
         self::$avatarLoaded = false;
         self::$avatar = null;
+
+        BaseContainer::instance()->hooks()->doAction('user.logout', $id);
     }
 }

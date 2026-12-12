@@ -17,6 +17,7 @@ use App\Services\Export\PostMarkdown;
 use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Pagination\Paginator;
 use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -69,7 +70,7 @@ final class PostController extends Controller
             'counts' => PostAdminQuery::adminCounts(),
             'total' => $total,
             'page' => $page,
-            'last_page' => max(1, (int) ceil($total / $limit)),
+            'last_page' => Paginator::lastPageFor($total, $limit),
             'hasMore' => count($posts) === $limit,
             'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10),
             'csrf' => Csrf::token(),
@@ -292,6 +293,7 @@ final class PostController extends Controller
         Post::softDelete($id);
 
         Audit::log('post.delete', 'post', $id);
+        $this->container->hooks()->doAction('post.deleted', $id);
         Session::setFlash('admin', $this->t('admin.post_moved_trash'));
         Redirect::to('/admin');
     }

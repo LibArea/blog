@@ -20,9 +20,12 @@ use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
+use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
+use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
-use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\FiltersSeo;
+use App\Controllers\Concerns\Translates;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Security\Csrf;
@@ -38,15 +41,8 @@ use Hleb\Static\Session;
  */
 final class BlogController extends Controller
 {
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
+    use FiltersSeo;
+    use Translates;
 
     /**
      * Страница со списком всех категорий.
@@ -77,10 +73,16 @@ final class BlogController extends Controller
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * $perPage;
 
-[$posts, $total] = Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $perPage, $offset);
+        [$pager, $posts] = Paginator::load(
+            $page,
+            $perPage,
+            static fn (int $limit, int $offset): array => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset)
+        );
+
         $posts = PostContent::decorate($posts);
+        $page = $pager->page();
+        $total = $pager->total();
 
         $seo = ListingSeo::category($category, $total, $page);
 
@@ -90,11 +92,7 @@ final class BlogController extends Controller
             'listing' => ListingSchema::category($category, $seo, $posts, $page),
             'category' => $category,
             'posts' => $posts,
-            'pager' => [
-                'page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 
@@ -111,10 +109,16 @@ final class BlogController extends Controller
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * $perPage;
 
-[$posts, $total] = Taxonomy::postsPage(Taxonomy::TAG, $slug, $perPage, $offset);
+        [$pager, $posts] = Paginator::load(
+            $page,
+            $perPage,
+            static fn (int $limit, int $offset): array => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset)
+        );
+
         $posts = PostContent::decorate($posts);
+        $page = $pager->page();
+        $total = $pager->total();
 
         $seo = ListingSeo::tag($tag, $total, $page);
 
@@ -124,11 +128,7 @@ final class BlogController extends Controller
             'listing' => ListingSchema::tag($tag, $seo, $posts, $page),
             'tag' => $tag,
             'posts' => $posts,
-            'pager' => [
-                'page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 
@@ -147,7 +147,10 @@ final class BlogController extends Controller
         $post = PostContent::decorate([$post])[0];
 
         $hooks = $this->container->hooks();
-        $content = $hooks->applyFilters('post.content', PostContent::contentHtml($post), $post);
+        $content = (new Shortcodes($hooks))->expand(
+            (string) $hooks->applyFilters('post.content', PostContent::contentHtml($post), $post),
+            $post
+        );
         $postTitle = (string) $hooks->applyFilters('post.title', (string) $post['title'], $post);
 
         $rawContent = (string) ($post['content_json'] ?? '');
@@ -200,7 +203,10 @@ return $this->container->viewFinder()->render('blog/post', [
             'title' => (string) ($post['seo_title'] ?: $postTitle),
             'seo' => [
                 'title' => (string) ($post['seo_title'] ?: $postTitle),
-                'description' => (string) ($post['seo_description'] ?: $post['excerpt']),
+                'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
+                    'type' => 'post',
+                    'post' => $post,
+                ]),
                 // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
                 'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
                 // Снятая галочка «в sitemap» убирает запись и из индекса.
@@ -245,12 +251,18 @@ return $this->container->viewFinder()->render('blog/post', [
             'title' => (string) $page['title'],
             'seo' => [
                 'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
-                'description' => (string) (($page['seo_description'] ?? '') !== '' ? $page['seo_description'] : ''),
+                'description' => $this->seoDescription((string) ($page['seo_description'] ?? ''), [
+                    'type' => 'page',
+                    'page' => $page,
+                ]),
                 // Снятая галочка «в sitemap» убирает страницу и из индекса.
                 'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
             ],
             'page' => $page,
-            'content_html' => PostContent::contentHtml($page),
+            'content_html' => (new Shortcodes($this->container->hooks()))->expand(
+                PostContent::contentHtml($page),
+                $page
+            ),
         ]);
     }
     /**
@@ -280,7 +292,7 @@ return $this->container->viewFinder()->render('blog/post', [
             'title' => $this->t('post.preview_title'),
             'seo' => [
                 'title' => $this->t('post.preview_title'),
-                'description' => '',
+                'description' => $this->seoDescription('', ['type' => 'post', 'post' => $post]),
             ],
             'post' => $post,
             'post_title' => (string) $post['title'],
@@ -444,20 +456,18 @@ return $this->container->viewFinder()->render('blog/post', [
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * $perPage;
 
-        [$posts, $total] = PostQuery::latestByAuthorPage((int) $author['id'], $perPage, $offset);
+        // Пагинатор сам клампит страницу за пределами списка и перезапрашивает
+        // строки с корректным offset — раньше этот блок повторялся руками.
+        [$pager, $posts] = Paginator::load(
+            $page,
+            $perPage,
+            static fn (int $limit, int $offset): array => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset)
+        );
+
         $posts = PostContent::decorate($posts);
-
-        // Запрос мог уйти за последнюю страницу: клампим и, если страница
-        // реально изменилась, перезапрашиваем строки с правильным offset.
-        $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min($lastPage, $page);
-        $clampedOffset = ($page - 1) * $perPage;
-        if ($clampedOffset !== $offset) {
-            [$posts, $total] = PostQuery::latestByAuthorPage((int) $author['id'], $perPage, $clampedOffset);
-            $posts = PostContent::decorate($posts);
-        }
+        $page = $pager->page();
+        $total = $pager->total();
 
         $avatarPath = UserQuery::avatarPath((int) $author['id']);
         $seo = ListingSeo::author($author, $total, $page);
@@ -470,11 +480,7 @@ return $this->container->viewFinder()->render('blog/post', [
             'author' => $author,
             'posts' => $posts,
             'avatar_path' => $avatarPath,
-            'pager' => [
-                'page' => $page,
-                'last_page' => $lastPage,
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 
@@ -487,13 +493,16 @@ return $this->container->viewFinder()->render('blog/post', [
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * $perPage;
 
         $results = [];
-        $total = 0;
+        $pager = Paginator::forTotal($page, $perPage, 0);
 
-if ($query !== '') {
-            [$results, $total] = PostQuery::searchPage($query, $perPage, $offset);
+        if ($query !== '') {
+            [$pager, $results] = Paginator::load(
+                $page,
+                $perPage,
+                static fn (int $limit, int $offset): array => PostQuery::searchPage($query, $limit, $offset)
+            );
             $results = PostContent::decorate($results);
         }
 
@@ -501,11 +510,7 @@ if ($query !== '') {
             'title' => $this->t('search.title'),
             'query' => $query,
             'results' => $results,
-            'pager' => [
-                'page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 

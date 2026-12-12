@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Content\EditorJsSanitizer;
+use App\Services\Hooks\HookManager;
 use PHPUnit\Framework\TestCase;
 
 final class EditorJsSanitizerTest extends TestCase
@@ -65,6 +66,29 @@ final class EditorJsSanitizerTest extends TestCase
 
         $this->assertCount(1, $out['blocks']);
         $this->assertSame('paragraph', $out['blocks'][0]['type']);
+    }
+
+    public function testPluginBlockIsKeptWhenFilterCleansIt(): void
+    {
+        $hooks = new HookManager();
+        $hooks->addFilter('editor.block.data', static function ($clean, string $type, array $data): ?array {
+            if ($type !== 'portfolio') {
+                return $clean;
+            }
+
+            $album = (int) ($data['album'] ?? 0);
+
+            return $album > 0 ? ['album' => $album] : null;
+        });
+
+        $out = $this->decode((new EditorJsSanitizer($hooks))->sanitize($this->json([
+            ['type' => 'portfolio', 'data' => ['album' => '5', 'evil' => '<script>']],
+            ['type' => 'portfolio', 'data' => ['album' => 0]],
+        ])));
+
+        $this->assertCount(1, $out['blocks']);
+        $this->assertSame('portfolio', $out['blocks'][0]['type']);
+        $this->assertSame(['album' => 5], $out['blocks'][0]['data'], 'чужие поля не сохраняются');
     }
 
     public function testRejectsJavascriptUrls(): void

@@ -25,10 +25,21 @@ final class PageCache
     private const TTL = 600;
 
     /**
-     * Предел числа файлов. Случайные query-строки от краулеров иначе
-     * заполняют диск: при переполнении кэш очищается целиком.
+     * Предел числа файлов. При переполнении вытесняются самые старые записи
+     * (LRU-подобно), а не весь кэш: иначе один обходчик с query-строками
+     * обнулял бы страницы всем читателям.
      */
     private const MAX_FILES = 300;
+
+    /** Доля записей, удаляемых за одно вытеснение. */
+    private const EVICT_SHARE = 0.2;
+
+    /**
+     * Query-параметры, с которыми страницу можно кэшировать. Остальные
+     * (utm_*, fbclid, preview, произвольный мусор) — не кэшируются вовсе:
+     * без этого ключ принимал бесконечное число вариантов.
+     */
+    private const CACHEABLE_QUERY = ['page', 'q'];
 
     /** Ответы вроде превью черновика не кэшируются. */
     private static bool $disabled = false;
@@ -54,7 +65,33 @@ final class PageCache
 
         $name = (string) (ini_get('session.name') ?: 'PHPSESSID');
 
-        return empty($_COOKIE[$name]) && empty($_COOKIE['PHPSESSID']);
+        return empty($_COOKIE[$name]) && empty($_COOKIE['PHPSESSID']) && self::cacheableQuery();
+    }
+
+    /**
+     * Есть ли в адресе только известные query-параметры.
+     *
+     * `/post?utm_source=x` и `/post?preview=1` не кэшируются: первый плодит
+     * бессмысленные варианты, второй отдаёт непубличное содержимое.
+     */
+    private static function cacheableQuery(): bool
+    {
+        // Некоторые SAPI отдают QUERY_STRING вместе с ведущим «?».
+        $query = ltrim((string) ($_SERVER['QUERY_STRING'] ?? ''), '?');
+
+        if ($query === '') {
+            return true;
+        }
+
+        parse_str($query, $params);
+
+        foreach (array_keys($params) as $name) {
+            if (!in_array((string) $name, self::CACHEABLE_QUERY, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -65,13 +102,56 @@ final class PageCache
      */
     public static function key(): string
     {
-        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+        $uri = self::normalizeUri((string) ($_SERVER['REQUEST_URI'] ?? '/'));
         $locale = TranslatorService::instance()->locale();
         // Хост в ключе: canonical/og/ссылки строятся от HTTP_HOST, поэтому
         // ответ, сгенерированный для чужого Host, не должен отдаваться другим.
         $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
 
         return sha1($locale . '|' . $host . '|' . $uri);
+    }
+
+    /**
+     * Канонический адрес для ключа: путь и только разрешённые параметры
+     * в стабильном порядке. `/list?page=2&q=a` и `/list?q=a&page=2` — одна
+     * запись, а пустые значения не плодят варианты.
+     */
+    private static function normalizeUri(string $uri): string
+    {
+        $parts = parse_url($uri);
+
+        if (!is_array($parts)) {
+            return '/';
+        }
+
+        $path = (string) ($parts['path'] ?? '/');
+        $query = (string) ($parts['query'] ?? '');
+
+        if ($query === '') {
+            return $path;
+        }
+
+        parse_str($query, $params);
+        $keep = [];
+
+        foreach (self::CACHEABLE_QUERY as $name) {
+            if (!isset($params[$name]) || !is_scalar($params[$name])) {
+                continue;
+            }
+
+            $value = trim((string) $params[$name]);
+            if ($value !== '') {
+                $keep[$name] = $value;
+            }
+        }
+
+        if ($keep === []) {
+            return $path;
+        }
+
+        ksort($keep);
+
+        return $path . '?' . http_build_query($keep);
     }
 
     /**
@@ -107,13 +187,19 @@ final class PageCache
             return;
         }
 
+        // Страховка на случай вызова в обход allowed(): неизвестные параметры
+        // в адресе не должны попадать в кэш ни под каким ключом.
+        if (!self::cacheableQuery()) {
+            return;
+        }
+
         $dir = self::dir();
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
             return;
         }
 
         if (count(glob($dir . '/*.html') ?: []) >= self::MAX_FILES) {
-            self::flush();
+            self::evict();
         }
 
         $file = self::path($key);
@@ -184,6 +270,51 @@ final class PageCache
         }
 
         @unlink(self::indexPath());
+    }
+
+    /**
+     * Вытеснение самых старых записей вместо полной очистки.
+     *
+     * Краулер, гуляющий по ссылкам с query-строками, иначе обнулял бы кэш
+     * всем читателям на каждом трёхсотом варианте адреса.
+     */
+    private static function evict(): void
+    {
+        $files = glob(self::dir() . '/*.html') ?: [];
+        if ($files === []) {
+            return;
+        }
+
+        $stamps = [];
+        foreach ($files as $file) {
+            $stamps[$file] = (int) @filemtime($file);
+        }
+        asort($stamps);
+
+        $remove = max(1, (int) ceil(count($stamps) * self::EVICT_SHARE));
+        $removed = [];
+        $count = 0;
+
+        foreach (array_keys($stamps) as $file) {
+            if ($count++ >= $remove) {
+                break;
+            }
+            $removed[basename($file, '.html')] = true;
+            @unlink($file);
+        }
+
+        if ($removed === []) {
+            return;
+        }
+
+        // Убираем из индекса то, чего больше нет на диске: иначе forget()
+        // будет искать удалённые ключи и не найдёт страницы для инвалидации.
+        $index = self::readIndex();
+        $kept = array_diff_key($index, $removed);
+
+        if (count($kept) !== count($index)) {
+            self::writeIndex($kept);
+        }
     }
 
     /**

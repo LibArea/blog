@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Comments;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\Comment;
 use App\Services\Security\Audit;
 
@@ -74,6 +75,12 @@ final class CommentActions
         Audit::log('comment.delete', 'comment', $id, [
             'by' => $this->policy->canModerate() ? 'moderator' : 'author',
         ]);
+
+        BaseContainer::instance()->hooks()->doAction(
+            'comment.deleted',
+            $id,
+            $this->policy->canModerate() ? 'moderator' : 'author'
+        );
 
         return ['status' => 'ok'];
     }

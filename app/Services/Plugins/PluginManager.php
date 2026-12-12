@@ -60,9 +60,9 @@ final class PluginManager
     /** @var array<int, string> Ошибки загрузки плагинов. */
     private array $errors = [];
 
-    public function __construct(private readonly HookManager $hooks)
+    public function __construct(private readonly HookManager $hooks, ?string $pluginsPath = null)
     {
-        $this->pluginsPath = dirname(__DIR__, 3) . '/plugins';
+        $this->pluginsPath = $pluginsPath ?? dirname(__DIR__, 3) . '/plugins';
         $this->logFile = dirname(__DIR__, 3) . '/storage/logs/plugins.log';
     }
 
@@ -264,8 +264,95 @@ final class PluginManager
             'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
             'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
             'settings' => $this->normalizeSettings($slug, $dir, $data['settings'] ?? null),
+            'admin_menu' => $this->normalizeAdminMenu($slug, $data['admin_menu'] ?? null),
             'dir' => $dir,
         ];
+    }
+
+    /**
+     * Секция admin_menu: пункт меню админки или их список.
+     *
+     * Пункт — объект {label, url, icon}. URL обязан быть относительным:
+     * плагин не должен утащить админа на чужой домен из внутреннего меню.
+     *
+     * @return array<int, array{label:string,url:string,icon:string}>
+     */
+    private function normalizeAdminMenu(string $slug, mixed $raw): array
+    {
+        if ($raw === null || $raw === false || $raw === '') {
+            return [];
+        }
+
+        $items = is_array($raw) && array_is_list($raw) ? $raw : [$raw];
+        $menu = [];
+
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                $this->error($slug, 'пункт admin_menu должен быть объектом {label, url}');
+
+                continue;
+            }
+
+            $label = trim((string) ($item['label'] ?? ''));
+            $url = trim((string) ($item['url'] ?? ''));
+            $icon = trim((string) ($item['icon'] ?? ''));
+
+            if ($label === '') {
+                $this->error($slug, 'пункт admin_menu без label');
+
+                continue;
+            }
+
+            // Только внутренние адреса: «//host» и «javascript:» отсекаются.
+            if ($url === '' || !str_starts_with($url, '/') || str_starts_with($url, '//')) {
+                $this->error($slug, sprintf('пункт admin_menu «%s»: url должен начинаться с «/»', $label));
+
+                continue;
+            }
+
+            if ($icon !== '' && !preg_match('/^[a-z0-9-]+$/', $icon)) {
+                $icon = '';
+            }
+
+            $menu[] = ['label' => $label, 'url' => $url, 'icon' => $icon];
+        }
+
+        return $menu;
+    }
+
+    /**
+     * Пункты админ-меню активных плагинов.
+     *
+     * @return array<int, array{label:string,url:string,icon:string,slug:string,active:bool}>
+     */
+    public function adminMenu(string $currentPath = '/'): array
+    {
+        $menu = [];
+        $path = $currentPath !== '' ? $currentPath : '/';
+
+        foreach ($this->enabled() as $slug) {
+            $manifest = $this->all()[$slug] ?? null;
+            $items = $manifest['admin_menu'] ?? [];
+
+            if (!is_array($items)) {
+                continue;
+            }
+
+            foreach ($items as $item) {
+                $url = (string) ($item['url'] ?? '');
+                $itemPath = (string) (parse_url($url, PHP_URL_PATH) ?: $url);
+
+                $menu[] = [
+                    'label' => (string) $item['label'],
+                    'url' => $url,
+                    'icon' => (string) $item['icon'],
+                    'slug' => $slug,
+                    'active' => $itemPath !== '/' && str_starts_with($path, $itemPath),
+                ];
+            }
+        }
+
+        return $menu;
     }
 
     /**
@@ -331,6 +418,18 @@ final class PluginManager
     }
 
     /**
+     * Есть ли шаблон плагина: ищем в `templates/`, затем в корне.
+     *
+     * Путь в манифесте всегда пишется от корня шаблонов (`settings.twig`),
+     * поэтому старые плагины с шаблоном в корне продолжают работать.
+     */
+    private function templateExists(string $dir, string $template): bool
+    {
+        return is_file($dir . '/templates/' . ltrim($template, '/'))
+            || is_file($dir . '/' . ltrim($template, '/'));
+    }
+
+    /**
      * Секция settings: шаблон формы и описание полей.
      *
      * @return array{template:?string,fields:array<string,array<string,mixed>>}|null
@@ -345,7 +444,12 @@ final class PluginManager
             ? trim($raw['template'])
             : null;
 
-        if ($template !== null && !is_file($dir . '/' . $template)) {
+        if ($template !== null) {
+            // Имя хранится от корня namespace шаблонов: «templates/» — лишний префикс.
+            $template = (string) preg_replace('#^\.?/?templates/#i', '', ltrim($template, '/'));
+        }
+
+        if ($template !== null && !$this->templateExists($dir, $template)) {
             $this->error($slug, sprintf('шаблон настроек %s не найден', $template));
             $template = null;
         }

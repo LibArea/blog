@@ -7,24 +7,18 @@ namespace App\Controllers;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Redirect;
 use Hleb\Static\Request;
 use App\Models\PostQuery;
 use App\Models\PostContent;
+use App\Services\Pagination\Paginator;
 
 class HomeController extends Controller
 {
-    /**
-     * Перевод строки интерфейса.
-     *
-     * @param array<string, scalar> $params
-     */
-    private function t(string $key, array $params = []): string
-    {
-        return TranslatorService::instance()->t($key, $params);
-    }
+    use Translates;
 
     /**
      * Главная страница: лента опубликованных записей.
@@ -33,20 +27,20 @@ class HomeController extends Controller
     {
         $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
-        $offset = ($page - 1) * $perPage;
 
-        [$posts, $total] = PostQuery::latestPublishedPage($perPage, $offset);
+        [$pager, $posts] = Paginator::load(
+            $page,
+            $perPage,
+            static fn (int $limit, int $offset): array => PostQuery::latestPublishedPage($limit, $offset)
+        );
+
         $posts = PostContent::decorate($posts);
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),
             'posts' => $posts,
             'categories' => Taxonomy::all(Taxonomy::CATEGORY),
-            'pager' => [
-                'page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
-                'total' => $total,
-            ],
+            'pager' => $pager->toArray(),
         ]);
     }
 

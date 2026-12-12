@@ -116,13 +116,30 @@ final class Readiness
      */
     private function appKeyState(): array
     {
-        $fromEnv = (string) (getenv('APP_KEY') ?: '');
+        $fromEnv = trim((string) (getenv('APP_KEY') ?: ''));
         if (strlen($fromEnv) >= 32) {
             return [true, 'error', ''];
         }
 
-        if (is_file($this->root . '/storage/keys/app.key')) {
+        $file = $this->root . '/storage/keys/app.key';
+
+        if (is_file($file)) {
+            $stored = trim((string) @file_get_contents($file));
+
+            if (strlen($stored) < 32) {
+                return [false, 'error', 'status.hint_app_key_broken'];
+            }
+
             return [false, 'warning', 'status.hint_app_key_file'];
+        }
+
+        // Ключа нет: он будет создан при первом запросе. Если каталог недоступен
+        // для записи, ключ не сохранится и подписи будут ломаться каждый запрос.
+        $dir = $this->root . '/storage/keys';
+        $writable = is_dir($dir) ? is_writable($dir) : is_writable(dirname($dir));
+
+        if (!$writable || \App\Services\Security\SigningKey::persistFailed()) {
+            return [false, 'error', 'status.hint_app_key_unwritable'];
         }
 
         return [false, 'error', 'status.hint_app_key_missing'];

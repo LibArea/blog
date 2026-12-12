@@ -205,6 +205,20 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 }
                 return $url;
             }),
+            // Пункты меню административной панели из манифестов активных плагинов.
+            new TwigFunction('plugin_admin_menu', static function (): array {
+                $path = parse_url(\App\Services\Http\Url::current(), PHP_URL_PATH);
+
+                return BaseContainer::instance()->plugins()->adminMenu(is_string($path) ? $path : '/');
+            }),
+            // Метаданные записи из таблицы post_meta: post_meta(post.id, 'key', default).
+            new TwigFunction('post_meta', static function (int $postId, string $key, mixed $default = null): mixed {
+                if ($postId < 1) {
+                    return $default;
+                }
+
+                return \App\Models\PostMeta::get($postId, $key, $default);
+            }),
             new TwigFunction('asset_version', static function (string $path): int {
                 $file = dirname(__DIR__, 3) . '/public/assets/' . ltrim($path, '/');
                 return is_file($file) ? (int) filemtime($file) : 0;

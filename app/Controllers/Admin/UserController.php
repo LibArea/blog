@@ -10,6 +10,7 @@ use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -41,7 +42,7 @@ final class UserController extends Controller
             'query' => $search,
             'total' => $total,
             'page' => $page,
-            'last_page' => max(1, (int) ceil($total / $limit)),
+            'last_page' => Paginator::lastPageFor($total, $limit),
             'me' => (int) (new AuthService())->id(),
             'csrf' => Csrf::token(),
         ]);

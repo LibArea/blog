@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
+use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -41,7 +43,8 @@ final class ListingSeo
             (string) ($term['description'] ?? ''),
             self::t('seo.category_description', ['name' => $name, 'count' => $total]),
             $page,
-            $total === 0 ? self::NOINDEX : null
+            $total === 0 ? self::NOINDEX : null,
+            ['type' => 'category', 'slug' => (string) ($term['slug'] ?? '')]
         );
     }
 
@@ -61,7 +64,8 @@ final class ListingSeo
             (string) ($term['description'] ?? ''),
             self::t('seo.tag_description', ['name' => $name, 'count' => $total]),
             $page,
-            ($minimum > 0 && $total < $minimum) ? self::NOINDEX : null
+            ($minimum > 0 && $total < $minimum) ? self::NOINDEX : null,
+            ['type' => 'tag', 'slug' => (string) ($term['slug'] ?? '')]
         );
     }
 
@@ -74,7 +78,9 @@ final class ListingSeo
             '',
             '',
             self::t('seo.archive_description', ['count' => $total]),
-            $page
+            $page,
+            null,
+            ['type' => 'archive']
         );
     }
 
@@ -89,7 +95,9 @@ final class ListingSeo
             '',
             '',
             self::t('seo.archive_month_description', ['month' => $label, 'count' => $total]),
-            $page
+            $page,
+            null,
+            ['type' => 'archive_month', 'year' => $year, 'month' => $month]
         );
     }
 
@@ -100,7 +108,10 @@ final class ListingSeo
             '',
             '',
             '',
-            self::t('seo.categories_description', ['count' => $total])
+            self::t('seo.categories_description', ['count' => $total]),
+            1,
+            null,
+            ['type' => 'categories']
         );
     }
 
@@ -122,7 +133,8 @@ final class ListingSeo
             '',
             self::t('seo.author_description', ['name' => $name, 'count' => $total]),
             $page,
-            $total === 0 ? self::NOINDEX : null
+            $total === 0 ? self::NOINDEX : null,
+            ['type' => 'author', 'slug' => $name]
         );
     }
 
@@ -132,6 +144,7 @@ final class ListingSeo
      * шаблонный заголовок; номер страницы добавляется к обоим, чтобы страницы
      * пагинации не дублировались.
      *
+     * @param array<string, mixed> $context Что за страница: type и её ключ (slug, год, месяц)
      * @return array{title: string, description: string, robots: string|null}
      */
     private static function make(        string $titleTemplate,
@@ -141,6 +154,7 @@ final class ListingSeo
         string $fallback,
         int $page = 1,
         ?string $robots = null,
+        array $context = [],
     ): array {
         $title = trim($ownTitle) !== '' ? trim($ownTitle) : $titleTemplate;
 
@@ -159,9 +173,37 @@ final class ListingSeo
 
         return [
             'title' => $title,
-            'description' => self::shorten($description, self::MAX_DESCRIPTION),
+            'description' => self::filterDescription(self::shorten($description, self::MAX_DESCRIPTION), $context),
             'robots' => $robots,
         ];
+    }
+
+    /** Хуки для тестов; в обычной работе берутся из контейнера при первом обращении. */
+    private static ?HookManager $hooks = null;
+
+    /** Подменить менеджер хуков (тесты). */
+    public static function useHooks(?HookManager $hooks): void
+    {
+        self::$hooks = $hooks;
+    }
+
+    /**
+     * Применить фильтр seo.description к описанию страницы-списка.
+     *
+     * @param array<string, mixed> $context
+     */
+    private static function filterDescription(string $description, array $context): string
+    {
+        $hooks = self::$hooks;
+        if ($hooks === null) {
+            try {
+                $hooks = BaseContainer::instance()->hooks();
+            } catch (\Throwable) {
+                return $description;
+            }
+        }
+
+        return (string) $hooks->applyFilters('seo.description', $description, $context);
     }
 
     /** Обрезка по границе слова с многоточием. */

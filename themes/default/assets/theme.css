@@ -1427,3 +1427,27 @@ a.m-user:hover { color: var(--m-accent); }
     line-height: 1;
 }
 .m-post-edit:hover { color: var(--m-accent); border-color: var(--m-accent); }
+
+/* ── Цвета категорий (taxonomies.color) ──────────────────────────────
+   Класс задаёт переменную, базовые правила ссылок её читают. Пустое
+   значение — наследуемый цвет темы. */
+a.m-cat { color: var(--m-cat-color, inherit); }
+a.m-cat:hover { color: var(--m-cat-color, var(--m-accent)); }
+
+.m-cat-slate  { --m-cat-color: #5b6472; }
+.m-cat-green  { --m-cat-color: #2f7a3f; }
+.m-cat-blue   { --m-cat-color: #2d5fbf; }
+.m-cat-amber  { --m-cat-color: #9a6700; }
+.m-cat-red    { --m-cat-color: #b42318; }
+.m-cat-violet { --m-cat-color: #6d28d9; }
+.m-cat-teal   { --m-cat-color: #0f766e; }
+.m-cat-pink   { --m-cat-color: #b3256b; }
+
+[data-bs-theme="dark"] .m-cat-slate  { --m-cat-color: #a9b3c1; }
+[data-bs-theme="dark"] .m-cat-green  { --m-cat-color: #7ddc9a; }
+[data-bs-theme="dark"] .m-cat-blue   { --m-cat-color: #9db8ff; }
+[data-bs-theme="dark"] .m-cat-amber  { --m-cat-color: #f0c674; }
+[data-bs-theme="dark"] .m-cat-red    { --m-cat-color: #f19a8f; }
+[data-bs-theme="dark"] .m-cat-violet { --m-cat-color: #c4b5fd; }
+[data-bs-theme="dark"] .m-cat-teal   { --m-cat-color: #5eead4; }
+[data-bs-theme="dark"] .m-cat-pink   { --m-cat-color: #f9a8d4; }

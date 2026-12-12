@@ -55,12 +55,19 @@ final class ViewFinder
 
         // Шаблоны плагинов: каждый плагин — свой namespace `@plugin-{slug}`,
         // чтобы плагин мог отдать свою форму настроек, не трогая тему.
+        // Разметка живёт в `<плагин>/templates/`; плагины, где её там нет,
+        // подключаются корнем — как было до появления папки.
         foreach (BaseContainer::instance()->plugins()->all() as $slug => $manifest) {
             $dir = (string) ($manifest['dir'] ?? '');
-            if ($dir !== '' && is_dir($dir)) {
-                $themed->addPath($dir, 'plugin-' . $slug);
-                $base->addPath($dir, 'plugin-' . $slug);
+            if ($dir === '' || !is_dir($dir)) {
+                continue;
             }
+
+            $templates = $dir . '/templates';
+            $root = is_dir($templates) ? $templates : $dir;
+
+            $themed->addPath($root, 'plugin-' . $slug);
+            $base->addPath($root, 'plugin-' . $slug);
         }
 
         $loader = new ThemeLoader($themed, $base);

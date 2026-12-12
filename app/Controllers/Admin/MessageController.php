@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\ContactMessage;
 use App\Services\Security\Audit;
+use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -36,7 +37,7 @@ final class MessageController extends Controller
             'total' => $total,
             'unread' => ContactMessage::countUnread(),
             'page' => $page,
-            'last_page' => max(1, (int) ceil($total / self::PER_PAGE)),
+            'last_page' => Paginator::lastPageFor($total, self::PER_PAGE),
         ]);
     }
 

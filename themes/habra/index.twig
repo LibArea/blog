@@ -14,7 +14,7 @@
 
             <h2 class="h-post-title">
                 {% if post.category_name %}
-                    <a class="h-post-cat" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
+                    <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
                     <span class="h-arw">→</span>
                 {% endif %}
                 <a href="/{{ post.slug }}" class="h-post-link">{{ post.title|e('html') }}</a>
@@ -30,8 +30,8 @@
                 </a>
             {% endif %}
 
-            {% if post.card_excerpt %}
-                <div class="h-post-content">{{ post.card_excerpt|e('html') }}</div>
+            {% if post.card_excerpt_html %}
+                <div class="h-post-content">{{ post.card_excerpt_html|raw }}</div>
                 <a class="h-post-more" href="/{{ post.slug }}">{{ __('post.read_arrow') }}</a>
             {% endif %}
 

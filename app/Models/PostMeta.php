@@ -1,0 +1,162 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+/**
+ * Произвольные метаданные записи: хранилище плагинов.
+ *
+ * Таблица post_meta держит пары «ключ — значение» для одного поста.
+ * Ключ — латиница, цифры, дефис, подчёркивание; значение — любой JSON:
+ * строка, число, массив, объект.
+ */
+final class PostMeta
+{
+    private const TABLE = 'post_meta';
+
+    /** Ключ должен подходить для Twig-вызова post_meta(post.id, 'ключ'). */
+    public const KEY_PATTERN = '/^[a-z0-9][a-z0-9_-]{0,99}$/i';
+
+    /**
+     * Прочитать значение одного ключа.
+     *
+     * @param mixed $default что вернуть, если ключа нет
+     */
+    public static function get(int $postId, string $key, mixed $default = null): mixed
+    {
+        if (!self::isValidKey($key)) {
+            return $default;
+        }
+
+        $raw = Db::run(
+            'SELECT `meta_value` FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `meta_key` = ? LIMIT 1',
+            [$postId, $key]
+        )->fetchColumn();
+
+        if ($raw === false || $raw === null) {
+            return $default;
+        }
+
+        $decoded = json_decode((string) $raw, true);
+
+        return $decoded === null && trim((string) $raw) !== 'null' ? (string) $raw : $decoded;
+    }
+
+    /**
+     * Записать значение. null удаляет ключ.
+     */
+    public static function set(int $postId, string $key, mixed $value): void
+    {
+        if (!self::isValidKey($key)) {
+            throw new \InvalidArgumentException('Недопустимый ключ метаданных: ' . $key);
+        }
+
+        if ($value === null) {
+            self::delete($postId, $key);
+
+            return;
+        }
+
+        $encoded = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) {
+            throw new \InvalidArgumentException('Значение метаданных не кодируется в JSON: ' . $key);
+        }
+
+        Db::run(
+            'INSERT INTO `' . self::TABLE . '` (`post_id`, `meta_key`, `meta_value`)
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE `meta_value` = VALUES(`meta_value`)',
+            [$postId, $key, $encoded]
+        );
+    }
+
+    /**
+     * Все метаданные поста.
+     *
+     * @return array<string, mixed> ключ => раскодированное значение
+     */
+    public static function all(int $postId): array
+    {
+        $rows = Db::run(
+            'SELECT `meta_key`, `meta_value` FROM `' . self::TABLE . '` WHERE `post_id` = ?',
+            [$postId]
+        )->fetchAll();
+
+        $result = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $key = (string) ($row['meta_key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+
+            $result[$key] = json_decode((string) ($row['meta_value'] ?? ''), true);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Метаданные сразу для списка постов (лента, API) — одним запросом.
+     *
+     * @param array<int, int> $postIds
+     * @return array<int, array<string, mixed>> postId => [ключ => значение]
+     */
+    public static function forPosts(array $postIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $postIds)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+
+        $rows = Db::run(
+            'SELECT `post_id`, `meta_key`, `meta_value` FROM `' . self::TABLE . '`
+             WHERE `post_id` IN (' . $placeholders . ')',
+            $ids
+        )->fetchAll();
+
+        $result = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $postId = (int) ($row['post_id'] ?? 0);
+            $key = (string) ($row['meta_key'] ?? '');
+            if ($postId === 0 || $key === '') {
+                continue;
+            }
+
+            $result[$postId][$key] = json_decode((string) ($row['meta_value'] ?? ''), true);
+        }
+
+        return $result;
+    }
+
+    /** Удалить все метаданные поста или один ключ. */
+    public static function delete(int $postId, ?string $key = null): void
+    {
+        if ($key === null) {
+            Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+
+            return;
+        }
+
+        if (!self::isValidKey($key)) {
+            return;
+        }
+
+        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `meta_key` = ?', [$postId, $key]);
+    }
+
+    public static function isValidKey(string $key): bool
+    {
+        return (bool) preg_match(self::KEY_PATTERN, $key);
+    }
+}

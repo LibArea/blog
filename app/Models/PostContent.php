@@ -4,13 +4,44 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Bootstrap\BaseContainer;
+use App\Services\Content\InlineHtml;
 use App\Services\EditorJsRenderer;
+use App\Services\Hooks\HookManager;
 
 /**
  * Вычисляемые представления записи: HTML, чистый текст, анонсы, время чтения.
  */
 final class PostContent
 {
+    /** Хуки для тестов; в обычной работе берутся из контейнера при первом обращении. */
+    private static ?HookManager $hooks = null;
+
+    /** Подменить менеджер хуков (тесты). null возвращает контейнерный вариант. */
+    public static function useHooks(?HookManager $hooks): void
+    {
+        self::$hooks = $hooks;
+    }
+
+    /**
+     * Менеджер хуков или null, если контейнер ещё не поднят (юнит-тесты).
+     *
+     * Без хуков decorate обязан работать как раньше, поэтому отсутствие
+     * контейнера не ошибка, а штатная ветка.
+     */
+    private static function hooks(): ?HookManager
+    {
+        if (self::$hooks !== null) {
+            return self::$hooks;
+        }
+
+        try {
+            return BaseContainer::instance()->hooks();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     /**
      * HTML-представление контента поста.
      *
@@ -103,7 +134,7 @@ final class PostContent
             $parts[] = $title;
         }
 
-        $text = self::plainText((string) $contentJson);
+        $text = self::cleanText(self::plainText((string) $contentJson));
         if ($text !== '') {
             $parts[] = $text;
         }
@@ -152,7 +183,7 @@ final class PostContent
     {
         $excerpt = self::cleanText((string) ($post['excerpt'] ?? ''));
         if ($excerpt !== '') {
-            return $excerpt;
+            return self::filterExcerpt($excerpt, $post);
         }
 
         $text = self::cleanText(self::plainText((string) ($post['content_json'] ?? '')));
@@ -161,7 +192,7 @@ final class PostContent
         }
 
         if (mb_strlen($text) <= 170) {
-            return $text;
+            return self::filterExcerpt($text, $post);
         }
 
         $cut = mb_substr($text, 0, 170);
@@ -170,16 +201,54 @@ final class PostContent
             $cut = mb_substr($cut, 0, $space);
         }
 
-        return rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…';
+        return self::filterExcerpt(rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…', $post);
     }
 
     /**
-     * Текст для вывода: раскодированные HTML-сущности и обычные пробелы
-     * вместо неразрывных. Иначе в анонсах видно «&nbsp;».
+     * Прогнать анонс через фильтр post.excerpt.
+     *
+     * @param array<string, mixed> $post
+     */
+    private static function filterExcerpt(string $excerpt, array $post): string
+    {
+        $hooks = self::hooks();
+
+        return $hooks === null
+            ? $excerpt
+            : (string) $hooks->applyFilters('post.excerpt', $excerpt, $post);
+    }
+
+    /**
+     * Анонс с сохранённой разметкой: жирный, курсив и прочее из белого списка.
+     *
+     * Для ленты карточек. В description и API уходит чистый текстовый
+     * cardExcerpt — там теги не нужны.
+     *
+     * @param array<string, mixed> $post
+     */
+    public static function cardExcerptHtml(array $post): string
+    {
+        $excerpt = trim((string) ($post['excerpt'] ?? ''));
+        $source = $excerpt !== ''
+            ? $excerpt
+            : self::plainText((string) ($post['content_json'] ?? ''));
+
+        return InlineHtml::excerpt($source, 170);
+    }
+
+    /**
+     * Текст для вывода: раскодированные HTML-сущности, обычные пробелы
+     * вместо неразрывных и без разметки.
+     *
+     * EditorJS хранит внутриабзацное форматирование тегами (`<b>`, `<i>`, `<a>`),
+     * поэтому перед обрезкой анонса их нужно снять: иначе в ленте видно
+     * «<b>EMOM</b>», а не жирное слово.
      */
     private static function cleanText(string $text): string
     {
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace('/<br\s*\/?>/iu', ' ', $text) ?? $text;
+        $text = strip_tags($text);
         $text = str_replace(["\u{00A0}", "\xE2\x80\xAF"], ' ', $text);
         $text = preg_replace('/[ \t]+/u', ' ', $text) ?? $text;
 
@@ -203,7 +272,7 @@ final class PostContent
     }
 
     /**
-     * Дополнить список постов вычисляемыми полями: reading, category_name, category_slug.
+     * Дополнить список постов вычисляемыми полями: reading, category_name, category_slug, category_color.
      *
      * @param array<int, array<string, mixed>> $posts
      * @return array<int, array<string, mixed>>
@@ -219,21 +288,26 @@ final class PostContent
         $tags = Taxonomy::tagsForPosts($ids);
         $comments = Comment::countApprovedForPosts($ids);
         $reactions = \App\Models\Reaction::countsForTargets('post', $ids);
+        // Метаданные плагинов: одна выборка на страницу ленты.
+        $meta = PostMeta::forPosts($ids);
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
+            $post['meta'] = $meta[(int) $post['id']] ?? [];
             if (array_key_exists('excerpt', $post)) {
                 $post['excerpt'] = self::cleanText((string) $post['excerpt']);
             }
             $category = $categories[(int) $post['id']] ?? null;
             $post['category_name'] = $category['name'] ?? null;
             $post['category_slug'] = $category['slug'] ?? null;
+            $post['category_color'] = $category['color'] ?? null;
             $post['cover_image'] = !empty($post['cover_path'])
                 ? $post['cover_path']
                 : self::firstContentImage($post['content_json'] ?? null);
             // Короткий анонс для карточек не затирает настоящий excerpt,
             // который выводится лидом на странице записи.
             $post['card_excerpt'] = self::cardExcerpt($post);
+            $post['card_excerpt_html'] = self::cardExcerptHtml($post);
             $post['tags'] = $tags[(int) $post['id']] ?? [];
             $post['comments_count'] = $comments[(int) $post['id']] ?? 0;
             $post['reactions_count'] = array_sum($reactions[(int) $post['id']] ?? []);

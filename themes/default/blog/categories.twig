@@ -7,7 +7,7 @@
     <ul class="m-list">
         {% for category in categories %}
             <li>
-                <a href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                <a class="m-cat{% if category.color %} m-cat-{{ category.color }}{% endif %}" href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
                 {% if category.description %}<span class="m-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
             </li>
         {% endfor %}
