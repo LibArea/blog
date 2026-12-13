@@ -93,8 +93,14 @@ final class Plugin extends AbstractPlugin
 | `post.content.before` | перед содержимым записи на странице поста | `$post` |
 | `post.content.after` | после содержимого записи на странице поста | `$post` |
 | `post.card.after` | после каждой карточки записи в ленте | `$post` |
+| `author.profile.before` | страница автора, перед карточкой | `$author` |
+| `author.profile.after` | страница автора, после списка записей | `$author` |
 | `post.deleted` | запись удалена в админке | `$id` |
 | `user.registered` | регистрация читателя | `$id`, `$email`, `$username` |
+| `auth.register.fields` | форма регистрации, перед капчей | — |
+| `auth.register.saved` | пользователь создан, до входа | `$id`, `$request` |
+| `auth.profile.fields` | форма профиля в кабинете | `$user` |
+| `auth.profile.saved` | профиль сохранён | `$user`, `$request` |
 | `user.login` | успешный вход | `$user` |
 | `user.logout` | выход | `$userId` |
 | `comment.status_changed` | смена статуса комментария | `$id`, `$status` |
@@ -115,7 +121,23 @@ final class Plugin extends AbstractPlugin
 | `post.excerpt` | анонс для карточки и API: `($text, $post)` |
 | `seo.description` | `meta description` страницы: `($text, $context)`, где `$context['type']` — `post`, `page`, `category`, `tag`, `archive`, `archive_month`, `categories`, `author`, `search`, `contact`, `subscribe` |
 | `comment.spam_check` | признак спама для комментария: `true` — не сохранять |
+| `auth.register.errors` | ошибки полей регистрации до создания: `($errors, $request)`, массив сообщений |
+| `auth.profile.errors` | ошибки полей профиля: `($errors, $request, $user)` |
+| `author.posts` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
 | `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
+
+`author.posts` получает встроенную выборку и возвращает свою — с другой
+сортировкой или набором записей. Пагинация и шаблон остаются ядровыми:
+
+```php
+$this->addFilter('author.posts', static function (callable $default, array $author): callable {
+    return static fn (int $limit, int $offset): array
+        => PostQuery::byAuthorPopularPage((int) $author['id'], $limit, $offset);
+});
+```
+
+Функция обязана вернуть `[строки, всего]`: строки — те же поля, что у
+`PostQuery::latestByAuthorPage()`. Невалидное значение фильтра игнорируется.
 
 В шаблонах доступны `do_action('hook')` и `apply_filters('hook', value)`.
 
@@ -123,6 +145,41 @@ final class Plugin extends AbstractPlugin
 в `storage/logs/plugins.log`, а действие пропускается (для фильтра остаётся
 предыдущее значение).
 
+## Аналитика
+
+Счётчики живут в отдельном реестре, а не в шаблоне. Встроены Яндекс.Метрика
+и Google Analytics 4; включаются в «Настройки → Аналитика»: пустой
+идентификатор выключает счётчик, заполненный — добавляет скрипт и домены в CSP.
+
+Плагин может зарегистрировать свой провайдер в `register()`:
+
+```php
+use App\Services\Analytics\AnalyticsProvider;
+use App\Services\Analytics\AnalyticsRegistry;
+
+final class MatomoProvider implements AnalyticsProvider
+{
+    public function id(): string { return 'matomo'; }
+    public function label(): string { return 'settings.analytics_matomo'; }
+    public function counterLabel(): string { return 'settings.analytics_matomo_counter'; }
+    public function placeholder(): string { return 'https://matomo.example'; }
+    public function settingKey(): string { return 'analytics.matomo_url'; }
+    public function isValid(string $id): bool { return str_starts_with($id, 'https://'); }
+    public function scriptUrl(string $id): ?string { return $id . '/matomo.js'; }
+    public function hosts(): array
+    {
+        return ['script' => ['https://matomo.example'], 'connect' => []];
+    }
+}
+
+AnalyticsRegistry::register(new MatomoProvider());
+```
+
+Ядро выводит маркер `#analytics` с JSON включённых счётчиков и подключает
+`/assets/js/analytics.js` (Метрика и GA4). Своему провайдеру нужен отдельный
+front-end-скрипт: прочитайте `data-analytics` и загрузите код сами, соблюдая CSP.
+Идентификатор хранится в настройке из `settingKey()`; для нестандартных полей
+добавьте свою вкладку в админке или используйте существующую настройку.
 ## Блоки редактора
 
 Свой блок в контенте записи делается тремя шагами: инструмент в редакторе,
@@ -320,6 +377,40 @@ Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
 Ошибки секции `types` пишутся в `storage/logs/plugins.log` и показываются на
 странице «Плагины»; невалидный тип просто не регистрируется.
 
+## Ленты главной
+
+Главная страница спрашивает ленту у провайдера, а не сортирует сама. Встроенная
+лента — «свежее» (`latest`). Плагин может добавить свою, например «горячее»:
+
+```php
+use App\Services\Feed\FeedProvider;
+use App\Services\Feed\FeedRegistry;
+
+final class HotFeed implements FeedProvider
+{
+    public function id(): string { return 'hot'; }
+    public function label(): string { return 'feed.hot'; } // ключ перевода или текст
+    public function priority(): int { return 20; }
+
+    public function page(int $limit, int $offset): array
+    {
+        return [/* записи */, /* всего */];
+    }
+}
+
+// в register()
+FeedRegistry::register(new HotFeed());
+```
+
+Выбор — через `?sort=hot`; неизвестный id откатывается к `latest`. Порядок
+в переключателе задаёт `priority`. Ключ кэша страницы включает `sort`, поэтому
+разные ленты кэшируются отдельно; включение и выключение плагина сбрасывает
+кэш страниц целиком, а после публикации кэш `/?sort=...` живёт до TTL —
+плагин может сбрасывать свои варианты сам.
+
+Тема показывает переключатель, если лент больше одной: переменные `feeds`
+(id → подпись) и `active_feed` уже передаются на главную. В теме `default`
+переключатель встроен; остальные темы могут отрисовать его по желанию.
 ## Маршруты
 
 Файл `routes.php` объявляет маршруты **относительно** префикса

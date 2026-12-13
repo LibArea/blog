@@ -1,0 +1,32 @@
+{% if pager.last_page > 1 %}
+    {% set sep = '?' in base ? '&' : '?' %}
+    {% set start = max(1, pager.page - 2) %}
+    {% set finish = min(pager.last_page, pager.page + 2) %}
+    <nav class="navigation t11-pagination" aria-label="Страницы">
+        <ol class="t11-paginate">
+            {% if pager.page > 1 %}
+                <li><a class="prev" href="{{ base }}{{ sep }}page={{ pager.page - 1 }}" aria-label="{{ __('pager.prev') }}">&laquo;</a></li>
+            {% endif %}
+            {% if start > 1 %}
+                <li><a class="page" href="{{ base }}{{ sep }}page=1">1</a></li>
+            {% endif %}
+            {% if start > 2 %}<li class="ellipse-gap"><span class="gap">…</span></li>{% endif %}
+            {% for p in start..finish %}
+                <li>
+                    {% if p == pager.page %}
+                        <span class="page current" aria-current="page">{{ p }}</span>
+                    {% else %}
+                        <a class="page" href="{{ base }}{{ sep }}page={{ p }}">{{ p }}</a>
+                    {% endif %}
+                </li>
+            {% endfor %}
+            {% if finish < pager.last_page - 1 %}<li class="ellipse-gap"><span class="gap">…</span></li>{% endif %}
+            {% if finish < pager.last_page %}
+                <li><a class="page" href="{{ base }}{{ sep }}page={{ pager.last_page }}">{{ pager.last_page }}</a></li>
+            {% endif %}
+            {% if pager.page < pager.last_page %}
+                <li><a class="next" href="{{ base }}{{ sep }}page={{ pager.page + 1 }}" aria-label="{{ __('pager.next') }}">&raquo;</a></li>
+            {% endif %}
+        </ol>
+    </nav>
+{% endif %}

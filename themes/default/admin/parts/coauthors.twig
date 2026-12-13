@@ -1,0 +1,15 @@
+<div class="card mb-3">
+    <div class="card-header fw-semibold">{{ __('admin.coauthors') }}</div>
+    <div class="card-body">
+        {% if coAuthorUsers is not empty %}
+            <select name="co_authors[]" class="form-select" multiple size="6">
+                {% for u in coAuthorUsers %}
+                    <option value="{{ u.id }}" {{ u.id in coAuthorIds|default([]) ? 'selected' : '' }}>{{ u.username|e('html') }} — {{ role_label(u.role) }}</option>
+                {% endfor %}
+            </select>
+            <div class="form-text">{{ __('admin.coauthors_hint') }}</div>
+        {% else %}
+            <div class="text-secondary small">{{ __('admin.coauthors_empty') }}</div>
+        {% endif %}
+    </div>
+</div>

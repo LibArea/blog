@@ -7,6 +7,8 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\MenuItem;
 use App\Models\Post;
+use App\Models\PostAuthor;
+use App\Models\UserQuery;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
@@ -59,10 +61,32 @@ final class PageController extends Controller
     {
         $this->authorizeCreate('page');
 
+        $preset = trim((string) ($this->request()->get('preset')?->asString() ?? ''));
+        $isPrivacy = $preset === 'privacy';
+
         return $this->adminRender('admin/pages/edit', [
             'title' => $this->t('admin.page_create_title'),
             'active' => 'pages',
             'page' => null,
+            'preset' => $isPrivacy ? 'privacy' : '',
+            'presetTitle' => $isPrivacy ? 'Политика обработки персональных данных' : '',
+            'presetSlug' => $isPrivacy ? 'privacy' : '',
+            'presetContent' => $isPrivacy ? json_encode([
+                'time' => 0,
+                'blocks' => [
+                    ['type' => 'header', 'data' => ['text' => '1. Оператор', 'level' => 2]],
+                    ['type' => 'paragraph', 'data' => ['text' => 'Укажите название оператора, ИНН и контакт для обращений.']],
+                    ['type' => 'header', 'data' => ['text' => '2. Какие данные обрабатываются', 'level' => 2]],
+                    ['type' => 'paragraph', 'data' => ['text' => 'Перечислите данные, которые собирает сайт: формы, комментарии, аккаунты, аналитика.']],
+                    ['type' => 'header', 'data' => ['text' => '3. Cookie и аналитика', 'level' => 2]],
+                    ['type' => 'paragraph', 'data' => ['text' => 'Опишите необходимые, аналитические и рекламные cookie, сроки хранения и третьи стороны.']],
+                    ['type' => 'header', 'data' => ['text' => '4. Сроки и права', 'level' => 2]],
+                    ['type' => 'paragraph', 'data' => ['text' => 'Укажите сроки хранения, порядок отзыва согласия и контакт для обращений.']],
+                ],
+                'version' => '2.28.2',
+            ], JSON_UNESCAPED_UNICODE) : '',
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => [],
             'csrf' => Csrf::token(),
         ]);
     }
@@ -84,6 +108,7 @@ final class PageController extends Controller
         ]));
 
         $this->forms()->syncPageMenu($id, $data, null);
+        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) (new AuthService())->id());
 
         Audit::log('page.create', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_created'));
@@ -110,6 +135,8 @@ final class PageController extends Controller
             'active' => 'pages',
             'page' => $page,
             'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -138,6 +165,7 @@ final class PageController extends Controller
         $oldSlug = (string) $page['slug'];
         Post::updatePost($id, array_merge($data, ['type' => 'page']));
         $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
+        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
 
         Audit::log('page.update', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_saved'));

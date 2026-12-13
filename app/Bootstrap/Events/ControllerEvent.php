@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Events;
 
+use App\Services\Analytics\Analytics;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
@@ -33,6 +34,11 @@ final class ControllerEvent extends Event
         }
 
         $this->container->plugins()->boot();
+
+        // Аналитика выводится в стандартную точку head.end, которую вызывают темы.
+        $this->container->hooks()->addAction('head.end', static function (): void {
+            echo Analytics::head();
+        });
 
         if ($this->maintenanceBlocked()) {
             \Hleb\Static\Redirect::to('/maintenance');
@@ -222,6 +228,19 @@ final class ControllerEvent extends Event
             }
         } catch (\Throwable) {
             // Настройки недоступны — оставляем строгий CSP.
+        }
+
+        // Счётчики аналитики добавляют свои домены только когда включены.
+        try {
+            $analyticsSources = Analytics::cspSources();
+            if ($analyticsSources['script'] !== []) {
+                $cspScriptSrc .= ' ' . implode(' ', $analyticsSources['script']);
+            }
+            if ($analyticsSources['connect'] !== []) {
+                $connectSrc .= ' ' . implode(' ', $analyticsSources['connect']);
+            }
+        } catch (\Throwable) {
+            // Без аналитики CSP остаётся строгим.
         }
 
         // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()

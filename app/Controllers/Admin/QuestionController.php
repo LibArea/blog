@@ -9,6 +9,8 @@ use App\Models\Db;
 use App\Models\PostAdminQuery;
 use App\Models\Post;
 use App\Models\PostMeta;
+use App\Models\PostAuthor;
+use App\Models\UserQuery;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Gate;
@@ -80,6 +82,11 @@ final class QuestionController extends Controller
             ];
         }
 
+        $coAuthorIds = [];
+        foreach (PostAuthor::forPosts(array_map(static fn (array $q): int => (int) $q['id'], $questions)) as $postId => $authors) {
+            $coAuthorIds[(int) $postId] = array_map(static fn (array $a): int => (int) $a['id'], $authors);
+        }
+
         return $this->container->viewFinder()->render('admin/questions/index', [
             'title' => $this->t('admin.questions_title'),
             'active' => 'questions',
@@ -89,6 +96,8 @@ final class QuestionController extends Controller
             'query' => $query,
             'counts' => $counts,
             'fieldDefs' => PostTypes::fields('question'),
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => $coAuthorIds,
             'pager' => $pager->toArray(),
             'csrf' => Csrf::token(),
         ]);
@@ -142,6 +151,12 @@ final class QuestionController extends Controller
         }
 
         $saved = TypeFields::save('question', $id, $input);
+
+        $ownerId = (int) Db::run(
+            "SELECT `author_id` FROM `posts` WHERE `id` = ? AND `type` = 'question' LIMIT 1",
+            [$id]
+        )->fetchColumn();
+        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), $ownerId);
 
         if ((string) ($saved['question_answer'] ?? '') !== '') {
             Post::setStatusMany([$id], 'published');

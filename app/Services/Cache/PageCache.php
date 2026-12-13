@@ -39,7 +39,7 @@ final class PageCache
      * (utm_*, fbclid, preview, произвольный мусор) — не кэшируются вовсе:
      * без этого ключ принимал бесконечное число вариантов.
      */
-    private const CACHEABLE_QUERY = ['page', 'q'];
+    private const CACHEABLE_QUERY = ['page', 'q', 'sort'];
 
     /** Ответы вроде превью черновика не кэшируются. */
     private static bool $disabled = false;

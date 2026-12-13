@@ -7,6 +7,9 @@
         {% if question.published_at %}<time datetime="{{ question.published_at|date('c') }}">{{ question.published_at|date_locale('long') }}</time>{% endif %}
         {% set asked_by = question.meta.question_name|default('') %}
         {% if asked_by %} · <span class="m-user">{{ asked_by|e('html') }}</span>{% endif %}
+        {% if question.co_authors is not empty %} · {{ __('post.coauthors') }}:
+            {% for author in question.co_authors %}<a class="m-user" href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+        {% endif %}
     </div>
 {% endblock %}
 

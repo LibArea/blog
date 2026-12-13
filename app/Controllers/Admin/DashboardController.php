@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Admin\Dashboard as DashboardService;
+use App\Services\Admin\LegalPages;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Gate;
@@ -35,6 +36,8 @@ final class DashboardController extends Controller
             'recent_messages' => $service->recentMessages(4),
             'scheduled' => $service->scheduled(7, 4),
             'system' => $service->system(),
+            'analyticsNeedsPolicy' => LegalPages::needsPolicy(),
+            'privacyPage' => LegalPages::privacyPage(),
         ]);
     }
 }

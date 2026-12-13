@@ -9,6 +9,7 @@ use App\Models\Post;
 use App\Models\Taxonomy;
 use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
+use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -247,6 +248,8 @@ final class TaxonomyController extends Controller
             $data['color']
         );
 
+        Taxonomy::setLogo($termId, $this->extractTermLogo('', $base . '/' . $termId . '/edit'));
+
         $this->forgetTermPages($type, null, $data['slug']);
         $this->container->hooks()->doAction('term.saved', $termId, $type, 'created');
 
@@ -278,6 +281,8 @@ final class TaxonomyController extends Controller
             $data['color']
         );
 
+        Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $base . '/' . $id . '/edit'));
+
         $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug']);
         $this->container->hooks()->doAction('term.saved', $id, $type, 'updated');
 
@@ -301,6 +306,9 @@ final class TaxonomyController extends Controller
 
         $term = Taxonomy::find($id);
         if ($term !== null && $term['taxonomy'] === $type) {
+            if (!empty($term['logo_path'])) {
+                ImageProcessor::deleteFiles((string) $term['logo_path']);
+            }
             Taxonomy::deleteTerm($id);
             $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null);
             $this->container->hooks()->doAction('term.deleted', $id, $type);
@@ -310,6 +318,39 @@ final class TaxonomyController extends Controller
         Redirect::to($base);
     }
 
+    /**
+     * Загрузить новый логотип, снять старый или оставить как есть.
+     *
+     * @param string $existing текущий путь или пустая строка
+     */
+    private function extractTermLogo(string $existing, string $formPath): ?string
+    {
+        $file = $_FILES['logo'] ?? null;
+        $remove = trim((string) $this->request()->post('remove_logo')->asString()) === '1';
+
+        if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            try {
+                $image = (new ImageProcessor())->storeUpload($file, 'uploads/taxonomies');
+            } catch (\Throwable $e) {
+                Session::setFlash('admin_error', $e->getMessage());
+                Redirect::to($formPath);
+                return $existing === '' ? null : $existing;
+            }
+
+            if ($existing !== '') {
+                ImageProcessor::deleteFiles($existing);
+            }
+
+            return (string) $image['path'];
+        }
+
+        if ($remove && $existing !== '') {
+            ImageProcessor::deleteFiles($existing);
+            return null;
+        }
+
+        return $existing === '' ? null : $existing;
+    }
     /**
      * Сбросить кэш страниц, где видно название и цвет термина.
      *

@@ -1,0 +1,21 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="page-title t11-category-head">
+    {% if category.logo_path %}<img class="t11-category-logo t11-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
+    <div>
+        <h1>{{ category.name|e('html') }}</h1>
+        {% if category.description %}<div class="archive-meta">{{ category.description|e('html') }}</div>{% endif %}
+    </div>
+</header>
+
+{% if posts %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}
+    {% for post in posts %}
+        {% include 'blog/parts/entry.twig' with {post: post, full_content: false} only %}
+    {% endfor %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}
+{% else %}
+    <p class="t11-empty">{{ __('search.empty') }}</p>
+{% endif %}
+{% endblock %}

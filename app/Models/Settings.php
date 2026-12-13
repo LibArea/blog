@@ -17,6 +17,10 @@ final class Settings extends Model
     /** Значения по умолчанию для всех известных настроек. */
     public const DEFAULTS = [
         'site.name' => 'Мой блог',
+        'site.logo' => '',
+        'analytics.metrika_id' => '',
+        'analytics.google_id' => '',
+        'legal.privacy_page' => '',
         'site.description' => '',
         'site.posts_per_page' => '10',
         'site.registration_enabled' => '1',

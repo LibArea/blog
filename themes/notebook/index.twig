@@ -1,0 +1,26 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+    {% if posts %}
+        {% include 'blog/parts/pager.twig' with {pager: pager, base: '/'} only %}
+
+        {% for post in posts %}
+            {% include 'blog/parts/entry.twig' with {post: post, full_content: true} only %}
+        {% endfor %}
+
+        {% include 'blog/parts/pager.twig' with {pager: pager, base: '/'} only %}
+    {% else %}
+        <article class="post no-results not-found">
+            <header class="entry-header">
+                <h1 class="entry-title">{{ __('home.no_posts') }}</h1>
+            </header>
+            <div class="entry-content">
+                <form method="get" action="/search" role="search">
+                    <label for="s-empty">{{ __('nav.search') }}</label>
+                    <input type="search" id="s-empty" name="q">
+                    <button type="submit">{{ __('nav.search') }}</button>
+                </form>
+            </div>
+        </article>
+    {% endif %}
+{% endblock %}

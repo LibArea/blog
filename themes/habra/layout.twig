@@ -1,5 +1,7 @@
 {% set site_name = setting('site.name', config('app.name', 'Хабрахабр')) %}
 {% set site_description = setting('seo.description_default', setting('site.description', '')) %}
+{% set site_logo = setting('site.logo', '') %}
+{% set privacy_link = privacy_page() %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
 {% set title_template = setting('seo.title_template', '{title} — {site}') %}
 {% set accent = setting('design.accent', '#4f46e5') %}
@@ -67,7 +69,7 @@
     <div class="h-util-inner">
     
         <a href="/" class="h-logo" aria-label="{{ site_name|e('html') }}">
-            {{ site_name|e('html') }}
+            {% if site_logo %}<img class="h-site-logo" src="{{ image_path(site_logo, 480) }}" alt="{{ site_name|e('html') }}">{% else %}{{ site_name|e('html') }}{% endif %}
         </a>
         <form method="get" action="/search" class="h-search">
             <input type="search" name="q" value="{{ query|default('')|e('html') }}" placeholder="поиск по сайту" aria-label="{{ __('search.aria') }}">
@@ -141,6 +143,7 @@
         <span class="h-footer-links">
             <a href="/lang/ru" class="{{ current_locale == 'ru' ? 'h-lang-active' : '' }}">RU</a>
             <a href="/lang/en" class="{{ current_locale == 'en' ? 'h-lang-active' : '' }}">EN</a>
+            {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
             <a href="/feed">RSS</a>
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>

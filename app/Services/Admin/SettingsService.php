@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Services\I18n\TranslatorService;
+use App\Services\Analytics\AnalyticsRegistry;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
@@ -135,6 +137,11 @@ final class SettingsService
                 'seo.og_image' => mb_substr(trim((string) $this->request->post('seo_og_image')->asString()), 0, 255),
                 'seo.tags_min_posts' => (string) max(0, min(50, $this->request->post('seo_tags_min_posts')->asPositiveInt())),
             ],
+            'analytics' => [
+                'analytics.metrika_id' => mb_substr(trim((string) $this->request->post('analytics_metrika_id')->asString()), 0, 32),
+                'analytics.google_id' => mb_substr(trim((string) $this->request->post('analytics_google_id')->asString()), 0, 32),
+                'legal.privacy_page' => (string) max(0, $this->request->post('legal_privacy_page')->asPositiveInt()),
+            ],
             'service' => [
                 'service.maintenance' => $flag('maintenance'),
                 'service.demo' => $flag('demo'),
@@ -193,6 +200,26 @@ final class SettingsService
                 'section' => $section,
                 'values' => [],
             ];
+        }
+
+        if ($section === 'analytics') {
+            $privacyId = (int) ($values['legal.privacy_page'] ?? 0);
+            if ($privacyId > 0 && PostQuery::publishedPage($privacyId) === null) {
+                $values['legal.privacy_page'] = '0';
+            }
+
+            foreach (['analytics.metrika_id' => 'metrika', 'analytics.google_id' => 'google'] as $key => $providerId) {
+                $counter = (string) ($values[$key] ?? '');
+                $provider = AnalyticsRegistry::get($providerId);
+                if ($counter !== '' && ($provider === null || !$provider->isValid($counter))) {
+                    return [
+                        'status' => 'error',
+                        'error' => ($this->t)('admin.analytics_invalid_id'),
+                        'section' => $section,
+                        'values' => [],
+                    ];
+                }
+            }
         }
 
         if ($section === 'site' && ($values['site.name'] ?? '') === '') {

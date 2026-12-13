@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 288" role="img" aria-label="Абстрактная обложка">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f2740"/>
+      <stop offset="0.45" stop-color="#1d4f6e"/>
+      <stop offset="1" stop-color="#8d2f2a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f2d7b8" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#c98762" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#c98762" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6e6c8" stop-opacity="0.85"/>
+      <stop offset="0.5" stop-color="#b9895a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#5d3a24" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="288" fill="url(#sky)"/>
+  <circle cx="690" cy="150" r="190" fill="url(#glow)"/>
+  <g fill="none" stroke="url(#metal)" stroke-width="10" opacity="0.75">
+    <circle cx="690" cy="150" r="118"/>
+    <circle cx="690" cy="150" r="66"/>
+    <path d="M690 12v276M552 150h276M594 54l192 192M786 54L594 246"/>
+  </g>
+  <circle cx="690" cy="150" r="26" fill="#f0dcc0" opacity="0.9"/>
+  <rect x="0" y="236" width="1000" height="52" fill="#0a0a0a" opacity="0.35"/>
+</svg>

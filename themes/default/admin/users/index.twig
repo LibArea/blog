@@ -41,16 +41,15 @@
                 </td>
                 <td>
                     {% if u.id == me %}
-                        <span class="badge text-bg-secondary">{{ u.role }}</span>
+                        <span class="badge text-bg-secondary">{{ role_label(u.role) }}</span>
                         <div class="small text-secondary mt-1">{{ __('admin.this_is_you') }}</div>
                     {% else %}
                         <form method="post" action="/admin/users/{{ u.id }}/role" class="d-flex gap-1">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <select name="role" class="form-select form-select-sm" aria-label="{{ __('admin.th_role') }}">
-                                <option value="user" {{ u.role == 'user' ? 'selected' : '' }}>user</option>
-                                <option value="moderator" {{ u.role == 'moderator' ? 'selected' : '' }}>moderator</option>
-                                <option value="editor" {{ u.role == 'editor' ? 'selected' : '' }}>editor</option>
-                                <option value="admin" {{ u.role == 'admin' ? 'selected' : '' }}>admin</option>
+                                {% for role, label in roleOptions %}
+                                    <option value="{{ role }}" {{ u.role == role ? 'selected' : '' }}>{{ label|e('html') }}</option>
+                                {% endfor %}
                             </select>
                             <button class="btn btn-sm btn-outline-secondary" type="submit" title="{{ __('admin.save_role') }}">
                                 <i class="bi bi-check2"></i>
@@ -143,4 +142,132 @@
         </ul>
     </nav>
 {% endif %}
+<div class="card mt-4" id="role-caps">
+    <div class="card-body">
+        <h2 class="h5 mb-1">{{ __('admin.role_caps_title') }}</h2>
+        <p class="text-secondary small mb-3">{{ __('admin.role_caps_hint') }}</p>
+        <form method="post" action="/admin/users/role-caps">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <div class="table-responsive">
+                <table class="table align-middle mb-3">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Роль</th>
+                            <th>{{ __('admin.cap_content_create') }}</th>
+                            <th>{{ __('admin.cap_content_edit') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for role in ['user', 'moderator', 'editor'] %}
+                            <tr>
+                                <td><strong>{{ __('role.' ~ role) }}</strong></td>
+                                {% for cap in managedCaps %}
+                                    <td>
+                                        <input class="form-check-input" type="checkbox"
+                                               id="cap-{{ role }}-{{ cap|replace({'.': '-'}) }}"
+                                               name="cap_{{ role }}_{{ cap|replace({'.': '_'}) }}"
+                                               value="1" {{ cap in roleCaps[role] ? 'checked' : '' }}>
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                        <tr>
+                            <td><strong>{{ __('role.admin') }}</strong></td>
+                            <td colspan="2" class="text-secondary small">{{ __('admin.role_caps_admin_all') }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">{{ __('admin.save') }}</button>
+        </form>
+    </div>
+</div>
+<div class="card mt-4" id="custom-roles">
+    <div class="card-body">
+        <h2 class="h5 mb-1">{{ __('admin.custom_roles_title') }}</h2>
+        <p class="text-secondary small mb-3">{{ __('admin.custom_roles_hint') }}</p>
+
+        {% for slug, role in customRoles %}
+            <div class="border rounded p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <strong>{{ role.name|e('html') }}</strong>
+                        <code class="ms-2">{{ slug }}</code>
+                    </div>
+                    <span class="badge text-bg-secondary">{{ __('admin.custom_role_users', {count: customRoleUsers[slug]|default(0)}) }}</span>
+                </div>
+
+                <form method="post" action="/admin/users/roles">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                    <input type="hidden" name="slug" value="{{ slug|e('html') }}">
+                    <div class="mb-2">
+                        <label class="form-label small" for="role-name-{{ slug }}">{{ __('admin.custom_role_name') }}</label>
+                        <input class="form-control form-control-sm" id="role-name-{{ slug }}" name="name"
+                               value="{{ role.name|e('html') }}" required maxlength="60">
+                    </div>
+                    <div class="small text-secondary mb-1">{{ __('admin.custom_role_caps') }}</div>
+                    <div class="row row-cols-1 row-cols-md-2 g-1 mb-3">
+                        {% for cap in knownCaps %}
+                            <div class="col">
+                                <label class="form-check small mb-0" for="cap-{{ slug }}-{{ loop.index }}">
+                                    <input class="form-check-input" type="checkbox" name="caps[]"
+                                           id="cap-{{ slug }}-{{ loop.index }}" value="{{ cap }}"
+                                           {{ cap in role.capabilities ? 'checked' : '' }}>
+                                    {{ capLabels[cap]|default(cap)|e('html') }}
+                                </label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary" type="submit">{{ __('admin.save') }}</button>
+                </form>
+
+                <form method="post" action="/admin/users/roles/delete" class="mt-2"
+                      data-confirm="{{ __('admin.custom_role_delete_confirm', {name: role.name})|e('html') }}">
+                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                    <input type="hidden" name="slug" value="{{ slug|e('html') }}">
+                    <button class="btn btn-sm btn-link text-danger p-0" type="submit"
+                            {{ customRoleUsers[slug]|default(0) > 0 ? 'disabled' : '' }}>
+                        {{ __('admin.delete') }}
+                    </button>
+                    {% if customRoleUsers[slug]|default(0) > 0 %}
+                        <span class="text-secondary small ms-2">{{ __('admin.role_in_use') }}</span>
+                    {% endif %}
+                </form>
+            </div>
+        {% else %}
+            <p class="text-secondary small">{{ __('admin.custom_role_none') }}</p>
+        {% endfor %}
+
+        <hr>
+        <h3 class="h6">{{ __('admin.custom_role_create') }}</h3>
+        <form method="post" action="/admin/users/roles">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <div class="row g-2 mb-2">
+                <div class="col-md-4">
+                    <label class="form-label small" for="new-role-slug">{{ __('admin.custom_role_slug') }}</label>
+                    <input class="form-control form-control-sm" id="new-role-slug" name="slug"
+                           placeholder="reviewer" required pattern="[a-z][a-z0-9_-]{1,31}" maxlength="32">
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small" for="new-role-name">{{ __('admin.custom_role_name') }}</label>
+                    <input class="form-control form-control-sm" id="new-role-name" name="name"
+                           required maxlength="60">
+                </div>
+            </div>
+            <div class="small text-secondary mb-1">{{ __('admin.custom_role_caps') }}</div>
+            <div class="row row-cols-1 row-cols-md-2 g-1 mb-3">
+                {% for cap in knownCaps %}
+                    <div class="col">
+                        <label class="form-check small mb-0" for="new-cap-{{ loop.index }}">
+                            <input class="form-check-input" type="checkbox" name="caps[]"
+                                   id="new-cap-{{ loop.index }}" value="{{ cap }}">
+                            {{ capLabels[cap]|default(cap)|e('html') }}
+                        </label>
+                    </div>
+                {% endfor %}
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">{{ __('admin.custom_role_create') }}</button>
+        </form>
+    </div>
+</div>
 {% endblock %}

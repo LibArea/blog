@@ -102,6 +102,17 @@ themes/journal/
 движок ищет `preview.svg`, `preview.png`, `preview.jpg`, `preview.webp`, `screenshot.png`,
 `screenshot.jpg` в корне темы. Превью отдаётся по `/admin/theme-preview/{slug}`.
 
+### Логотипы
+
+Логотип сайта — настройка `site.logo`, логотип категории — `taxonomies.logo_path`.
+Оба хранятся как путь к картинке и выводятся через `image_path()`; тема сама
+решает размер и место. `default`, `habra` и `notebook` показывают логотип сайта в
+шапке, а логотипы категорий — в списке `/categories` и в заголовке категории.
+Если логотип не задан, остаётся текстовая ссылка.
+
+Если в настройках аналитики выбрана страница политики, темы выводят ссылку на
+неё в подвале.
+
 ### Возможности темы (`supports`)
 
 Не всякая настройка оформления имеет смысл в любой теме: у `default` нет сайдбара,
@@ -202,13 +213,14 @@ Bootstrap не подключают — только `css/public-base.css` с п
 
 Поля записи в лентах (`PostContent::decorate`): `id`, `slug`, `title`, `excerpt`,
 `card_excerpt`, `cover_image`, `cover_path`, `published_at`, `category_name`,
-`category_slug`, `reading`, `comments_count`, `is_pinned`, `author_name`.
+`category_slug`, `reading`, `comments_count`, `is_pinned`, `author_name`,
+`co_authors` (массив `id`, `username`, `role`).
 
 ### Запись (`blog/post.twig`)
 
 | Переменная | Содержимое |
 |---|---|
-| `post` | Запись: `id`, `title`, `slug`, `published_at`, `updated_at`, `cover_path`, `excerpt`, `reading`, `is_pinned`, `comments_closed`, `author_name`, `category_name`, `category_slug` |
+| `post` | Запись: `id`, `title`, `slug`, `published_at`, `updated_at`, `cover_path`, `excerpt`, `reading`, `is_pinned`, `comments_closed`, `author_name`, `co_authors`, `category_name`, `category_slug` |
 | `post_title` | Заголовок без SEO-подмены |
 | `content_html` | HTML содержимого из `content_json` (уже очищенный, выводить `\|raw`) |
 | `toc` | Заголовки для оглавления |

@@ -101,6 +101,27 @@ final class PostTypes
         return $type;
     }
 
+    /**
+     * Типы, которые обслуживает универсальная админка.
+     *
+     * Встроенные post/page/question остаются на своих контроллерах;
+     * всё остальное (конфиг и плагины) получает раздел /admin/type/{type}.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function adminTypes(): array
+    {
+        $builtin = ['post', 'page', 'question'];
+        $types = [];
+
+        foreach (self::all() as $key => $config) {
+            if (!in_array($key, $builtin, true)) {
+                $types[$key] = $config;
+            }
+        }
+
+        return $types;
+    }
     /** @return array<string, mixed>|null */
     public static function get(string $type): ?array
     {

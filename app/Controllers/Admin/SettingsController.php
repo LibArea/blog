@@ -7,7 +7,9 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Reaction;
 use App\Models\Settings;
+use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
+use App\Services\Cache\PageCache;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -46,6 +48,9 @@ final class SettingsController extends Controller
             ],
             'tab' => (string) ($this->request()->get('tab')?->asString() ?: 'site'),
             'reactionKinds' => Reaction::KINDS,
+            'publishedPages' => LegalPages::publishedPages(),
+            'privacyPage' => LegalPages::privacyPage(),
+            'analyticsNeedsPolicy' => LegalPages::needsPolicy(),
             'authRoles' => [
                 ['key' => 'admin', 'name' => $this->t('role.admin')],
                 ['key' => 'moderator', 'name' => $this->t('role.moderator')],
@@ -64,7 +69,7 @@ final class SettingsController extends Controller
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'], true);
+        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics'], true);
     }
 
     public function saveSettings(): void
@@ -91,6 +96,12 @@ final class SettingsController extends Controller
         }
 
         Settings::setMany($result['values']);
+
+        // Счётчики аналитики меняют HTML и CSP — старые страницы не должны
+        // отдаваться до истечения TTL.
+        if ($result['section'] === 'analytics') {
+            PageCache::flush();
+        }
 
         Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
         $this->container->hooks()->doAction('settings.saved', $result['values'], $result['section']);

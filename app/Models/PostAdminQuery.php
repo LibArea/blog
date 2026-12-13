@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Pagination\PageRows;
 
 /**
  * Админские выборки записей: списки, счётчики, корзина, отложенные публикации.
@@ -62,7 +63,9 @@ final class PostAdminQuery
     {
         $days = max(1, min(60, $days));
         $limit = max(1, min(50, $limit));
-        $author = $authorId !== null ? ' AND `author_id` = ' . $authorId : '';
+        $author = $authorId !== null
+            ? ' AND (`author_id` = ' . $authorId . ' OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ' . $authorId . '))'
+            : '';
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
@@ -122,15 +125,7 @@ final class PostAdminQuery
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        $total = 0;
-        $posts = [];
-        foreach ((array) $rows as $row) {
-            if ($total === 0) {
-                $total = (int) ($row['total'] ?? 0);
-            }
-            unset($row['total']);
-            $posts[] = $row;
-        }
+        [$posts, $total] = PageRows::split((array) $rows);
 
         // Пустая страница за пределами выдачи: COUNT(*) OVER () не с чем вернуть.
         if ($posts === [] && $offset > 0) {
@@ -156,7 +151,8 @@ final class PostAdminQuery
              WHERE `type` = ? AND `deleted_at` IS NULL";
         $params = [$type];
         if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
+            $sql .= ' AND (`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ?))';
+            $params[] = $authorId;
             $params[] = $authorId;
         }
         $row = Db::run($sql, $params)->fetch();
@@ -178,7 +174,8 @@ final class PostAdminQuery
         $params = [$type];
 
         if ($authorId !== null) {
-            $where .= ' AND p.`author_id` = ?';
+            $where .= ' AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))';
+            $params[] = $authorId;
             $params[] = $authorId;
         }
 
@@ -218,7 +215,8 @@ final class PostAdminQuery
         $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
         if ($authorId !== null) {
-            $where .= ' AND p.`author_id` = ?';
+            $where .= ' AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))';
+            $params[] = $authorId;
             $params[] = $authorId;
         }
         $rows = Db::run(
@@ -232,18 +230,10 @@ final class PostAdminQuery
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        $total = 0;
-        $posts = [];
-        foreach ((array) $rows as $row) {
-            if ($total === 0) {
-                $total = (int) ($row['total'] ?? 0);
-            }
-            unset($row['total']);
-            $posts[] = $row;
-        }
+        [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countTrashed();
+            $total = self::countTrashed($type, $authorId);
         }
 
         return [$posts, $total];
@@ -254,7 +244,8 @@ final class PostAdminQuery
         $sql = 'SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL AND `type` = ?';
         $params = [$type];
         if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
+            $sql .= ' AND (`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ?))';
+            $params[] = $authorId;
             $params[] = $authorId;
         }
 
@@ -262,14 +253,18 @@ final class PostAdminQuery
     }
 
     /** Тип и автор записи, включая корзину: для проверки прав. */
-    /** @return array{type:string,author_id:int}|null */
+    /** @return array{id:int,type:string,author_id:int}|null */
     public static function accessRow(int $id): ?array
     {
-        $row = Db::run('SELECT `type`, `author_id` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        $row = Db::run('SELECT `id`, `type`, `author_id` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
         if ($row === false) {
             return null;
         }
 
-        return ['type' => (string) $row['type'], 'author_id' => (int) $row['author_id']];
+        return [
+            'id' => (int) $row['id'],
+            'type' => (string) $row['type'],
+            'author_id' => (int) $row['author_id'],
+        ];
     }
 }

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Тема Тетрадь — одноколоночный дневник">
+  <rect width="800" height="500" fill="#111111"/>
+  <rect x="80" y="0" width="640" height="500" fill="#fcfcfc"/>
+  <rect x="80" y="0" width="640" height="5" fill="#1b8be0"/>
+
+  <text x="128" y="42" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#111111">Тетрадь</text>
+  <text x="128" y="62" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#7a7a7a">заметки о PHP, вёрстке и не только</text>
+
+  <rect x="128" y="78" width="544" height="54" fill="#e9eef3"/>
+  <circle cx="160" cy="105" r="14" fill="#cdd9e4"/>
+  <rect x="184" y="96" width="238" height="7" rx="3" fill="#c2ceda"/>
+  <rect x="184" y="110" width="170" height="6" rx="3" fill="#d4dde6"/>
+
+  <rect x="80" y="142" width="640" height="30" fill="#181818"/>
+  <text x="128" y="162" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fcfcfc">Главная</text>
+  <text x="196" y="162" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fcfcfc">Рубрики</text>
+  <text x="264" y="162" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#fcfcfc">Архив</text>
+
+  <text x="128" y="204" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#7a7a7a">12 ДЕКАБРЯ 2026 · АВТОР</text>
+  <text x="128" y="228" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#111111">HLEB2 без магии</text>
+  <rect x="128" y="242" width="470" height="7" rx="3" fill="#dddddd"/>
+  <rect x="128" y="256" width="430" height="7" rx="3" fill="#dddddd"/>
+  <rect x="128" y="270" width="360" height="7" rx="3" fill="#dddddd"/>
+  <text x="128" y="296" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#1b8be0">Читать далее →</text>
+
+  <line x1="128" y1="318" x2="672" y2="318" stroke="#eeeeee"/>
+
+  <text x="128" y="348" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#7a7a7a">10 ДЕКАБРЯ 2026 · ЗАМЕТКИ</text>
+  <text x="128" y="372" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#111111">Как устроен блог</text>
+  <rect x="128" y="386" width="440" height="7" rx="3" fill="#dddddd"/>
+  <rect x="128" y="400" width="380" height="7" rx="3" fill="#dddddd"/>
+
+  <line x1="128" y1="426" x2="672" y2="426" stroke="#eeeeee"/>
+  <text x="350" y="458" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#111111">1</text>
+  <text x="378" y="458" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1b8be0">2</text>
+  <text x="406" y="458" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#111111">3</text>
+</svg>

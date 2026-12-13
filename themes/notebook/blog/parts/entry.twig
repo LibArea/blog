@@ -1,0 +1,53 @@
+<article class="post hentry t11-entry">
+    <header class="entry-header">
+        <h1 class="entry-title">
+            <a href="{{ post.url|e('html') }}" rel="bookmark">{{ post.title|highlight(highlight_query|default('')) }}</a>
+        </h1>
+        <div class="entry-meta">
+            {% if post.published_at %}
+                <span class="sep">{{ __('post.published') }}</span>
+                <a href="{{ post.url|e('html') }}" rel="bookmark"><time class="entry-date" datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at, true) }}</time></a>
+            {% endif %}
+            {% if post.co_authors is not empty %}
+                <span class="coauthors"> · {{ __('post.coauthors') }}:
+                    {% for author in post.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                </span>
+            {% endif %}
+            {% if post.author_name %}
+                <span class="by-author">
+                    <span class="sep"> {{ __('post.by') }} </span>
+                    <span class="author vcard"><a class="url fn n" href="/author/{{ post.author_name|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a></span>
+                </span>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="entry-content"{% if full_content|default(false) %} data-collapse data-more="{{ __('post.read_more') }}" data-less="{{ __('post.read_less')|default('Свернуть') }}"{% endif %}>
+        {% if full_content|default(false) and post.content_html is defined and post.content_html is not empty %}
+            {{ post.content_html|raw }}
+        {% elseif post.card_excerpt_html is defined and post.card_excerpt_html %}
+            <p>{{ post.card_excerpt_html|raw }}</p>
+            <p><a class="more-link" href="{{ post.url|e('html') }}">{{ __('post.read_more_arrow') }}</a></p>
+        {% endif %}
+    </div>
+
+    <footer class="entry-meta">
+        {% if post.category_name %}
+            <span class="cat-links">
+                <span class="entry-utility-prep">{{ __('post.category') }}:</span>
+                <a href="/category/{{ post.category_slug }}" rel="category tag">{{ post.category_name|e('html') }}</a>
+            </span>
+        {% endif %}
+        {% if post.tags is defined and post.tags is not empty %}
+            <span class="sep"> | </span>
+            <span class="tag-links">
+                <span class="entry-utility-prep">{{ __('post.tags') }}:</span>
+                {% for tag in post.tags %}<a href="/tag/{{ tag.slug }}" rel="tag">{{ tag.name|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+            </span>
+        {% endif %}
+        {% if post.comments_count %}
+            <span class="sep"> | </span>
+            <span class="comments-link"><a href="{{ post.url|e('html') }}#comments">{{ n('post.comments', post.comments_count) }}</a></span>
+        {% endif %}
+    </footer>
+</article>

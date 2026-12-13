@@ -178,6 +178,7 @@ return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'bl
      */
     private function renderPage(array $page): string
     {
+        $page['co_authors'] = \App\Models\PostAuthor::forPost((int) ($page['id'] ?? 0));
 
         return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
             'title' => (string) $page['title'],

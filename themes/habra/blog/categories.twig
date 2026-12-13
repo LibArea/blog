@@ -7,6 +7,7 @@
     <ul class="h-list">
         {% for category in categories %}
             <li>
+                {% if category.logo_path %}<img class="h-category-logo" src="{{ image_path(category.logo_path, 96) }}" width="32" height="32" alt="" loading="lazy" decoding="async">{% endif %}
                 <a class="h-cat{% if category.color %} h-cat-{{ category.color }}{% endif %}" href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
                 {% if category.description %}<span class="h-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
             </li>

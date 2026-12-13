@@ -156,6 +156,29 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 .h-text-btn:hover { color: var(--hlink-hover); text-decoration: underline; }
 
+
+.h-site-logo {
+    display: block;
+    width: auto;
+    max-width: 220px;
+    max-height: 40px;
+}
+
+.h-category-logo {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    vertical-align: middle;
+    margin-right: 8px;
+    background: #fff;
+    border-radius: 4px;
+}
+
+.h-category-logo-lg {
+    width: 96px;
+    height: 96px;
+    margin: 0 0 8px;
+}
 .h-logo {
     color: var(--hlogo);
     font-size: 21px;

@@ -6,6 +6,7 @@ namespace App\Controllers\Admin\Concerns;
 
 use App\Controllers\Concerns\Translates;
 use App\Models\PostAdminQuery;
+use App\Models\PostAuthor;
 use App\Services\Auth\AuthService;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
@@ -67,7 +68,8 @@ trait AdminHelpers
             $post,
             $userId,
             Gate::allowsCurrent(PostTypes::capability((string) ($post['type'] ?? ''))),
-            Gate::allowsCurrent('content.create')
+            Gate::allowsCurrent('content.create'),
+            PostAuthor::isCoAuthor((int) ($post['id'] ?? 0), $userId)
         );
     }
 

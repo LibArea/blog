@@ -337,7 +337,7 @@ final class User extends Model
     /** Сменить роль. */
     public static function setRole(int $id, string $role): bool
     {
-        if (!in_array($role, self::ROLES, true)) {
+        if (!\App\Services\Security\RoleRegistry::exists($role)) {
             return false;
         }
 

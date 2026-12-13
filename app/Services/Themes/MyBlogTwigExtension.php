@@ -150,7 +150,10 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
             // Право типа записи: шаблоны админки проверяют auth.can(type_capability('post')).
+            new TwigFunction('privacy_page', static fn (): ?array => \App\Services\Admin\LegalPages::privacyPage()),
+            new TwigFunction('role_label', static fn (string $role): string => \App\Services\Security\RoleRegistry::label($role)),
             new TwigFunction('type_capability', static fn (string $type): string => PostTypes::capability($type)),
+            new TwigFunction('admin_types', static fn (): array => PostTypes::adminTypes()),
             // Статика плагина: plugin_asset('ai-assistant', 'app.js') с версией файла.
             // Статика активной темы: themes/{slug}/assets; при отсутствии файла —
             // из базовой темы, затем из общих public/assets.

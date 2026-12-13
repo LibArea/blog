@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Security;
+
+use App\Models\Db;
+use App\Models\Settings;
+use App\Services\I18n\TranslatorService;
+
+/**
+ * Роли пользователей: встроенные и добавленные из админки.
+ *
+ * Встроенные роли и их базовые права лежат в config/capabilities.php.
+ * Пользовательские роли хранятся в настройке roles.custom как карта
+ * «slug → name + capabilities»; их права не перекрывают встроенные роли.
+ */
+final class RoleRegistry
+{
+    public const CUSTOM_KEY = 'roles.custom';
+
+    /** @var list<string> */
+    public const BASE = ['user', 'moderator', 'editor', 'admin'];
+
+    private const SLUG_PATTERN = '/^[a-z][a-z0-9_-]{1,31}$/';
+    private const MAX_CUSTOM = 30;
+
+    /** @return array<string, array{name:string, capabilities:list<string>}> */
+    public static function custom(): array
+    {
+        try {
+            $raw = (string) Settings::get(self::CUSTOM_KEY, '');
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return [];
+        }
+
+        $roles = [];
+        foreach ($data as $slug => $row) {
+            if (!is_string($slug) || !preg_match(self::SLUG_PATTERN, $slug) || in_array($slug, self::BASE, true)) {
+                continue;
+            }
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                $name = $slug;
+            }
+
+            $caps = [];
+            foreach ((array) ($row['capabilities'] ?? []) as $cap) {
+                if (is_string($cap) && $cap !== '') {
+                    $caps[$cap] = true;
+                }
+            }
+
+            $roles[$slug] = [
+                'name' => mb_substr($name, 0, 60),
+                'capabilities' => array_keys($caps),
+            ];
+        }
+
+        return $roles;
+    }
+
+    /** @return array<string, string> */
+    public static function all(): array
+    {
+        $roles = self::base();
+        foreach (self::custom() as $slug => $row) {
+            $roles[$slug] = $row['name'];
+        }
+
+        return $roles;
+    }
+
+    /** @return array<string, string> */
+    public static function base(): array
+    {
+        $labels = [];
+        foreach (self::BASE as $slug) {
+            $labels[$slug] = self::label($slug);
+        }
+
+        return $labels;
+    }
+
+    public static function exists(string $slug): bool
+    {
+        return in_array($slug, self::BASE, true) || isset(self::custom()[$slug]);
+    }
+
+    public static function label(string $slug): string
+    {
+        $custom = self::custom()[$slug]['name'] ?? null;
+        if (is_string($custom) && $custom !== '') {
+            return $custom;
+        }
+
+        $key = 'role.' . $slug;
+        $translated = TranslatorService::instance()->t($key);
+
+        return $translated === $key ? ucfirst($slug) : $translated;
+    }
+
+    /** @return list<string> */
+    public static function capabilities(string $slug): array
+    {
+        return self::custom()[$slug]['capabilities'] ?? [];
+    }
+
+    /**
+     * @param array<int, mixed> $capabilities
+     */
+    public static function saveCustom(string $slug, string $name, array $capabilities): bool
+    {
+        $slug = trim($slug);
+        $name = mb_substr(trim($name), 0, 60);
+
+        if (!preg_match(self::SLUG_PATTERN, $slug) || in_array($slug, self::BASE, true) || $name === '') {
+            return false;
+        }
+
+        $roles = self::custom();
+        if (!isset($roles[$slug]) && count($roles) >= self::MAX_CUSTOM) {
+            return false;
+        }
+
+        $caps = [];
+        foreach ($capabilities as $cap) {
+            if (is_string($cap) && $cap !== '') {
+                $caps[$cap] = true;
+            }
+        }
+
+        $roles[$slug] = [
+            'name' => $name,
+            'capabilities' => array_keys($caps),
+        ];
+
+        Settings::set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
+        self::clearCache();
+
+        return true;
+    }
+
+    public static function deleteCustom(string $slug): bool
+    {
+        if (in_array($slug, self::BASE, true)) {
+            return false;
+        }
+
+        $roles = self::custom();
+        if (!isset($roles[$slug])) {
+            return false;
+        }
+
+        unset($roles[$slug]);
+        Settings::set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
+        self::clearCache();
+
+        return true;
+    }
+
+    public static function usersCount(string $slug): int
+    {
+        if (!self::exists($slug)) {
+            return 0;
+        }
+
+        return (int) Db::run('SELECT COUNT(*) FROM `users` WHERE `role` = ?', [$slug])->fetchColumn();
+    }
+
+    /** Сбросить кэш после изменения списка ролей. */
+    public static function clearCache(): void
+    {
+        Gate::clearCache();
+    }
+}

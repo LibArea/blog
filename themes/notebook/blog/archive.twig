@@ -1,0 +1,26 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="page-title">
+    <h1>{{ __('nav.archive') }}{% if year %} · {{ month ? month ~ '.' : '' }}{{ year }}{% endif %}</h1>
+</header>
+
+{% if posts %}
+    {% for post in posts %}
+        {% include 'blog/parts/entry.twig' with {post: post, full_content: false} only %}
+    {% endfor %}
+{% else %}
+    <p class="t11-empty">{{ __('search.empty') }}</p>
+{% endif %}
+
+{% if months %}
+    <section class="t11-archive-months">
+        <h2>{{ __('nav.archive') }}</h2>
+        <ul>
+            {% for m in months %}
+                <li><a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>{% if m.cnt %} <span class="t11-count">{{ m.cnt }}</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+{% endblock %}

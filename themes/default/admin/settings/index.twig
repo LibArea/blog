@@ -4,7 +4,7 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth'] ? tab : 'site' %}
+{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics'] ? tab : 'site' %}
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
@@ -14,6 +14,7 @@
     <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'seo' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=seo">{{ __('settings.tab_seo') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'analytics' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=analytics">{{ __('settings.tab_analytics') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'mail' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=mail">{{ __('settings.tab_mail') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'service' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=service">{{ __('settings.tab_service') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'webmention' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=webmention">{{ __('settings.tab_webmention') }}</a></li>
@@ -126,6 +127,55 @@
                     <input type="number" id="media_quality" name="media_quality" class="form-control"
                            min="40" max="95" value="{{ values['media.quality']|e('html') }}">
                     <div class="form-text">{{ __('settings.media_quality_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'analytics' %}
+                <p class="text-secondary small">{{ __('settings.analytics_hint') }}</p>
+
+                {% if analyticsNeedsPolicy %}
+                    <div class="alert alert-warning">
+                        <div class="fw-semibold mb-1">{{ __('settings.analytics_policy_warning_title') }}</div>
+                        <div class="small mb-2">{{ __('settings.analytics_policy_warning') }}</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="/admin/pages/create?preset=privacy" class="btn btn-sm btn-warning">
+                                {{ __('settings.analytics_policy_create') }}
+                            </a>
+                            {% if privacyPage %}
+                                <a href="/admin/pages/{{ privacyPage.id }}/edit" class="btn btn-sm btn-outline-secondary">
+                                    {{ __('settings.analytics_policy_edit') }}
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label class="form-label" for="legal_privacy_page">{{ __('settings.analytics_policy_page') }}</label>
+                    <select id="legal_privacy_page" name="legal_privacy_page" class="form-select">
+                        <option value="">{{ __('settings.analytics_policy_none') }}</option>
+                        {% for p in publishedPages %}
+                            <option value="{{ p.id }}" {{ values['legal.privacy_page'] == p.id ? 'selected' : '' }}>{{ p.title|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">{{ __('settings.analytics_policy_page_hint') }}</div>
+                    {% if privacyPage %}
+                        <a href="/{{ privacyPage.slug|e('html') }}" target="_blank" rel="noopener" class="small">
+                            {{ __('settings.analytics_policy_open') }}
+                        </a>
+                    {% endif %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="analytics_metrika_id">{{ __('settings.analytics_metrika') }}</label>
+                    <input type="text" id="analytics_metrika_id" name="analytics_metrika_id" class="form-control"
+                           maxlength="32" value="{{ values['analytics.metrika_id']|e('html') }}" placeholder="12345678">
+                    <div class="form-text">{{ __('settings.analytics_metrika_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="analytics_google_id">{{ __('settings.analytics_google') }}</label>
+                    <input type="text" id="analytics_google_id" name="analytics_google_id" class="form-control"
+                           maxlength="32" value="{{ values['analytics.google_id']|e('html') }}" placeholder="G-XXXXXXXXXX">
+                    <div class="form-text">{{ __('settings.analytics_google_hint') }}</div>
                 </div>
 
             {% elseif tab == 'seo' %}

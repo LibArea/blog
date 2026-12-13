@@ -35,6 +35,11 @@
                 {% if (auth.can(type_capability('page')) or auth.can('content.create')) %}
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="/admin/pages"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
                 {% endif %}
+                {% for extraType, extraConfig in admin_types() %}
+                    {% if auth.can(type_capability(extraType)) or auth.can('content.create') %}
+                        <a class="nav-link {{ active is defined and active == 'type-' ~ extraType ? 'active' : '' }}" href="/admin/type/{{ extraType }}"><i class="bi bi-collection me-2"></i>{% if extraConfig.label matches '/^[a-z0-9._-]+$/i' %}{{ __(extraConfig.label) }}{% else %}{{ extraConfig.label|e('html') }}{% endif %}</a>
+                    {% endif %}
+                {% endfor %}
                 {% if auth.can('media.manage') %}
                 <a class="nav-link {{ active is defined and active == 'media' ? 'active' : '' }}" href="/admin/media"><i class="bi bi-images me-2"></i>{{ __('admin.media') }}</a>
                 {% endif %}

@@ -25,7 +25,7 @@
 | Кэш | `app/Services/Cache` | страницы, инвалидация |
 
 Правило слоёв: контроллер не пишет SQL, модель не рендерит, сервис не знает
-о HTTP. Исключения существуют (см. «Технический долг»), но новое так не пишем.
+о HTTP. �?сключения существуют (см. «Технический долг»), но новое так не пишем.
 
 ## Поток запроса
 
@@ -56,7 +56,11 @@
 
 | Файл | Строк | Ответственность |
 |---|---|---|
-| `AuthController` | средняя | вход, регистрация, 2FA, пароль, профиль, аватар |
+| `Auth\LoginController` | небольшая | вход, второй шаг 2FA, выход |
+| `Auth\RegisterController` | небольшая | регистрация, подтверждение email |
+| `Auth\PasswordResetController` | небольшая | «забыли пароль», установка нового |
+| `Account\ProfileController` | средняя | кабинет, профиль, пароль, аватар |
+| `Account\TwoFactorController` | небольшая | включение, подтверждение и отключение 2FA |
 | `Account\CommentsController` | небольшая | «мои комментарии»: список, правка, удаление |
 | `Content\PostController` | крупная | запись, страница, превью черновика |
 | `Content\ListingController` | крупная | категории, теги, автор, поиск, архив |
@@ -73,19 +77,21 @@
 | `Content\TypeController` | небольшая | публичные страницы типа, объявленного плагином |
 
 Раскладка сделана в 0.6.7: `BlogController` больше нет, его методы разложены
-по `Content\*`; «мои комментарии» вынесены из `AuthController` в
-`Account\CommentsController`. Общие помощники кабинета (`service()`,
-`requireUser()`, `backWithError()`) живут в трейте `Concerns\AccountHelpers`.
+по `Content\*`; «мои комментарии» вынесены в `Account\CommentsController`.
+`AuthController` разделён на `Auth\*` (вход, регистрация, сброс пароля) и
+`Account\*` (кабинет, 2FA). Общие помощники (`service()`, `requireUser()`,
+`backWithError()`) живут в трейте `Concerns\AccountHelpers`, письма об аккаунте —
+в `Services\Auth\AccountMailer`.
 
-Правило на будущее: контроллер отвечает за одну предметную область.
+Правило: контроллер отвечает за одну предметную область.
 Публичное чтение — `Content\*`, кабинет — `Account\*`, админка — `Admin\*`,
-вход и безопасность — `AuthController`.
+вход и безопасность — `Auth\*`.
 
 ## Права
 
-Права описаны в `config/capabilities.php`: карта «роль → список прав». Роли
-фиксированы (`user`, `moderator`, `editor`, `admin`), администратор наследует
-всё. Проверка — `Gate::allows($userId, $cap)` и `Gate::allowsCurrent($cap)`;
+Права описаны в `config/capabilities.php`: карта «роль → список прав». Базовые роли — `user`, `moderator`, `editor`, `admin`; администратор наследует
+всё. Дополнительные роли создаются в админке и хранятся в `roles.custom`,
+поэтому `users.role` — строка, а не enum. Проверка — `Gate::allows($userId, $cap)` и `Gate::allowsCurrent($cap)`;
 результат кэшируется на запрос.
 
 Разделы админки закрывает `AdminMiddleware`. У него две карты:
@@ -101,8 +107,30 @@
 `PostAdminQuery::accessRow()`). Это закрывает подмену id: открыть вопрос
 через `/admin/posts/{id}` нельзя.
 
+### Соавторы
+
+Владелец записи остаётся в `posts.author_id`, дополнительные участники — в
+`post_authors` (`post_id`, `user_id`, `role`). `PostAuthor::sync()` заменяет
+список, `isCoAuthor()` проверяет участие. `ContentAccess::canManage()` считает
+соавтора автором: с `content.create` он правит запись, чужую — нет. Админ-списки
+и авторская страница ищут по `author_id` **или** по `post_authors`; формы поста
+и универсального типа, а также формы страницы и вопроса дают выбрать соавторов. Тема получает `co_authors` в
+`PostContent::decorate()`.
+
 Шаблоны спрашивают право через `auth.can(...)`; для типов есть Twig-функция
 `type_capability('post'|'page'|'question')`.
+
+**Пользовательские роли.** `RoleRegistry` читает `roles.custom` (JSON: `slug → name + capabilities`), `Gate` объединяет их с конфигом и переключателями. Создать,
+переименовать и выдать права можно на странице «Пользователи → Пользовательские
+роли»; удалить роль — только если она не назначена ни одному пользователю. После
+изменений `Gate::clearCache()` сбрасывает кэш прав.
+
+**Переключатели в админке.** Права `content.create` и `content.edit` для ролей
+`user`, `moderator` и `editor` можно менять на странице «Пользователи → Права
+ролей». Значения хранятся в настройке `roles.capability_overrides`, базой
+остаётся `config/capabilities.php`; `Gate::merge()` накладывает переключатели,
+администратор не участвует — у него всё. После сохранения вызывается
+`Gate::clearCache()`.
 
 **Владение.** Право типа (`content.edit` у встроенных) открывает любую запись
 типа. Право `content.create` — только свои: правило живёт в
@@ -117,7 +145,7 @@
 `list_route`, `template`, `list_template`, `feed`, `search`, `sitemap`,
 `comments`, `capability`, `admin_url`, `priority`, `fields`.
 
-- Источники: `config/post_types.php` (встроенные `post`, `page`, `question`)
+- �?сточники: `config/post_types.php` (встроенные `post`, `page`, `question`)
   и плагины (секция `types` манифеста).
 - `App\Services\Content\PostTypes` — единственная точка, где ядро спрашивает
   «как вести себя с типом». `normalizeType()` общий для конфига и плагинов.
@@ -167,6 +195,28 @@
 
 Настройки `design.*` глобальные и переживают смену темы; «Сбросить оформление»
 удаляет их и возвращает значения по умолчанию. Подробности — `docs/themes.md`.
+
+## Ленты и профиль
+
+Главная лента выбирается провайдером: `App\Services\Feed\FeedProvider` +
+`FeedRegistry`. Встроенный провайдер — `LatestFeed`; плагины регистрируют свои
+в `register()` и доступны через `?sort=<id>`. Неизвестный id — встроенная лента.
+
+Профиль автора отдаёт две точки расширения: `author.profile.before` и
+`author.profile.after` (аргумент — массив автора). Через них плагин добавляет
+блоки вклада, кармы и прочего, не трогая шаблон. Хуки стоят в `default` и
+`habra` (у обеих тем свой `blog/author.twig`); `journal` берёт шаблон из
+`default`. Выборку списка можно подменить фильтром `author.posts`
+(`Services\Content\AuthorPosts`): пагинация и шаблон остаются ядровыми.
+
+## Аналитика
+
+Провайдеры — `Services\Analytics\*`: интерфейс `AnalyticsProvider`, реестр
+`AnalyticsRegistry` (Метрика и GA4), `Analytics` собирает включённые счётчики,
+CSP-домены и маркер `#analytics`. Идентификаторы хранятся в
+`analytics.metrika_id` и `analytics.google_id`, вкладка «Аналитика» — в
+настройках сайта. Домены попадают в `script-src` и `connect-src` только для
+включённых счётчиков; `public/index.php` оставляет строгий CSP по умолчанию.
 ## Кэш
 
 - `PageCache`: полный HTML страницы, ключ — `sha1(локаль | хост | тема | URI)`.
@@ -180,15 +230,17 @@
 ## Данные
 
 Основные таблицы: `posts` (все типы), `post_meta` (поля, JSON),
-`post_revisions`, `post_autosaves`, `taxonomies`, `term_relationships`,
+`post_authors` (соавторы), `post_revisions`, `post_autosaves`,
+`taxonomies`, `term_relationships`,
 `comments`, `reactions`, `media`, `users`, `user_meta`, `user_bans`,
 `settings`, `notifications`, `webmentions`, `webmentions_outbox`,
 `contact_messages`, `menu_items`, `audit_logs`, `rate_limits`,
-`auth_attempts`, `remember_tokens`, `password_resets`, `email_activations`,
-`phinxlog`.
+`auth_attempts`, `remember_tokens`, `password_resets`, `email_activations`.
 
-Миграции — Phinx, `db/migrations`. В 0.6.6 новых миграций нет: изменения
-только в коде и настройках (дефолты `Settings::DEFAULTS`).
+Миграции — `phphleb/migration`: файлы `db/migrations/Migration_<версия>_<имя>.php`,
+учёт применённых — таблица `migrations`. `phinxlog` осталась от прежних версий
+и в чистой установке её нет; код её не читает. Страница `/admin/status/schema`
+сверяет файлы миграций с `migrations` и показывает неприменённые.
 
 ## Как расширять
 
@@ -199,26 +251,46 @@
 - **Новая страница ядра** — маршрут в `routes/map.php`, контроллер в
   `app/Controllers`, шаблон в `themes/default`.
 
+## Сделано
+
+- Права `content.create`/`content.edit` с проверкой владения и переключателями
+  ролей в админке.
+- Страница проверки схемы `/admin/status/schema`.
+- Ленты главной через `FeedProvider`, хуки профиля автора в `default` и `habra`.
+- Разбор `COUNT(*) OVER ()` — `Services\Pagination\PageRows`.
+- `AuthController` разделён на `Auth\*` и `Account\*`; письма об аккаунте —
+  `Services\Auth\AccountMailer`.
+- Аналитика через `Services\Analytics\*`: Метрика и GA4, вкладка «Аналитика»,
+  внешний `analytics.js` и динамический CSP без inline-кода. В настройках
+  выбирается опубликованная страница политики; ссылка выводится в подвале,
+  а при включённой аналитике без страницы админка показывает предупреждение
+  на дашборде и во вкладке «Аналитика». Счётчики при этом не блокируются.
+- Логотипы: настройка `site.logo` для шапки и `taxonomies.logo_path` для
+  категорий; вывод в `default`, `habra` и `notebook`, загрузка и удаление в админке.
+- Пользовательские роли: `RoleRegistry`, `roles.custom`, создание и выдача прав
+  в админке, `users.role` хранится строкой.
+- Соавторы записей, страниц и вопросов: `post_authors`, общий блок выбора,
+  права владельца и вывод в публичных шаблонах.
+- Тема `notebook`: одноколоночный дневник, тёмная схема, превью в админке и
+  оформленные комментарии с реакциями.
+- Универсальная админка типов `/admin/type/{type}`: список, форма, корзина,
+  восстановление и поля из `post_meta` без своего контроллера.
+
 ## Технический долг и план
 
-1. **Права на действие и владение** (2–3 дня): `content.create` (создать),
-   `content.edit` (управлять любым), `canManage($post)` = автор или
-   `content.edit`. Проверку писать сразу как «право + объект»
-   (`Gate::allowsOn($user, $cap, $post)`), чтобы позже добавить контейнеры
-   без переписывания вызовов.
-2. **Generic-админка для плагинных типов** (2–3 дня): список и форма поверх
-   `PostAdminQuery::adminPage($type)` и макроса полей.
-2. **Ревизии для вопросов** (0,5–1 день): флаг типа, общий механизм
+1. **Ревизии для вопросов** (0,5–1 день): флаг типа, общий механизм
    `PostRevision`.
-3. **Обновление из админки**: проверка схемы (миграции против `phinxlog`) —
-   обязательный минимум; ZIP-апдейтер со staging и откатом — позже.
-4. **Косметика**: мёртвые `$auth = $this->service();` в десяти методах
-   `AuthController`.
+2. **ZIP-апдейтер** со staging и откатом; проверка схемы уже есть.
+3. **Согласие на аналитические cookies**: баннер и фиксация выбора. Сейчас
+   есть выбор страницы политики, предупреждения и ссылка в подвале, но
+   счётчики включаются сразу после заполнения ID.
+4. **Универсальная форма типов**: категории, обложка, SEO и ревизии в
+   `/admin/type/{type}` — сейчас сохраняются только базовые поля.
 
 ## Проверка
 
 ```bash
-php vendor/bin/phpunit            # 442 теста, 4 skip на 0.6.6
+php vendor/bin/phpunit            # 483 теста, 4 skip
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/build-release.php         # архив для установки

@@ -1,0 +1,40 @@
+{
+    "name": "Тетрадь",
+    "slug": "notebook",
+    "version": "1.0.0",
+    "author": "Evgeny Konchik",
+    "description": "Одноколоночная тема для дневника: крупная шапка, тёмная схема, полные записи с «Читать далее», числовая пагинация.",
+    "templates": [
+        "layout",
+        "index",
+        "blog\/post",
+        "blog\/page",
+        "blog\/search",
+        "blog\/archive",
+        "blog\/category",
+        "blog\/tag",
+        "blog\/author",
+        "blog\/categories"
+    ],
+    "tokens": {
+        "accent": "#1b8be0",
+        "bg": "#fcfcfc",
+        "text": "#242424",
+        "muted": "#7a7a7a",
+        "border": "#dddddd",
+        "radius": "0px",
+        "font": "\"Helvetica Neue\", Helvetica, Arial, sans-serif",
+        "width": "1000px"
+    },
+    "supports": {
+        "accent": true,
+        "font": false,
+        "width": false,
+        "header": false,
+        "masthead": false,
+        "greeting": false,
+        "cover": false,
+        "progress": false,
+        "sidebar": false
+    }
+}

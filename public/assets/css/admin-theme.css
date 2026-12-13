@@ -477,3 +477,22 @@
 .tax-color-violet { background: #6d28d9; }
 .tax-color-teal   { background: #0f766e; }
 .tax-color-pink   { background: #b3256b; }
+
+/* ===== Чекбоксы в админке =====
+   Bootstrap берёт заливку из фона страницы: на светлых карточках и в тёмной
+   теме квадратик сливается. Белая заливка и заметная рамка делают его
+   читаемым в обеих темах. */
+.admin-shell .form-check-input {
+    background-color: #fff;
+    border: 1px solid #8c96a1;
+}
+
+.admin-shell .form-check-input:checked {
+    background-color: var(--bs-primary, #0d6efd);
+    border-color: var(--bs-primary, #0d6efd);
+}
+
+.admin-shell .form-check-input:focus {
+    border-color: var(--bs-primary, #0d6efd);
+    box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .2);
+}

@@ -39,7 +39,7 @@ final class Taxonomy extends Model
     public static function all(string $taxonomy): array
     {
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, t.color, COUNT(p.id) AS cnt
+            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, t.color, t.logo_path, COUNT(p.id) AS cnt
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
@@ -47,7 +47,7 @@ final class Taxonomy extends Model
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?
-             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description, t.color
+             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description, t.color, t.logo_path
              ORDER BY t.`name` ASC"
         , [$taxonomy])->fetchAll();
 
@@ -362,6 +362,14 @@ final class Taxonomy extends Model
         );
     }
 
+    /** Сохранить или снять логотип категории. */
+    public static function setLogo(int $id, ?string $path): void
+    {
+        Db::run(
+            "UPDATE `" . self::TAXONOMY . "` SET `logo_path` = ? WHERE `id` = ?",
+            [self::nullIfEmpty($path), $id]
+        );
+    }
     /** Пустая строка из формы — это «не задано», а не пустое значение в базе. */
     private static function nullIfEmpty(?string $value): ?string
     {

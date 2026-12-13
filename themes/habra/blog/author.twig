@@ -2,6 +2,7 @@
 
 {% block content %}
 <div class="h-article">
+    {{ do_action('author.profile.before', author) }}
     <div class="h-author-card">
         {% if avatar_path %}
             {% set avatarSize = image_size(avatar_path, 96) %}<img class="h-author-avatar"
@@ -15,7 +16,7 @@
                 <p class="h-author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
             {% endif %}
             {% if author.role %}
-                <p class="h-author-role">{{ __('role.' ~ author.role) }}</p>
+                <p class="h-author-role">{{ role_label(author.role) }}</p>
             {% endif %}
         </div>
     </div>
@@ -34,5 +35,6 @@
             {% if pager.page < pager.last_page %}<a href="/author/{{ author.username }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
+    {{ do_action('author.profile.after', author) }}
 </div>
 {% endblock %}

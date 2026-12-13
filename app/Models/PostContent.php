@@ -290,10 +290,12 @@ final class PostContent
         $reactions = \App\Models\Reaction::countsForTargets('post', $ids);
         // Метаданные плагинов: одна выборка на страницу ленты.
         $meta = PostMeta::forPosts($ids);
+        $coAuthors = PostAuthor::forPosts($ids);
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
             $post['meta'] = $meta[(int) $post['id']] ?? [];
+            $post['co_authors'] = $coAuthors[(int) $post['id']] ?? [];
             // Адрес зависит от типа: у вопроса свой префикс, у записи — корень.
             $post['type'] = (string) ($post['type'] ?? 'post');
             $post['url'] = \App\Services\Content\PostTypes::url((string) $post['type'], (string) $post['slug']);

@@ -15,6 +15,7 @@ use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\System\CacheCleaner;
+use App\Services\System\SchemaStatus;
 use App\Services\System\Version;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
@@ -78,6 +79,39 @@ final class SystemController extends Controller
         ]);
     }
 
+    /** Сверка миграций HLEB с файлами: что не применено. */
+    public function schema(): string
+    {
+        $state = (new SchemaStatus(dirname(__DIR__, 3)))->pending();
+
+        return $this->adminRender('admin/status/schema', [
+            'title' => $this->t('status.schema_title'),
+            'active' => 'status',
+            'state' => $state,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Применить неприменённые миграции (POST). */
+    public function migrateSchema(): void
+    {
+        if (!$this->validCsrf('/admin/status/schema')) {
+            return;
+        }
+
+        $result = (new SchemaStatus(dirname(__DIR__, 3)))->migrate();
+
+        Audit::log('system.schema_migrate', 'settings', null, [
+            'ok' => $result['ok'],
+            'output' => $result['output'],
+        ]);
+
+        Session::setFlash(
+            $result['ok'] ? 'admin' : 'admin_error',
+            $result['output'] !== '' ? $result['output'] : $this->t('status.schema_nothing')
+        );
+        Redirect::to('/admin/status/schema');
+    }
     /** Очистить файловый кэш (POST). */
     public function clearCache(): void
     {

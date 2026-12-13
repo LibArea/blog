@@ -132,9 +132,25 @@ final class AdminMiddleware extends Middleware
         return $map + self::PATH_CAPABILITIES;
     }
 
+    /** Тип из пути /type/{type}, если он обслуживается универсальной админкой. */
+    private static function typeFromPath(string $adminPath): ?string
+    {
+        if (!preg_match('#^/type/([a-z0-9][a-z0-9_-]{0,31})(?:/|$)#', $adminPath, $match)) {
+            return null;
+        }
+
+        $type = $match[1];
+
+        return isset(PostTypes::adminTypes()[$type]) ? $type : null;
+    }
     /** Право для пути админки (без /admin); null — путь неизвестен. */
     public static function capabilityForPath(string $adminPath): ?string
     {
+        $type = self::typeFromPath($adminPath);
+        if ($type !== null) {
+            return PostTypes::capability($type);
+        }
+
         foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($prefix === '/') {
                 continue;
@@ -160,6 +176,13 @@ final class AdminMiddleware extends Middleware
             }
         }
 
+        // Право content.create уже проверено выше на встроенных разделах.
+        foreach (PostTypes::adminTypes() as $type => $config) {
+            if (Gate::allows($userId, PostTypes::capability($type))) {
+                return '/admin/type/' . $type;
+            }
+        }
+
         foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($prefix === '/' || isset(self::TYPE_PATHS[$prefix])) {
                 continue;
@@ -182,6 +205,12 @@ final class AdminMiddleware extends Middleware
             return $this->anyAdminRight($userId);
         }
 
+        $dynamicType = self::typeFromPath($adminPath);
+        if ($dynamicType !== null) {
+            return Gate::allows($userId, PostTypes::capability($dynamicType))
+                || Gate::allows($userId, 'content.create');
+        }
+
         // Раздел контента: право типа или право на создание своих записей.
         foreach (self::TYPE_PATHS as $prefix => $type) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
@@ -198,6 +227,12 @@ final class AdminMiddleware extends Middleware
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
+        foreach (PostTypes::adminTypes() as $type => $config) {
+            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+                return true;
+            }
+        }
+
         foreach (self::TYPE_PATHS as $type) {
             if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
                 return true;

@@ -80,6 +80,8 @@
                     } only %}
                     <div class="form-text">{{ __('auth.current_password_hint') }}</div>
                 </div>
+                {{ do_action('auth.profile.fields', user) }}
+
                 <button class="btn btn-primary" type="submit">{{ __('auth.save_profile') }}</button>
             </form>
         </div>

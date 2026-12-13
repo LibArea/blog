@@ -1,0 +1,97 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<article class="post hentry t11-single">
+    <header class="entry-header">
+        {% if preview_mode is defined and preview_mode %}
+            <div class="m-preview-note">{{ __('post.preview_banner') }}</div>
+        {% endif %}
+        <h1 class="entry-title">{{ post_title|default(post.title)|e('html') }}</h1>
+        <div class="entry-meta">
+            {% if post.published_at %}
+                <span class="sep">{{ __('post.published') }}</span>
+                <time class="entry-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
+            {% endif %}
+            {% if post.author_name %}
+                <span class="by-author"> {{ __('post.by') }} <span class="author vcard"><a class="url fn n" href="/author/{{ post.author_name|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a></span></span>
+            {% endif %}
+            {% if post.co_authors is not empty %}
+                <span class="coauthors"> · {{ __('post.coauthors') }}:
+                    {% for author in post.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                </span>
+            {% endif %}
+            {% if post.category_name %}
+                <span class="cat-links"> · <a href="/category/{{ post.category_slug }}" rel="category tag">{{ post.category_name|e('html') }}</a></span>
+            {% endif %}
+            {% if post.reading %}
+                <span class="sep"> · </span><span class="t11-reading">{{ __('post.reading', {count: post.reading}) }}</span>
+            {% endif %}
+            {% if auth.can('content.edit') %}
+                <a class="t11-edit" href="/admin/posts/{{ post.id }}/edit">{{ __('admin.post_edit_title') }}</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
+        {% set coverSize = image_size(post.cover_path, 1024) %}<img class="t11-cover"
+             src="{{ image_path(post.cover_path, 1024) }}"
+             {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 900px) 100vw, 760px"{% endif %}
+             {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
+             alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
+    {% endif %}
+
+    {% if post.excerpt %}<p class="t11-lead">{{ post.excerpt|e('html') }}</p>{% endif %}
+
+    {% if toc is defined and toc|length >= 3 %}
+        <nav class="t11-toc" aria-label="{{ __('post.toc') }}">
+            <div class="t11-toc-title">{{ __('post.toc') }}</div>
+            <ol>
+                {% for item in toc %}<li class="t11-toc-l{{ item.level }}"><a href="#{{ item.anchor }}">{{ item.text|e('html') }}</a></li>{% endfor %}
+            </ol>
+        </nav>
+    {% endif %}
+
+    {{ do_action('post.content.before', post is defined ? post : null) }}
+    <div class="entry-content">{{ content_html|raw }}</div>
+    {{ do_action('post.content.after', post is defined ? post : null) }}
+
+    <footer class="entry-meta">
+        {% if tags %}
+            <span class="tag-links">
+                <span class="entry-utility-prep">{{ __('post.tags') }}:</span>
+                {% for tag in tags %}<a href="/tag/{{ tag.slug }}" rel="tag">{{ tag.name|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+            </span>
+        {% endif %}
+    </footer>
+</article>
+
+{% include 'blog/parts/reactions.twig' with {
+    'reactions_type': 'post',
+    'reactions_id': post.id,
+    'reactions_counts': reaction_counts|default({}),
+    'reactions_actor': reaction_actor|default(null),
+    'reactions_kinds': reaction_kinds|default(['like']),
+    'reactions_enabled': reactions_enabled|default(false)
+} only %}
+
+{% include 'blog/parts/comments.twig' %}
+{% include 'blog/parts/mentions.twig' %}
+
+{% if related is defined and related is not empty %}
+    <section class="t11-related">
+        <h2>{{ __('post.related') }}</h2>
+        <ul>
+            {% for item in related %}
+                <li>
+                    <a href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                    {% if item.published_at %}<span class="t11-related-date">{{ item.published_at|date_locale('short') }}</span>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
+{% endblock %}

@@ -40,6 +40,12 @@ final class ContentAccessTest extends TestCase
         $this->assertFalse(ContentAccess::canManage($this->post(7), 7, false, false));
     }
 
+    public function testCoAuthorIsTreatedAsAuthor(): void
+    {
+        $this->assertTrue(ContentAccess::canManage($this->post(5), 7, false, true, true));
+        $this->assertFalse(ContentAccess::canManage($this->post(5), 7, false, false, true));
+        $this->assertFalse(ContentAccess::canManage($this->post(5), 7, false, true, false));
+    }
     public function testAnonymousNeverManages(): void
     {
         $this->assertFalse(ContentAccess::canManage($this->post(0), 0, false, true));

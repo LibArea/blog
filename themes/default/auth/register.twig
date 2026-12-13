@@ -37,6 +37,8 @@
                         </div>
                     </div>
 
+                    {{ do_action('auth.register.fields') }}
+
                     {{ captcha_widget('register') }}
 
                     <button type="submit" class="btn btn-primary w-100">{{ __('auth.register_submit') }}</button>

@@ -1,0 +1,95 @@
+{% extends 'admin/layout.twig' %}
+
+{% import 'admin/parts/type-fields.twig' as typeFields %}
+
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/editor-tools.css') }}?v={{ asset_version('css/editor-tools.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">{{ title }}</h1>
+    <div class="text-secondary small">{{ post is null ? '' : post.slug }}</div>
+</div>
+
+<form id="post-form" method="post"
+      action="{{ post is null ? '/admin/type/' ~ type : '/admin/type/' ~ type ~ '/' ~ post.id }}">
+    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+    <input type="hidden" name="content_json" id="content-json" value="">
+    <script type="application/json" id="initial-content">{{ post.content_json|default('{"time":0,"blocks":[]}')|json_script }}</script>
+
+    <div class="row g-4">
+        <div class="col-12 col-xl-8">
+            <input type="text" id="title" name="title" class="form-control form-control-lg fw-semibold mb-3"
+                   placeholder="{{ __('admin.post_title_placeholder') }}" required value="{{ post.title|default('')|e('html') }}">
+
+            <div class="input-group mb-4">
+                <span class="input-group-text">URL</span>
+                <input type="text" id="slug" name="slug" class="form-control" placeholder="{{ __('post.slug_placeholder') }}"
+                       value="{{ post.slug|default('')|e('html') }}">
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-body p-0">
+                    <div id="editorjs" class="editorjs"></div>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label" for="excerpt">{{ __('post.excerpt') }}</label>
+                <textarea id="excerpt" name="excerpt" rows="2" class="form-control"
+                          placeholder="{{ __('admin.post_excerpt_placeholder') }}">{{ post.excerpt|default('')|e('html') }}</textarea>
+            </div>
+
+            {% if fieldDefs %}
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold">{{ __('admin.type_fields') }}</div>
+                    <div class="card-body d-flex flex-column gap-2">
+                        {{ typeFields.render(fieldDefs, fieldValues, 'field-' ~ (post is null ? 'new' : post.id)) }}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="col-12 col-xl-4">
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">{{ __('admin.post_publish_card') }}</div>
+                <div class="card-body">
+                    <label class="form-label" for="status">{{ __('post.status') }}</label>
+                    <select id="status" name="status" class="form-select mb-3">
+                        <option value="draft" {{ post is null or post.status|default('draft') == 'draft' ? 'selected' : '' }}>{{ __('post.draft') }}</option>
+                        <option value="published" {{ post is not null and post.status|default('') == 'published' ? 'selected' : '' }}>{{ __('post.published') }}</option>
+                    </select>
+
+                    <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
+                    <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-3"
+                           value="{{ post is not null and post.published_at ? post.published_at|date('Y-m-d\\TH:i') : '' }}">
+                    <div class="form-text mb-3">{{ __('admin.post_publish_now_hint') }}</div>
+
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
+                    {% if post is not null %}
+                        <a href="/admin/type/{{ type }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% include 'admin/parts/coauthors.twig' %}
+
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/vendor/editorjs/editorjs.js') }}?v={{ asset_version('js/vendor/editorjs/editorjs.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/header.js') }}?v={{ asset_version('js/vendor/editorjs/header.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/paragraph.js') }}?v={{ asset_version('js/vendor/editorjs/paragraph.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/list.js') }}?v={{ asset_version('js/vendor/editorjs/list.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/quote.js') }}?v={{ asset_version('js/vendor/editorjs/quote.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/code.js') }}?v={{ asset_version('js/vendor/editorjs/code.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/checklist.js') }}?v={{ asset_version('js/vendor/editorjs/checklist.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/table.js') }}?v={{ asset_version('js/vendor/editorjs/table.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
+    <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
+    <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
+{% endblock %}

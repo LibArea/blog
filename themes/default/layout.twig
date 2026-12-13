@@ -1,5 +1,7 @@
 {% set site_name = setting('site.name', config('app.name', 'Мой блог')) %}
 {% set site_description = setting('seo.description_default', setting('site.description', '')) %}
+{% set site_logo = setting('site.logo', '') %}
+{% set privacy_link = privacy_page() %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
 {% set title_template = setting('seo.title_template', '{title} — {site}') %}
 {% set seo_title_block = page_title == site_name
@@ -71,7 +73,7 @@
 
 <header class="m-header m-header-{{ header_variant }}">
     <div class="m-wrap m-header-inner">
-        <a href="/" class="m-brand">{{ site_name|e('html') }}</a>
+        <a href="/" class="m-brand">{% if site_logo %}<img class="m-site-logo" src="{{ image_path(site_logo, 480) }}" alt="{{ site_name|e('html') }}">{% else %}{{ site_name|e('html') }}{% endif %}</a>
         <div class="m-header-side">
             <a href="/search" class="m-icon-link" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
@@ -128,6 +130,7 @@
             {% if auth.check() %}
                 <span class="m-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</span>
             {% endif %}
+            {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
             <a href="/feed">RSS</a>
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>

@@ -130,14 +130,14 @@ final class Dashboard
         }
         $postsSql .= ' GROUP BY DATE(`published_at`)';
 
-        $posts = $this->byDay($postsSql, ...$postsParams);
+        $posts = $this->byDay($postsSql, $postsParams);
 
         $comments = $this->byDay(
             "SELECT DATE(`created_at`) AS `d`, COUNT(*) AS `c`
              FROM `comments`
              WHERE `deleted_at` IS NULL AND `created_at` >= ?
              GROUP BY DATE(`created_at`)",
-            $from->format('Y-m-d 00:00:00')
+            [$from->format('Y-m-d 00:00:00')]
         );
 
         // Одна шкала для обеих серий: иначе один пост и один комментарий
@@ -263,9 +263,10 @@ final class Dashboard
     }
 
     /**
+     * @param array<int, string|int> $params
      * @return array<string, int>
      */
-    private function byDay(string $sql, string|int ...$params): array
+    private function byDay(string $sql, array $params = []): array
     {
         $rows = Db::run($sql, $params)->fetchAll();
 

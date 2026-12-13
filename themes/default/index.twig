@@ -9,6 +9,15 @@
     {% if tagline %}<div class="m-intro-text">{{ tagline|e('html')|nl2br }}</div>{% endif %}
 </header>
 {% endif %}
+{% if feeds|default({})|length > 1 %}
+    <nav class="m-feeds" aria-label="{{ __('feed.switch') }}">
+        {% for id, label in feeds %}
+            <a class="m-feed{{ id == active_feed|default('latest') ? ' is-active' : '' }}"
+               href="/{% if id != 'latest' %}?sort={{ id|url_encode }}{% endif %}">{{ label|e('html') }}</a>
+        {% endfor %}
+    </nav>
+{% endif %}
+
 {% if posts %}
     {% for post in posts %}
         <article class="m-post-item">
@@ -36,11 +45,12 @@
         </article>
     {% endfor %}
 
+    {% set feedQuery = active_feed|default('latest') != 'latest' ? '&sort=' ~ active_feed|url_encode : '' %}
     {% if pager.last_page > 1 %}
         <nav class="m-pager">
-            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}{{ feedQuery }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}{{ feedQuery }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}

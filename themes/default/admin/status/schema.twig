@@ -1,0 +1,63 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">{{ __('status.schema_title') }}</h1>
+    <a href="/admin/status" class="btn btn-outline-secondary btn-sm">{{ __('status.schema_back') }}</a>
+</div>
+<p class="text-secondary small mb-4">{{ __('status.schema_hint') }}</p>
+
+{% if state.error %}
+    <div class="alert alert-warning">
+        <div class="fw-semibold">{{ __('status.schema_table_missing') }}</div>
+        <div class="small">{{ state.error|e('html') }}</div>
+    </div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-4 mb-3">
+            <div>
+                <div class="text-secondary small">{{ __('status.schema_applied') }}</div>
+                <div class="fs-5 fw-semibold">{{ state.applied }} / {{ state.total }}</div>
+            </div>
+        </div>
+
+        {% if state.pending is empty %}
+            <div class="alert alert-success mb-0">{{ __('status.schema_up_to_date') }}</div>
+        {% else %}
+            <div class="alert alert-warning">
+                <div class="fw-semibold">{{ __('status.schema_pending_title', {count: state.pending|length}) }}</div>
+                <div class="small">{{ __('status.schema_pending_hint') }}</div>
+            </div>
+
+            <div class="table-responsive mb-3">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>{{ __('status.schema_version') }}</th>
+                            <th>{{ __('status.schema_name') }}</th>
+                            <th>{{ __('status.schema_file') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for migration in state.pending %}
+                            <tr>
+                                <td><code>{{ migration.version }}</code></td>
+                                <td>{{ migration.name }}</td>
+                                <td class="text-secondary small">{{ migration.file }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="post" action="/admin/status/schema/migrate"
+                  data-confirm="{{ __('status.schema_apply_confirm') }}">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <button class="btn btn-primary" type="submit">{{ __('status.schema_apply') }}</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

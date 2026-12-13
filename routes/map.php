@@ -6,6 +6,7 @@ use App\Controllers\Admin\QuestionController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\PostController;
 use App\Controllers\Admin\TaxonomyController;
+use App\Controllers\Admin\TypeRecordsController;
 use App\Controllers\Admin\MediaController;
 use App\Controllers\Admin\CommentController;
 use App\Controllers\Admin\WebmentionAdminController;
@@ -17,7 +18,11 @@ use App\Controllers\Admin\SystemController;
 use App\Controllers\Admin\UserController;
 use App\Controllers\Admin\MenuController;
 use App\Controllers\Admin\MessageController;
-use App\Controllers\AuthController;
+use App\Controllers\Account\ProfileController;
+use App\Controllers\Account\TwoFactorController;
+use App\Controllers\Auth\LoginController;
+use App\Controllers\Auth\PasswordResetController;
+use App\Controllers\Auth\RegisterController;
 use App\Controllers\Account\CommentsController;
 use App\Controllers\Content\ListingController;
 use App\Controllers\Content\PostController as PublicPostController;
@@ -63,10 +68,10 @@ Route::get('/plugin/{slug}/assets/{file}', null)->controller(PluginAssetControll
 // Статика темы: themes/{slug}/assets, чтобы тема была одной папкой.
 Route::get('/theme-asset', null)->controller(ThemeAssetController::class, 'file');
 
-Route::get('/forgot', null)->controller(AuthController::class, 'forgotForm');
-Route::post('/forgot', null)->controller(AuthController::class, 'forgot');
-Route::get('/reset/{token}', null)->controller(AuthController::class, 'resetForm');
-Route::post('/reset/{token}', null)->controller(AuthController::class, 'reset');
+Route::get('/forgot', null)->controller(PasswordResetController::class, 'forgotForm');
+Route::post('/forgot', null)->controller(PasswordResetController::class, 'forgot');
+Route::get('/reset/{token}', null)->controller(PasswordResetController::class, 'resetForm');
+Route::post('/reset/{token}', null)->controller(PasswordResetController::class, 'reset');
 
 Route::get('/search', null)->controller(ListingController::class, 'search')->name('search');
 Route::get('/archive', null)->controller(ListingController::class, 'archive')->name('archive');
@@ -91,31 +96,31 @@ Route::post('/comment/{id}/delete', null)->controller(PublicCommentController::c
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle');
 
 // Аутентификация.
-Route::get('/login', null)->controller(AuthController::class, 'loginForm')->name('login');
-Route::post('/login', null)->controller(AuthController::class, 'login');
-Route::post('/logout', null)->controller(AuthController::class, 'logout');
-Route::get('/register', null)->controller(AuthController::class, 'registerForm')->name('register');
-Route::post('/register', null)->controller(AuthController::class, 'register');
-Route::get('/account', null)->controller(AuthController::class, 'account');
+Route::get('/login', null)->controller(LoginController::class, 'loginForm')->name('login');
+Route::post('/login', null)->controller(LoginController::class, 'login');
+Route::post('/logout', null)->controller(LoginController::class, 'logout');
+Route::get('/register', null)->controller(RegisterController::class, 'registerForm')->name('register');
+Route::post('/register', null)->controller(RegisterController::class, 'register');
+Route::get('/account', null)->controller(ProfileController::class, 'account');
 Route::get('/notifications', null)->controller(NotificationsController::class, 'index');
 Route::get('/notifications/open/{id}', null)->controller(NotificationsController::class, 'open');
 Route::post('/notifications/read', null)->controller(NotificationsController::class, 'read');
 Route::post('/notifications/read-all', null)->controller(NotificationsController::class, 'readAll');
-    Route::post('/account/profile', null)->controller(AuthController::class, 'profileUpdate');
-    Route::post('/account/password', null)->controller(AuthController::class, 'passwordUpdate');
-    Route::post('/account/author-page', null)->controller(AuthController::class, 'authorPageUpdate');
+    Route::post('/account/profile', null)->controller(ProfileController::class, 'profileUpdate');
+    Route::post('/account/password', null)->controller(ProfileController::class, 'passwordUpdate');
+    Route::post('/account/author-page', null)->controller(ProfileController::class, 'authorPageUpdate');
 Route::get('/account/comments', null)->controller(CommentsController::class, 'accountComments');
 Route::post('/account/comments/{id}/edit', null)->controller(CommentsController::class, 'commentEdit');
 Route::post('/account/comments/{id}/delete', null)->controller(CommentsController::class, 'commentDelete');
-Route::get('/verify-email/{id}/{token}', null)->controller(AuthController::class, 'verifyEmail');
-Route::post('/account/verify/resend', null)->controller(AuthController::class, 'resendVerification');
-Route::post('/account/avatar', null)->controller(AuthController::class, 'avatarUpload');
-    Route::post('/account/avatar/remove', null)->controller(AuthController::class, 'avatarRemove');
-    Route::get('/account/totp/setup', null)->controller(AuthController::class, 'twoFactorSetup');
-    Route::post('/account/totp/confirm', null)->controller(AuthController::class, 'twoFactorConfirm');
-    Route::post('/account/totp/disable', null)->controller(AuthController::class, 'twoFactorDisable');
-    Route::get('/login/2fa', null)->controller(AuthController::class, 'twoFactorForm');
-    Route::post('/login/2fa', null)->controller(AuthController::class, 'twoFactor');
+Route::get('/verify-email/{id}/{token}', null)->controller(RegisterController::class, 'verifyEmail');
+Route::post('/account/verify/resend', null)->controller(RegisterController::class, 'resendVerification');
+Route::post('/account/avatar', null)->controller(ProfileController::class, 'avatarUpload');
+    Route::post('/account/avatar/remove', null)->controller(ProfileController::class, 'avatarRemove');
+    Route::get('/account/totp/setup', null)->controller(TwoFactorController::class, 'twoFactorSetup');
+    Route::post('/account/totp/confirm', null)->controller(TwoFactorController::class, 'twoFactorConfirm');
+    Route::post('/account/totp/disable', null)->controller(TwoFactorController::class, 'twoFactorDisable');
+    Route::get('/login/2fa', null)->controller(LoginController::class, 'twoFactorForm');
+    Route::post('/login/2fa', null)->controller(LoginController::class, 'twoFactor');
 
 // Админ-панель (только администратор). Вся группа под префиксом /admin
 // и одним middleware доступа.
@@ -139,6 +144,14 @@ Route::toGroup()
 
     Route::post('/posts/{id}/restore', null)->controller(PostController::class, 'restorePost');
 
+    // Универсальная админка для типов из конфига и плагинов.
+    Route::get('/type/{type}', null)->controller(TypeRecordsController::class, 'index');
+    Route::get('/type/{type}/create', null)->controller(TypeRecordsController::class, 'create');
+    Route::post('/type/{type}', null)->controller(TypeRecordsController::class, 'store');
+    Route::get('/type/{type}/{id}/edit', null)->controller(TypeRecordsController::class, 'edit');
+    Route::post('/type/{type}/{id}', null)->controller(TypeRecordsController::class, 'update');
+    Route::post('/type/{type}/{id}/delete', null)->controller(TypeRecordsController::class, 'destroy');
+    Route::post('/type/{type}/{id}/restore', null)->controller(TypeRecordsController::class, 'restore');
     Route::get('/plugins', null)->controller(PluginListController::class, 'plugins');
     Route::post('/plugins/activate', null)->controller(PluginListController::class, 'activatePlugin');
     Route::post('/plugins/deactivate', null)->controller(PluginListController::class, 'deactivatePlugin');
@@ -226,6 +239,8 @@ Route::toGroup()
     Route::get('/status', null)->controller(SystemController::class, 'status');
     Route::post('/status/backup', null)->controller(SystemController::class, 'backupNow');
     Route::post('/status/cache', null)->controller(SystemController::class, 'clearCache');
+    Route::get('/status/schema', null)->controller(SystemController::class, 'schema');
+    Route::post('/status/schema/migrate', null)->controller(SystemController::class, 'migrateSchema');
     Route::post('/status/cron', null)->controller(SystemController::class, 'cronTest');
 
     Route::get('/status/backup/{file}', null)->controller(SystemController::class, 'downloadBackup');
@@ -235,6 +250,9 @@ Route::toGroup()
 
     Route::get('/users', null)->controller(UserController::class, 'users');
     Route::post('/users/{id}/role', null)->controller(UserController::class, 'userRole');
+    Route::post('/users/role-caps', null)->controller(UserController::class, 'saveRoleCaps');
+    Route::post('/users/roles', null)->controller(UserController::class, 'saveCustomRole');
+    Route::post('/users/roles/delete', null)->controller(UserController::class, 'deleteCustomRole');
     Route::post('/users/{id}/ban', null)->controller(UserController::class, 'userBan');
     Route::post('/users/{id}/unban', null)->controller(UserController::class, 'userUnban');
     Route::post('/users/{id}/delete', null)->controller(UserController::class, 'userDelete');

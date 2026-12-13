@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Content;
+
+use App\Models\PostQuery;
+use App\Services\Hooks\HookManager;
+
+/**
+ * Выборка записей на странице автора.
+ *
+ * Плагин может подменить её фильтром `author.posts`: вернуть callable
+ * `function (int $limit, int $offset): array{0: array<int, array<string, mixed>>, 1: int}`,
+ * чтобы изменить сортировку или набор записей, сохранив пагинацию и шаблон.
+ * Невалидное значение фильтра игнорируется — работает встроенная выборка.
+ */
+final class AuthorPosts
+{
+    /**
+     * @param array<string, mixed> $author
+     * @return callable(int, int): array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function fetch(HookManager $hooks, array $author): callable
+    {
+        $default = static fn (int $limit, int $offset): array
+            => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset);
+
+        $filtered = $hooks->applyFilters('author.posts', $default, $author);
+
+        if (is_callable($filtered)) {
+            /** @var callable(int, int): array{0: array<int, array<string, mixed>>, 1: int} $filtered */
+            return $filtered;
+        }
+
+        return $default;
+    }
+}

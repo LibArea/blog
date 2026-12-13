@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Settings;
+use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Themes\ThemeInstaller;
@@ -130,6 +131,7 @@ final class ThemeController extends Controller
         }
 
         Settings::setMany($values);
+        $this->saveSiteLogo();
 
         Audit::log('settings.save', 'settings', null, ['section' => 'design']);
 
@@ -137,6 +139,35 @@ final class ThemeController extends Controller
         Redirect::to('/admin/themes#design');
     }
 
+    /** Загрузить, заменить или снять логотип сайта. */
+    private function saveSiteLogo(): void
+    {
+        $current = (string) Settings::get('site.logo', '');
+        $file = $_FILES['site_logo'] ?? null;
+        $remove = trim((string) $this->request()->post('remove_site_logo')->asString()) === '1';
+
+        if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            try {
+                $image = (new ImageProcessor())->storeUpload($file, 'uploads/branding');
+            } catch (\Throwable $e) {
+                Session::setFlash('admin_error', $e->getMessage());
+                Redirect::to('/admin/themes#design');
+                return;
+            }
+
+            Settings::set('site.logo', (string) $image['path']);
+            if ($current !== '') {
+                ImageProcessor::deleteFiles($current);
+            }
+
+            return;
+        }
+
+        if ($remove && $current !== '') {
+            ImageProcessor::deleteFiles($current);
+            Settings::set('site.logo', '');
+        }
+    }
     /** Сбросить оформление к значениям по умолчанию (POST). */
     public function resetDesign(): void
     {

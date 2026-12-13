@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 
@@ -26,6 +27,9 @@ final class Gate
     /** @var array<int, array<string, bool>> кэш на запрос: userId => cap => bool */
     private static array $cache = [];
 
+    /** Настройка с ручными переключателями прав ролей (админка). */
+    public const OVERRIDES_KEY = 'roles.capability_overrides';
+
     /** @return array<string, list<string>> */
     private static function capabilities(): array
     {
@@ -34,8 +38,84 @@ final class Gate
         }
 
         $data = require dirname(__DIR__, 3) . '/config/capabilities.php';
+        $config = is_array($data) ? $data : [];
 
-        return self::$capabilities = is_array($data) ? $data : [];
+        foreach (RoleRegistry::custom() as $slug => $role) {
+            $config[$slug] = $role['capabilities'];
+        }
+
+        return self::$capabilities = self::merge($config, self::overrides());
+    }
+
+    /** @return array<string, array<string, bool>> */
+    private static function overrides(): array
+    {
+        try {
+            $raw = Settings::get(self::OVERRIDES_KEY, '');
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $data = json_decode((string) $raw, true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Слить конфиг ролей с ручными переключателями.
+     *
+     * true — выдать право роли, false — снять. Администратор не трогается:
+     * у него доступно всё независимо от карты.
+     *
+     * @param array<string, list<string>> $config
+     * @param array<string, array<string, bool>> $overrides
+     * @return array<string, list<string>>
+     */
+    public static function merge(array $config, array $overrides): array
+    {
+        foreach ($overrides as $role => $map) {
+            if (!is_string($role) || $role === 'admin' || !is_array($map)) {
+                continue;
+            }
+
+            $caps = array_values(array_filter((array) ($config[$role] ?? []), 'is_string'));
+
+            foreach ($map as $cap => $enabled) {
+                if (!is_string($cap) || $cap === '') {
+                    continue;
+                }
+
+                $caps = array_values(array_diff($caps, [$cap]));
+                if ($enabled === true) {
+                    $caps[] = $cap;
+                }
+            }
+
+            $config[$role] = array_values(array_unique($caps));
+        }
+
+        return $config;
+    }
+
+    /**
+     * Действующие права роли (конфиг + переключатели).
+     *
+     * @return list<string>
+     */
+    public static function roleCapabilities(string $role): array
+    {
+        if ($role === 'admin') {
+            return self::known();
+        }
+
+        return array_values((array) (self::capabilities()[$role] ?? []));
+    }
+
+    /** Сбросить кэш после смены прав в админке. */
+    public static function clearCache(): void
+    {
+        self::$capabilities = null;
+        self::$cache = [];
     }
 
     /**

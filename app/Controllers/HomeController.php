@@ -14,6 +14,7 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Request;
 use App\Models\PostQuery;
 use App\Models\PostContent;
+use App\Services\Feed\FeedRegistry;
 use App\Services\Pagination\Paginator;
 
 class HomeController extends Controller
@@ -28,19 +29,38 @@ class HomeController extends Controller
         $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
 
+        // Ленту выбирает провайдер; неизвестный id — встроенная «свежая».
+        $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
+        $provider = FeedRegistry::get($sort) ?? FeedRegistry::default();
+
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array => PostQuery::latestPublishedPage($limit, $offset)
+            static fn (int $limit, int $offset): array => $provider->page($limit, $offset)
         );
 
+        $feeds = [];
+        foreach (FeedRegistry::all() as $id => $feed) {
+            $label = $feed->label();
+            $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
+        }
+
         $posts = PostContent::decorate($posts);
+
+        // Темам с полными записями в ленте нужен готовый HTML — считаем его
+        // один раз здесь, а не в шаблоне.
+        foreach ($posts as &$post) {
+            $post['content_html'] = PostContent::contentHtml($post);
+        }
+        unset($post);
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),
             'posts' => $posts,
             'categories' => Taxonomy::all(Taxonomy::CATEGORY),
             'pager' => $pager->toArray(),
+            'feeds' => $feeds,
+            'active_feed' => $provider->id(),
         ]);
     }
 

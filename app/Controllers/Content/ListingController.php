@@ -22,6 +22,7 @@ use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
+use App\Services\Content\AuthorPosts;
 use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
@@ -154,7 +155,7 @@ final class ListingController extends Controller
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset)
+            AuthorPosts::fetch($this->container->hooks(), $author)
         );
 
         $posts = PostContent::decorate($posts);

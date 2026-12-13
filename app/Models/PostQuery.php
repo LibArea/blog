@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Pagination\PageRows;
 use App\Services\Pagination\Paginator;
 
 
@@ -127,15 +128,7 @@ final class PostQuery
             [$limit, $offset]
         )->fetchAll();
 
-        $total = 0;
-        $posts = [];
-        foreach ((array) $rows as $row) {
-            if ($total === 0) {
-                $total = (int) ($row['total'] ?? 0);
-            }
-            unset($row['total']);
-            $posts[] = $row;
-        }
+        [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
             $total = self::countPage(self::PUBLIC_WHERE);
@@ -157,24 +150,19 @@ final class PostQuery
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE " . self::PUBLIC_WHERE . " AND p.`author_id` = ?
+             WHERE " . self::PUBLIC_WHERE . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))
              ORDER BY p.`published_at` DESC
              LIMIT ? OFFSET ?",
-            [$authorId, $limit, $offset]
+            [$authorId, $authorId, $limit, $offset]
         )->fetchAll();
 
-        $total = 0;
-        $posts = [];
-        foreach ((array) $rows as $row) {
-            if ($total === 0) {
-                $total = (int) ($row['total'] ?? 0);
-            }
-            unset($row['total']);
-            $posts[] = $row;
-        }
+        [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage(self::PUBLIC_WHERE . " AND p.`author_id` = ?", [$authorId]);
+            $total = self::countPage(
+                self::PUBLIC_WHERE . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))",
+                [$authorId, $authorId]
+            );
         }
 
         return [$posts, $total];
@@ -258,11 +246,60 @@ final class PostQuery
     }
 
     /**
-     * Самая первая созданная опубликованная страница: её показывают в навигации
-     * темы как постоянный раздел сайта.
+     * Опубликованные страницы для выбора юридического документа.
      *
-     * @return array<string, mixed>|null
+     * @return array<int, array{id:int, title:string, slug:string}>
      */
+    public static function publishedPages(): array
+    {
+        $rows = Db::run(
+            "SELECT `id`, `title`, `slug` FROM `posts`
+             WHERE `type` = 'page' AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL
+             ORDER BY `title` ASC"
+        )->fetchAll();
+
+        $pages = [];
+        foreach ((array) $rows as $row) {
+            $pages[] = [
+                'id' => (int) $row['id'],
+                'title' => (string) $row['title'],
+                'slug' => (string) $row['slug'],
+            ];
+        }
+
+        return $pages;
+    }
+
+    /** @return array{id:int, title:string, slug:string}|null */
+    public static function publishedPage(int $id): ?array
+    {
+        if ($id < 1) {
+            return null;
+        }
+
+        $row = Db::run(
+            "SELECT `id`, `title`, `slug` FROM `posts`
+             WHERE `id` = ? AND `type` = 'page' AND `status` = 'published'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL
+             LIMIT 1",
+            [$id]
+        )->fetch();
+
+        if ($row === false) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $row['id'],
+            'title' => (string) $row['title'],
+            'slug' => (string) $row['slug'],
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
     public static function firstPage(): ?array
     {
         $row = Db::run(
@@ -329,15 +366,7 @@ final class PostQuery
             [...$params, $limit, $offset]
         )->fetchAll();
 
-        $total = 0;
-        $posts = [];
-        foreach ((array) $rows as $row) {
-            if ($total === 0) {
-                $total = (int) ($row['total'] ?? 0);
-            }
-            unset($row['total']);
-            $posts[] = $row;
-        }
+        [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
             $total = self::countPage($where, $params);

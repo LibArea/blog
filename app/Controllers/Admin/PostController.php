@@ -8,6 +8,8 @@ use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Media;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
+use App\Models\PostAuthor;
+use App\Models\UserQuery;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
 use App\Models\Taxonomy;
@@ -96,6 +98,8 @@ final class PostController extends Controller
             'categories' => Taxonomy::all(Taxonomy::CATEGORY),
             'mediaList' => Media::all(200),
             'currentCover' => 0,
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => [],
         ]);
     }
 
@@ -112,6 +116,7 @@ final class PostController extends Controller
         $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
 
         $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
+        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) $authorId);
 
         $this->container->hooks()->doAction('post.saved', $id, $data, false);
 
@@ -162,6 +167,8 @@ final class PostController extends Controller
             'revisions' => PostRevision::forPost($id, 10),
             'autosave' => PostAutosave::get($id),
             'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
         ]);
     }
 
@@ -187,6 +194,7 @@ final class PostController extends Controller
 
         Post::updatePost($id, $data);
         $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
+        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
 
         // История версий: снимок сохранённого состояния + очистка автосохранения.
         $saved = PostAdminQuery::findForEdit($id);

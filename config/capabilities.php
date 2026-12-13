@@ -41,6 +41,13 @@ declare(strict_types=1);
  *   import.run         — импорт
  */
 
+/*
+ * Права content.create и content.edit для ролей user, moderator и editor можно
+ * переключать в админке: «Пользователи» → «Права ролей». Переключатели хранятся
+ * в настройке roles.capability_overrides и перекрывают этот файл. Администратор
+ * всегда имеет все права, его переключать нельзя.
+ */
+
 return [
 
     'user' => [

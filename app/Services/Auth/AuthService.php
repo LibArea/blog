@@ -231,6 +231,19 @@ final class AuthService extends Container
         return in_array(User::role($user), $this->requiredRoles(), true);
     }
 
+    /**
+     * Можно ли пользователю включать 2FA: роль в allowed или required.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function totpAllowedFor(array $user): bool
+    {
+        $role = User::role($user);
+
+        return in_array($role, $this->allowedRoles(), true)
+            || in_array($role, $this->requiredRoles(), true);
+    }
+
     /** @return array<int, string> */
     private function rolesFromSetting(string $key): array
     {

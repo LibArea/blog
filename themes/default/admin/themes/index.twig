@@ -84,7 +84,7 @@
     <div class="card-body">
         <h2 class="h5 mb-1">{{ __('admin.appearance_design') }}</h2>
         <p class="text-secondary small mb-3">{{ __('admin.appearance_design_hint') }}</p>
-        <form method="post" action="/admin/themes/design">
+        <form method="post" action="/admin/themes/design" enctype="multipart/form-data">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         {% if supports.accent or supports.font or supports.width %}
         <div class="row g-3 mb-3">
@@ -175,6 +175,25 @@
             <div class="form-text">{{ __('settings.show_masthead_hint') }}</div>
         </div>
         {% endif %}
+
+        <hr class="my-4">
+
+        <h3 class="h6 text-uppercase text-secondary mb-3">{{ __('admin.site_logo_label') }}</h3>
+        <div class="mb-3">
+            {% if values['site.logo'] %}
+                <div class="mb-2">
+                    <img src="{{ image_path(values['site.logo'], 480) }}" alt="" style="max-width: 240px; max-height: 96px; object-fit: contain;">
+                </div>
+            {% endif %}
+            <input type="file" id="site_logo" name="site_logo" class="form-control" accept="image/*" style="max-width: 420px;">
+            <div class="form-text">{{ __('admin.site_logo_hint') }}</div>
+            {% if values['site.logo'] %}
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="remove_site_logo" name="remove_site_logo" value="1">
+                    <label class="form-check-label" for="remove_site_logo">{{ __('admin.site_logo_remove') }}</label>
+                </div>
+            {% endif %}
+        </div>
 
         <div class="form-text mb-3">
             {{ __('settings.design_theme_hint') }}

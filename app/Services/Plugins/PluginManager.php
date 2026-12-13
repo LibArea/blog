@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Plugins;
 
 use App\Models\Settings;
+use App\Services\Cache\PageCache;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Gate;
@@ -689,6 +690,10 @@ final class PluginManager
         $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
 
         Settings::set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
+
+        // Включение плагина может менять главную (ленты), меню и шаблоны:
+        // старый HTML не должен пережить переключение до истечения TTL.
+        PageCache::flush();
 
         // Маршруты плагинов собираются из этого списка: без обновления
         // кеша включённый плагин не начнёт отвечать на свои адреса.

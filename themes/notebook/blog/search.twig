@@ -1,0 +1,25 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="page-title">
+    <h1>{{ __('search.title') }}</h1>
+    {% if query %}<div class="archive-meta">«{{ query|e('html') }}»</div>{% endif %}
+</header>
+
+<form method="get" action="/search" class="t11-search-page" role="search">
+    <label for="s-page" class="assistive-text">{{ __('nav.search') }}</label>
+    <input type="search" id="s-page" name="q" value="{{ query|default('')|e('html') }}">
+    <button type="submit">{{ __('nav.search') }}</button>
+</form>
+
+{% if results %}
+    {% set base = '/search?q=' ~ query|url_encode %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: base} only %}
+    {% for post in results %}
+        {% include 'blog/parts/entry.twig' with {post: post, full_content: false, highlight_query: query} only %}
+    {% endfor %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: base} only %}
+{% elseif query %}
+    <p class="t11-empty">{{ __('search.empty') }}</p>
+{% endif %}
+{% endblock %}
