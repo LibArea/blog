@@ -24,5 +24,16 @@
         "border": "#e5e7eb",
         "radius": "4px",
         "font": "Georgia, \"Times New Roman\", serif"
+    },
+    "supports": {
+        "accent": true,
+        "font": true,
+        "width": true,
+        "header": true,
+        "masthead": true,
+        "greeting": true,
+        "cover": true,
+        "progress": true,
+        "sidebar": false
     }
 }

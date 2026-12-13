@@ -21,6 +21,8 @@ declare(strict_types=1);
  * Список возможностей (добавляйте по мере появления точек расширения):
  *   comment.moderate   — модерация и правка комментариев
  *   comment.view_deleted — просмотр корзины удалённых комментариев
+ *   content.create     — создать и вести свои записи; без него — только чтение
+ *                        (чужое требует права типа).
  *   content.edit       — контент типа по умолчанию: создание, правка, публикация.
  *                        Тип может объявить своё право (`capability` в описании),
  *                        тогда его раздел и записи закрыты им; право должно быть
@@ -51,6 +53,7 @@ return [
 
     'editor' => [
         'comment.moderate',
+        'content.create',
         'content.edit',
         'media.manage',
         'taxonomy.manage',
@@ -60,6 +63,7 @@ return [
     'admin' => [
         'comment.moderate',
         'comment.view_deleted',
+        'content.create',
         'content.edit',
         'media.manage',
         'taxonomy.manage',

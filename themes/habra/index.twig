@@ -48,9 +48,11 @@
                     <a class="h-post-foot__cell h-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>
                 {% endif %}
                 {% if post.published_at %}
-                    <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long_time') }}</time>
+                    <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
                 {% endif %}
-                <a class="h-post-foot__cell h-post-foot__comments" href="{{ post.url|e('html') }}#comments">{{ __('post.comments', {count: post.comments_count|default(0)}) }}</a>
+				{% if post.comments_count > 0 %}
+					<a class="h-post-foot__cell h-post-foot__comments" href="{{ post.url|e('html') }}#comments">{% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ post.comments_count }}</a>
+				{% endif %}
                 {% if post.reactions_count is defined and post.reactions_count > 0 %}
                     <span class="h-post-foot__cell h-post-foot__rating">{% include 'blog/parts/icon.twig' with {name: 'like'} only %} {{ post.reactions_count }}</span>
                 {% endif %}

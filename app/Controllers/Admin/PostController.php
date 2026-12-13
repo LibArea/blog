@@ -57,10 +57,12 @@ final class PostController extends Controller
 
 // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
+        $managesAll = Gate::allowsCurrent(PostTypes::capability('post'));
+        $authorId = $managesAll ? null : (new AuthService())->id();
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $offset);
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $offset, $authorId, 'post');
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $offset);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $offset, $authorId);
         }
 
         return $this->adminRender('admin/posts/index', [
@@ -69,12 +71,12 @@ final class PostController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => PostAdminQuery::adminCounts('post'),
+            'counts' => PostAdminQuery::adminCounts('post', $authorId),
             'total' => $total,
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, $limit),
             'hasMore' => count($posts) === $limit,
-            'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10),
+            'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -84,7 +86,7 @@ final class PostController extends Controller
      */
     public function create(): string
     {
-        $this->authorizeType('post');
+        $this->authorizeCreate('post');
 
         return $this->adminRender('admin/posts/edit', [
             'title' => $this->t('admin.post_new_title'),
@@ -102,7 +104,7 @@ final class PostController extends Controller
      */
     public function store(): void
     {
-        $this->authorizeType('post');
+        $this->authorizeCreate('post');
 
         $data = $this->forms()->validatePostData();
 
@@ -133,7 +135,7 @@ final class PostController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         $currentCategory = null;
         $allCategories = Taxonomy::all(Taxonomy::CATEGORY);
@@ -174,7 +176,7 @@ final class PostController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         $data = $this->forms()->validatePostData($id);
 
@@ -218,11 +220,11 @@ final class PostController extends Controller
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.session_expired')]);
         }
 
-        $autosaveType = PostAdminQuery::typeOf($id);
-        if ($autosaveType === null) {
+        $autosaveRow = PostAdminQuery::accessRow($id);
+        if ($autosaveRow === null) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.404.title')]);
         }
-        if (!Gate::allowsCurrent(PostTypes::capability($autosaveType))) {
+        if (!$this->canManagePost($autosaveRow)) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.403.title')]);
         }
 
@@ -300,7 +302,7 @@ final class PostController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));

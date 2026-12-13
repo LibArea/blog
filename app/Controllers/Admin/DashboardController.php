@@ -6,6 +6,9 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Admin\Dashboard as DashboardService;
+use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
+use App\Services\Security\Gate;
 use Hleb\Base\Controller;
 
 /**
@@ -18,7 +21,9 @@ final class DashboardController extends Controller
 
     public function index(): string
     {
-        $service = new DashboardService();
+        // Без права на чужие записи дашборд считает только свои.
+        $authorId = Gate::allowsCurrent(PostTypes::capability('post')) ? null : (new AuthService())->id();
+        $service = new DashboardService($authorId);
 
         return $this->adminRender('admin/dashboard', [
             'title' => $this->t('dashboard.title'),

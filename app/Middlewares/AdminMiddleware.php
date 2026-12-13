@@ -153,8 +153,15 @@ final class AdminMiddleware extends Middleware
      */
     private function firstAllowedPath(int $userId): ?string
     {
+        // Разделы контента доступны и по праву создания своих записей.
+        foreach (self::TYPE_PATHS as $prefix => $type) {
+            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+                return '/admin' . $prefix;
+            }
+        }
+
         foreach (self::pathCapabilities() as $prefix => $cap) {
-            if ($prefix === '/') {
+            if ($prefix === '/' || isset(self::TYPE_PATHS[$prefix])) {
                 continue;
             }
 
@@ -175,6 +182,13 @@ final class AdminMiddleware extends Middleware
             return $this->anyAdminRight($userId);
         }
 
+        // Раздел контента: право типа или право на создание своих записей.
+        foreach (self::TYPE_PATHS as $prefix => $type) {
+            if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
+                return Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create');
+            }
+        }
+
         $capability = self::capabilityForPath($adminPath);
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).
@@ -184,8 +198,14 @@ final class AdminMiddleware extends Middleware
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
+        foreach (self::TYPE_PATHS as $type) {
+            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+                return true;
+            }
+        }
+
         foreach (self::pathCapabilities() as $prefix => $cap) {
-            if ($prefix !== '/' && Gate::allows($userId, $cap)) {
+            if ($prefix !== '/' && !isset(self::TYPE_PATHS[$prefix]) && Gate::allows($userId, $cap)) {
                 return true;
             }
         }

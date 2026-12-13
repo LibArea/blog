@@ -102,6 +102,39 @@ themes/journal/
 движок ищет `preview.svg`, `preview.png`, `preview.jpg`, `preview.webp`, `screenshot.png`,
 `screenshot.jpg` в корне темы. Превью отдаётся по `/admin/theme-preview/{slug}`.
 
+### Возможности темы (`supports`)
+
+Не всякая настройка оформления имеет смысл в любой теме: у `default` нет сайдбара,
+у `habra` и `journal` — своих шрифтов и ширины колонки. Поэтому тема объявляет,
+что она умеет:
+
+```json
+"supports": {
+    "accent": true,
+    "font": false,
+    "width": false,
+    "header": false,
+    "masthead": true,
+    "greeting": true,
+    "cover": true,
+    "progress": true,
+    "sidebar": true
+}
+```
+
+Ключи: `accent`, `font`, `width`, `header`, `masthead`, `greeting`, `cover`,
+`progress`, `sidebar`. Если ключ не указан, берётся значение по умолчанию:
+всё `true`, кроме `sidebar` — он `false`. Тема без манифеста сайдбар не получает.
+
+Правила:
+
+- форма «Оформление» в админке показывает только поддерживаемые поля активной темы;
+  скрытые поля не сохраняются и не затирают значения других тем;
+- шаблон проверяет возможность сам: `{% if theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}`;
+- кнопка «Сбросить оформление» удаляет настройки `design.*`, и возвращаются значения
+  по умолчанию из `Settings::DEFAULTS`;
+- при смене темы значения `design.*` остаются в базе: вернулись на прежнюю тему —
+  настройки снова действуют.
 ## Как выбирается шаблон
 
 `App\Services\Themes\ViewFinder` собирает цепочку из трёх корней:

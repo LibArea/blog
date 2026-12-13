@@ -78,6 +78,7 @@ final class Settings extends Model
         'design.greeting' => '',
         'design.show_cover' => '1',
         'design.show_progress' => '1',
+        'design.show_sidebar' => '1',
         'webmention.enabled' => '0',
         'webmention.moderation' => '1',
         'webmention.outgoing' => '0',

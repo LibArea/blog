@@ -852,6 +852,8 @@ return [
     'settings.width_wide' => 'Широкая',
     'settings.show_cover' => 'Показывать обложку в статье',
     'settings.show_progress' => 'Полоса прогресса чтения',
+    'settings.show_sidebar' => 'Показывать боковую колонку',
+    'settings.show_sidebar_hint' => 'Колонка с рубриками и свежими комментариями. Есть только в темах, которые её поддерживают.',
     'settings.header_main' => 'Шапка и главная',
     'settings.header_variant' => 'Шапка сайта',
     'settings.header_split' => 'Название слева, меню справа',
@@ -1105,6 +1107,9 @@ return [
     'admin.unknown_settings_section' => 'Неизвестный раздел настроек.',
     'admin.site_name_required' => 'Название сайта не может быть пустым.',
     'admin.settings_saved' => 'Настройки сохранены.',
+    'admin.design_reset' => 'Сбросить оформление',
+    'admin.design_reset_confirm' => 'Вернуть оформление к значениям по умолчанию?',
+    'admin.design_reset_done' => 'Оформление сброшено к значениям по умолчанию.',
 
     // ---- Таксономия ----
     'admin.term_created' => 'Запись создана.',

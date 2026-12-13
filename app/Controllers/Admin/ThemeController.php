@@ -31,6 +31,7 @@ final class ThemeController extends Controller
             'active' => 'themes',
             'items' => $themes->themes(),
             'activeTheme' => $themes->active(),
+            'supports' => $themes->supportsMap($themes->active()),
             'values' => Settings::withDefaults(),
             'csrf' => Csrf::token(),
         ]);
@@ -78,24 +79,57 @@ final class ThemeController extends Controller
             return;
         }
 
+        $themes = $this->container->themes();
+        $supports = $themes->supportsMap($themes->active());
+
         $flag = fn (string $field): string =>
             trim((string) $this->request()->post($field)->asString()) === '1' ? '1' : '0';
 
-        $accent = trim((string) $this->request()->post('design_accent')->asString());
-        $font = trim((string) $this->request()->post('design_font')->asString());
-        $width = trim((string) $this->request()->post('design_width')->asString());
-        $header = trim((string) $this->request()->post('design_header')->asString());
+        // Сохраняем только то, что поддерживает активная тема: скрытые поля
+        // не должны затирать значения, выставленные для другой темы.
+        $values = [];
 
-        Settings::setMany([
-            'design.accent' => preg_match('/^#[0-9a-fA-F]{6}$/', $accent) ? $accent : '#4f46e5',
-            'design.font' => in_array($font, ['sans', 'serif'], true) ? $font : 'serif',
-            'design.width' => in_array($width, ['narrow', 'normal', 'wide'], true) ? $width : 'normal',
-            'design.header' => in_array($header, ['split', 'centered', 'bare'], true) ? $header : 'split',
-            'design.show_masthead' => $flag('design_show_masthead'),
-            'design.greeting' => mb_substr(trim((string) $this->request()->post('design_greeting')->asString()), 0, 600),
-            'design.show_cover' => $flag('design_show_cover'),
-            'design.show_progress' => $flag('design_show_progress'),
-        ]);
+        if ($supports['accent']) {
+            $accent = trim((string) $this->request()->post('design_accent')->asString());
+            $values['design.accent'] = preg_match('/^#[0-9a-fA-F]{6}$/', $accent) ? $accent : '#4f46e5';
+        }
+
+        if ($supports['font']) {
+            $font = trim((string) $this->request()->post('design_font')->asString());
+            $values['design.font'] = in_array($font, ['sans', 'serif'], true) ? $font : 'serif';
+        }
+
+        if ($supports['width']) {
+            $width = trim((string) $this->request()->post('design_width')->asString());
+            $values['design.width'] = in_array($width, ['narrow', 'normal', 'wide'], true) ? $width : 'normal';
+        }
+
+        if ($supports['header']) {
+            $header = trim((string) $this->request()->post('design_header')->asString());
+            $values['design.header'] = in_array($header, ['split', 'centered', 'bare'], true) ? $header : 'split';
+        }
+
+        if ($supports['masthead']) {
+            $values['design.show_masthead'] = $flag('design_show_masthead');
+        }
+
+        if ($supports['greeting']) {
+            $values['design.greeting'] = mb_substr(trim((string) $this->request()->post('design_greeting')->asString()), 0, 600);
+        }
+
+        if ($supports['cover']) {
+            $values['design.show_cover'] = $flag('design_show_cover');
+        }
+
+        if ($supports['progress']) {
+            $values['design.show_progress'] = $flag('design_show_progress');
+        }
+
+        if ($supports['sidebar']) {
+            $values['design.show_sidebar'] = $flag('design_show_sidebar');
+        }
+
+        Settings::setMany($values);
 
         Audit::log('settings.save', 'settings', null, ['section' => 'design']);
 
@@ -103,6 +137,21 @@ final class ThemeController extends Controller
         Redirect::to('/admin/themes#design');
     }
 
+    /** Сбросить оформление к значениям по умолчанию (POST). */
+    public function resetDesign(): void
+    {
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('admin_error', $this->t('error.session_short'));
+            Redirect::to('/admin/themes');
+            return;
+        }
+
+        $removed = Settings::removePrefix('design.');
+
+        Audit::log('settings.reset', 'settings', null, ['section' => 'design', 'keys' => $removed]);
+        Session::setFlash('admin', $this->t('admin.design_reset_done'));
+        Redirect::to('/admin/themes#design');
+    }
     /** Включить тему (POST). */
     public function activate(): void
     {

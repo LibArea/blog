@@ -23,10 +23,27 @@ final class ThemeManager
     /** Разрешённые дизайн-токены манифеста. */
     private const TOKEN_KEYS = ['accent', 'bg', 'text', 'muted', 'border', 'radius', 'font', 'width'];
 
+    /**
+     * Что тема умеет настраивать. Ключ — возможность, значение — включена ли она
+     * по умолчанию, если манифест молчит.
+     *
+     * @var array<string, bool>
+     */
+    private const SUPPORT_DEFAULTS = [
+        'accent' => true,
+        'font' => true,
+        'width' => true,
+        'header' => true,
+        'masthead' => true,
+        'greeting' => true,
+        'cover' => true,
+        'progress' => true,
+        'sidebar' => false,
+    ];
     private string $themesPath;
 
     /** @var array<string, array<string, mixed>>|null */
-    /** @var array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,errors:array<int,string>,warnings:array<int,string>}>|null */
+    /** @var array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,supports:array<string,bool>,errors:array<int,string>,warnings:array<int,string>}>|null */
     private static ?array $themesCache = null;
 
     public function __construct()
@@ -37,7 +54,7 @@ final class ThemeManager
     /**
      * Все установленные темы с проверенным манифестом.
      *
-     * @return array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,errors:array<int,string>,warnings:array<int,string>}>
+     * @return array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,supports:array<string,bool>,errors:array<int,string>,warnings:array<int,string>}>
      */
     public function themes(): array
     {
@@ -95,7 +112,7 @@ final class ThemeManager
                 return (string) $template;
             }, $templates));
 
-            /** @var array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,errors:array<int,string>,warnings:array<int,string>} $entry */
+            /** @var array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,supports:array<string,bool>,errors:array<int,string>,warnings:array<int,string>} $entry */
             $entry = [
                 'slug' => $slug,
                 'name' => $name,
@@ -106,6 +123,7 @@ final class ThemeManager
                 'templates' => $templates,
                 'parent' => $parent !== '' ? $parent : null,
                 'tokens' => $this->parseTokens($data['tokens'] ?? null),
+                'supports' => $this->parseSupports($data['supports'] ?? null),
                 'errors' => $errors,
                 'warnings' => $warnings,
             ];
@@ -218,6 +236,23 @@ final class ThemeManager
         ));
     }
 
+    /**
+     * Возможности темы: какие настройки оформления ей небезразличны.
+     *
+     * @return array<string, bool>
+     */
+    public function supportsMap(string $slug): array
+    {
+        $map = $this->themes()[$slug]['supports'] ?? [];
+
+        return array_replace(self::SUPPORT_DEFAULTS, $map);
+    }
+
+    /** Поддерживает ли тема настройку оформления. */
+    public function supports(string $slug, string $feature): bool
+    {
+        return $this->supportsMap($slug)[$feature] ?? false;
+    }
     /** Токены дизайна активной темы с наследованием от родителей.
      * @return array<string, string> */
     public function tokens(string $slug): array
@@ -283,6 +318,30 @@ final class ThemeManager
         return $tokens;
     }
 
+    /**
+     * Возможности темы из манифеста: только известные ключи и булевы значения.
+     *
+     * @return array<string, bool>
+     */
+    private function parseSupports(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $supports = [];
+
+        foreach (array_keys(self::SUPPORT_DEFAULTS) as $key) {
+            if (!array_key_exists($key, $raw)) {
+                continue;
+            }
+
+            $value = $raw[$key];
+            $supports[$key] = is_bool($value) ? $value : (bool) filter_var($value, FILTER_VALIDATE_BOOL);
+        }
+
+        return $supports;
+    }
     /** Значение токена не должно ломать CSS. */
     private function isSafeTokenValue(string $key, string $value): bool
     {

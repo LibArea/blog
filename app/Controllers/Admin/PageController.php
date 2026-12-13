@@ -16,6 +16,8 @@ use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 use App\Models\PostAdminQuery;
+use App\Services\Content\PostTypes;
+use App\Services\Security\Gate;
 
 /**
  * Админка: публичные страницы — список, создание, правка, удаление,
@@ -37,7 +39,8 @@ final class PageController extends Controller
     public function pagesList(): string
     {
         // Тот же список контента, что у постов и вопросов: тип — параметр.
-        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0);
+        $authorId = Gate::allowsCurrent(PostTypes::capability('page')) ? null : (new AuthService())->id();
+        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId);
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
@@ -54,6 +57,8 @@ final class PageController extends Controller
     /** Форма новой страницы. */
     public function pageCreate(): string
     {
+        $this->authorizeCreate('page');
+
         return $this->adminRender('admin/pages/edit', [
             'title' => $this->t('admin.page_create_title'),
             'active' => 'pages',
@@ -69,6 +74,8 @@ final class PageController extends Controller
     /** Сохранить новую страницу. */
     public function pageStore(): void
     {
+        $this->authorizeCreate('page');
+
         $data = $this->forms()->validatePageData();
 
         $id = Post::createPost(array_merge($data, [
@@ -96,6 +103,8 @@ final class PageController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
+        $this->authorizePost($page);
+
         return $this->adminRender('admin/pages/edit', [
             'title' => $this->t('admin.page_edit_title'),
             'active' => 'pages',
@@ -117,6 +126,8 @@ final class PageController extends Controller
         if ($page === null || ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
+
+        $this->authorizePost($page);
 
         $data = $this->forms()->validatePageData($id);
 

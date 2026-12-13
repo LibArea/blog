@@ -277,6 +277,12 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                 return $themes->tokens($themes->active());
             }),
+            // Возможности активной темы: шаблон не показывает то, что тема не умеет.
+            new TwigFunction('theme_supports', static function (string $feature): bool {
+                $themes = BaseContainer::instance()->themes();
+
+                return $themes->supports($themes->active(), $feature);
+            }),
             new TwigFunction('date_locale', static function (mixed $value, string $style = 'short_time'): string {
                 return \App\Services\I18n\DateFormatter::format(
                     $value,

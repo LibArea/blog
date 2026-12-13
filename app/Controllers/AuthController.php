@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Comment;
 use App\Models\Media;
 use App\Models\Settings;
 use App\Models\User;
@@ -14,9 +13,8 @@ use App\Services\Auth\Requests\AccountRequest;
 use App\Services\Auth\Requests\LoginRequest;
 use App\Services\Auth\Requests\PasswordChangeRequest;
 use App\Services\Auth\Requests\RegisterRequest;
-use App\Services\Comments\CommentActions;
-use App\Services\Comments\CommentPolicy;
 use App\Services\Http\Url;
+use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
@@ -24,7 +22,6 @@ use App\Services\Mail\Mailer;
 use App\Services\Security\Captcha;
 use App\Services\Security\PasswordPolicy;
 use App\Services\Security\Throttle;
-use App\Services\Pagination\Paginator;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
 use App\Services\Security\Csrf;
@@ -32,34 +29,10 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 final class AuthController extends Controller
 {
+    use AccountHelpers;
     use Translates;
 
-    /**
-     * Для неавторизованных страниц.
-     */
-    private function service(): AuthService
-    {
-        return new AuthService();
-    }
 
-    /**
-     * Текущий пользователь или редирект на вход.
-     *
-     * @return array<string, mixed>
-     */
-    private function requireUser(): array
-    {
-        $user = $this->service()->user();
-
-        if ($user === null) {
-            Redirect::to('/login');
-
-            // Redirect завершает запрос; исключение нужно только для анализа типов.
-            throw new \RuntimeException('Требуется авторизация.');
-        }
-
-        return $user;
-    }
 
 
     /**
@@ -300,7 +273,6 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
 
-        $auth = $this->service();
         $user = $this->requireUser();
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
         User::setShowAuthorPage((int) $user['id'], $show);
@@ -316,7 +288,6 @@ final class AuthController extends Controller
      */
     public function twoFactorSetup(): string
     {
-        $auth = $this->service();
         $user = $this->requireUser();
         if (!$this->totpAvailable($user)) {
             Redirect::to('/account');
@@ -353,7 +324,6 @@ final class AuthController extends Controller
             $this->backWithError('form', $this->t('error.session_expired'), '/account');
         }
 
-        $auth = $this->service();
         $user = $this->requireUser();
         $secret = (string) Session::get('totp_setup_secret');
         $recoveryPlain = Session::get('totp_setup_recovery');
@@ -397,7 +367,6 @@ final class AuthController extends Controller
             $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
         }
 
-        $auth = $this->service();
         $user = $this->requireUser();
         if (!User::totpEnabled($user)) {
             Redirect::to('/account');
@@ -540,106 +509,9 @@ final class AuthController extends Controller
         Redirect::to('/account');
     }
 
-    /** Период, в течение которого автор может править свой комментарий. */
-    private const COMMENT_EDIT_MINUTES = CommentPolicy::EDIT_MINUTES;
 
-    /**
-     * Мои комментарии: список, правка и удаление своих записей.
-     */
-    public function accountComments(): string
-    {
-        $auth = $this->service();
-        $user = $this->requireUser();
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $limit = 20;
-        $offset = ($page - 1) * $limit;
-        $total = Comment::countForUser((int) $user['id']);
 
-        return $this->container->viewFinder()->render('auth/comments', [
-            'hide_sidebar' => true,
-            'title' => $this->t('auth.comments_title'),
-            'user' => $user,
-            'comments' => Comment::forUser((int) $user['id'], $limit, $offset),
-            'total' => $total,
-            'page' => $page,
-            'last_page' => Paginator::lastPageFor($total, $limit),
-            'csrf' => Csrf::token(),
-            'now' => time(),
-            'edit_window' => self::COMMENT_EDIT_MINUTES * 60,
-        ]);
-    }
 
-    /** Изменить текст своего комментария (POST). */
-    public function commentEdit(int $id): void
-    {
-        $auth = $this->service();
-        $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
-        }
-
-        $comment = Comment::findOwned($id, (int) $user['id']);
-        if ($comment === null) {
-            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
-        }
-
-        if (!$this->commentWithinWindow($comment)) {
-            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
-        }
-
-        $result = (new CommentActions(new CommentPolicy($user)))->edit(
-            $comment,
-            (string) $this->request()->post('content')->asString(),
-            Settings::number('comments.min_length', 1, 500)
-        );
-
-        if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
-        }
-
-        Session::setFlash('account_success', $this->t('auth.comment_updated'));
-        Redirect::to('/account/comments');
-    }
-
-    /** Удалить свой комментарий (POST). */
-    public function commentDelete(int $id): void
-    {
-        $auth = $this->service();
-        $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
-        }
-
-        $comment = Comment::findOwned($id, (int) $user['id']);
-        if ($comment === null) {
-            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
-        }
-
-        if (!$this->commentWithinWindow($comment)) {
-            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
-        }
-
-        $result = (new CommentActions(new CommentPolicy($user)))->delete($comment);
-
-        if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
-        }
-
-        Session::setFlash('account_success', $this->t('auth.comment_deleted'));
-        Redirect::to('/account/comments');
-    }
-
-    /** Можно ли ещё править комментарий по времени создания.
-     * @param array<string, mixed> $comment */
-    private function commentWithinWindow(array $comment): bool
-    {
-        $created = strtotime((string) ($comment['created_at'] ?? ''));
-        if ($created === false) {
-            return false;
-        }
-
-        return $created + self::COMMENT_EDIT_MINUTES * 60 >= time();
-    }
 
     /**
      * Подтверждение email по ссылке из письма (GET).
@@ -943,22 +815,4 @@ final class AuthController extends Controller
         Redirect::to('/login');
     }
 
-    /**
-     * Редирект назад с флеш-ошибкой.
-     */
-    private function backWithError(string $key, string $message, string $to = '/'): never
-    {
-        Session::setFlash($key, $message);
-
-        // Шаблоны форм читают только общий флеш `form`: без дубля сообщение
-        // об ошибке поля (ник, адрес, пароль) не показывалось вовсе.
-        if ($key !== 'form') {
-            Session::setFlash('form', $message);
-        }
-
-        Redirect::to($to);
-
-        // Redirect завершает запрос; исключение нужно для анализа типов.
-        throw new \RuntimeException('Редирект не выполнен.');
-    }
 }

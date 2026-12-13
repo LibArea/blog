@@ -18,7 +18,10 @@ use App\Controllers\Admin\UserController;
 use App\Controllers\Admin\MenuController;
 use App\Controllers\Admin\MessageController;
 use App\Controllers\AuthController;
-use App\Controllers\BlogController;
+use App\Controllers\Account\CommentsController;
+use App\Controllers\Content\ListingController;
+use App\Controllers\Content\PostController as PublicPostController;
+use App\Controllers\Content\CommentController as PublicCommentController;
 use App\Controllers\ContactController;
 use App\Controllers\CronController;
 use App\Controllers\HealthController;
@@ -50,7 +53,7 @@ Route::get('/maintenance', null)->controller(HomeController::class, 'maintenance
 // Служебные адреса.
 Route::get('/healthz', null)->controller(HealthController::class, 'index')->name('health');
 Route::get('/cron/{token}', null)->controller(CronController::class, 'maintenance')->name('cron');
-Route::get('/preview/{id}/{token}', null)->controller(BlogController::class, 'preview')->name('preview');
+Route::get('/preview/{id}/{token}', null)->controller(PublicPostController::class, 'preview')->name('preview');
 
 Route::get('/lang/{code}', null)->controller(HomeController::class, 'switchLanguage')->name('lang');
 
@@ -65,9 +68,9 @@ Route::post('/forgot', null)->controller(AuthController::class, 'forgot');
 Route::get('/reset/{token}', null)->controller(AuthController::class, 'resetForm');
 Route::post('/reset/{token}', null)->controller(AuthController::class, 'reset');
 
-Route::get('/search', null)->controller(BlogController::class, 'search')->name('search');
-Route::get('/archive', null)->controller(BlogController::class, 'archive')->name('archive');
-Route::get('/archive/{year}/{month?}', null)->controller(BlogController::class, 'archive');
+Route::get('/search', null)->controller(ListingController::class, 'search')->name('search');
+Route::get('/archive', null)->controller(ListingController::class, 'archive')->name('archive');
+Route::get('/archive/{year}/{month?}', null)->controller(ListingController::class, 'archive');
 Route::get('/contact', null)->controller(ContactController::class, 'show')->name('contact');
 Route::post('/contact', null)->controller(ContactController::class, 'submit');
 Route::get('/subscribe', null)->controller(SubscribeController::class, 'show')->name('subscribe');
@@ -77,14 +80,14 @@ Route::get('/questions', null)->controller(QuestionsController::class, 'index');
 Route::get('/questions/ask', null)->controller(QuestionsController::class, 'askForm');
 Route::post('/questions/ask', null)->controller(QuestionsController::class, 'ask');
 Route::get('/questions/{slug}', null)->controller(QuestionsController::class, 'show');
-Route::get('/categories', null)->controller(BlogController::class, 'categories')->name('categories');
+Route::get('/categories', null)->controller(ListingController::class, 'categories')->name('categories');
 Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed');
-Route::get('/category/{slug}', null)->controller(BlogController::class, 'category');
-Route::get('/author/{username}', null)->controller(BlogController::class, 'author');
-Route::get('/tag/{slug}', null)->controller(BlogController::class, 'tag');
-Route::post('/comment', null)->controller(BlogController::class, 'storeComment')->name('comment.store');
-Route::post('/comment/{id}/edit', null)->controller(BlogController::class, 'updateComment')->name('comment.edit');
-Route::post('/comment/{id}/delete', null)->controller(BlogController::class, 'deleteComment')->name('comment.delete');
+Route::get('/category/{slug}', null)->controller(ListingController::class, 'category');
+Route::get('/author/{username}', null)->controller(ListingController::class, 'author');
+Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag');
+Route::post('/comment', null)->controller(PublicCommentController::class, 'storeComment')->name('comment.store');
+Route::post('/comment/{id}/edit', null)->controller(PublicCommentController::class, 'updateComment')->name('comment.edit');
+Route::post('/comment/{id}/delete', null)->controller(PublicCommentController::class, 'deleteComment')->name('comment.delete');
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle');
 
 // Аутентификация.
@@ -101,9 +104,9 @@ Route::post('/notifications/read-all', null)->controller(NotificationsController
     Route::post('/account/profile', null)->controller(AuthController::class, 'profileUpdate');
     Route::post('/account/password', null)->controller(AuthController::class, 'passwordUpdate');
     Route::post('/account/author-page', null)->controller(AuthController::class, 'authorPageUpdate');
-Route::get('/account/comments', null)->controller(AuthController::class, 'accountComments');
-Route::post('/account/comments/{id}/edit', null)->controller(AuthController::class, 'commentEdit');
-Route::post('/account/comments/{id}/delete', null)->controller(AuthController::class, 'commentDelete');
+Route::get('/account/comments', null)->controller(CommentsController::class, 'accountComments');
+Route::post('/account/comments/{id}/edit', null)->controller(CommentsController::class, 'commentEdit');
+Route::post('/account/comments/{id}/delete', null)->controller(CommentsController::class, 'commentDelete');
 Route::get('/verify-email/{id}/{token}', null)->controller(AuthController::class, 'verifyEmail');
 Route::post('/account/verify/resend', null)->controller(AuthController::class, 'resendVerification');
 Route::post('/account/avatar', null)->controller(AuthController::class, 'avatarUpload');
@@ -202,6 +205,7 @@ Route::toGroup()
     Route::get('/themes', null)->controller(ThemeController::class, 'themes');
     Route::post('/themes/activate', null)->controller(ThemeController::class, 'activate');
     Route::post('/themes/design', null)->controller(ThemeController::class, 'saveDesign');
+    Route::post('/themes/design/reset', null)->controller(ThemeController::class, 'resetDesign');
     Route::post('/themes/install', null)->controller(ThemeController::class, 'install');
     Route::post('/themes/delete', null)->controller(ThemeController::class, 'delete');
     Route::get('/questions', null)->controller(QuestionController::class, 'index');
@@ -247,4 +251,4 @@ Route::get('/api/taxonomies', null)->controller(ApiController::class, 'taxonomie
 
 // Отдельный пост — корневой путь /{slug}. Должен быть последним,
 // чтобы фиксированные маршруты обрабатывались с приоритетом.
-Route::get('/{slug}', null)->controller(BlogController::class, 'post')->name('post');
+Route::get('/{slug}', null)->controller(PublicPostController::class, 'post')->name('post');

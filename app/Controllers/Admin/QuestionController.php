@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
-use App\Controllers\Concerns\Translates;
+use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\PostAdminQuery;
 use App\Models\Post;
 use App\Models\PostMeta;
 use App\Services\Admin\TypeFields;
+use App\Services\Auth\AuthService;
+use App\Services\Security\Gate;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
@@ -28,7 +30,7 @@ use Hleb\Static\Session;
  */
 final class QuestionController extends Controller
 {
-    use Translates;
+    use AdminHelpers;
 
     private const PER_PAGE = 20;
 
@@ -46,6 +48,8 @@ final class QuestionController extends Controller
         $statusFilter = $deleted ? 'deleted' : ($status !== '' ? $status : 'all');
 
         // Список контента общий для всех типов: фильтры и пагинация — в модели.
+        $authorId = Gate::allowsCurrent(PostTypes::capability('question')) ? null : (new AuthService())->id();
+
         [$pager, $rows] = Paginator::load(
             $page,
             self::PER_PAGE,
@@ -54,11 +58,12 @@ final class QuestionController extends Controller
                 $query,
                 $statusFilter,
                 $limit,
-                $offset
+                $offset,
+                $authorId
             )
         );
 
-        $counts = PostAdminQuery::adminCounts('question');
+        $counts = PostAdminQuery::adminCounts('question', $authorId);
 
         $questions = [];
         foreach ($rows as $row) {
@@ -92,6 +97,7 @@ final class QuestionController extends Controller
     /** Опубликовать вопрос. */
     public function approve(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id);
         $this->guardCsrf();
 
@@ -105,6 +111,7 @@ final class QuestionController extends Controller
     /** Снять с публикации и вернуть в черновики. */
     public function reject(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id);
         $this->guardCsrf();
 
@@ -125,6 +132,7 @@ final class QuestionController extends Controller
      */
     public function saveFields(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id);
         $this->guardCsrf();
 
@@ -148,6 +156,7 @@ final class QuestionController extends Controller
     /** Удалить вопрос в корзину. */
     public function destroy(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id);
         $this->guardCsrf();
 
@@ -161,6 +170,7 @@ final class QuestionController extends Controller
     /** Вернуть вопрос из корзины. */
     public function restore(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id, true);
         $this->guardCsrf();
 
@@ -178,6 +188,7 @@ final class QuestionController extends Controller
      */
     public function purge(int $id): void
     {
+        $this->authorizeType('question');
         $this->guard($id, true);
         $this->guardCsrf();
 

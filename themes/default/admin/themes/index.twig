@@ -86,12 +86,16 @@
         <p class="text-secondary small mb-3">{{ __('admin.appearance_design_hint') }}</p>
         <form method="post" action="/admin/themes/design">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                <div class="row g-3 mb-3">
+        {% if supports.accent or supports.font or supports.width %}
+        <div class="row g-3 mb-3">
+            {% if supports.accent %}
             <div class="col-md-4">
                 <label class="form-label" for="design_accent">{{ __('settings.accent_color') }}</label>
                 <input type="color" id="design_accent" name="design_accent" class="form-control form-control-color"
                        value="{{ values['design.accent']|e('html') }}">
             </div>
+            {% endif %}
+            {% if supports.font %}
             <div class="col-md-4">
                 <label class="form-label" for="design_font">{{ __('settings.header_font') }}</label>
                 <select id="design_font" name="design_font" class="form-select">
@@ -99,6 +103,8 @@
                     <option value="sans" {{ values['design.font'] == 'sans' ? 'selected' : '' }}>{{ __('settings.font_sans') }}</option>
                 </select>
             </div>
+            {% endif %}
+            {% if supports.width %}
             <div class="col-md-4">
                 <label class="form-label" for="design_width">{{ __('settings.column_width') }}</label>
                 <select id="design_width" name="design_width" class="form-select">
@@ -107,23 +113,40 @@
                     <option value="wide" {{ values['design.width'] == 'wide' ? 'selected' : '' }}>{{ __('settings.width_wide') }}</option>
                 </select>
             </div>
+            {% endif %}
         </div>
+        {% endif %}
 
+        {% if supports.cover %}
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="design_show_cover" name="design_show_cover"
                    value="1" {{ values['design.show_cover'] == '1' ? 'checked' : '' }}>
             <label class="form-check-label" for="design_show_cover">{{ __('settings.show_cover') }}</label>
         </div>
-        <div class="form-check mb-3">
+        {% endif %}
+        {% if supports.progress %}
+        <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="design_show_progress" name="design_show_progress"
                    value="1" {{ values['design.show_progress'] == '1' ? 'checked' : '' }}>
             <label class="form-check-label" for="design_show_progress">{{ __('settings.show_progress') }}</label>
         </div>
+        {% endif %}
+        {% if supports.sidebar %}
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="design_show_sidebar" name="design_show_sidebar"
+                   value="1" {{ values['design.show_sidebar'] == '1' ? 'checked' : '' }}>
+            <label class="form-check-label" for="design_show_sidebar">{{ __('settings.show_sidebar') }}</label>
+            <div class="form-text">{{ __('settings.show_sidebar_hint') }}</div>
+        </div>
+        {% endif %}
 
+        {% if supports.header or supports.greeting or supports.masthead %}
         <hr class="my-4">
 
         <h3 class="h6 text-uppercase text-secondary mb-3">{{ __('settings.header_main') }}</h3>
+        {% endif %}
 
+        {% if supports.header %}
         <div class="mb-3">
             <label class="form-label" for="design_header">{{ __('settings.header_variant') }}</label>
             <select id="design_header" name="design_header" class="form-select">
@@ -133,26 +156,37 @@
             </select>
             <div class="form-text">{{ __('settings.header_menu_hint') }}</div>
         </div>
+        {% endif %}
 
+        {% if supports.greeting %}
         <div class="mb-3">
             <label class="form-label" for="design_greeting">{{ __('settings.greeting') }}</label>
             <textarea id="design_greeting" name="design_greeting" class="form-control" rows="3" maxlength="600"
                       placeholder="{{ __('settings.greeting_placeholder') }}">{{ values['design.greeting']|e('html') }}</textarea>
             <div class="form-text">{{ __('settings.greeting_hint') }}</div>
         </div>
+        {% endif %}
 
+        {% if supports.masthead %}
         <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="design_show_masthead" name="design_show_masthead"
                    value="1" {{ values['design.show_masthead'] == '1' ? 'checked' : '' }}>
             <label class="form-check-label" for="design_show_masthead">{{ __('settings.show_masthead') }}</label>
             <div class="form-text">{{ __('settings.show_masthead_hint') }}</div>
         </div>
+        {% endif %}
 
         <div class="form-text mb-3">
             {{ __('settings.design_theme_hint') }}
         </div>
 
         <button type="submit" class="btn btn-primary mt-3">{{ __('admin.save') }}</button>
+        </form>
+
+        <form method="post" action="/admin/themes/design/reset" class="mt-2"
+              data-confirm="{{ __('admin.design_reset_confirm') }}">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <button type="submit" class="btn btn-link btn-sm text-secondary px-0">{{ __('admin.design_reset') }}</button>
         </form>
     </div>
 </div>

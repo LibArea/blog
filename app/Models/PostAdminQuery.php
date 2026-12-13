@@ -58,10 +58,11 @@ final class PostAdminQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function scheduledUpcoming(int $days = 7, int $limit = 10): array
+    public static function scheduledUpcoming(int $days = 7, int $limit = 10, ?int $authorId = null): array
     {
         $days = max(1, min(60, $days));
         $limit = max(1, min(50, $limit));
+        $author = $authorId !== null ? ' AND `author_id` = ' . $authorId : '';
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
@@ -69,7 +70,8 @@ final class PostAdminQuery
              FROM `posts`
              WHERE `status` = 'published' AND `deleted_at` IS NULL
                AND `published_at` IS NOT NULL AND `published_at` > NOW()
-               AND `published_at` <= DATE_ADD(NOW(), INTERVAL " . $days . " DAY)
+               AND `published_at` <= DATE_ADD(NOW(), INTERVAL " . $days . " DAY)"
+            . $author . "
              ORDER BY `published_at` ASC
              LIMIT " . $limit
         )->fetchAll();
@@ -104,9 +106,9 @@ final class PostAdminQuery
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0): array
+    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null): array
     {
-        [$where, $params] = self::adminWhere($type, $query, $status);
+        [$where, $params] = self::adminWhere($type, $query, $status, $authorId);
 
         $rows = Db::run(
             "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
@@ -143,18 +145,21 @@ final class PostAdminQuery
 
     /** Счётчики по статусам — для вкладок списка.
      * @return array<string, int> */
-    public static function adminCounts(string $type = 'post'): array
+    public static function adminCounts(string $type = 'post', ?int $authorId = null): array
     {
-        $row = Db::run(
-            "SELECT COUNT(*) AS `all`,
+        $sql = "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
                     COALESCE(SUM(`status` = 'pending'), 0) AS `pending`,
                     COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
                     COALESCE(SUM(`status` = 'published' AND `published_at` > NOW()), 0) AS `scheduled`
              FROM `posts`
-             WHERE `type` = ? AND `deleted_at` IS NULL",
-            [$type]
-        )->fetch();
+             WHERE `type` = ? AND `deleted_at` IS NULL";
+        $params = [$type];
+        if ($authorId !== null) {
+            $sql .= ' AND `author_id` = ?';
+            $params[] = $authorId;
+        }
+        $row = Db::run($sql, $params)->fetch();
 
         return [
             'all' => (int) ($row['all'] ?? 0),
@@ -162,15 +167,20 @@ final class PostAdminQuery
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
             'pending' => (int) ($row['pending'] ?? 0),
-            'deleted' => self::countTrashed($type),
+            'deleted' => self::countTrashed($type, $authorId),
         ];
     }
 
-    /** @return array{0:string,1:array<int, string>} */
-    private static function adminWhere(string $type, string $query, string $status): array
+    /** @return array{0:string,1:array<int, int|string>} */
+    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null): array
     {
         $where = 'WHERE p.`type` = ?' . ($status === 'deleted' ? ' AND p.`deleted_at` IS NOT NULL' : ' AND p.`deleted_at` IS NULL');
         $params = [$type];
+
+        if ($authorId !== null) {
+            $where .= ' AND p.`author_id` = ?';
+            $params[] = $authorId;
+        }
 
         if ($status === 'pending') {
             $where .= ' AND p.`status` = ?';
@@ -203,17 +213,23 @@ final class PostAdminQuery
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function trashedPage(int $limit = 100, int $offset = 0): array
+    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post'): array
     {
+        $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
+        $params = [$type];
+        if ($authorId !== null) {
+            $where .= ' AND p.`author_id` = ?';
+            $params[] = $authorId;
+        }
         $rows = Db::run(
             "SELECT p.*, u.username AS author_name,
                     COUNT(*) OVER () AS `total`
              FROM `posts` p
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             WHERE p.`deleted_at` IS NOT NULL
+             $where
              ORDER BY p.`deleted_at` DESC
              LIMIT ? OFFSET ?",
-            [$limit, $offset]
+            array_merge($params, [$limit, $offset])
         )->fetchAll();
 
         $total = 0;
@@ -233,11 +249,27 @@ final class PostAdminQuery
         return [$posts, $total];
     }
 
-    public static function countTrashed(string $type = 'post'): int
+    public static function countTrashed(string $type = 'post', ?int $authorId = null): int
     {
-        return (int) Db::run(
-            'SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL AND `type` = ?',
-            [$type]
-        )->fetchColumn();
+        $sql = 'SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL AND `type` = ?';
+        $params = [$type];
+        if ($authorId !== null) {
+            $sql .= ' AND `author_id` = ?';
+            $params[] = $authorId;
+        }
+
+        return (int) Db::run($sql, $params)->fetchColumn();
+    }
+
+    /** Тип и автор записи, включая корзину: для проверки прав. */
+    /** @return array{type:string,author_id:int}|null */
+    public static function accessRow(int $id): ?array
+    {
+        $row = Db::run('SELECT `type`, `author_id` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        if ($row === false) {
+            return null;
+        }
+
+        return ['type' => (string) $row['type'], 'author_id' => (int) $row['author_id']];
     }
 }

@@ -41,7 +41,7 @@ final class RevisionController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -77,7 +77,7 @@ final class RevisionController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         $rows = (new RevisionDiff())->compare($revision, $post);
 
@@ -142,7 +142,7 @@ final class RevisionController extends Controller
             return;
         }
 
-        $this->authorizeType((string) $post['type']);
+        $this->authorizePost($post);
 
         // Текущее состояние тоже сохраняем, чтобы восстановление было обратимым.
         PostRevision::snapshot($id, $post, (new AuthService())->id(), 'restore');

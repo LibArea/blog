@@ -92,12 +92,14 @@
 </header>
 
 {% block layout %}
-<div class="j-wrap j-shell{% if hide_sidebar|default(false) %} j-shell-single{% endif %}">
+{% set sidebar_on = theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}
+{% set no_sidebar = hide_sidebar|default(false) or not sidebar_on %}
+<div class="j-wrap j-shell{% if no_sidebar %} j-shell-single{% endif %}">
     <main class="j-main" id="content">
         {% block content %}{% endblock %}
     </main>
     {% block sidebar %}
-        {% if not (hide_sidebar|default(false)) %}
+        {% if not no_sidebar %}
             {% include 'blog/parts/sidebar.twig' %}
         {% endif %}
     {% endblock %}

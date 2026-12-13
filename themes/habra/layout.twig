@@ -91,7 +91,8 @@
 </div>
 
 
-{% set is_single = (post is defined and post) or (hide_sidebar is defined and hide_sidebar) %}
+{% set sidebar_on = theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}
+{% set is_single = (post is defined and post) or (hide_sidebar is defined and hide_sidebar) or not sidebar_on %}
 <div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}">
     <main class="h-main" id="content">
         {% block content %}{% endblock %}

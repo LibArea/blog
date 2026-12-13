@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Content;
+
+use App\Models\Comment;
+use App\Models\Post;
+use App\Models\Settings;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
+use App\Models\Reaction;
+use App\Models\PostQuery;
+use App\Models\Webmention;
+use App\Models\PostAdminQuery;
+use App\Models\PostContent;
+use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\PageCache;
+use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentPolicy;
+use App\Services\Pagination\Paginator;
+use App\Services\Comments\CommentService;
+use App\Services\Content\PostTypes;
+use App\Services\Content\Shortcodes;
+use App\Services\EditorJsRenderer;
+use App\Controllers\Concerns\FiltersSeo;
+use App\Controllers\Concerns\Translates;
+use App\Services\Reactions\ActorKey;
+use App\Services\Reactions\ReactionSettings;
+use App\Services\Security\Csrf;
+use App\Services\Seo\ListingSchema;
+use App\Services\Seo\ListingSeo;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Публичная запись: страница типа с корневым адресом, страница-страница и превью черновика.
+ */
+final class PostController extends Controller
+{
+    use FiltersSeo;
+    use Translates;
+
+    /**
+     * Запись по адресу /{slug}.
+     *
+     * Тип выбирается по реестру: перебираем типы с этим маршрутом в порядке
+     * приоритета, а не «если не пост — значит страница». Новый тип с корневым
+     * адресом подключится сам, без правки этого метода.
+     */
+    public function post(string $slug): string
+    {
+        foreach (PostTypes::routable() as $type => $config) {
+            if (($config['route'] ?? '') !== '/{slug}') {
+                continue;
+            }
+
+            $post = PostQuery::findPublishedByType($type, $slug);
+            if ($post === null) {
+                continue;
+            }
+
+            return $type === 'page' ? $this->renderPage($post) : $this->renderPost($post);
+        }
+
+        throw new Http404NotFoundException($this->t('error.404.title'));
+    }
+
+    /**
+     * Страница записи: комментарии, реакции, похожие, метаданные.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function renderPost(array $post): string
+    {
+        $post = PostContent::decorate([$post])[0];
+
+        $hooks = $this->container->hooks();
+        $content = (new Shortcodes($hooks))->expand(
+            (string) $hooks->applyFilters('post.content', PostContent::contentHtml($post), $post),
+            $post
+        );
+        $postTitle = (string) $hooks->applyFilters('post.title', (string) $post['title'], $post);
+
+        $rawContent = (string) ($post['content_json'] ?? '');
+        $renderer = new EditorJsRenderer();
+
+        $approved = Comment::approvedForPost((int) $post['id']);
+        $commentsMode = Settings::value('comments.mode') === 'flat' ? 'flat' : 'threaded';
+        $authService = new AuthService();
+        $canReply = $authService->check();
+        $viewerId = $authService->id();
+
+        // Режим реакций у постов и комментариев настраивается отдельно.
+        $reactionMode = ReactionSettings::mode('post');
+        $reactionKinds = ReactionSettings::kinds('post');
+        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF;
+        $commentReactionKinds = ReactionSettings::kinds('comment');
+        $reactionCounts = [];
+        $reactionActor = null;
+
+        if ($reactionsEnabled) {
+            $reactionCounts = Reaction::countsForTarget('post', (int) $post['id']);
+            $reactionActor = Reaction::actorKind('post', (int) $post['id'], ActorKey::forVisitor($viewerId));
+        }
+
+        // Права считает сервер: тема только показывает кнопки.
+        $viewer = $authService->check() ? $authService->user() : null;
+        $policy = new CommentPolicy($viewer);
+        foreach ($approved as &$commentRow) {
+            $commentRow['can_edit'] = $policy->canEdit($commentRow);
+            $commentRow['can_delete'] = $policy->canDelete($commentRow)
+                && !$policy->authorDeleteBlockedByReplies($commentRow, $approved);
+            $commentRow['can_moderate'] = $policy->canModerate();
+            $commentRow['is_author'] = $policy->isAuthor($commentRow);
+        }
+        unset($commentRow);
+
+        $commentsReactions = ReactionSettings::enabled('comment');
+        if ($commentsReactions && $approved !== []) {
+            $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
+            $counts = Reaction::countsForTargets('comment', $commentIds);
+            $mine = Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId));
+            foreach ($approved as &$c) {
+                $c['reaction_counts'] = $counts[(int) $c['id']] ?? [];
+                $c['reaction_actor'] = $mine[(int) $c['id']] ?? null;
+            }
+            unset($c);
+        }
+
+return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
+            'title' => (string) ($post['seo_title'] ?: $postTitle),
+            'seo' => [
+                'title' => (string) ($post['seo_title'] ?: $postTitle),
+                'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
+                    'type' => 'post',
+                    'post' => $post,
+                ]),
+                // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
+                'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
+                // Снятая галочка «в sitemap» убирает запись и из индекса.
+                'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
+            ],
+            'post' => $post,
+            'post_title' => $postTitle,
+            'content_html' => $content,
+            'toc' => $renderer->headings($rawContent),
+            'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
+            'tags' => Taxonomy::forPost((int) $post['id']),
+            'mentions' => \App\Models\Settings::flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
+            'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
+            'comments_flat' => $commentsMode === 'flat',
+            'comments_can_reply' => $canReply,
+            'comments_max_depth' => Settings::number('comments.max_depth', 1, 5),
+            'comments_count' => count($approved),
+            'comments_enabled' => Settings::flag('comments.enabled'),
+            'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
+            'comments_guests' => Settings::flag('comments.guests_allowed'),
+            'comments_moderation' => Settings::flag('comments.moderation'),
+            'reactions_enabled' => $reactionsEnabled,
+            'reaction_mode' => $reactionMode,
+            'reaction_kinds' => $reactionKinds,
+            'comment_reaction_kinds' => $commentReactionKinds,
+            'reaction_counts' => $reactionCounts,
+            'reaction_actor' => $reactionActor,
+            'comments_reactions' => $commentsReactions,
+        ]);
+    }
+
+    /**
+     * Публичная страница типа `page`, найденная резолвером адреса.
+     *
+     * @param array<string, mixed> $page
+     */
+    private function renderPage(array $page): string
+    {
+
+        return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
+            'title' => (string) $page['title'],
+            'seo' => [
+                'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
+                'description' => $this->seoDescription((string) ($page['seo_description'] ?? ''), [
+                    'type' => 'page',
+                    'page' => $page,
+                ]),
+                // Снятая галочка «в sitemap» убирает страницу и из индекса.
+                'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
+            ],
+            'page' => $page,
+            'content_html' => (new Shortcodes($this->container->hooks()))->expand(
+                PostContent::contentHtml($page),
+                $page
+            ),
+        ]);
+    }
+
+    /**
+     * Превью черновика по секретной ссылке: /preview/{id}/{token}.
+     *
+     * Ссылку можно отправить на вычитку до публикации. Токен производный
+     * от ключа сайта, поэтому постоянный и не требует полей в базе.
+     */
+    public function preview(int $id, string $token): string
+    {
+        $post = PostAdminQuery::findForEdit($id);
+
+        if ($post === null || !hash_equals(Post::previewToken($id), $token)) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        // Черновик не должен попадать ни в кэш, ни в поиск.
+        PageCache::disable();
+        $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->response()->setHeader('Cache-Control', 'no-store');
+
+        $post = PostContent::decorate([$post])[0];
+        $rawContent = (string) ($post['content_json'] ?? '');
+        $renderer = new EditorJsRenderer();
+
+        return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
+            'title' => $this->t('post.preview_title'),
+            'seo' => [
+                'title' => $this->t('post.preview_title'),
+                'description' => $this->seoDescription('', ['type' => 'post', 'post' => $post]),
+            ],
+            'post' => $post,
+            'post_title' => (string) $post['title'],
+            'content_html' => $renderer->render($rawContent),
+            'toc' => $renderer->headings($rawContent),
+            'related' => [],
+            'tags' => Taxonomy::forPost((int) $post['id']),
+            'preview_mode' => true,
+            'comments' => [],
+            'comments_flat' => false,
+            'comments_can_reply' => false,
+            'comments_max_depth' => 1,
+            'comments_count' => 0,
+            'comments_enabled' => false,
+            'comments_guests' => false,
+            'comments_moderation' => false,
+            'mentions' => [],
+        ]);
+    }
+}

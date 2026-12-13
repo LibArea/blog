@@ -852,6 +852,8 @@ return [
     'settings.width_wide' => 'Wide',
     'settings.show_cover' => 'Show cover in article',
     'settings.show_progress' => 'Reading progress bar',
+    'settings.show_sidebar' => 'Show the sidebar',
+    'settings.show_sidebar_hint' => 'A column with sections and recent comments. Available only in themes that support it.',
     'settings.header_main' => 'Header and homepage',
     'settings.header_variant' => 'Site header',
     'settings.header_split' => 'Title on the left, menu on the right',
@@ -1105,6 +1107,9 @@ return [
     'admin.unknown_settings_section' => 'Unknown settings section.',
     'admin.site_name_required' => 'Site name cannot be empty.',
     'admin.settings_saved' => 'Settings saved.',
+    'admin.design_reset' => 'Reset appearance',
+    'admin.design_reset_confirm' => 'Reset appearance to the default values?',
+    'admin.design_reset_done' => 'Appearance reset to the default values.',
 
     // ---- Taxonomy ----
     'admin.term_created' => 'Entry created.',

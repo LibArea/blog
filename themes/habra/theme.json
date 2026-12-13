@@ -24,5 +24,16 @@
         "radius": "0px",
         "font": "Verdana, Arial, Helvetica, sans-serif",
         "width": "1134px"
+    },
+    "supports": {
+        "accent": true,
+        "font": false,
+        "width": false,
+        "header": false,
+        "masthead": true,
+        "greeting": true,
+        "cover": true,
+        "progress": true,
+        "sidebar": true
     }
 }

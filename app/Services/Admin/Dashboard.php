@@ -27,6 +27,11 @@ final class Dashboard
     /** Сколько дней показывать в графике активности. */
     public const ACTIVITY_DAYS = 14;
 
+    /** Автор, если роль видит только свои записи; null — все. */
+    public function __construct(private readonly ?int $authorId = null)
+    {
+    }
+
     /**
      * Сводка по разделам.
      *
@@ -41,7 +46,7 @@ final class Dashboard
      */
     public function summary(): array
     {
-        $posts = PostAdminQuery::adminCounts('post');
+        $posts = PostAdminQuery::adminCounts('post', $this->authorId);
         $comments = Comment::counts();
 
         $total = 0;
@@ -71,7 +76,7 @@ final class Dashboard
                 'unread' => ContactMessage::countUnread(),
             ],
             'webmentions' => Webmention::countPending(),
-            'questions' => $this->questions(),
+            'questions' => $this->questions($this->authorId),
         ];
     }
 
@@ -80,15 +85,19 @@ final class Dashboard
      *
      * @return array{total:int,pending:int,published:int}
      */
-    private function questions(): array
+    private function questions(?int $authorId = null): array
     {
-        $row = Db::run(
-            "SELECT
+        $sql = "SELECT
                 COALESCE(SUM(`deleted_at` IS NULL), 0) AS `total`,
                 COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'pending'), 0) AS `pending`,
                 COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'published'), 0) AS `published`
-             FROM `posts` WHERE `type` = 'question'"
-        )->fetch();
+             FROM `posts` WHERE `type` = 'question'";
+        $params = [];
+        if ($authorId !== null) {
+            $sql .= ' AND `author_id` = ?';
+            $params[] = $authorId;
+        }
+        $row = Db::run($sql, $params)->fetch();
 
         $row = is_array($row) ? $row : [];
 
@@ -111,13 +120,17 @@ final class Dashboard
         $days = max(1, min(60, $days));
         $from = (new \DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
 
-        $posts = $this->byDay(
-            "SELECT DATE(`published_at`) AS `d`, COUNT(*) AS `c`
+        $postsSql = "SELECT DATE(`published_at`) AS `d`, COUNT(*) AS `c`
              FROM `posts`
-             WHERE `status` = 'published' AND `deleted_at` IS NULL AND `published_at` >= ?
-             GROUP BY DATE(`published_at`)",
-            $from->format('Y-m-d 00:00:00')
-        );
+             WHERE `status` = 'published' AND `deleted_at` IS NULL AND `published_at` >= ?";
+        $postsParams = [$from->format('Y-m-d 00:00:00')];
+        if ($this->authorId !== null) {
+            $postsSql .= ' AND `author_id` = ?';
+            $postsParams[] = $this->authorId;
+        }
+        $postsSql .= ' GROUP BY DATE(`published_at`)';
+
+        $posts = $this->byDay($postsSql, ...$postsParams);
 
         $comments = $this->byDay(
             "SELECT DATE(`created_at`) AS `d`, COUNT(*) AS `c`
@@ -164,14 +177,17 @@ final class Dashboard
      */
     public function recentPosts(int $limit = 5): array
     {
-        $rows = Db::run(
-            "SELECT `id`, `title`, `slug`, `status`, `published_at`, `created_at`, `type`
+        $sql = "SELECT `id`, `title`, `slug`, `status`, `published_at`, `created_at`, `type`
              FROM `posts`
-             WHERE `deleted_at` IS NULL
-             ORDER BY `id` DESC
-             LIMIT ?",
-            [max(1, $limit)]
-        )->fetchAll();
+             WHERE `deleted_at` IS NULL";
+        $params = [];
+        if ($this->authorId !== null) {
+            $sql .= ' AND `author_id` = ?';
+            $params[] = $this->authorId;
+        }
+        $sql .= ' ORDER BY `id` DESC LIMIT ?';
+        $params[] = max(1, $limit);
+        $rows = Db::run($sql, $params)->fetchAll();
 
         return (array) $rows;
     }
@@ -189,7 +205,7 @@ final class Dashboard
      */
     public function scheduled(int $days = 7, int $limit = 5): array
     {
-        return PostAdminQuery::scheduledUpcoming($days, max(1, $limit));
+        return PostAdminQuery::scheduledUpcoming($days, max(1, $limit), $this->authorId);
     }
 
     /**
@@ -249,9 +265,9 @@ final class Dashboard
     /**
      * @return array<string, int>
      */
-    private function byDay(string $sql, string $from): array
+    private function byDay(string $sql, string|int ...$params): array
     {
-        $rows = Db::run($sql, [$from])->fetchAll();
+        $rows = Db::run($sql, $params)->fetchAll();
 
         $result = [];
         foreach ((array) $rows as $row) {

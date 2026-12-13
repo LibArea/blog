@@ -23,5 +23,16 @@
         "radius": "3px",
         "font": "Georgia, \"PT Serif\", \"Times New Roman\", serif",
         "width": "1080px"
+    },
+    "supports": {
+        "accent": true,
+        "font": false,
+        "width": false,
+        "header": false,
+        "masthead": true,
+        "greeting": true,
+        "cover": true,
+        "progress": true,
+        "sidebar": true
     }
 }

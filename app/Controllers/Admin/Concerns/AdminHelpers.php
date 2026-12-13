@@ -6,6 +6,8 @@ namespace App\Controllers\Admin\Concerns;
 
 use App\Controllers\Concerns\Translates;
 use App\Models\PostAdminQuery;
+use App\Services\Auth\AuthService;
+use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
@@ -35,15 +37,59 @@ trait AdminHelpers
         }
     }
 
+    /** Можно ли создать запись типа: право типа или право на создание своего. */
+    protected function canCreateType(string $type): bool
+    {
+        return Gate::allowsCurrent(PostTypes::capability($type)) || Gate::allowsCurrent('content.create');
+    }
+
+    /** Проверка права на создание записи типа. */
+    protected function authorizeCreate(string $type): void
+    {
+        if (!$this->canCreateType($type)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
+    }
+
+    /**
+     * Можно ли управлять конкретной записью.
+     *
+     * Чужая запись требует права типа (редактор, админ). Свою можно
+     * править с `content.create` — так работает автор без права на чужие.
+     *
+     * @param array<string, mixed> $post
+     */
+    protected function canManagePost(array $post): bool
+    {
+        $userId = (int) (new AuthService())->id();
+
+        return ContentAccess::canManage(
+            $post,
+            $userId,
+            Gate::allowsCurrent(PostTypes::capability((string) ($post['type'] ?? ''))),
+            Gate::allowsCurrent('content.create')
+        );
+    }
+
+    /** @param array<string, mixed> $post */
+    protected function authorizePost(array $post): void
+    {
+        if (!$this->canManagePost($post)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
+    }
+
     /** Право на управление записью по её id, включая записи в корзине. */
     protected function authorizeRecord(int $id): void
     {
-        $type = PostAdminQuery::typeOf($id);
-        if ($type === null) {
+        $row = PostAdminQuery::accessRow($id);
+        if ($row === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->authorizeType($type);
+        if (!$this->canManagePost($row)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
     }
 
     /** Проверка CSRF для POST-действий админки: при провале — флеш и редирект. */
