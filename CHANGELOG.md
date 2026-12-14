@@ -1,5 +1,23 @@
 # История изменений
 
+## v0.7.3 — 14 декабря 2026
+
+- Внутренний рефакторинг без изменения поведения и публичного API.
+- `PluginManager` (798 строк) разделён на `ManifestNormalizer` (разбор и проверка
+  `plugin.json`), `PluginLoader` (загрузка классов и автозагрузка) и `PluginLog`
+  (ошибки для админки и `storage/logs/plugins.log`). Константы и статические
+  методы остались на прежнем месте.
+- `ImageProcessor` (534 строки) разделён на `UploadGuard` (проверка `$_FILES`
+  и лимиты), `GdTransformer` (чтение, EXIF-поворот, ресайз, альфа-канал)
+  и `ImageFiles` (пути, варианты, `srcset`, удаление). Статические хелперы
+  делегируют в `ImageFiles`.
+- `WebmentionService` (600 строк) разделён на `WebmentionUrl`, `WebmentionFetcher`
+  (SSRF-защита, пиннинг IP, редиректы) и `WebmentionParser` (ссылки и microformats2).
+- `PostQuery` (523 строки): поиск вынесен в `PostSearch`, архив и карта сайта —
+  в `PostArchive`; условия публикации стали общими константами, чтобы SQL
+  не дублировался.
+- Тесты, phpstan и стиль: 571 тест, level 8, PSR-12 — без изменений в покрытии.
+
 ## v0.7.2 — 14 декабря 2026
 
 - CSRF-cookie на HTTPS получает префикс `__Host-` (`__Host-mts_csrf`): браузер

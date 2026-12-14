@@ -12,16 +12,16 @@ use App\Services\Pagination\Paginator;
  */
 final class PostQuery
 {
-    private const PUBLIC_SELECT = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER
+    public const PUBLIC_SELECT = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER
         . ' ' . PostSelect::JOINS_AUTHOR_COVER;
 
     /** Условие «запись опубликована» с алиасом p. */
-    private const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'
+    public const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL";
 
     /** То же без алиаса — для запросов без JOIN. */
-    private const PUBLIC_WHERE_PLAIN = "`type` = 'post' AND `status` = 'published'
+    public const PUBLIC_WHERE_PLAIN = "`type` = 'post' AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL";
 
@@ -95,7 +95,7 @@ final class PostQuery
      *
      * @param array<int, int|string> $params
      */
-    private static function countPage(string $where, array $params = []): int
+    public static function countPage(string $where, array $params = []): int
     {
         return (int) Db::run(
             "SELECT COUNT(*) FROM `posts` p WHERE " . $where,
@@ -314,110 +314,25 @@ final class PostQuery
     /**
      * Поиск записей вместе с общим числом совпадений — одним запросом.
      *
-     * Список и total берутся из одного результата (COUNT(*) OVER ()),
-     * поэтому не могут разойтись. Поддерживает и FULLTEXT, и LIKE-ветки.
-     *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
     public static function searchPage(string $query, int $limit, int $offset = 0): array
     {
-        $select = "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
-
-        // Поиск идёт только по типам, у которых он включён в реестре.
-        $types = [];
-        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
-            if (\App\Services\Content\PostTypes::inSearch($type)) {
-                $types[] = $type;
-            }
-        }
-        if ($types === []) {
-            return [[], 0];
-        }
-
-        $typePlaceholders = implode(', ', array_fill(0, count($types), '?'));
-
-        $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL";
-        $params = $types;
-
-        if (self::useFulltext($query)) {
-            $where .= " AND MATCH(p.`search_text`) AGAINST (?)";
-            $params[] = $query;
-        } else {
-            $like = '%' . self::escapeLike($query) . '%';
-            $where .= " AND (p.`title` LIKE ? ESCAPE '\\\\' OR p.`excerpt` LIKE ? ESCAPE '\\\\')";
-            $params[] = $like;
-            $params[] = $like;
-        }
-
-        $rows = Db::run(
-            $select . "
-             WHERE " . $where . "
-             ORDER BY p.`published_at` DESC
-             LIMIT ? OFFSET ?",
-            [...$params, $limit, $offset]
-        )->fetchAll();
-
-        [$posts, $total] = PageRows::split((array) $rows);
-
-        if ($posts === [] && $offset > 0) {
-            $total = self::countPage($where, $params);
-        }
-
-        return [$posts, $total];
-    }
-
-    /**
-     * Использовать ли FULLTEXT: ngram-парсер требует ≥2 символов.
-     * Короткие запросы (1 символ) обрабатываются экранированным LIKE.
-     */
-    private static function useFulltext(string $query): bool
-    {
-        return mb_strlen(trim($query)) >= 2;
-    }
-
-    /**
-     * Экранирует спецсимволы LIKE, чтобы «100%» искал дословно,
-     * а не как любую строку.
-     */
-    private static function escapeLike(string $value): string
-    {
-        return addcslashes($value, "\\%_");
+        return PostSearch::page($query, $limit, $offset);
     }
 
     /** Список годов и месяцев публикаций для архива.
      * @return array<int, array<string, mixed>> */
     public static function archiveMonths(): array
     {
-        $rows = Db::run(
-            "SELECT YEAR(published_at) AS `year`, MONTH(published_at) AS `month`, COUNT(*) AS `cnt`
-             FROM `posts`
-             WHERE " . self::PUBLIC_WHERE_PLAIN . "
-             GROUP BY YEAR(published_at), MONTH(published_at)
-             ORDER BY `year` DESC, `month` DESC"
-        )->fetchAll();
-
-        return (array) $rows;
+        return PostArchive::months();
     }
 
     /** Посты за конкретный месяц.
      * @return array<int, array<string, mixed>> */
     public static function byYearMonth(int $year, int $month): array
     {
-        $rows = Db::run(
-            self::PUBLIC_SELECT . "
-             WHERE " . self::PUBLIC_WHERE . "
-               AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC",
-            [$year, $month]
-        )->fetchAll();
-
-        return (array) $rows;
+        return PostArchive::byYearMonth($year, $month);
     }
 
     /**
@@ -476,48 +391,15 @@ final class PostQuery
      */
     public static function lastPublishedUpdate(): ?string
     {
-        $value = Db::run(
-            "SELECT MAX(COALESCE(`updated_at`, `published_at`))
-             FROM `posts` WHERE " . self::PUBLIC_WHERE_PLAIN
-        )->fetchColumn();
-
-        return is_string($value) && $value !== '' ? $value : null;
+        return PostArchive::lastUpdate();
     }
 
-    /** Записи для sitemap: адрес и дата изменения.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    /**
-     * Записи для карты сайта: только типы, у которых включён sitemap.
+    /** Записи для карты сайта: только типы, у которых включён sitemap.
      *
      * @return array<int, array<string, mixed>>
      */
     public static function sitemapEntries(): array
     {
-        $types = [];
-        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
-            if (\App\Services\Content\PostTypes::inSitemap($type)) {
-                $types[] = $type;
-            }
-        }
-
-        if ($types === []) {
-            return [];
-        }
-
-        $placeholders = implode(', ', array_fill(0, count($types), '?'));
-
-        $rows = Db::run(
-            "SELECT `type`, `slug`, `updated_at`, `published_at` FROM `posts`
-             WHERE `type` IN (" . $placeholders . ")
-               AND `status` = 'published'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `in_sitemap` = 1 AND `deleted_at` IS NULL
-             ORDER BY `published_at` DESC",
-            $types
-        )->fetchAll();
-
-        return (array) $rows;
+        return PostArchive::sitemapEntries();
     }
 }
