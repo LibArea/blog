@@ -1,0 +1,22 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="page-header">
+    <h1>{{ title|e('html') }}</h1>
+</header>
+
+{% if posts %}
+    <a class="back-link" href="/archive">← {{ __('nav.archive') }}</a>
+    {% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('archive.no_posts_month')} only %}
+{% elseif months %}
+    <div class="archive-months">
+        {% for m in months %}
+            <a class="archive-month" href="/archive/{{ m.year }}/{{ m.month }}">
+                {{ '%02d'|format(m.month) }}.{{ m.year }}{% if m.cnt %} <span class="count">{{ m.cnt }}</span>{% endif %}
+            </a>
+        {% endfor %}
+    </div>
+{% else %}
+    <p class="empty">{{ __('archive.no_posts') }}</p>
+{% endif %}
+{% endblock %}

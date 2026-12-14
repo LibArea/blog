@@ -6,9 +6,13 @@
 
 {% block content %}
 <a href="/categories" class="m-back">{{ __('category.all') }}</a>
-{% if category.logo_path %}<img class="m-category-logo m-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
-<h1 class="m-page-title">{{ title|e('html') }}</h1>
-{% if category.description %}<p class="m-lead">{{ category.description|e('html') }}</p>{% endif %}
+<header class="m-category-head">
+    {% if category.logo_path %}<img class="m-category-logo m-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
+    <div class="m-category-head-text">
+        <h1 class="m-page-title">{{ title|e('html') }}</h1>
+        {% if category.description %}<p class="m-lead">{{ category.description|e('html') }}</p>{% endif %}
+    </div>
+</header>
 
 {% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('category.empty')} %}
 

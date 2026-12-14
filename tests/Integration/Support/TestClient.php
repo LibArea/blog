@@ -78,6 +78,11 @@ final class TestClient
         throw new RuntimeException('Вход не удался: HTTP ' . $result['status']);
     }
 
+    /** Значение CSRF-cookie текущего клиента (его же заполняет JS в форме). */
+    public function csrfCookie(): string
+    {
+        return (string)($this->cookies['mts_csrf'] ?? '');
+    }
     public function csrf(string $html): string
     {
         preg_match('/name="csrf" value="([^"]+)"/', $html, $matches);

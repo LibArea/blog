@@ -1,0 +1,30 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="author-card">
+    {% if avatar_path %}
+        <img class="author-avatar" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" loading="lazy" decoding="async">
+    {% else %}
+        <span class="author-avatar author-avatar-fallback" aria-hidden="true">{{ author.username|slice(0, 1)|upper }}</span>
+    {% endif %}
+    <div>
+        <h1 class="author-name">{{ author.username|e('html') }}</h1>
+        {% if author.created_at %}
+            <p class="author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
+        {% endif %}
+        {% if author.role %}
+            <p class="author-meta">{{ role_label(author.role) }}</p>
+        {% endif %}
+        {% if author.about %}
+            <p class="author-about">{{ author.about|e('html') }}</p>
+        {% endif %}
+    </div>
+</header>
+
+{% if pager.total > 0 %}
+    {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.username} only %}
+{% else %}
+    <p class="empty">{{ __('author.no_posts') }}</p>
+{% endif %}
+{% endblock %}

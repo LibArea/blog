@@ -16,9 +16,10 @@ namespace App\Services\Security;
  * попал бы в общий кэш. Здесь токен живёт в cookie посетителя, поэтому HTML
  * можно отдавать из кэша.
  *
- * Если формы без JS (поле пустое), запрос всё равно принимается, когда
- * cookie валидна и Origin/Referer указывает на наш сайт: поддельная cookie
- * не пройдёт проверку подписи, а SameSite=Lax не отправит её с чужого сайта.
+ * Если формы без JS (поле пустое), запрос принимается только когда cookie
+ * валидна И Origin/Referer указывает на наш сайт: поддельная cookie не пройдёт
+ * проверку подписи, а SameSite=Lax не отправит её с чужого сайта. Если браузер
+ * не прислал ни Origin, ни Referer, источник не подтверждён — отказ.
  */
 final class Csrf
 {
@@ -128,9 +129,9 @@ final class Csrf
     /**
      * Совпадает ли источник запроса с нашим хостом.
      *
-     * Если браузер не прислал ни Origin, ни Referer, принимаем запрос:
-     * cookie уже пришла (SameSite=Lax не отправит её с чужого сайта),
-     * а подпись гарантирует, что её выдал сервер.
+     * Браузер присылает Origin на любой POST; если заголовка нет, источник не
+     * подтверждён — отказываем. Раньше в этом случае запрос принимался, полагаясь
+     * только на SameSite=Lax и подпись cookie, но для админки этого мало.
      */
     private static function sameOrigin(): bool
     {
@@ -147,7 +148,7 @@ final class Csrf
             return is_string($originHost) && strcasecmp($originHost, $host) === 0;
         }
 
-        return true;
+        return false;
     }
 
     private static function requestHost(): string

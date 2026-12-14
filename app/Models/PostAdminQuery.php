@@ -19,12 +19,9 @@ final class PostAdminQuery
     public static function findById(int $id): ?array
     {
         $row = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ' ' . PostSelect::JOINS_AUTHOR_COVER . '
              WHERE p.`id` = ? AND p.`deleted_at` IS NULL
-             LIMIT 1",
+             LIMIT 1',
             [$id]
         )->fetch();
 
@@ -44,10 +41,8 @@ final class PostAdminQuery
     public static function findForEdit(int $id): ?array
     {
         $row = Db::run(
-            "SELECT p.*, m.`path` AS cover_path
-             FROM `posts` p
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE p.`id` = ? AND p.`deleted_at` IS NULL LIMIT 1",
+            'SELECT ' . PostSelect::COLUMNS_COVER . ' ' . PostSelect::JOINS_COVER . '
+             WHERE p.`id` = ? AND p.`deleted_at` IS NULL LIMIT 1',
             [$id]
         )->fetch();
 
@@ -114,14 +109,12 @@ final class PostAdminQuery
         [$where, $params] = self::adminWhere($type, $query, $status, $authorId);
 
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             $where
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ',
+                    COUNT(*) OVER () AS `total` '
+            . PostSelect::JOINS_AUTHOR_COVER
+            . ' ' . $where . '
              ORDER BY p.`created_at` DESC, p.`id` DESC
-             LIMIT ? OFFSET ?",
+             LIMIT ? OFFSET ?',
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
@@ -220,13 +213,12 @@ final class PostAdminQuery
             $params[] = $authorId;
         }
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             $where
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR . ',
+                    COUNT(*) OVER () AS `total` '
+            . PostSelect::JOINS_AUTHOR
+            . ' ' . $where . '
              ORDER BY p.`deleted_at` DESC
-             LIMIT ? OFFSET ?",
+             LIMIT ? OFFSET ?',
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 

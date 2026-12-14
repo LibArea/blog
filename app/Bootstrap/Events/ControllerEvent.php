@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Events;
 
+use App\Services\Hooks\Hooks;
+
 use App\Services\Analytics\Analytics;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
+use App\Services\Security\Csp;
 use App\Services\Security\Csrf;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
@@ -36,7 +39,7 @@ final class ControllerEvent extends Event
         $this->container->plugins()->boot();
 
         // Аналитика выводится в стандартную точку head.end, которую вызывают темы.
-        $this->container->hooks()->addAction('head.end', static function (): void {
+        $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
             echo Analytics::head();
         });
 
@@ -214,17 +217,18 @@ final class ControllerEvent extends Event
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
         $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
-        $cspScriptSrc = $debugOn ? "'self' 'unsafe-inline'" : "'self'";
+
+        $cspScript = [];
+        $cspFrame = [];
+        $cspConnect = [];
 
         // Домены капчи разрешаем, только если она настроена и включена.
-        $frameSrc = "'self'";
-        $connectSrc = "'self'";
         try {
             $captchaSources = \App\Services\Security\Captcha::cspSources();
             if ($captchaSources !== []) {
-                $cspScriptSrc .= ' ' . implode(' ', $captchaSources['script']);
-                $frameSrc .= ' ' . implode(' ', $captchaSources['frame']);
-                $connectSrc .= ' ' . implode(' ', $captchaSources['connect']);
+                $cspScript = array_merge($cspScript, $captchaSources['script']);
+                $cspFrame = array_merge($cspFrame, $captchaSources['frame']);
+                $cspConnect = array_merge($cspConnect, $captchaSources['connect']);
             }
         } catch (\Throwable) {
             // Настройки недоступны — оставляем строгий CSP.
@@ -233,12 +237,8 @@ final class ControllerEvent extends Event
         // Счётчики аналитики добавляют свои домены только когда включены.
         try {
             $analyticsSources = Analytics::cspSources();
-            if ($analyticsSources['script'] !== []) {
-                $cspScriptSrc .= ' ' . implode(' ', $analyticsSources['script']);
-            }
-            if ($analyticsSources['connect'] !== []) {
-                $connectSrc .= ' ' . implode(' ', $analyticsSources['connect']);
-            }
+            $cspScript = array_merge($cspScript, $analyticsSources['script']);
+            $cspConnect = array_merge($cspConnect, $analyticsSources['connect']);
         } catch (\Throwable) {
             // Без аналитики CSP остаётся строгим.
         }
@@ -246,16 +246,8 @@ final class ControllerEvent extends Event
         // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()
         // завершает запрос через exit, и отложенные заголовки Response до клиента
         // не доходят — CSP оставался бы статическим из public/index.php, без доменов капчи.
-        header(
-            'Content-Security-Policy: '
-            . "default-src 'self'; "
-            . "img-src 'self' data: https:; "
-            . "style-src 'self' 'unsafe-inline'; "
-            . "script-src $cspScriptSrc; "
-            . "frame-src $frameSrc; "
-            . "connect-src $connectSrc; "
-            . "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-        );
+        // Сама политика — в едином App\Services\Security\Csp.
+        header('Content-Security-Policy: ' . Csp::policy($debugOn, $cspScript, $cspFrame, $cspConnect));
 
         if ($secure) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');

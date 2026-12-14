@@ -30,16 +30,10 @@ if (PHP_SAPI !== 'cli') {
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     // CSP: в production — строгий (script-src 'self'); в debug режиме разрешаем
     // inline-скрипты, т.к. debug-панель фреймворка их подключает.
+    // Политика строится в едином месте — App\Services\Security\Csp.
+    require_once HLEB_GLOBAL_DIR . '/app/Services/Security/Csp.php';
     $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
-    $cspScriptSrc = $debugOn ? "'self' 'unsafe-inline'" : "'self'";
-    header(
-        "Content-Security-Policy: "
-        . "default-src 'self'; "
-        . "img-src 'self' data: https:; "
-        . "style-src 'self' 'unsafe-inline'; "
-        . "script-src $cspScriptSrc; "
-        . "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-    );
+    header('Content-Security-Policy: ' . \App\Services\Security\Csp::policy($debugOn));
 
     $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;

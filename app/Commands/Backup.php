@@ -8,25 +8,27 @@ use App\Services\Backup\BackupService;
 use Hleb\Base\Task;
 
 /**
- * Резервная копия сайта одной командой.
+ * Р РµР·РµСЂРІРЅР°СЏ РєРѕРїРёСЏ СЃР°Р№С‚Р° РѕРґРЅРѕР№ РєРѕРјР°РЅРґРѕР№.
  *
- * В архив попадают: дамп базы (средствами PDO, без mysqldump), .env,
- * признак установки и все загруженные файлы. Архив кладётся в storage/backups,
- * старые копии сверх лимита удаляются.
+ * Р’ Р°СЂС…РёРІ РїРѕРїР°РґР°СЋС‚: РґР°РјРї Р±Р°Р·С‹ (СЃСЂРµРґСЃС‚РІР°РјРё PDO, Р±РµР· mysqldump), .env,
+ * РїСЂРёР·РЅР°Рє СѓСЃС‚Р°РЅРѕРІРєРё Рё РІСЃРµ Р·Р°РіСЂСѓР¶РµРЅРЅС‹Рµ С„Р°Р№Р»С‹. РђСЂС…РёРІ РєР»Р°РґС‘С‚СЃСЏ РІ storage/backups,
+ * СЃС‚Р°СЂС‹Рµ РєРѕРїРёРё СЃРІРµСЂС… Р»РёРјРёС‚Р° СѓРґР°Р»СЏСЋС‚СЃСЏ.
  *
- *   php console backup [keep]
+ *   php console backup [keep] [with-env]
  *
- * Восстановление:
+ * with-env=1 включает .env и installed.lock (только для переноса на другой сервер).
+ *
+ * Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ:
  *   php console restore backup-...tar.gz
  */
 class Backup extends Task
 {
     /** php console backup [keep] **/
 
-    protected function run(int $keep = 7): int
+    protected function run(int $keep = 7, int $withEnv = 0): int
     {
         $service = new BackupService(dirname(__DIR__, 2));
-        $result = $service->create($keep);
+        $result = $service->create($keep, $withEnv !== 0);
 
         if (!$result['ok']) {
             echo $result['error'] . PHP_EOL;
@@ -34,13 +36,13 @@ class Backup extends Task
             return self::ERROR_CODE;
         }
 
-        echo 'Готово: ' . $result['path'] . PHP_EOL;
-        echo 'Размер: ' . BackupService::humanSize((int) $result['size']) . PHP_EOL;
-        echo 'Таблиц: ' . $result['tables'] . ', строк: ' . $result['rows'] . ', файлов: ' . $result['files'] . PHP_EOL;
+        echo 'Р“РѕС‚РѕРІРѕ: ' . $result['path'] . PHP_EOL;
+        echo 'Р Р°Р·РјРµСЂ: ' . BackupService::humanSize((int) $result['size']) . PHP_EOL;
+        echo 'РўР°Р±Р»РёС†: ' . $result['tables'] . ', СЃС‚СЂРѕРє: ' . $result['rows'] . ', С„Р°Р№Р»РѕРІ: ' . $result['files'] . PHP_EOL;
         if ((int) $result['removed'] > 0) {
-            echo 'Удалено старых копий: ' . $result['removed'] . PHP_EOL;
+            echo 'РЈРґР°Р»РµРЅРѕ СЃС‚Р°СЂС‹С… РєРѕРїРёР№: ' . $result['removed'] . PHP_EOL;
         }
-        echo 'Восстановление: php console restore ' . basename($result['path']) . PHP_EOL;
+        echo 'Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ: php console restore ' . basename($result['path']) . PHP_EOL;
 
         return self::SUCCESS_CODE;
     }

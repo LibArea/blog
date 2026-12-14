@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Db;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
-use App\Models\UserQuery;
+use App\Services\Admin\PostFormService;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
-use App\Services\Content\EditorJsSanitizer;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
@@ -33,24 +35,29 @@ final class TypeRecordsController extends Controller
 
     private const LIMIT = 50;
 
+    /** Разбор форм записи: общая валидация с типами постов и страниц. */
+    private function forms(): PostFormService
+    {
+        return new PostFormService(
+            $this->request(),
+            fn (string $key, array $params = []): string => $this->t($key, $params)
+        );
+    }
+
     public function index(string $type): string
     {
         $config = $this->type($type);
         $this->authorizeTypeAccess($type);
 
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * self::LIMIT;
-        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
-        $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
-        $status = in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true) ? $status : 'all';
-
-        $managesAll = Gate::allowsCurrent(PostTypes::capability($type));
-        $authorId = $managesAll ? null : (int) (new AuthService())->id();
+        $params = $this->adminListParams($type, self::LIMIT);
+        $query = $params['query'];
+        $status = $params['status'];
+        $authorId = $params['authorId'];
 
         if ($status === 'deleted') {
-            [$posts, $total] = PostAdminQuery::trashedPage(self::LIMIT, $offset, $authorId, $type);
+            [$posts, $total] = PostAdminQuery::trashedPage(self::LIMIT, $params['offset'], $authorId, $type);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage($type, $query, $status, self::LIMIT, $offset, $authorId);
+            [$posts, $total] = PostAdminQuery::adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId);
         }
 
         return $this->adminRender('admin/type/index', [
@@ -63,7 +70,7 @@ final class TypeRecordsController extends Controller
             'status' => $status,
             'counts' => PostAdminQuery::adminCounts($type, $authorId),
             'total' => $total,
-            'page' => $page,
+            'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, self::LIMIT),
             'csrf' => Csrf::token(),
         ]);
@@ -82,9 +89,7 @@ final class TypeRecordsController extends Controller
             'post' => null,
             'fieldDefs' => PostTypes::fields($type),
             'fieldValues' => [],
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => [],
-            'csrf' => Csrf::token(),
+            ...$this->contentFormContext(),
         ]);
     }
 
@@ -92,14 +97,18 @@ final class TypeRecordsController extends Controller
     {
         $config = $this->type($type);
         $this->authorizeCreate($type);
-        $data = $this->validate($type, null);
+        $data = $this->forms()->validateTypedData($type);
 
         $userId = (int) (new AuthService())->id();
-        $id = Post::createPost($data + ['author_id' => $userId]);
-        TypeFields::save($type, $id, $_POST);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), $userId);
+        $id = Db::transaction(function () use ($type, $data, $userId): int {
+            $id = Post::createPost($data + ['author_id' => $userId]);
+            TypeFields::save($type, $id, $_POST);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), $userId);
 
-        $this->container->hooks()->doAction('post.saved', $id, $data, true);
+            return $id;
+        });
+
+        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
         Session::setFlash('admin', $this->t('admin.type_created'));
         Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
     }
@@ -118,9 +127,7 @@ final class TypeRecordsController extends Controller
             'post' => $post,
             'fieldDefs' => PostTypes::fields($type),
             'fieldValues' => TypeFields::values($type, $id),
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
-            'csrf' => Csrf::token(),
+            ...$this->contentFormContext($id),
         ]);
     }
 
@@ -129,20 +136,22 @@ final class TypeRecordsController extends Controller
         $this->type($type);
         $post = $this->find($type, $id);
         $this->authorizePost($post);
-        $data = $this->validate($type, $id);
+        $data = $this->forms()->validateTypedData($type, $id);
 
-        Post::updatePost($id, $data + [
-            'cover_id' => $post['cover_id'] ?? null,
-            'seo_title' => $post['seo_title'] ?? null,
-            'seo_description' => $post['seo_description'] ?? null,
-            'in_sitemap' => (int) ($post['in_sitemap'] ?? 0),
-            'is_pinned' => (int) ($post['is_pinned'] ?? 0),
-            'comments_closed' => (int) ($post['comments_closed'] ?? 0),
-        ]);
-        TypeFields::save($type, $id, $_POST);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+        Db::transaction(function () use ($type, $id, $data, $post): void {
+            Post::updatePost($id, $data + [
+                'cover_id' => $post['cover_id'] ?? null,
+                'seo_title' => $post['seo_title'] ?? null,
+                'seo_description' => $post['seo_description'] ?? null,
+                'in_sitemap' => (int) ($post['in_sitemap'] ?? 0),
+                'is_pinned' => (int) ($post['is_pinned'] ?? 0),
+                'comments_closed' => (int) ($post['comments_closed'] ?? 0),
+            ]);
+            TypeFields::save($type, $id, $_POST);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+        });
 
-        $this->container->hooks()->doAction('post.saved', $id, $data, false);
+        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
         Session::setFlash('admin', $this->t('admin.type_saved'));
         Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
     }
@@ -168,52 +177,6 @@ final class TypeRecordsController extends Controller
         Post::restore($id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
         Redirect::to('/admin/type/' . $type . '?status=deleted');
-    }
-
-    /** @return array<string, mixed> */
-    private function validate(string $type, ?int $id): array
-    {
-        $back = $id === null
-            ? '/admin/type/' . $type . '/create'
-            : '/admin/type/' . $type . '/' . $id . '/edit';
-
-        $this->checkCsrf($back);
-
-        $title = trim((string) $this->request()->post('title')->asString());
-        if ($title === '') {
-            Session::setFlash('admin_error', $this->t('admin.title_required'));
-            Redirect::to($back);
-        }
-
-        $slugInput = trim((string) $this->request()->post('slug')->asString());
-        $status = trim((string) $this->request()->post('status')->asString());
-        $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
-
-        $publishedAt = null;
-        if ($status === 'published') {
-            $input = trim((string) $this->request()->post('published_at')->asString());
-            $timestamp = $input === '' ? time() : strtotime($input);
-            $publishedAt = date('Y-m-d H:i:s', $timestamp === false ? time() : $timestamp);
-        }
-
-        $raw = $this->request()->post('content_json')->value();
-        $contentJson = null;
-        if (is_string($raw) && trim($raw) !== '') {
-            $decoded = json_decode($raw, true);
-            if (is_array($decoded) && isset($decoded['blocks']) && is_array($decoded['blocks'])) {
-                $contentJson = (new EditorJsSanitizer())->sanitize($raw);
-            }
-        }
-
-        return [
-            'type' => $type,
-            'status' => $status,
-            'title' => $title,
-            'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
-            'excerpt' => trim((string) $this->request()->post('excerpt')->asString()) ?: null,
-            'content_json' => $contentJson,
-            'published_at' => $publishedAt,
-        ];
     }
 
     /** @return array<string, mixed> */

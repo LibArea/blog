@@ -145,7 +145,8 @@ app/
   Models/        Post (+ PostQuery, PostAdminQuery, PostContent), User (+ UserQuery), Settings, Taxonomy, Comment, Media, MenuItem
   Services/      Themes/*, Auth/*, Hooks/HookManager, Plugins/*, EditorJsRenderer, Images/*, Installer
   Bootstrap/     container, events (security, plugin loading), .env loader
-themes/default/  the only theme: public site, auth, errors, admin panel
+themes/{slug}/   themes: public templates, theme.json, preview, assets/
+themes/default/  base theme: auth, errors, admin panel (fallback)
 plugins/         plugins (example: footer-note)
 public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php (DB credentials — in .env)
@@ -501,13 +502,15 @@ visibility, and ordering with the up/down arrows.
 
 ### Theme
 
-There is a single theme, `themes/default`: single-column text layout, large typography,
-no cards or shadows. Text width is 620/720/820 px depending on the setting, serif headings
-by default, careful styling for quotes, code, tables and images, threaded comments, a table
-of contents for long posts, a reading progress bar and dark mode support.
+Themes live in `themes/`: `default` (classic text layout, large typography, no cards),
+`journal` (dense two-column “newspaper” with a sidebar and table of contents),
+`habra` (two-column post layout with a sidebar), `notebook` (single-column diary with
+dark mode) and `minimal` (plain feed in the spirit of shipachev.com: posts by year, date
+on the left). Public pages use the active theme; admin, auth and error templates always
+come from `themes/default`.
 
-To build your own theme, copy `themes/default` to `themes/name` and change `theme.json`
-and the styles. Templates missing from your theme (admin, auth, errors) are inherited
+To build your own theme, copy any theme to `themes/name` and change `theme.json` and the
+styles. Templates missing from your theme (admin, auth, errors) are inherited
 from `themes/default`.
 
 ### Service pages are not themeable

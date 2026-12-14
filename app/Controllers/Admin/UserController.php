@@ -14,19 +14,20 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
 use App\Services\Pagination\Paginator;
+use Hleb\Http404NotFoundException;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
 /**
- * Админка: пользователи — роли, блокировки, удаление.
+ * РђРґРјРёРЅРєР°: РїРѕР»СЊР·РѕРІР°С‚РµР»Рё вЂ” СЂРѕР»Рё, Р±Р»РѕРєРёСЂРѕРІРєРё, СѓРґР°Р»РµРЅРёРµ.
  */
 final class UserController extends Controller
 {
     use AdminHelpers;
 
     /**
-     * Пользователи: список, роли, баны.
+     * РџРѕР»СЊР·РѕРІР°С‚РµР»Рё: СЃРїРёСЃРѕРє, СЂРѕР»Рё, Р±Р°РЅС‹.
      */
     public function users(): string
     {
@@ -66,7 +67,7 @@ final class UserController extends Controller
             'me' => (int) (new AuthService())->id(),
             'roleCaps' => $roleCaps,
             'managedCaps' => self::MANAGED_CAPS,
-            'roleOptions' => RoleRegistry::all(),
+            'roleOptions' => $this->roleOptionsFor((int) (new AuthService())->id()),
             'customRoles' => $customRoles,
             'customRoleUsers' => $customRoleUsers,
             'knownCaps' => Gate::known(),
@@ -81,10 +82,10 @@ final class UserController extends Controller
 
 
 
-    /** Права ролей, которыми можно управлять из админки. */
+    /** РџСЂР°РІР° СЂРѕР»РµР№, РєРѕС‚РѕСЂС‹РјРё РјРѕР¶РЅРѕ СѓРїСЂР°РІР»СЏС‚СЊ РёР· Р°РґРјРёРЅРєРё. */
     private const MANAGED_CAPS = ['content.create', 'content.edit'];
 
-    /** Сохранить переключатели прав ролей. */
+    /** РЎРѕС…СЂР°РЅРёС‚СЊ РїРµСЂРµРєР»СЋС‡Р°С‚РµР»Рё РїСЂР°РІ СЂРѕР»РµР№. */
     public function saveRoleCaps(): void
     {
         if (!$this->validCsrf('/admin/users')) {
@@ -107,7 +108,7 @@ final class UserController extends Controller
         Redirect::to('/admin/users#role-caps');
     }
 
-    /** Создать или обновить пользовательскую роль. */
+    /** РЎРѕР·РґР°С‚СЊ РёР»Рё РѕР±РЅРѕРІРёС‚СЊ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєСѓСЋ СЂРѕР»СЊ. */
     public function saveCustomRole(): void
     {
         if (!$this->validCsrf('/admin/users#custom-roles')) {
@@ -129,7 +130,7 @@ final class UserController extends Controller
         Redirect::to('/admin/users#custom-roles');
     }
 
-    /** Удалить пользовательскую роль без назначенных пользователей. */
+    /** РЈРґР°Р»РёС‚СЊ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєСѓСЋ СЂРѕР»СЊ Р±РµР· РЅР°Р·РЅР°С‡РµРЅРЅС‹С… РїРѕР»СЊР·РѕРІР°С‚РµР»РµР№. */
     public function deleteCustomRole(): void
     {
         if (!$this->validCsrf('/admin/users#custom-roles')) {
@@ -148,7 +149,103 @@ final class UserController extends Controller
 
         Redirect::to('/admin/users#custom-roles');
     }
-    /** Сменить роль пользователя. */
+    /** Р¤РѕСЂРјР° СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёСЏ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ: РёРјСЏ, email, СЂРѕР»СЊ, В«Рћ СЃРµР±РµВ». */
+    public function userEdit(int $id): string
+    {
+        $user = UserQuery::findById($id);
+        if ($user === null) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        return $this->adminRender('admin/users/edit', [
+            'title' => $this->t('admin.user_edit_title'),
+            'active' => 'users',
+            'user' => $user,
+            'roleOptions' => $this->roleOptionsFor((int) (new AuthService())->id()),
+            'about' => User::about($user),
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** РЎРѕС…СЂР°РЅРёС‚СЊ РёР·РјРµРЅРµРЅРёСЏ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ РёР· Р°РґРјРёРЅРєРё. */
+    public function userUpdate(int $id): void
+    {
+        if (!$this->validCsrf('/admin/users/'.$id.'/edit')) {
+            return;
+        }
+
+        $user = UserQuery::findById($id);
+        if ($user === null) {
+            Session::setFlash('admin_error', $this->t('admin.user_not_found'));
+            Redirect::to('/admin/users');
+            return;
+        }
+
+        $username = mb_substr(trim((string) $this->request()->post('username')->asString()), 0, 100);
+        $email = mb_strtolower(trim((string) $this->request()->post('email')->asString()));
+        $role = trim((string) $this->request()->post('role')->asString());
+        $about = mb_substr(trim((string) $this->request()->post('about')->asString()), 0, 1000);
+
+        $back = '/admin/users/'.$id.'/edit';
+
+        if (mb_strlen($username) < 2) {
+            Session::setFlash('admin_error', $this->t('admin.invalid_username'));
+            Redirect::to($back);
+            return;
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Session::setFlash('admin_error', $this->t('admin.invalid_email'));
+            Redirect::to($back);
+            return;
+        }
+        if (UserQuery::emailExists($email, $id)) {
+            Session::setFlash('admin_error', $this->t('auth.email_exists'));
+            Redirect::to($back);
+            return;
+        }
+        $otherWithUsername = UserQuery::findByUsername($username);
+        if ($otherWithUsername !== null && (int) $otherWithUsername['id'] !== $id) {
+            Session::setFlash('admin_error', $this->t('admin.username_taken'));
+            Redirect::to($back);
+            return;
+        }
+        if (!RoleRegistry::exists($role)) {
+            Session::setFlash('admin_error', $this->t('admin.unknown_role'));
+            Redirect::to($back);
+            return;
+        }
+
+        $me = (int) (new AuthService())->id();
+        $currentRole = User::role($user);
+
+        if (!RoleRegistry::canAssignRole($this->actorRole($me), $currentRole, $role)) {
+            Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
+            Redirect::to($back);
+            return;
+        }
+
+        if (User::role($user) === 'admin' && $role !== 'admin' && UserQuery::countAdmins() <= 1) {
+            Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
+            Redirect::to($back);
+            return;
+        }
+        if ($id === $me && $role !== $currentRole) {
+            Session::setFlash('admin_error', $this->t('admin.user_role_self'));
+            Redirect::to($back);
+            return;
+        }
+
+        User::updateProfile($id, $username, $email);
+        if ($role !== $currentRole) {
+            User::setRole($id, $role);
+        }
+        User::setAbout($id, $about);
+
+        Audit::log('user.update', 'user', $id, ['email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0]);
+        Session::setFlash('admin', $this->t('admin.user_updated'));
+        Redirect::to('/admin/users');
+    }
+    /** РЎРјРµРЅРёС‚СЊ СЂРѕР»СЊ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ. */
     public function userRole(int $id): void
     {
         if (!$this->validCsrf('/admin/users')) {
@@ -165,6 +262,8 @@ final class UserController extends Controller
             Session::setFlash('admin_error', $this->t('admin.user_role_self'));
         } elseif (!in_array($role, User::ROLES, true)) {
             Session::setFlash('admin_error', $this->t('admin.unknown_role'));
+        } elseif (!RoleRegistry::canAssignRole($this->actorRole($me), User::role($user), $role)) {
+            Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
         } elseif (User::role($user) === 'admin' && $role !== 'admin' && UserQuery::countAdmins() <= 1) {
             Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
         } elseif (User::setRole($id, $role)) {
@@ -181,7 +280,7 @@ final class UserController extends Controller
 
 
 
-    /** Забанить пользователя (срок в днях, 0 — бессрочно). */
+    /** Р—Р°Р±Р°РЅРёС‚СЊ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ (СЃСЂРѕРє РІ РґРЅСЏС…, 0 вЂ” Р±РµСЃСЃСЂРѕС‡РЅРѕ). */
     public function userBan(int $id): void
     {
         if (!$this->validCsrf('/admin/users')) {
@@ -221,7 +320,7 @@ final class UserController extends Controller
 
 
 
-    /** Снять бан. */
+    /** РЎРЅСЏС‚СЊ Р±Р°РЅ. */
     public function userUnban(int $id): void
     {
         if (!$this->validCsrf('/admin/users')) {
@@ -241,7 +340,7 @@ final class UserController extends Controller
 
 
 
-    /** Удалить (скрыть) пользователя. */
+    /** РЈРґР°Р»РёС‚СЊ (СЃРєСЂС‹С‚СЊ) РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ. */
     public function userDelete(int $id): void
     {
         if (!$this->validCsrf('/admin/users')) {
@@ -264,5 +363,30 @@ final class UserController extends Controller
         }
 
         Redirect::to('/admin/users');
+    }
+
+    /** Роль текущего администратора (для проверки права менять роли). */
+    private function actorRole(int $actorId): string
+    {
+        $actor = UserQuery::findById($actorId);
+
+        return $actor !== null ? User::role($actor) : '';
+    }
+
+    /**
+     * Доступные роли для форм. Роль `admin` показывается только администратору:
+     * остальным она недоступна и на сервере (см. RoleRegistry::canAssignRole).
+     *
+     * @return array<string, string>
+     */
+    private function roleOptionsFor(int $actorId): array
+    {
+        $options = RoleRegistry::all();
+
+        if ($this->actorRole($actorId) !== 'admin') {
+            unset($options['admin']);
+        }
+
+        return $options;
     }
 }

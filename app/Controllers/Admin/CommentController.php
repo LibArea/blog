@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Comment;
 use App\Models\Settings;
@@ -114,7 +116,7 @@ final class CommentController extends Controller
                 (new \App\Services\Notifications\Notify())->commentApproved($id);
             }
 
-            $this->container->hooks()->doAction('comment.status_changed', $id, $status);
+            $this->container->hooks()->doAction(Hooks::COMMENT_STATUS_CHANGED, $id, $status);
 
             Session::setFlash('admin', $this->t('admin.comment_status_updated'));
         }
@@ -183,7 +185,7 @@ final class CommentController extends Controller
         if ($id > 0) {
             Comment::delete($id);
             Audit::log('comment.delete', 'comment', $id);
-            $this->container->hooks()->doAction('comment.deleted', $id, 'admin');
+            $this->container->hooks()->doAction(Hooks::COMMENT_DELETED, $id, 'admin');
             Session::setFlash('admin', $this->t('admin.comment_deleted'));
         }
 

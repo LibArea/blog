@@ -52,4 +52,29 @@ final class UrlTest extends TestCase
 
         $this->assertSame(self::BASE . '/tag/x?page=4', Url::canonical());
     }
+
+    public function testAbsoluteFromAppUsesAppUrlIgnoringHost(): void
+    {
+        putenv('APP_URL=https://whitelabel.example');
+        $_SERVER['HTTP_HOST'] = 'evil.example';
+        $_SERVER['HTTPS'] = 'on';
+        $_SERVER['SERVER_PORT'] = 443;
+
+        // Письмо должно указывать на APP_URL, а не на Host из запроса.
+        $this->assertSame(
+            'https://whitelabel.example/reset/abc123',
+            Url::absoluteFromApp('/reset/abc123')
+        );
+
+        putenv('APP_URL=' . self::BASE);
+        unset($_SERVER['HTTP_HOST'], $_SERVER['HTTPS'], $_SERVER['SERVER_PORT']);
+    }
+
+    public function testAbsoluteFromAppPassesAbsoluteUrlsThrough(): void
+    {
+        $this->assertSame(
+            'https://other.example/path',
+            Url::absoluteFromApp('https://other.example/path')
+        );
+    }
 }

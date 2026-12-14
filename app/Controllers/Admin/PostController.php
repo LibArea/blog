@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Db;
 use App\Models\Media;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
-use App\Models\UserQuery;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
-use App\Services\Content\PostTypes;
 use App\Services\Export\PostMarkdown;
 use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
-use App\Services\Security\Gate;
 use App\Services\Pagination\Paginator;
 use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
@@ -50,21 +50,17 @@ final class PostController extends Controller
     public function index(): string
     {
         $limit = 50;
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $offset = ($page - 1) * $limit;
+        $params = $this->adminListParams('post', $limit);
+        $query = $params['query'];
+        $status = $params['status'];
+        $authorId = $params['authorId'];
 
-        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
-        $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
-        $status = in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true) ? $status : 'all';
-
-// «Удалённые» — та же страница, но из мягко удалённых записей.
+        // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
-        $managesAll = Gate::allowsCurrent(PostTypes::capability('post'));
-        $authorId = $managesAll ? null : (new AuthService())->id();
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $offset, $authorId, 'post');
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post');
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $offset, $authorId);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId);
         }
 
         return $this->adminRender('admin/posts/index', [
@@ -75,7 +71,7 @@ final class PostController extends Controller
             'status' => $status,
             'counts' => PostAdminQuery::adminCounts('post', $authorId),
             'total' => $total,
-            'page' => $page,
+            'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),
             'hasMore' => count($posts) === $limit,
             'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId),
@@ -94,12 +90,10 @@ final class PostController extends Controller
             'title' => $this->t('admin.post_new_title'),
             'active' => 'posts',
             'post' => null,
-            'csrf' => Csrf::token(),
             'categories' => Taxonomy::all(Taxonomy::CATEGORY),
             'mediaList' => Media::all(200),
             'currentCover' => 0,
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => [],
+            ...$this->contentFormContext(),
         ]);
     }
 
@@ -113,12 +107,15 @@ final class PostController extends Controller
         $data = $this->forms()->validatePostData();
 
         $authorId = (new AuthService())->id();
-        $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
+        $id = Db::transaction(function () use ($data, $authorId): int {
+            $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
+            $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) $authorId);
 
-        $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) $authorId);
+            return $id;
+        });
 
-        $this->container->hooks()->doAction('post.saved', $id, $data, false);
+        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
 
         if (($data['status'] ?? '') === 'published') {
             (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
@@ -158,7 +155,6 @@ final class PostController extends Controller
             'title' => $this->t('admin.post_edit_title'),
             'active' => 'posts',
             'post' => $post,
-            'csrf' => Csrf::token(),
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
@@ -167,8 +163,7 @@ final class PostController extends Controller
             'revisions' => PostRevision::forPost($id, 10),
             'autosave' => PostAutosave::get($id),
             'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
+            ...$this->contentFormContext($id),
         ]);
     }
 
@@ -192,9 +187,11 @@ final class PostController extends Controller
             $data['content_json'] = $post['content_json'];
         }
 
-        Post::updatePost($id, $data);
-        $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+        Db::transaction(function () use ($id, $data, $post): void {
+            Post::updatePost($id, $data);
+            $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+        });
 
         // История версий: снимок сохранённого состояния + очистка автосохранения.
         $saved = PostAdminQuery::findForEdit($id);
@@ -203,7 +200,7 @@ final class PostController extends Controller
         }
         PostAutosave::clear($id);
 
-        $this->container->hooks()->doAction('post.saved', $id, $data, true);
+        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
 
         if (($data['status'] ?? '') === 'published') {
             (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
@@ -321,7 +318,7 @@ final class PostController extends Controller
         Post::softDelete($id);
 
         Audit::log('post.delete', 'post', $id);
-        $this->container->hooks()->doAction('post.deleted', $id);
+        $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
         Session::setFlash('admin', $this->t('admin.post_moved_trash'));
         Redirect::to('/admin');
     }

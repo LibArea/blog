@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Account;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Media;
@@ -48,6 +50,7 @@ final class ProfileController extends Controller
             'totp_recommended' => $auth->totpRecommended($user),
             'notify_activity' => User::notifyActivity($user),
             'show_author_page' => User::showAuthorPage($user),
+            'about' => User::about($user),
         ]);
     }
 
@@ -103,7 +106,7 @@ final class ProfileController extends Controller
             }
         }
 
-        $pluginErrors = $this->container->hooks()->applyFilters('auth.profile.errors', [], $this->request(), $user);
+        $pluginErrors = $this->container->hooks()->applyFilters(Hooks::FILTER_AUTH_PROFILE_ERRORS, [], $this->request(), $user);
         if (is_array($pluginErrors) && $pluginErrors !== []) {
             $this->backWithError('account_error', implode(' ', array_map('strval', $pluginErrors)), '/account');
         }
@@ -111,6 +114,7 @@ final class ProfileController extends Controller
         User::updateProfile((int) $user['id'], $form->username(), $form->email());
         User::setNotifyReplies((int) $user['id'], $form->notifyReplies());
         User::setNotifyActivity((int) $user['id'], $form->notifyActivity());
+        User::setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
 
         if ($emailChanged) {
             User::resetEmailVerification((int) $user['id']);
@@ -119,7 +123,7 @@ final class ProfileController extends Controller
             $mailer->sendVerification((int) $user['id'], $form->email(), $form->username(), $verifyToken);
             $mailer->sendEmailChanged($oldEmail, $form->username(), $form->email());
         }
-        $this->container->hooks()->doAction('auth.profile.saved', $user, $this->request());
+        $this->container->hooks()->doAction(Hooks::AUTH_PROFILE_SAVED, $user, $this->request());
 
         Audit::log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
 
@@ -194,7 +198,7 @@ final class ProfileController extends Controller
         if ($previousAvatar > 0 && $previousAvatar !== $mediaId) {
             $this->deleteAvatarMedia($previousAvatar);
         }
-        $this->container->hooks()->doAction('media.uploaded', $mediaId, $image);
+        $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $mediaId, $image);
         Audit::log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
         Session::setFlash('account_success', $this->t('auth.avatar_saved'));
         Redirect::to('/account');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Auth;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Settings;
@@ -86,7 +88,7 @@ final class RegisterController extends Controller
             $this->backWithError('email', $this->t('auth.email_exists'), '/register');
         }
 
-        $pluginErrors = $this->container->hooks()->applyFilters('auth.register.errors', [], $this->request());
+        $pluginErrors = $this->container->hooks()->applyFilters(Hooks::FILTER_AUTH_REGISTER_ERRORS, [], $this->request());
         if (is_array($pluginErrors) && $pluginErrors !== []) {
             $this->backWithError('form', implode(' ', array_map('strval', $pluginErrors)), '/register');
         }
@@ -102,11 +104,11 @@ final class RegisterController extends Controller
         $token = User::issueEmailVerification($id);
         (new AccountMailer())->sendVerification($id, $form->email(), $form->username(), $token);
 
-        $this->container->hooks()->doAction('auth.register.saved', $id, $this->request());
+        $this->container->hooks()->doAction(Hooks::AUTH_REGISTER_SAVED, $id, $this->request());
 
         $this->service()->login(['id' => $id, 'username' => $form->username(), 'role' => 'user']);
 
-        $this->container->hooks()->doAction('user.registered', $id, $form->email(), $form->username());
+        $this->container->hooks()->doAction(Hooks::USER_REGISTERED, $id, $form->email(), $form->username());
 
         Session::setFlash('account_success', $this->t('auth.verify_sent'));
 

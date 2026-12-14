@@ -24,7 +24,7 @@ final class AccountMailer
         }
 
         try {
-            $link = Url::absolute('/verify-email/' . $id . '/' . $token);
+            $link = Url::absoluteFromApp('/verify-email/' . $id . '/' . $token);
             $name = self::escape($username);
             $linkHtml = '<a href="' . self::escape($link) . '">'
                 . self::escape($this->t('auth.verify_mail_button'))

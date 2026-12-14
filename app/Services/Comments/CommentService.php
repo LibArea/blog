@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Comments;
 
+use App\Services\Hooks\Hooks;
+
 use App\Models\Comment;
 use App\Models\PostQuery;
 use App\Models\Settings;
@@ -124,7 +126,7 @@ final class CommentService
         }
 
         // Плагин может пометить комментарий спамом: true — не сохраняем.
-        $isSpam = (bool) $this->hooks->applyFilters('comment.spam_check', false, [
+        $isSpam = (bool) $this->hooks->applyFilters(Hooks::FILTER_COMMENT_SPAM_CHECK, false, [
             'post_id' => (int) $post['id'],
             'author_name' => $authorName,
             'author_email' => $authorEmail,
@@ -167,7 +169,7 @@ final class CommentService
         ]);
 
         if ($status !== Comment::STATUS_SPAM) {
-            $this->hooks->doAction('comment.created', (int) $post['id'], $content);
+            $this->hooks->doAction(Hooks::COMMENT_CREATED, (int) $post['id'], $content);
 
             $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
 
@@ -274,7 +276,7 @@ final class CommentService
         }
 
         try {
-            $link = Url::absolute('/' . $post['slug'] . '#comment-' . $commentId);
+            $link = Url::absoluteFromApp('/' . $post['slug'] . '#comment-' . $commentId);
             $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));

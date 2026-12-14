@@ -76,6 +76,20 @@ final class Plugin extends AbstractPlugin
 
 ## Точки расширения
 
+В ядре имена хуков хранятся константами в `App\Services\Hooks\Hooks` — в своём
+плагине их можно использовать вместо строк, чтобы опечатка не превратилась в
+молчаливо «не найденный» хук:
+
+```php
+use App\Services\Hooks\Hooks;
+
+$this->addAction(Hooks::HEAD_END, $this->styles(...));
+$this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
+```
+
+Строковые имена по-прежнему работают — константы равны ровно тем именам, что в
+таблицах ниже.
+
 Действия (`do_action`):
 
 | Хук | Когда | Аргументы |

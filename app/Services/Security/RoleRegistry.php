@@ -116,6 +116,24 @@ final class RoleRegistry
     }
 
     /**
+     * Может ли носитель роли $actorRole менять роль пользователя.
+     *
+     * Роль `admin` назначается и снимается только администратором: иначе
+     * кастомная роль с правом `user.manage` могла бы повысить себя до admin
+     * (эскалация привилегий).
+     *
+     * @param string|null $targetRole текущая роль изменяемого пользователя
+     */
+    public static function canAssignRole(string $actorRole, ?string $targetRole, string $newRole): bool
+    {
+        if ($actorRole === 'admin') {
+            return true;
+        }
+
+        return $newRole !== 'admin' && $targetRole !== 'admin';
+    }
+
+    /**
      * @param array<int, mixed> $capabilities
      */
     public static function saveCustom(string $slug, string $name, array $capabilities): bool

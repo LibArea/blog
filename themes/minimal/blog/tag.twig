@@ -1,0 +1,10 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<header class="page-header">
+    <h1>{{ __('tag.title', {name: title|e('html')}) }}</h1>
+</header>
+
+{% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('tag.empty')} only %}
+{% include 'blog/parts/pager.twig' with {pager: pager, base: '/tag/' ~ tag.slug} only %}
+{% endblock %}

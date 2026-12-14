@@ -73,9 +73,17 @@ final class CsrfTest extends TestCase
         $this->assertFalse(Csrf::validate(''));
     }
 
-    public function testEmptyFieldWithoutOriginAccepted(): void
+    public function testEmptyFieldWithoutOriginRejected(): void
     {
         Csrf::token();
+
+        $this->assertFalse(Csrf::validate(''));
+    }
+
+    public function testRefererOwnHostAccepted(): void
+    {
+        Csrf::token();
+        $_SERVER['HTTP_REFERER'] = 'http://myblog-hleb2.local/forgot';
 
         $this->assertTrue(Csrf::validate(''));
     }

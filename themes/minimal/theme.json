@@ -1,0 +1,42 @@
+{
+    "name": "Минимал",
+    "slug": "minimal",
+    "version": "1.0.0",
+    "author": "NLP-Core-Team",
+    "description": "Минималистичная одноколоночная лента в духе shipachev.com: записи списком по годам, дата слева, без карточек и украшений.",
+    "templates": [
+        "layout",
+        "index",
+        "blog/post",
+        "blog/page",
+        "blog/search",
+        "blog/archive",
+        "blog/category",
+        "blog/tag",
+        "blog/author",
+        "blog/categories",
+        "blog/contact",
+        "blog/subscribe"
+    ],
+    "tokens": {
+        "accent": "#5c89d3",
+        "bg": "#ffffff",
+        "text": "#333333",
+        "muted": "#888888",
+        "border": "#eaeae8",
+        "radius": "0px",
+        "font": "Inter, \"Segoe UI\", Arial, sans-serif",
+        "width": "1140px"
+    },
+    "supports": {
+        "accent": false,
+        "font": false,
+        "width": false,
+        "header": false,
+        "masthead": false,
+        "greeting": false,
+        "cover": false,
+        "progress": false,
+        "sidebar": false
+    }
+}

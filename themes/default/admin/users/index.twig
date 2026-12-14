@@ -85,6 +85,7 @@
                     {% endif %}
                 </td>
                 <td>
+                    <a class="btn btn-sm btn-link p-0 me-3" href="/admin/users/{{ u.id }}/edit"><i class="bi bi-pencil me-1"></i>{{ __('admin.users_edit') }}</a>
                     {% if u.id != me %}
                         {% if u.ban_active %}
                             <form method="post" action="/admin/users/{{ u.id }}/unban" class="d-inline">

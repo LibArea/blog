@@ -165,8 +165,10 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 
 .h-category-logo {
-    width: 32px;
-    height: 32px;
+    width: auto;
+    height: auto;
+    max-width: 32px;
+    max-height: 32px;
     object-fit: contain;
     vertical-align: middle;
     margin-right: 8px;
@@ -175,9 +177,27 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 }
 
 .h-category-logo-lg {
-    width: 96px;
-    height: 96px;
-    margin: 0 0 8px;
+    flex: 0 0 auto;
+    width: auto;
+    height: auto;
+    max-width: 96px;
+    max-height: 96px;
+    margin: 0;
+}
+
+.h-category-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 12px;
+}
+
+.h-category-head .h-page-title {
+    margin: 0 0 4px;
+}
+
+.h-category-head .h-lead {
+    margin: 0;
 }
 .h-logo {
     color: var(--hlogo);
@@ -1309,3 +1329,10 @@ font-size: 35px; }
 [data-bs-theme="dark"] .h-cat-violet { --h-cat-color: #c4b5fd; }
 [data-bs-theme="dark"] .h-cat-teal   { --h-cat-color: #5eead4; }
 [data-bs-theme="dark"] .h-cat-pink   { --h-cat-color: #f9a8d4; }
+
+.h-author-about {
+    margin-top: 6px;
+    color: var(--hmuted);
+    font-size: 13px;
+    white-space: pre-line;
+}

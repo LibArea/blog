@@ -213,6 +213,7 @@ final class AdminFeaturesTest extends TestCase
                 'author_email' => 'guest@example.com',
                 'comment_started' => (string) (time() - 30),
                 'website' => '',
+                'csrf' => $guest->csrfCookie(),
             ], false);
         }
 
@@ -848,6 +849,7 @@ final class Plugin extends AbstractPlugin
             'message' => 'Здравствуйте! Подскажите, как включить webmention на сайте?',
             'contact_started' => (string) (time() - 30),
             'website' => '',
+            'csrf' => $guest->csrfCookie(),
         ], false);
 
         $row = $pdo->query('SELECT name, email, subject, message, is_read FROM contact_messages')->fetchAll();
@@ -891,6 +893,7 @@ final class Plugin extends AbstractPlugin
             'message' => 'Best offers here, visit our site right now!',
             'contact_started' => (string) (time() - 30),
             'website' => 'http://spam.example',
+            'csrf' => $guest->csrfCookie(),
         ], false);
 
         $this->assertSame(302, $result['status']);
@@ -1328,6 +1331,37 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('name="robots" content="noindex, follow"', $hidden);
     }
 
+    /** Создание поста через форму: запись и связи сохраняются в одной транзакции. */
+    public function testCreatePostCommitsAtomically(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM posts WHERE slug = 'it-transaction-post'");
+
+        $create = $this->client->get('/admin/posts/create');
+        $this->assertSame(200, $create['status']);
+
+        $result = $this->client->request('/admin/posts', [
+            'csrf' => $this->client->csrf($create['body']),
+            'title' => 'Транзакционный пост',
+            'slug' => 'it-transaction-post',
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"blocks":[{"type":"paragraph","data":{"text":"Текст"}}]}',
+            'tags' => '',
+            'category_id' => '',
+            'cover_id' => '',
+        ], false);
+
+        $this->assertSame(302, $result['status']);
+        $this->assertMatchesRegularExpression('#/admin/posts/\d+/edit$#', $result['location']);
+
+        $row = $pdo->query("SELECT id, title, status FROM posts WHERE slug = 'it-transaction-post'")->fetch();
+        $this->assertNotFalse($row, 'Пост должен сохраниться после COMMIT');
+        $this->assertSame('draft', $row['status']);
+
+        $pdo->exec("DELETE FROM posts WHERE slug = 'it-transaction-post'");
+    }
+
     /**
      * @param array<string, mixed> $overrides
      */
@@ -1355,4 +1389,5 @@ final class Plugin extends AbstractPlugin
 
         return (int) $pdo->lastInsertId();
     }
+
 }

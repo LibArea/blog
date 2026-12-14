@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Post;
 use App\Models\Taxonomy;
@@ -251,7 +253,7 @@ final class TaxonomyController extends Controller
         Taxonomy::setLogo($termId, $this->extractTermLogo('', $base . '/' . $termId . '/edit'));
 
         $this->forgetTermPages($type, null, $data['slug']);
-        $this->container->hooks()->doAction('term.saved', $termId, $type, 'created');
+        $this->container->hooks()->doAction(Hooks::TERM_SAVED, $termId, $type, 'created');
 
         Session::setFlash('admin', $this->t('admin.term_created'));
         Redirect::to($base);
@@ -284,7 +286,7 @@ final class TaxonomyController extends Controller
         Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $base . '/' . $id . '/edit'));
 
         $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug']);
-        $this->container->hooks()->doAction('term.saved', $id, $type, 'updated');
+        $this->container->hooks()->doAction(Hooks::TERM_SAVED, $id, $type, 'updated');
 
         Session::setFlash('admin', $this->t('admin.term_saved'));
         Redirect::to($base);
@@ -311,7 +313,7 @@ final class TaxonomyController extends Controller
             }
             Taxonomy::deleteTerm($id);
             $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null);
-            $this->container->hooks()->doAction('term.deleted', $id, $type);
+            $this->container->hooks()->doAction(Hooks::TERM_DELETED, $id, $type);
             Session::setFlash('admin', $this->t('admin.term_deleted'));
         }
 
@@ -329,6 +331,13 @@ final class TaxonomyController extends Controller
         $remove = trim((string) $this->request()->post('remove_logo')->asString()) === '1';
 
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $size = @getimagesize((string) ($file['tmp_name'] ?? ''));
+            if ($size === false || (int) $size[0] < 96 || (int) $size[1] < 96) {
+                Session::setFlash('admin_error', $this->t('admin.tax_logo_too_small'));
+                Redirect::to($formPath);
+                return $existing === '' ? null : $existing;
+            }
+
             try {
                 $image = (new ImageProcessor())->storeUpload($file, 'uploads/taxonomies');
             } catch (\Throwable $e) {

@@ -13,9 +13,14 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Резервная копия: дамп базы, .env, признак установки и загруженные файлы.
+ * Резервная копия: дамп базы и загруженные файлы.
  *
- * Архив кладётся в storage/backups, старые копии сверх лимита удаляются.
+ * По умолчанию в архив не включаются `.env` и `storage/installed.lock` — .env
+ * содержит секреты (DB_PASS и конфиг) и не должен попадать в бэкап, а
+ * installed.lock пересоздаётся установкой. Параметр $includeEnv добавляет их для
+ * переноса сайта на другой сервер. Архив кладётся в storage/backups, старые
+ * копии сверх лимита удаляются.
+ *
  * Используется командой `php console backup` и ежедневным обслуживанием.
  */
 final class BackupService
@@ -25,9 +30,13 @@ final class BackupService
     }
 
     /**
+     * @param bool $includeEnv включить в архив `.env` и `storage/installed.lock`.
+     *                         По умолчанию выключено: `.env` содержит секреты и не
+     *                         должен попадать в бэкап. Включайте только для переноса
+     *                         на другой сервер.
      * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int}
      */
-    public function create(int $keep = 7): array
+    public function create(int $keep = 7, bool $includeEnv = false): array
     {
         $dir = $this->root . '/storage/backups';
 
@@ -69,11 +78,13 @@ final class BackupService
             $archive = new PharData($tarPath);
             $archive->addFile($dump, 'db.sql');
 
-            if (is_file($this->root . '/.env')) {
-                $archive->addFile($this->root . '/.env', '.env');
-            }
-            if (is_file($this->root . '/storage/installed.lock')) {
-                $archive->addFile($this->root . '/storage/installed.lock', 'installed.lock');
+            if ($includeEnv) {
+                if (is_file($this->root . '/.env')) {
+                    $archive->addFile($this->root . '/.env', '.env');
+                }
+                if (is_file($this->root . '/storage/installed.lock')) {
+                    $archive->addFile($this->root . '/storage/installed.lock', 'installed.lock');
+                }
             }
 
             $files = $this->collectUploads($this->root . '/public/uploads');

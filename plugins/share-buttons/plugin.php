@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Plugins\ShareButtons;
 
+use App\Services\Hooks\Hooks;
+
 use App\Services\Http\Url;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginSettings;
@@ -22,9 +24,9 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addAction('post.content.after', $this->shareBlock(...));
-        $this->addAction('head.end', $this->styles(...));
-        $this->addAction('footer.end', $this->scripts(...));
+        $this->addAction(Hooks::POST_CONTENT_AFTER, $this->shareBlock(...));
+        $this->addAction(Hooks::HEAD_END, $this->styles(...));
+        $this->addAction(Hooks::FOOTER_END, $this->scripts(...));
     }
 
     /** Блок кнопок под содержимым статьи. */

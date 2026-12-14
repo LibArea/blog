@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Concerns;
 
+use App\Services\Hooks\Hooks;
+
 /**
  * Единая точка применения фильтра seo.description.
  *
@@ -21,7 +23,7 @@ trait FiltersSeo
      */
     protected function seoDescription(string $description, array $context = []): string
     {
-        return (string) $this->container->hooks()->applyFilters('seo.description', $description, $context);
+        return (string) $this->container->hooks()->applyFilters(Hooks::FILTER_SEO_DESCRIPTION, $description, $context);
     }
 
     /**

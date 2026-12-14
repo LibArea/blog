@@ -7,6 +7,7 @@ namespace App\Controllers\Admin\Concerns;
 use App\Controllers\Concerns\Translates;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
+use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
@@ -105,6 +106,54 @@ trait AdminHelpers
         Redirect::to($back);
 
         return false;
+    }
+
+    /**
+     * Разбор параметров списка записей в админке.
+     *
+     * Единая логика для постов и записей произвольных типов: страница, поиск,
+     * статус, ограничение по автору — если роль не управляет всеми записями типа.
+     *
+     * @return array{page:int, offset:int, query:string, status:string, authorId:?int, managesAll:bool}
+     */
+    protected function adminListParams(string $type, int $limit): array
+    {
+        $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
+        $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
+
+        if (!in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true)) {
+            $status = 'all';
+        }
+
+        $managesAll = Gate::allowsCurrent(PostTypes::capability($type));
+
+        return [
+            'page' => $page,
+            'offset' => ($page - 1) * $limit,
+            'query' => $query,
+            'status' => $status,
+            'authorId' => $managesAll ? null : (int) (new AuthService())->id(),
+            'managesAll' => $managesAll,
+        ];
+    }
+
+
+    /**
+     * Общий контекст формы записи: CSRF-токен и соавторы.
+     *
+     * @param int|null $id id редактируемой записи; null — форма создания
+     * @return array{csrf:string, coAuthorUsers:array<int, array<string, mixed>>, coAuthorIds:list<int>}
+     */
+    protected function contentFormContext(?int $id = null): array
+    {
+        return [
+            'csrf' => Csrf::token(),
+            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorIds' => $id === null
+                ? []
+                : array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
+        ];
     }
 
 

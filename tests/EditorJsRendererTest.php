@@ -165,4 +165,23 @@ final class EditorJsRendererTest extends TestCase
             }
         }
     }
+
+    public function testDecodesNbspEntityInPlainText(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'paragraph', 'data' => ['text' => 'Первый&nbsp;второй']],
+        ]));
+
+        $this->assertStringNotContainsString('&amp;nbsp;', $html);
+        $this->assertStringContainsString('Первый' . "\u{00A0}" . 'второй', $html);
+    }
+
+    public function testDoesNotDoubleEscapeAmpersandEntity(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'paragraph', 'data' => ['text' => 'A &amp; B']],
+        ]));
+
+        $this->assertSame('<p>A &amp; B</p>', $html);
+    }
 }

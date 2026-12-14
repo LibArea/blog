@@ -9,6 +9,7 @@ use App\Models\Media;
 use App\Models\PostAdminQuery;
 use App\Services\Pagination\Paginator;
 use App\Services\Http\BinaryResponse;
+use App\Services\Hooks\Hooks;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Models\Db;
@@ -144,7 +145,7 @@ final class MediaController extends Controller
             'bytes' => $image['bytes'],
         ]);
 
-        $this->container->hooks()->doAction('media.uploaded', $id, $image);
+        $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $id, $image);
 
         return $this->json([
             'success' => 1,
@@ -184,7 +185,7 @@ final class MediaController extends Controller
             \App\Services\Images\ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
             Media::delete($id);
             Audit::log('media.delete', 'media', $id);
-            $this->container->hooks()->doAction('media.deleted', $id, (string) ($item['path'] ?? ''));
+            $this->container->hooks()->doAction(Hooks::MEDIA_DELETED, $id, (string) ($item['path'] ?? ''));
             Session::setFlash('admin', $this->t('admin.file_deleted'));
         }
 

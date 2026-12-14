@@ -298,6 +298,27 @@ final class User extends Model
         );
     }
 
+    /** Текст «О себе» пользователя.
+     *
+     * @param array<string, mixed> $user
+     */
+    public static function about(array $user): string
+    {
+        $value = trim((string) ($user['about'] ?? ''));
+
+        return $value === '' ? '' : (string) html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    public static function setAbout(int $id, string $about): void
+    {
+        $about = trim($about);
+        $about = html_entity_decode($about, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        Db::run(
+            "UPDATE `" . self::TABLE . "` SET `about` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$about !== '' ? $about : null, $id]
+        );
+    }
+
     /** Показывает ли пользователь свою публичную страницу автора.
      *
      * @param array<string, mixed> $user

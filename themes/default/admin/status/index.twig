@@ -112,6 +112,10 @@
 
         <form method="post" action="/admin/status/backup" class="mb-3">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="include_env" value="1" id="backup-include-env">
+                <label class="form-check-label small" for="backup-include-env">{{ __('status.backup_include_env') }}</label>
+            </div>
             <button type="submit" class="btn btn-primary btn-sm">
                 <i class="bi bi-download me-1"></i> {{ __('status.backup_create') }}
             </button>

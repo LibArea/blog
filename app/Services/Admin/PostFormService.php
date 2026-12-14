@@ -187,6 +187,48 @@ final class PostFormService
     }
 
     /**
+     * Данные записи произвольного типа (плагин/конфиг) из формы админки.
+     *
+     * Единая реализация для TypeRecordsController: проверка CSRF, заголовок,
+     * уникальный slug, статус, дата публикации, нормализованный контент.
+     *
+     * @return array<string, mixed>
+     */
+    public function validateTypedData(string $type, ?int $id = null): array
+    {
+        $back = $id === null
+            ? '/admin/type/' . $type . '/create'
+            : '/admin/type/' . $type . '/' . $id . '/edit';
+
+        if (!Csrf::validate($this->request->post('csrf')->asString())) {
+            Session::setFlash('admin_error', ($this->t)('error.session_expired'));
+            Redirect::to($back);
+            throw new \RuntimeException('Редирект не выполнен.');
+        }
+
+        $title = trim((string) $this->request->post('title')->asString());
+        if ($title === '') {
+            Session::setFlash('admin_error', ($this->t)('admin.title_required'));
+            Redirect::to($back);
+            throw new \RuntimeException('Редирект не выполнен.');
+        }
+
+        $slugInput = trim((string) $this->request->post('slug')->asString());
+        $status = trim((string) $this->request->post('status')->asString());
+        $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
+
+        return [
+            'type' => $type,
+            'status' => $status,
+            'title' => $title,
+            'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
+            'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
+            'content_json' => $this->contentJson(),
+            'published_at' => $this->publishedAt($status),
+        ];
+    }
+
+    /**
      * Держать пункт меню в соответствии с галкой «добавить в меню».
      *
      * @param array<string, mixed> $data

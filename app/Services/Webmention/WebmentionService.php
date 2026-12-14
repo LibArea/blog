@@ -212,9 +212,100 @@ final class WebmentionService
 
     /** Один HTTP-запрос без автоматических редиректов.
      *
+     *  Адрес резолвится один раз, IP проверяется и «пиновается» в запросе
+     *  (CURLOPT_RESOLVE): между проверкой и соединением DNS больше не участвует,
+     *  поэтому DNS rebinding (TOCTOU) не проходит.
+     *
      * @return array{0:string,1:?string} тело и Location (или null)
      */
     private function request(string $url): array
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return ['', null];
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+
+        $ips = self::resolvePublicIps($host);
+        if ($ips === null || $ips === []) {
+            return ['', null];
+        }
+
+        if (function_exists('curl_init')) {
+            return $this->requestPinned($url, $host, $port, $ips[0]);
+        }
+
+        // Без cURL пиннинг недоступен: поток резолвит хост сам. Хост уже проверен.
+        return $this->requestStream($url);
+    }
+
+    /**
+     * cURL-запрос с привязкой соединения к проверенному IP.
+     *
+     * @return array{0:string,1:?string}
+     */
+    private function requestPinned(string $url, string $host, int $port, string $ip): array
+    {
+        $resolve = $host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip);
+
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return ['', null];
+        }
+
+        $options = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_MAXREDIRS => 0,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_RESOLVE => [$resolve],
+            CURLOPT_HTTPHEADER => [
+                'User-Agent: Blog-Webmention/0.1',
+                'Accept: text/html,application/xhtml+xml',
+            ],
+        ];
+
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            $options[CURLOPT_PROTOCOLS_STR] = 'http,https';
+        } else {
+            $options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        }
+
+        curl_setopt_array($ch, $options);
+
+        $body = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $location = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        curl_close($ch);
+
+        if (!is_string($body)) {
+            return ['', null];
+        }
+
+        if ($status >= 300 && $status < 400 && is_string($location) && $location !== '') {
+            return ['', $location];
+        }
+
+        // 4xx/5xx — источник недостоверен.
+        if ($status >= 400) {
+            return ['', null];
+        }
+
+        return [substr($body, 0, self::MAX_BYTES), null];
+    }
+
+    /**
+     * Запасной путь без cURL. Хост уже проверен вызывающим кодом.
+     *
+     * @return array{0:string,1:?string}
+     */
+    private function requestStream(string $url): array
     {
         $ctx = stream_context_create([
             'http' => [
@@ -307,6 +398,19 @@ final class WebmentionService
 
     private static function isPublicHost(string $host): bool
     {
+        return self::resolvePublicIps($host) !== null;
+    }
+
+    /**
+     * Резолв хоста в IP (IPv4 и IPv6) с проверкой, что все адреса публичные.
+     *
+     * Возвращает проверенные IP для «пиннинга» в запросе; null — если хост
+     * не резолвится или хотя бы один адрес приватный/локальный.
+     *
+     * @return list<string>|null
+     */
+    private static function resolvePublicIps(string $host): ?array
+    {
         $host = strtolower(trim($host, '[]'));
 
         if ($host === ''
@@ -316,26 +420,45 @@ final class WebmentionService
             || str_ends_with($host, '.internal')
             || str_ends_with($host, '.home.arpa')
         ) {
-            return false;
+            return null;
         }
 
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            return self::isPublicIp($host);
+            return self::isPublicIp($host) ? [$host] : null;
         }
 
-        $resolved = @gethostbynamel($host);
-        if (!is_array($resolved) || $resolved === []) {
-            // IPv6-only/неизвестный хост: не рискуем.
-            return false;
-        }
+        $ips = [];
 
-        foreach ($resolved as $ip) {
-            if (!self::isPublicIp($ip)) {
-                return false;
+        // A и AAAA: gethostbynamel отдаёт только IPv4, поэтому dns_get_record.
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        if (is_array($records)) {
+            foreach ($records as $record) {
+                $ip = $record['ip'] ?? $record['ipv6'] ?? null;
+                if (is_string($ip) && $ip !== '') {
+                    $ips[] = $ip;
+                }
             }
         }
 
-        return true;
+        if ($ips === []) {
+            $resolved = @gethostbynamel($host);
+            if (is_array($resolved)) {
+                $ips = $resolved;
+            }
+        }
+
+        $ips = array_values(array_unique($ips));
+        if ($ips === []) {
+            return null;
+        }
+
+        foreach ($ips as $ip) {
+            if (!self::isPublicIp($ip)) {
+                return null;
+            }
+        }
+
+        return $ips;
     }
 
     private static function isPublicIp(string $ip): bool

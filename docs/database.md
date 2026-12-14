@@ -41,7 +41,7 @@
 | Поле | Что внутри |
 |---|---|
 | `id` | первичный ключ |
-| `type` | `post` (запись) или `page` (страница) |
+| `type` | тип записи: `post`, `page`, `question` или тип из `config/post_types.php` / плагина |
 | `status` | `draft` или `published` |
 | `title` | заголовок, до 255 символов |
 | `slug` | адрес, до 191 символа, уникален глобально |
@@ -114,7 +114,7 @@
 }
 ```
 
-Разрешённые типы блоков (`app/Services/Content/EditorJsSanitizer.php:24`) и их поля:
+Разрешённые типы блоков (`EditorJsSanitizer`, правила — в `App\Services\EditorJs\Sanitizer`) и их поля:
 
 | Тип | Данные |
 |---|---|
@@ -131,7 +131,8 @@
 Ограничения санитайзера: до 500 блоков, 20 000 символов на текстовый блок,
 до 24 картинок в галерее, до 100 строк и 20 колонок в таблице.
 
-Рендер в HTML — `app/Services/EditorJsRenderer.php`. В `paragraph.text`
+Рендер в HTML — `app/Services/EditorJsRenderer.php`; HTML каждого блока собирает свой
+рендерер в `App\Services\EditorJs\Renderer`. В `paragraph.text`
 допускается inline-HTML (ссылки, `strong`, `em`), но не скрипты: всё, что
 сохраняется через админку, проходит санитайзер.
 
@@ -213,6 +214,8 @@
 
 - `role`: `user`, `moderator`, `editor`, `admin` или slug пользовательской роли
   из настройки `roles.custom`.
+- `about` — текст «О себе» для публичной страницы автора (миграция
+  `20261213170000`).
 - `is_active`: `1` — активен; `0` — не активирован (значение по умолчанию).
 - `email` уникален, `password` — хеш.
 - `notify_replies` — письма об ответах на комментарии.

@@ -13,10 +13,8 @@ use App\Services\Pagination\Paginator;
  */
 final class PostQuery
 {
-    private const PUBLIC_SELECT = "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
-        FROM `posts` p
-        LEFT JOIN `users` u ON u.`id` = p.`author_id`
-        LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
+    private const PUBLIC_SELECT = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER
+        . ' ' . PostSelect::JOINS_AUTHOR_COVER;
 
     /** Условие «запись опубликована» с алиасом p. */
     private const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'

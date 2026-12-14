@@ -496,6 +496,12 @@ final class ImageProcessor
     public static function deleteFiles(string $path): void
     {
         $publicDir = self::publicDir();
+        $uploads = realpath($publicDir . '/uploads');
+        if ($uploads === false) {
+            return;
+        }
+
+        $prefix = $uploads . DIRECTORY_SEPARATOR;
         $path = ltrim($path, '/');
         // Базовое имя без суффикса варианта, если он есть.
         $base = (string) preg_replace('/-\d+(?=\.\w+$)/', '', $path);
@@ -506,10 +512,23 @@ final class ImageProcessor
         }
 
         foreach (array_unique($candidates) as $file) {
-            $abs = $publicDir . '/' . $file;
-            if (is_file($abs)) {
-                @unlink($abs);
+            $abs = realpath($publicDir . '/' . $file);
+
+            // Только существующий обычный файл внутри uploads: путь может прийти
+            // из БД, поэтому проверяем реальный путь, а не строку.
+            if ($abs === false || !is_file($abs)) {
+                continue;
             }
+
+            $inside = DIRECTORY_SEPARATOR === '\\'
+                ? str_starts_with(strtolower($abs), strtolower($prefix))
+                : str_starts_with($abs, $prefix);
+
+            if (!$inside) {
+                continue;
+            }
+
+            @unlink($abs);
         }
     }
 }

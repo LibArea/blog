@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Plugins\FooterNote;
 
+use App\Services\Hooks\Hooks;
+
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginSettings;
 
@@ -18,8 +20,8 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addAction('head.end', $this->styles(...));
-        $this->addAction('footer.before', $this->note(...));
+        $this->addAction(Hooks::HEAD_END, $this->styles(...));
+        $this->addAction(Hooks::FOOTER_BEFORE, $this->note(...));
     }
 
     /** Стили подключаются инлайном: CSP разрешает style-src 'unsafe-inline'. */

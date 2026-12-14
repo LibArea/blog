@@ -250,6 +250,8 @@ Route::toGroup()
 
     Route::get('/users', null)->controller(UserController::class, 'users');
     Route::post('/users/{id}/role', null)->controller(UserController::class, 'userRole');
+    Route::get('/users/{id}/edit', null)->controller(UserController::class, 'userEdit');
+    Route::post('/users/{id}', null)->controller(UserController::class, 'userUpdate');
     Route::post('/users/role-caps', null)->controller(UserController::class, 'saveRoleCaps');
     Route::post('/users/roles', null)->controller(UserController::class, 'saveCustomRole');
     Route::post('/users/roles/delete', null)->controller(UserController::class, 'deleteCustomRole');

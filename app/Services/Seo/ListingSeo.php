@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
+use App\Services\Hooks\Hooks;
+
 use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
 use App\Services\Hooks\HookManager;
@@ -203,7 +205,7 @@ final class ListingSeo
             }
         }
 
-        return (string) $hooks->applyFilters('seo.description', $description, $context);
+        return (string) $hooks->applyFilters(Hooks::FILTER_SEO_DESCRIPTION, $description, $context);
     }
 
     /** Обрезка по границе слова с многоточием. */

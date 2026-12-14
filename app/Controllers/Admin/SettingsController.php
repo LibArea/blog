@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
+use App\Services\Hooks\Hooks;
+
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Reaction;
 use App\Models\Settings;
@@ -104,7 +106,7 @@ final class SettingsController extends Controller
         }
 
         Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
-        $this->container->hooks()->doAction('settings.saved', $result['values'], $result['section']);
+        $this->container->hooks()->doAction(Hooks::SETTINGS_SAVED, $result['values'], $result['section']);
         Session::setFlash('admin', $this->t('admin.settings_saved'));
         Redirect::to($back);
     }

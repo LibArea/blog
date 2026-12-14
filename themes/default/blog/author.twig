@@ -17,7 +17,10 @@
                 {% endif %}
                 {% if author.role %}
                     <p class="m-author-role">{{ role_label(author.role) }}</p>
-                {% endif %}
+                {% endif %}            {% if author.about %}
+                <p class="m-author-about">{{ author.about|e('html') }}</p>
+            {% endif %}
+
             </div>
         </div>
 

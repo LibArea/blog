@@ -31,4 +31,41 @@ final class Db
 
         return $statement;
     }
+
+    /**
+     * Выполнить callback в транзакции: запросы внутри применяются вместе или
+     * откатываются все при исключении.
+     *
+     * Вложенный вызов присоединяется к внешней транзакции (без savepoint) —
+     * откат выполняет внешний вызов.
+     *
+     * @template T
+     * @param callable():T $callback
+     * @return T
+     */
+    public static function transaction(callable $callback): mixed
+    {
+        $pdo = HlebDb::getPdoInstance();
+
+        if ($pdo->inTransaction()) {
+            return $callback();
+        }
+
+        $pdo->beginTransaction();
+
+        try {
+            $result = $callback();
+            $pdo->commit();
+
+            return $result;
+        } catch (\Throwable $e) {
+            try {
+                $pdo->rollBack();
+            } catch (\Throwable) {
+                // Транзакция уже завершена внутри callback — откатывать нечего.
+            }
+
+            throw $e;
+        }
+    }
 }

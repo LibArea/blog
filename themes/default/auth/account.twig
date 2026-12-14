@@ -47,7 +47,7 @@
         </div>
     </details>
 
-    <details class="account-section">
+    <details class="account-section" open>
         <summary>{{ __('auth.profile_title') }}</summary>
         <div class="account-section__body">
             <form method="post" action="/account/profile">
@@ -60,6 +60,11 @@
                 <div class="mb-3">
                     <label class="form-label" for="email">{{ __('auth.email') }}</label>
                     <input class="form-control" id="email" name="email" type="email" value="{{ user.email|e('html') }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="about">{{ __('auth.about_label') }}</label>
+                    <textarea class="form-control" id="about" name="about" rows="4" maxlength="1000">{{ about|default('')|e('html') }}</textarea>
+                    <div class="form-text">{{ __('auth.about_hint') }}</div>
                 </div>
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="notify_replies" name="notify_replies" value="1"

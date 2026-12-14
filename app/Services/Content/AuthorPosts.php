@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Services\Hooks\Hooks;
+
 use App\Models\PostQuery;
 use App\Services\Hooks\HookManager;
 
@@ -26,7 +28,7 @@ final class AuthorPosts
         $default = static fn (int $limit, int $offset): array
             => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset);
 
-        $filtered = $hooks->applyFilters('author.posts', $default, $author);
+        $filtered = $hooks->applyFilters(Hooks::FILTER_AUTHOR_POSTS, $default, $author);
 
         if (is_callable($filtered)) {
             /** @var callable(int, int): array{0: array<int, array<string, mixed>>, 1: int} $filtered */

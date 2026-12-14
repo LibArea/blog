@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
+
 use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
@@ -238,6 +239,16 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('image_path', static fn (string $path, int $width = 1600) => \App\Services\Images\ImageProcessor::variantPath($path, $width)),
             new TwigFunction('image_srcset', static fn (string $path) => \App\Services\Images\ImageProcessor::srcset($path)),
             new TwigFunction('image_size', static fn (string $path, int $width = 1600) => \App\Services\Images\ImageProcessor::variantSize($path, $width)),
+            new TwigFunction('owner_avatar', static function (): ?string {
+                static $loaded = false;
+                static $path = null;
+                if (!$loaded) {
+                    $loaded = true;
+                    $path = UserQuery::ownerAvatarPath();
+                }
+
+                return $path;
+            }),
             new TwigFunction('auth', static fn (): AuthService => self::authService()),
             new TwigFunction('__', static fn (string $key, array $params = []) => self::translator()->t($key, $params)),
             new TwigFunction('n', static fn (string $key, int $count, array $params = []) => self::translator()->n($key, $count, $params)),

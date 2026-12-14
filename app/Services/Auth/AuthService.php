@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Services\Hooks\Hooks;
+
 use App\Bootstrap\BaseContainer;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -348,7 +350,7 @@ final class AuthService extends Container
         self::$avatar = null;
 
         // Плагины узнают о входе: и после пароля, и после второго шага 2FA.
-        BaseContainer::instance()->hooks()->doAction('user.login', $user);
+        BaseContainer::instance()->hooks()->doAction(Hooks::USER_LOGIN, $user);
     }
 
     /**
@@ -425,6 +427,6 @@ final class AuthService extends Container
         self::$avatarLoaded = false;
         self::$avatar = null;
 
-        BaseContainer::instance()->hooks()->doAction('user.logout', $id);
+        BaseContainer::instance()->hooks()->doAction(Hooks::USER_LOGOUT, $id);
     }
 }

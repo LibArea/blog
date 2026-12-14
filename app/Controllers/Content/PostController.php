@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Content;
 
+use App\Services\Hooks\Hooks;
+
 use App\Models\Comment;
 use App\Models\Post;
 use App\Models\Settings;
@@ -81,10 +83,10 @@ final class PostController extends Controller
 
         $hooks = $this->container->hooks();
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters('post.content', PostContent::contentHtml($post), $post),
+            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, PostContent::contentHtml($post), $post),
             $post
         );
-        $postTitle = (string) $hooks->applyFilters('post.title', (string) $post['title'], $post);
+        $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_POST_TITLE, (string) $post['title'], $post);
 
         $rawContent = (string) ($post['content_json'] ?? '');
         $renderer = new EditorJsRenderer();

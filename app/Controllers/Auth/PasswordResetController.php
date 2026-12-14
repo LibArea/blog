@@ -70,7 +70,7 @@ final class PasswordResetController extends Controller
 
         // Ответ одинаковый: наличие аккаунта не раскрываем.
         if ($token !== null) {
-            $link = Url::absolute('/reset/' . $token);
+            $link = Url::absoluteFromApp('/reset/' . $token);
             $siteName = htmlspecialchars((string) Settings::value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $siteHtml = '«' . $siteName . '»';
             $linkHtml = '<a href="' . htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'

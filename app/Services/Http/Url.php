@@ -71,6 +71,26 @@ final class Url
         return self::base() . '/' . ltrim($path, '/');
     }
 
+    /**
+     * Абсолютный адрес для писем: база всегда берётся из APP_URL и не зависит от
+     * Host текущего запроса. Это защищает ссылки в письмах (сброс пароля,
+     * подтверждение email, уведомления) от Host-header injection: даже если запрос
+     * пришёл с чужим Host, получатель перейдёт на домен приложения, а не атакующего.
+     */
+    public static function absoluteFromApp(string $path): string
+    {
+        if (preg_match('#^https?://#i', $path)) {
+            return $path;
+        }
+
+        // Базой всегда служит APP_URL; Host из запроса не участвует.
+        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
+
+        $base = $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
+
+        return $base . '/' . ltrim($path, '/');
+    }
+
     /** Текущий адрес без query-строки — для canonical. */
     public static function current(): string
     {

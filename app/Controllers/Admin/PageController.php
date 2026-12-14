@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Db;
 use App\Models\MenuItem;
 use App\Models\Post;
 use App\Models\PostAuthor;
-use App\Models\UserQuery;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
@@ -85,9 +85,7 @@ final class PageController extends Controller
                 ],
                 'version' => '2.28.2',
             ], JSON_UNESCAPED_UNICODE) : '',
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => [],
-            'csrf' => Csrf::token(),
+            ...$this->contentFormContext(),
         ]);
     }
 
@@ -102,13 +100,16 @@ final class PageController extends Controller
 
         $data = $this->forms()->validatePageData();
 
-        $id = Post::createPost(array_merge($data, [
-            'type' => 'page',
-            'author_id' => (new AuthService())->id(),
-        ]));
+        $id = Db::transaction(function () use ($data): int {
+            $id = Post::createPost(array_merge($data, [
+                'type' => 'page',
+                'author_id' => (new AuthService())->id(),
+            ]));
+            $this->forms()->syncPageMenu($id, $data, null);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) (new AuthService())->id());
 
-        $this->forms()->syncPageMenu($id, $data, null);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) (new AuthService())->id());
+            return $id;
+        });
 
         Audit::log('page.create', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_created'));
@@ -135,9 +136,7 @@ final class PageController extends Controller
             'active' => 'pages',
             'page' => $page,
             'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
-            'csrf' => Csrf::token(),
+            ...$this->contentFormContext($id),
         ]);
     }
 
@@ -162,10 +161,12 @@ final class PageController extends Controller
             $data['content_json'] = $page['content_json'];
         }
 
-        $oldSlug = (string) $page['slug'];
-        Post::updatePost($id, array_merge($data, ['type' => 'page']));
-        $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
+        Db::transaction(function () use ($id, $data, $page): void {
+            $oldSlug = (string) $page['slug'];
+            Post::updatePost($id, array_merge($data, ['type' => 'page']));
+            $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
+            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
+        });
 
         Audit::log('page.update', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_saved'));

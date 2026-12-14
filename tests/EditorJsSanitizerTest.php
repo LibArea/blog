@@ -175,4 +175,15 @@ final class EditorJsSanitizerTest extends TestCase
             ['type' => 'table', 'data' => ['content' => []]],
         ])));
     }
+
+    public function testNormalizesNbspEntity(): void
+    {
+        $out = $this->decode((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'paragraph', 'data' => ['text' => 'Первый&nbsp;второй']],
+        ])));
+
+        $text = $out['blocks'][0]['data']['text'];
+        $this->assertStringNotContainsString('&nbsp;', $text);
+        $this->assertStringContainsString("\u{00A0}", $text);
+    }
 }

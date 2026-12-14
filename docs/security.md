@@ -45,6 +45,11 @@
    `config/common.php` (`'/^.+$/'`). Перед боевым развёртыванием список стоит
    сузить до своих доменов.
 
+   Ссылки в письмах при этом защищены отдельно: они строятся через
+   `Url::absoluteFromApp()` (`app/Services/Http/Url.php`), база которого всегда
+   берётся из `APP_URL` и не зависит от Host запроса, поэтому сброс пароля не
+   может увести токен на чужой домен даже при открытом Host.
+
 ## Политика безопасности контента (CSP)
 
 CSP ставится в двух местах, и это не дублирование:
@@ -66,8 +71,13 @@ style-src   'self' 'unsafe-inline'
 script-src  'self'
 frame-src   'self'
 connect-src 'self'
+worker-src  'self'
+object-src  'none'
 base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
+
+Политику строит `App\Services\Security\Csp` — его вызывают и `public/index.php`
+(ранние ответы), и `ControllerEvent::securityHeaders()`, чтобы они не расходились.
 
 **Сознательные послабления в ней — не недосмотр:**
 
@@ -92,15 +102,18 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 |---|---|---|
 | SQL-инъекции | Prepared statements повсеместно | `app/Models/Db.php`, все `*Query` |
 | XSS | Twig `autoescape`; белый список + `htmlspecialchars` в EditorJS; экранирование комментариев | `app/Services/Themes/ViewFinder.php`, `app/Services/EditorJsRenderer.php` |
-| CSRF | Double-submit cookie + HMAC-подпись; неудачная проверка завершает действие явным `return`/`throw` | `app/Services/Security/Csrf.php`, `AdminHelpers::validCsrf()` |
+| CSRF | Double-submit cookie + HMAC-подпись; без `Origin`/`Referer` токен-less POST отклоняется; неудачная проверка завершает действие явным `return`/`throw` | `app/Services/Security/Csrf.php`, `AdminHelpers::validCsrf()` |
 | Session fixation | `session_regenerate_id(true)` на входе/выходе | `app/Services/Auth/AuthService.php` |
 | Перечисление аккаунтов | Фиктивная проверка пароля для несуществующего адреса | `app/Models/User.php` |
 | Повторное использование TOTP-кода | Атомарное потребление шага | `User::consumeTotpStep` |
-| Path traversal | `realpath` + проверка префикса пути | контроллеры asset/theme/backup/restore |
+| Path traversal | `realpath` + проверка префикса пути | контроллеры asset/theme/backup/restore, `ImageProcessor::deleteFiles` |
 | XXE | Отказ по DOCTYPE, `LIBXML_NONET` при парсинге WXR | `WordPressWxr` |
-| SSRF | Только http/https, публичные IP, лимит редиректов | `WebmentionService` |
+| SSRF | Только http/https и порты 80/443; резолв IPv4+IPv6, проверка публичности, «пиннинг» IP через `CURLOPT_RESOLVE` (закрывает DNS rebinding), лимит редиректов | `WebmentionService` |
 | Загрузка файлов | Проверка содержимого (`getimagesize`), случайные имена, лимиты размера; блокировка выполнения в `public/uploads/.htaccess` | `app/Services/Images/ImageProcessor.php` |
+| Эскалация привилегий | Роль `admin` назначает и снимает только администратор | `RoleRegistry::canAssignRole`, `Admin\UserController` |
 | Раскрытие информации | Строгие заголовки (X-Frame-Options, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS) и CSP — см. раздел выше | `public/index.php`, `app/Bootstrap/Events/ControllerEvent.php` |
+| Секреты в бэкапах | По умолчанию в архив идут только дамп БД и `public/uploads`; `.env` и `storage/installed.lock` включаются лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
+| Host header injection в письмах | Ссылки в письмах строятся из `APP_URL`, Host запроса игнорируется | `Url::absoluteFromApp()` в `app/Services/Http/Url.php` |
 
 ## Сообщение об уязвимостях
 

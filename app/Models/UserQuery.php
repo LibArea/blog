@@ -89,6 +89,22 @@ final class UserQuery extends Model
         return (string) $row['path'];
     }
 
+    /** Путь к аватару владельца сайта — первого активного администратора (или null). */
+    public static function ownerAvatarPath(): ?string
+    {
+        $row = Db::run(
+            "SELECT id FROM " . self::TABLE . "
+             WHERE role = 'admin' AND deleted_at IS NULL AND is_active = 1
+             ORDER BY id ASC LIMIT 1"
+        )->fetch();
+
+        if (!is_array($row) || empty($row['id'])) {
+            return null;
+        }
+
+        return self::avatarPath((int) $row['id']);
+    }
+
     /** Занят ли email другим пользователем. */
     public static function emailExists(string $email, ?int $excludeId = null): bool
     {

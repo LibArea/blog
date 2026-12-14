@@ -1,0 +1,12 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<a class="back-link" href="/categories">← {{ __('category.all') }}</a>
+<header class="page-header">
+    <h1>{{ title|e('html') }}</h1>
+    {% if category.description %}<p class="note">{{ category.description|e('html') }}</p>{% endif %}
+</header>
+
+{% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('category.empty')} only %}
+{% include 'blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}
+{% endblock %}

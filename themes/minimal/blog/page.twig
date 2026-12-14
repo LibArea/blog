@@ -1,0 +1,23 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<article class="article">
+    <header class="article-header">
+        <h1>{{ page.title|e('html') }}</h1>
+        {% if page.updated_at %}
+            <div class="article-meta">
+                {{ __('page.updated') }}
+                <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
+                {% if page.co_authors is not empty %}
+                    · {{ __('post.coauthors') }}:
+                    {% for author in page.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% endif %}
+            </div>
+        {% endif %}
+    </header>
+
+    {{ do_action('post.content.before', page) }}
+    <div class="article-content">{{ content_html|raw }}</div>
+    {{ do_action('post.content.after', page) }}
+</article>
+{% endblock %}

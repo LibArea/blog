@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Hooks\Hooks;
+
 use App\Bootstrap\BaseContainer;
 use App\Services\Content\InlineHtml;
 use App\Services\EditorJsRenderer;
@@ -215,7 +217,7 @@ final class PostContent
 
         return $hooks === null
             ? $excerpt
-            : (string) $hooks->applyFilters('post.excerpt', $excerpt, $post);
+            : (string) $hooks->applyFilters(Hooks::FILTER_POST_EXCERPT, $excerpt, $post);
     }
 
     /**

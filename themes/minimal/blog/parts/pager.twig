@@ -1,0 +1,13 @@
+{% if pager.last_page > 1 %}
+    {% set sep = '?' in base ? '&' : '?' %}
+    <nav class="pagination" aria-label="{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}">
+        {% if pager.page > 1 %}
+            <a class="prev" href="{{ base }}{{ sep }}page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>
+        {% else %}
+            <span></span>
+        {% endif %}
+        {% if pager.page < pager.last_page %}
+            <a class="next" href="{{ base }}{{ sep }}page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>
+        {% endif %}
+    </nav>
+{% endif %}

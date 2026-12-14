@@ -1,0 +1,72 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<article class="article">
+    <header class="article-header">
+        {% if preview_mode is defined and preview_mode %}
+            <p class="note">{{ __('post.preview_banner') }}</p>
+        {% endif %}
+        <h1>{{ post_title|default(post.title)|e('html') }}</h1>
+        <div class="article-meta">
+            {% if post.published_at %}
+                <time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
+            {% endif %}
+            {% if post.author_name %}
+                · <a href="/author/{{ post.author_name|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a>
+            {% endif %}
+            {% if post.co_authors is not empty %}
+                · {{ __('post.coauthors') }}:
+                {% for author in post.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+            {% endif %}
+            {% if post.category_name %}
+                · <a href="/category/{{ post.category_slug }}" rel="category tag">{{ post.category_name|e('html') }}</a>
+            {% endif %}
+            {% if post.reading %}
+                · {{ __('post.reading', {count: post.reading}) }}
+            {% endif %}
+            {% if auth.can('content.edit') %}
+                · <a href="/admin/posts/{{ post.id }}/edit">{{ __('admin.post_edit_title') }}</a>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
+        {% set coverSize = image_size(post.cover_path, 1024) %}
+        <img class="article-cover"
+             src="{{ image_path(post.cover_path, 1024) }}"
+             {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 900px) 100vw, 800px"{% endif %}
+             {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
+             alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
+    {% endif %}
+
+    {% if post.excerpt %}<p class="article-lead">{{ post.excerpt|e('html') }}</p>{% endif %}
+
+    {{ do_action('post.content.before', post is defined ? post : null) }}
+    <div class="article-content">{{ content_html|raw }}</div>
+    {{ do_action('post.content.after', post is defined ? post : null) }}
+
+    {% include 'blog/parts/reactions.twig' with {
+        'reactions_type': 'post',
+        'reactions_id': post.id,
+        'reactions_counts': reaction_counts|default({}),
+        'reactions_actor': reaction_actor|default(null),
+        'reactions_kinds': reaction_kinds|default(['like']),
+        'reactions_enabled': reactions_enabled|default(false)
+    } only %}
+
+    {% if tags %}
+        <div class="article-tags">
+            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
+        </div>
+    {% endif %}
+</article>
+
+<div class="article-comments">
+    {% include 'blog/parts/comments.twig' %}
+    {% include 'blog/parts/mentions.twig' %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
+{% endblock %}

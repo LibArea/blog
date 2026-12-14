@@ -339,8 +339,10 @@ html.t11-dark .t11-moon {
 }
 
 .t11-category-logo {
-    width: 48px;
-    height: 48px;
+    width: auto;
+    height: auto;
+    max-width: 48px;
+    max-height: 48px;
     object-fit: contain;
     vertical-align: middle;
     margin-right: 10px;
@@ -349,8 +351,10 @@ html.t11-dark .t11-moon {
 }
 
 .t11-category-logo-lg {
-    width: 96px;
-    height: 96px;
+    width: auto;
+    height: auto;
+    max-width: 96px;
+    max-height: 96px;
     margin: 0;
 }
 
@@ -556,8 +560,10 @@ html.t11-dark .entry-meta,
 html.t11-dark .archive-meta,
 html.t11-dark .t11-empty,
 html.t11-dark .t11-category-logo {
-    width: 48px;
-    height: 48px;
+    width: auto;
+    height: auto;
+    max-width: 48px;
+    max-height: 48px;
     object-fit: contain;
     vertical-align: middle;
     margin-right: 10px;
@@ -566,8 +572,10 @@ html.t11-dark .t11-category-logo {
 }
 
 .t11-category-logo-lg {
-    width: 96px;
-    height: 96px;
+    width: auto;
+    height: auto;
+    max-width: 96px;
+    max-height: 96px;
     margin: 0;
 }
 
@@ -892,4 +900,8 @@ html.t11-dark .t11-body .m-button {
 
 html.t11-dark .t11-body .m-comment-action {
     color: #aaa9a5;
+}
+.t11-author-about {
+    margin-top: 6px;
+    white-space: pre-line;
 }

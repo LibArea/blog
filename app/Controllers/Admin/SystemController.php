@@ -212,7 +212,9 @@ final class SystemController extends Controller
             return;
         }
 
-        $result = (new BackupService(dirname(__DIR__, 3)))->create();
+        $includeEnv = $this->request()->post('include_env')->asString() === '1';
+
+        $result = (new BackupService(dirname(__DIR__, 3)))->create(7, $includeEnv);
 
         if ($result['ok']) {
             Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'])]));
