@@ -217,7 +217,8 @@ final class AdminAccessTest extends TestCase
             $image = imagecreatetruecolor(4, 4);
             ob_start();
             imagepng($image);
-            $png = (string) ob_get_clean() . str_repeat("\0", 2 * 1024 * 1024);
+            // 1,4 МБ: больше лимита приложения (1 МБ), но меньше upload_max_filesize PHP в CI.
+            $png = (string) ob_get_clean() . str_repeat("\0", 1400 * 1024);
 
             $result = $this->upload('huge.png', 'image/png', $png);
             $json = $this->json($result);
