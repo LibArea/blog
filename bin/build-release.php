@@ -149,7 +149,7 @@ foreach ($sourceDirs as $dir) {
 $rootFiles = ['composer.json', 'composer.lock', 'console', '.env.example', '.htaccess', 'README.md', 'README.ru.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'VERSION'];
 if ($github) {
     $rootFiles = array_merge($rootFiles, [
-        '.gitignore', '.gitattributes', 'phpstan.neon', 'phpstan-baseline.neon', 'phpunit.xml', 'phpunit.xml.dist',
+        '.gitignore', '.gitattributes', '.php-cs-fixer.dist.php', 'phpstan.neon', 'phpstan-baseline.neon', 'phpunit.xml', 'phpunit.xml.dist',
     ]);
 }
 
