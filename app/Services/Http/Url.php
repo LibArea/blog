@@ -7,7 +7,8 @@ namespace App\Services\Http;
 /**
  * Абсолютные адреса для sitemap, RSS, OpenGraph и canonical.
  *
- * Базовый адрес берётся из APP_URL (.env), иначе собирается из текущего запроса.
+ * Базовый адрес берётся из текущего запроса, если его хост разрешён
+ * (`common.allowed.hosts` или APP_URL), иначе — из APP_URL.
  */
 final class Url
 {
@@ -15,9 +16,10 @@ final class Url
     {
         $host = self::requestHost();
 
-        // Адрес берём из запроса: APP_URL — только запасной вариант для CLI и cron.
-        // Иначе canonical, sitemap и RSS указывают на хост из .env, а не на сайт.
-        if ($host !== '' && PHP_SAPI !== 'cli') {
+        // Адрес берём из запроса, только если хост разрешён: иначе canonical,
+        // sitemap и RSS уедут на чужой Host. APP_URL — запасной вариант для CLI,
+        // cron и неразрешённых хостов.
+        if ($host !== '' && PHP_SAPI !== 'cli' && self::hostAllowed($host)) {
             $https = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
             return ($https ? 'https' : 'http') . '://' . $host;
@@ -26,6 +28,67 @@ final class Url
         $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
 
         return $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
+    }
+
+    /**
+     * Разрешён ли хост для абсолютных адресов.
+     *
+     * Хост APP_URL разрешён всегда, остальные проверяются по маскам
+     * `common.allowed.hosts` (как в проверке полных URL у HLEB).
+     *
+     * @param array<int, mixed>|null $patterns маски для тестов; по умолчанию из конфига
+     */
+    public static function hostAllowed(string $host, ?array $patterns = null): bool
+    {
+        $name = self::hostName($host);
+
+        if ($name === '') {
+            return false;
+        }
+
+        $appHost = self::hostName((string) (parse_url(trim((string) (getenv('APP_URL') ?: '')), PHP_URL_HOST) ?: ''));
+
+        if ($appHost !== '' && $name === $appHost) {
+            return true;
+        }
+
+        $patterns ??= self::allowedHostPatterns();
+
+        foreach ($patterns as $pattern) {
+            if (is_string($pattern) && $pattern !== '' && @preg_match($pattern, $name) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Хост без порта и скобок IPv6, в нижнем регистре. */
+    private static function hostName(string $host): string
+    {
+        $host = trim($host);
+
+        if ($host === '') {
+            return '';
+        }
+
+        if (preg_match('/^\[[0-9a-f:.]+\](:\d{1,5})?$/i', $host) === 1) {
+            return strtolower((string) preg_replace('/^\[([^\]]+)\](?::\d+)?$/', '$1', $host));
+        }
+
+        return strtolower((string) preg_replace('/:\d+$/', '', $host));
+    }
+
+    /** @return array<int, mixed> */
+    private static function allowedHostPatterns(): array
+    {
+        try {
+            $patterns = \Hleb\Static\Settings::getParam('common', 'allowed.hosts');
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return is_array($patterns) ? $patterns : [];
     }
 
     /**

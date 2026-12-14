@@ -10,7 +10,7 @@ final class CsrfTest extends TestCase
     protected function setUp(): void
     {
         $_SERVER['HTTP_HOST'] = 'myblog-hleb2.local';
-        unset($_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
+        unset($_SERVER['HTTPS'], $_SERVER['SERVER_PORT'], $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
         $_COOKIE = [];
     }
 
@@ -86,5 +86,35 @@ final class CsrfTest extends TestCase
         $_SERVER['HTTP_REFERER'] = 'http://myblog-hleb2.local/forgot';
 
         $this->assertTrue(Csrf::validate(''));
+    }
+
+    public function testHttpsCookieUsesHostPrefix(): void
+    {
+        $_SERVER['HTTPS'] = 'on';
+
+        $this->assertSame('__Host-mts_csrf', Csrf::cookieName());
+
+        $token = Csrf::token();
+
+        $this->assertSame($token, $_COOKIE['__Host-mts_csrf']);
+        $this->assertArrayNotHasKey('mts_csrf', $_COOKIE);
+        $this->assertTrue(Csrf::validate($token));
+    }
+
+    public function testLegacyCookieAcceptedDuringMigration(): void
+    {
+        $_SERVER['HTTPS'] = 'on';
+
+        $token = Csrf::token();
+        // Токен выпущен до перехода на __Host-: cookie лежит под прежним именем.
+        $_COOKIE = ['mts_csrf' => $token];
+
+        $this->assertSame($token, Csrf::token());
+        $this->assertTrue(Csrf::validate($token));
+    }
+
+    public function testHttpCookieKeepsPlainName(): void
+    {
+        $this->assertSame('mts_csrf', Csrf::cookieName());
     }
 }

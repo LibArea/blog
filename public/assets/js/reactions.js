@@ -3,7 +3,8 @@
     'use strict';
 
     function csrfToken() {
-        var match = document.cookie.match(/(?:^|;\s*)mts_csrf=([^;]+)/);
+        var match = document.cookie.match(/(?:^|;\s*)__Host-mts_csrf=([^;]+)/) ||
+            document.cookie.match(/(?:^|;\s*)mts_csrf=([^;]+)/);
         if (match) {
             return decodeURIComponent(match[1]);
         }

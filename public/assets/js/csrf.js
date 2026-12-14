@@ -8,7 +8,7 @@
     }
 
     function fill() {
-        var token = readCookie('mts_csrf');
+        var token = readCookie('__Host-mts_csrf') || readCookie('mts_csrf');
         if (!token) {
             return;
         }

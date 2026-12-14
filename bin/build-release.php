@@ -171,7 +171,7 @@ foreach (['', '/cache', '/keys', '/logs', '/backups'] as $sub) {
     if (!is_dir($dir)) {
         mkdir($dir, 0775, true);
     }
-    if ($sub !== '') {
+    if (!is_file($dir . '/.gitkeep')) {
         file_put_contents($dir . '/.gitkeep', '');
     }
 }

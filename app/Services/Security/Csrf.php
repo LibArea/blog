@@ -8,9 +8,9 @@ namespace App\Services\Security;
  * CSRF-защита без сессии (double-submit cookie).
  *
  * Токен = случайный nonce и HMAC-подпись от него. Он лежит в cookie `mts_csrf`
- * и в скрытом поле формы. Подпись не даёт подделать cookie (в том числе
- * с чужого поддомена), а сравнение с полем подтверждает, что форму отправил
- * именно владелец cookie.
+ * (на HTTPS — `__Host-mts_csrf`) и в скрытом поле формы. Подпись не даёт
+ * подделать cookie (в том числе с чужого поддомена), а сравнение с полем
+ * подтверждает, что форму отправил именно владелец cookie.
  *
  * Зачем не сессия: страницы статей кэшируются, а токен, привязанный к сессии,
  * попал бы в общий кэш. Здесь токен живёт в cookie посетителя, поэтому HTML
@@ -25,10 +25,18 @@ final class Csrf
 {
     public const COOKIE = 'mts_csrf';
 
+    /** На HTTPS имя с префиксом `__Host-`: браузер не примет cookie с Domain и не подменит её с поддомена. */
+    private const HOST_COOKIE = '__Host-mts_csrf';
+
+    public static function cookieName(): string
+    {
+        return \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER) ? self::HOST_COOKIE : self::COOKIE;
+    }
+
     /** Действующий токен: из cookie или новый (cookie при этом выставляется). */
     public static function token(): string
     {
-        $current = (string) ($_COOKIE[self::COOKIE] ?? '');
+        $current = self::cookieValue();
 
         if (self::isValidToken($current)) {
             return $current;
@@ -39,7 +47,7 @@ final class Csrf
         if (!headers_sent()) {
             self::sendCookie($token);
         }
-        $_COOKIE[self::COOKIE] = $token;
+        $_COOKIE[self::cookieName()] = $token;
 
         return $token;
     }
@@ -47,7 +55,7 @@ final class Csrf
     /** Выставить cookie, если её ещё нет. Нужно и для страниц из кэша. */
     public static function ensureCookie(): void
     {
-        $current = (string) ($_COOKIE[self::COOKIE] ?? '');
+        $current = self::cookieValue();
 
         if (self::isValidToken($current)) {
             return;
@@ -58,7 +66,7 @@ final class Csrf
         if (!headers_sent()) {
             self::sendCookie($token);
         }
-        $_COOKIE[self::COOKIE] = $token;
+        $_COOKIE[self::cookieName()] = $token;
     }
 
     /**
@@ -68,7 +76,7 @@ final class Csrf
      */
     public static function validate(?string $token): bool
     {
-        $cookie = (string) ($_COOKIE[self::COOKIE] ?? '');
+        $cookie = self::cookieValue();
 
         if (!self::isValidToken($cookie)) {
             return false;
@@ -111,11 +119,25 @@ final class Csrf
         return hash_hmac('sha256', $nonce, SigningKey::get());
     }
 
+    /** Значение cookie: под текущим именем, иначе — прежнее mts_csrf (переход на __Host-). */
+    private static function cookieValue(): string
+    {
+        $name = self::cookieName();
+        $value = (string) ($_COOKIE[$name] ?? '');
+
+        if ($value === '' && $name !== self::COOKIE) {
+            $value = (string) ($_COOKIE[self::COOKIE] ?? '');
+        }
+
+        return $value;
+    }
+
     private static function sendCookie(string $token): void
     {
         $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
-        setcookie(self::COOKIE, $token, [
+        // Для __Host- нужны ровно Secure, Path=/ и отсутствие Domain — остальное уже так.
+        setcookie(self::cookieName(), $token, [
             'expires' => 0,
             'path' => '/',
             'secure' => $secure,

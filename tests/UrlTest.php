@@ -77,4 +77,31 @@ final class UrlTest extends TestCase
             Url::absoluteFromApp('https://other.example/path')
         );
     }
+
+    public function testHostAllowedAcceptsAppUrlHost(): void
+    {
+        $this->assertTrue(Url::hostAllowed('example.test', []));
+        $this->assertTrue(Url::hostAllowed('example.test:8443', []));
+        $this->assertTrue(Url::hostAllowed('EXAMPLE.TEST', []));
+    }
+
+    public function testHostAllowedRejectsForeignHostWithoutPatterns(): void
+    {
+        $this->assertFalse(Url::hostAllowed('evil.test', []));
+        $this->assertFalse(Url::hostAllowed('', []));
+    }
+
+    public function testHostAllowedMatchesConfiguredPatterns(): void
+    {
+        $patterns = ['/^mirror\.example$/'];
+
+        $this->assertTrue(Url::hostAllowed('mirror.example', $patterns));
+        $this->assertTrue(Url::hostAllowed('mirror.example:8080', $patterns));
+        $this->assertFalse(Url::hostAllowed('evil.test', $patterns));
+    }
+
+    public function testHostAllowedWildcardPermitsAnyHost(): void
+    {
+        $this->assertTrue(Url::hostAllowed('anything.test', ['/^.+$/']));
+    }
 }
