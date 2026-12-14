@@ -4,7 +4,7 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics'] ? tab : 'site' %}
+{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'plugins', 'auth', 'analytics'] ? tab : 'site' %}
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
@@ -18,6 +18,7 @@
     <li class="nav-item"><a class="nav-link {{ tab == 'mail' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=mail">{{ __('settings.tab_mail') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'service' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=service">{{ __('settings.tab_service') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'webmention' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=webmention">{{ __('settings.tab_webmention') }}</a></li>
+    <li class="nav-item"><a class="nav-link {{ tab == 'plugins' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=plugins">{{ __('settings.tab_plugins') }}</a></li>
     <li class="nav-item"><a class="nav-link {{ tab == 'auth' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=auth">{{ __('settings.tab_auth') }}</a></li>
 </ul>
 
@@ -510,6 +511,18 @@
                     <div class="form-text">{{ __('settings.webmention_mastodon_url_hint') }}</div>
                 </div>
 
+            {% elseif tab == 'plugins' %}
+                <p class="text-secondary small">{{ __('settings.plugin_signature_hint') }}</p>
+                <div class="mb-3">
+                    <label class="form-label" for="plugin_trusted_keys">{{ __('settings.plugin_trusted_keys') }}</label>
+                    <textarea class="form-control font-monospace" id="plugin_trusted_keys" name="plugin_trusted_keys" rows="10">{{ values['plugins.trusted_keys']|default('')|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.plugin_trusted_keys_hint') }}</div>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="plugin_require_signature" name="plugin_require_signature" value="1"
+                           {{ values['plugins.require_signature']|default('0') == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="plugin_require_signature">{{ __('settings.plugin_require_signature') }}</label>
+                </div>
             {% elseif tab == 'auth' %}
                 <p class="text-secondary small">{{ __('settings.totp_hint') }}</p>
                 <div class="mb-3">
@@ -544,7 +557,7 @@
             <h2 class="h6 mb-2">{{ __('settings.mail_test') }}</h2>
             <form method="post" action="/admin/settings/mail-test" class="d-flex flex-wrap gap-2 align-items-end">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                <div class="flex-grow-1" style="min-width:220px;">
+                <div class="flex-grow-1 minw-220">
                     <label class="form-label" for="mail_test_email">{{ __('settings.mail_test_email') }}</label>
                     <input type="email" id="mail_test_email" name="email" class="form-control"
                            value="{{ values['mail.notify_email']|e('html') }}" placeholder="you@example.com">

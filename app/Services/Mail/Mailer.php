@@ -195,6 +195,9 @@ final class Mailer
 
     private static function encodeHeader(string $value): string
     {
+        // CR и LF в заголовке позволяют дописать чужие поля (Bcc и подобные).
+        $value = str_replace(["\r", "\n"], '', $value);
+
         return preg_match('/[\x80-\xFF]/', $value)
             ? '=?UTF-8?B?' . base64_encode($value) . '?='
             : $value;

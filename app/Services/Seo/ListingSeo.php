@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Seo;
 
 use App\Services\Hooks\Hooks;
-
 use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
 use App\Services\Hooks\HookManager;
@@ -104,7 +103,8 @@ final class ListingSeo
     }
 
     /** @return array{title: string, description: string, robots: string|null} */
-    public static function categories(int $total): array    {
+    public static function categories(int $total): array
+    {
         return self::make(
             self::t('seo.categories_title'),
             '',
@@ -149,7 +149,8 @@ final class ListingSeo
      * @param array<string, mixed> $context Что за страница: type и её ключ (slug, год, месяц)
      * @return array{title: string, description: string, robots: string|null}
      */
-    private static function make(        string $titleTemplate,
+    private static function make(
+        string $titleTemplate,
         string $ownTitle,
         string $ownSeoDescription,
         string $ownDescription,

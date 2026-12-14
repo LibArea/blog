@@ -70,3 +70,4 @@ auth.json
 
 # локальные копии исходников JS-плагинов EditorJS
 /public/assets/js/vendor/editorjs/_orig/
+.php-cs-fixer.cache

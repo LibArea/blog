@@ -18,8 +18,7 @@ final class Url
         // Адрес берём из запроса: APP_URL — только запасной вариант для CLI и cron.
         // Иначе canonical, sitemap и RSS указывают на хост из .env, а не на сайт.
         if ($host !== '' && PHP_SAPI !== 'cli') {
-            $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-                || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+            $https = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
             return ($https ? 'https' : 'http') . '://' . $host;
         }

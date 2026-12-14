@@ -283,6 +283,8 @@
 
         var editorConfig = {
             holder: holder,
+            // Стили самого редактора вставляются тегом <style>: нужен nonce из CSP.
+            style: holder.dataset.cspNonce ? { nonce: holder.dataset.cspNonce } : undefined,
             i18n: { messages: isRussian ? EDITOR_I18N.messages : {} },
             tools: {
                 header: { class: Header, config: { levels: [2, 3, 4], defaultLevel: 2, placeholder: isRussian ? 'Заголовок' : '' } },

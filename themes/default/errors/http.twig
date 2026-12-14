@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, noarchive">
     <title>{{ code }}. {{ message|e('html') }}</title>
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         :root { --bg:#f6f3ee; --fg:#1c1b18; --brand:#334155; --muted:#6b6660; --border:#e3ddd3; }
         @media (prefers-color-scheme: dark) {
             :root { --bg:#101214; --fg:#e6e2da; --brand:#cbd5e1; --muted:#9a948b; --border:#2b2f33; }

@@ -2,7 +2,14 @@
 
 declare(strict_types=1);
 
+namespace App\Services;
+
+use PDO;
+use RuntimeException;
+use Throwable;
+
 require_once __DIR__ . '/../Bootstrap/Env.php';
+require_once __DIR__ . '/Security/SessionPolicy.php';
 
 /**
  * Установщик блога: требования, подключение к БД, миграции, администратор, настройки.
@@ -47,11 +54,23 @@ final class Installer
             @mkdir($dir, 0775, true);
         }
 
-        file_put_contents($this->lockPath(), json_encode([
+        $path = $this->lockPath();
+
+        // Повторный запуск мастера не перезаписывает отметку об установке.
+        if (is_file($path)) {
+            @chmod($path, 0444);
+
+            return;
+        }
+
+        file_put_contents($path, json_encode([
             'installed_at' => date('c'),
             'site' => $siteName,
             'php' => PHP_VERSION,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+
+        // Только чтение: случайная перезапись через веб-процесс не пройдёт.
+        @chmod($path, 0444);
     }
 
     /**
@@ -149,7 +168,9 @@ final class Installer
 
             return ['ok' => true];
         } catch (Throwable $e) {
-            return ['ok' => false, 'error' => 'Подключение не удалось: ' . $e->getMessage()];
+            $this->logFailure('db.connect', $e);
+
+            return ['ok' => false, 'error' => 'Не удалось подключиться к базе данных. Проверьте сервер, имя базы и доступы.'];
         }
     }
 
@@ -246,8 +267,7 @@ final class Installer
             return '';
         }
 
-        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $https = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         return ($https ? 'https' : 'http') . '://' . $host;
     }
@@ -299,7 +319,9 @@ final class Installer
                 'output' => $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied),
             ];
         } catch (Throwable $e) {
-            return ['ok' => false, 'output' => $e->getMessage()];
+            $this->logFailure('migrate', $e);
+
+            return ['ok' => false, 'output' => 'Не удалось применить миграции. Подробности — в storage/logs/install.log.'];
         }
     }
 
@@ -400,8 +422,30 @@ final class Installer
 
             return ['ok' => true];
         } catch (Throwable $e) {
-            return ['ok' => false, 'error' => 'Не удалось создать администратора: ' . $e->getMessage()];
+            $this->logFailure('admin.create', $e);
+
+            return ['ok' => false, 'error' => 'Не удалось создать администратора.'];
         }
+    }
+
+    /** Детали установки — в лог, пользователю — нейтральный текст. */
+    private function logFailure(string $context, \Throwable $e): void
+    {
+        $line = sprintf(
+            "[%s] %s: %s (%s:%d)\n",
+            date('Y-m-d H:i:s'),
+            $context,
+            $e->getMessage(),
+            $e->getFile(),
+            $e->getLine()
+        );
+
+        $dir = $this->root . '/storage/logs';
+        if (is_dir($dir) && is_writable($dir)) {
+            @file_put_contents($dir . '/install.log', $line, FILE_APPEND | LOCK_EX);
+        }
+
+        error_log(trim($line));
     }
 
     private function seedSettings(PDO $pdo, string $siteName, string $siteDescription): void

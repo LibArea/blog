@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
+use App\Models\Settings;
 use App\Services\Filesystem\DirectoryMove;
 use App\Services\Security\Audit;
 use FilesystemIterator;
@@ -30,7 +31,7 @@ final class PluginInstaller
     }
 
     /**
-     * @return array{status:string,error?:string,slug?:string,name?:string,version?:string}
+     * @return array{status:string,error?:string,slug?:string,name?:string,version?:string,signed?:bool}
      */
     public function install(string $zipPath): array
     {
@@ -71,8 +72,24 @@ final class PluginInstaller
                 return ['status' => 'error', 'error' => 'admin.plugin_manifest_invalid'];
             }
 
-            if ((int) ($manifest['api'] ?? PluginManager::API) > PluginManager::API) {
-                return ['status' => 'error', 'error' => 'admin.plugin_api_unsupported'];
+            if (PluginManager::compatibilityError($manifest) !== null) {
+                return ['status' => 'error', 'error' => 'admin.plugin_requires_unmet'];
+            }
+
+            // Подпись: битая подпись — отказ всегда, отсутствие — по настройке.
+            $signature = PluginSignature::verify($source, self::trustedKeys());
+            $requireSignature = self::requireSignature();
+
+            if ($signature['status'] === 'bad') {
+                return ['status' => 'error', 'error' => 'admin.plugin_signature_bad'];
+            }
+
+            if ($signature['status'] === 'unknown_key') {
+                return ['status' => 'error', 'error' => 'admin.plugin_signature_unknown'];
+            }
+
+            if ($requireSignature && $signature['status'] !== 'ok') {
+                return ['status' => 'error', 'error' => 'admin.plugin_signature_required'];
             }
 
             if (!is_dir($this->pluginsPath) && !@mkdir($this->pluginsPath, 0775, true) && !is_dir($this->pluginsPath)) {
@@ -82,6 +99,9 @@ final class PluginInstaller
             if (!DirectoryMove::to($source, $target)) {
                 return ['status' => 'error', 'error' => 'admin.plugin_unpack_failed'];
             }
+
+            // Контрольные суммы на момент установки: по ним проверяется целостность.
+            PluginLock::snapshot(dirname($this->pluginsPath), $slug, $target, trim((string) ($manifest['version'] ?? '')));
 
             // Менеджер кэширует найденные плагины на процесс: без сброса новый
             // плагин не появится в списке до следующего запроса.
@@ -96,11 +116,52 @@ final class PluginInstaller
                 'slug' => $slug,
                 'name' => $name,
                 'version' => trim((string) ($manifest['version'] ?? '')),
+                'signed' => $signature['status'] === 'ok',
             ];
         } finally {
             $zip->close();
             $this->cleanup();
         }
+    }
+
+    /** Нужна ли подпись: настройка `plugins.require_signature` (по умолчанию нет). */
+    private static function requireSignature(): bool
+    {
+        try {
+            return (bool) Settings::get('plugins.require_signature', false);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Доверенные публичные ключи издателей: `plugins.trusted_keys` в виде
+     * JSON-объекта {отпечаток: PEM}.
+     *
+     * @return array<string, string>
+     */
+    private static function trustedKeys(): array
+    {
+        try {
+            $raw = (string) Settings::get('plugins.trusted_keys', '');
+        } catch (\Throwable) {
+            // Установка вне запроса (юнит-тесты): ключей нет.
+            return [];
+        }
+        $data = json_decode($raw, true);
+
+        if (!is_array($data)) {
+            return [];
+        }
+
+        $keys = [];
+        foreach ($data as $id => $pem) {
+            if (is_string($id) && is_string($pem) && $pem !== '') {
+                $keys[$id] = $pem;
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -146,6 +207,7 @@ final class PluginInstaller
             return ['status' => 'error', 'error' => 'admin.plugin_delete_failed'];
         }
 
+        PluginLock::forget(dirname($this->pluginsPath), $slug);
         PluginManager::forgetDiscovered();
         Audit::log('plugin.delete', 'plugin', null, ['slug' => $slug]);
 

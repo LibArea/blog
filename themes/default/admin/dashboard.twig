@@ -140,8 +140,8 @@
                     {% for day in activity %}
                         <div class="dash-chart__day" title="{{ day.label }}: {{ day.posts }} / {{ day.comments }}">
                             <div class="dash-chart__bars">
-                                <span class="dash-chart__bar dash-chart__bar--posts" style="height: {{ day.height_posts }}%"></span>
-                                <span class="dash-chart__bar dash-chart__bar--comments" style="height: {{ day.height_comments }}%"></span>
+                                <span class="dash-chart__bar dash-chart__bar--posts dash-chart__bar--h{{ (day.height_posts / 5)|round * 5 }}"></span>
+                                <span class="dash-chart__bar dash-chart__bar--comments dash-chart__bar--h{{ (day.height_comments / 5)|round * 5 }}"></span>
                             </div>
                             <div class="dash-chart__label">{{ day.label }}</div>
                         </div>
@@ -153,14 +153,20 @@
 
     <div class="col-12 col-xl-5">
         <div class="card h-100">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center"><span class="fw-semibold">{{ __('dashboard.system') }}</span><a href="/admin/status" class="small text-decoration-none">{{ __('dashboard.quick_status') }} <i class="bi bi-arrow-right-short"></i></a></div>
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center"><span class="fw-semibold">{{ __('dashboard.system') }}</span>{% if auth.can('system.manage') %}<a href="/admin/status" class="small text-decoration-none">{{ __('dashboard.quick_status') }} <i class="bi bi-arrow-right-short"></i></a>{% endif %}</div>
             <div class="card-body">
                 {% if system.errors > 0 or system.warnings > 0 %}
-                    <a class="alert alert-warning py-2 small mb-3 d-flex justify-content-between align-items-center gap-2 text-decoration-none"
-                       href="/admin/status">
-                        <span>{{ __('dashboard.checks_problems', {errors: system.errors, warnings: system.warnings}) }}</span>
-                        <span class="text-nowrap">{{ __('dashboard.checks_link') }} <i class="bi bi-arrow-right-short"></i></span>
-                    </a>
+                    {% if auth.can('system.manage') %}
+                        <a class="alert alert-warning py-2 small mb-3 d-flex justify-content-between align-items-center gap-2 text-decoration-none"
+                           href="/admin/status">
+                            <span>{{ __('dashboard.checks_problems', {errors: system.errors, warnings: system.warnings}) }}</span>
+                            <span class="text-nowrap">{{ __('dashboard.checks_link') }} <i class="bi bi-arrow-right-short"></i></span>
+                        </a>
+                    {% else %}
+                        <div class="alert alert-warning py-2 small mb-3">
+                            {{ __('dashboard.checks_problems', {errors: system.errors, warnings: system.warnings}) }}
+                        </div>
+                    {% endif %}
                 {% else %}
                     <div class="alert alert-success py-2 small mb-3">
                         <i class="bi bi-check-circle me-1"></i>{{ __('dashboard.checks_ok') }}

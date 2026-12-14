@@ -80,6 +80,41 @@ final class SettingsService
     }
 
     /**
+     * Доверенные ключи издателей из textarea: JSON {отпечаток: PEM}.
+     *
+     * @return string|null нормализованный JSON или null при ошибке
+     */
+    private function pluginKeys(): ?string
+    {
+        // value(), а не asString(): тот экранирует кавычки и ломает JSON.
+        $raw = trim((string) $this->request->post('plugin_trusted_keys')->value());
+
+        if ($raw === '') {
+            return '';
+        }
+
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return null;
+        }
+
+        $keys = [];
+        foreach ($data as $id => $pem) {
+            if (!is_string($id) || !is_string($pem)) {
+                return null;
+            }
+
+            if (\App\Services\Plugins\PluginSignature::fingerprint($pem) !== $id) {
+                return null;
+            }
+
+            $keys[$id] = $pem;
+        }
+
+        return (string) json_encode($keys, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    }
+
+    /**
      * @return array{status: 'ok'|'error', error: ?string, section: string, values: array<string, string>}
      */
     public function collect(): array
@@ -186,6 +221,9 @@ final class SettingsService
                 'webmention.rate_window' => (string) max(60, min(86400, $this->request->post('webmention_rate_window')->asPositiveInt() ?: 600)),
                 'webmention.mastodon_url' => $this->normalizeProfileUrl((string) $this->request->post('mastodon_url')->asString()),
             ],
+            'plugins' => [
+                'plugins.require_signature' => $flag('plugin_require_signature'),
+            ],
             'auth' => [
                 'auth.totp_required_roles' => $this->roleList('totp_required_roles', 'admin'),
                 'auth.totp_allowed_roles' => $this->roleList('totp_allowed_roles', 'admin'),
@@ -200,6 +238,20 @@ final class SettingsService
                 'section' => $section,
                 'values' => [],
             ];
+        }
+
+        if ($section === 'plugins') {
+            $keys = $this->pluginKeys();
+            if ($keys === null) {
+                return [
+                    'status' => 'error',
+                    'error' => ($this->t)('admin.plugin_keys_invalid'),
+                    'section' => $section,
+                    'values' => [],
+                ];
+            }
+
+            $values['plugins.trusted_keys'] = $keys;
         }
 
         if ($section === 'analytics') {

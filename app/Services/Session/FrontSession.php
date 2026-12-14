@@ -21,8 +21,7 @@ final class FrontSession
             return;
         }
 
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         // Долгий вход: не сбрасываем срок cookie до «до закрытия браузера»
         // на страницах с формами (см. AuthService::REMEMBER_FLAG_COOKIE).

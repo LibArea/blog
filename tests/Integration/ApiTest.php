@@ -157,7 +157,8 @@ final class ApiTest extends TestCase
     /**
      * @param array<string, mixed> $overrides
      */
-    private function createPost(array $overrides = []): int    {
+    private function createPost(array $overrides = []): int
+    {
         $pdo = self::$app->pdo();
 
         $data = array_merge([

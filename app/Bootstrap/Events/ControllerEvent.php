@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace App\Bootstrap\Events;
 
 use App\Services\Hooks\Hooks;
-
 use App\Services\Analytics\Analytics;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Csp;
 use App\Services\Security\Csrf;
+use App\Services\I18n\TranslatorService;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
+use Hleb\Static\Redirect;
 use Hleb\Static\Response;
+use Hleb\Static\Session;
 
 #[Dependency]
 final class ControllerEvent extends Event
@@ -32,6 +34,12 @@ final class ControllerEvent extends Event
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
+        if ($this->csrfRequired() && !$this->csrfPassed()) {
+            $this->rejectCsrf();
+
+            return false;
+        }
+
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' && !$this->invalidatesPrecisely()) {
             PageCache::flush();
         }
@@ -57,6 +65,72 @@ final class ControllerEvent extends Event
         return $arguments;
     }
 
+    /** Пути, где CSRF не применяется: у них своя проверка источника. */
+    private const CSRF_EXEMPT = ['/webmention'];
+
+    /** Изменяющий запрос требует CSRF-токен, кроме явных исключений. */
+    private function csrfRequired(): bool
+    {
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            return false;
+        }
+
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+
+        return !in_array($path, self::CSRF_EXEMPT, true);
+    }
+
+    /** Токен из заголовка загрузчика или из поля формы. */
+    private function csrfPassed(): bool
+    {
+        $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+
+        if ($token === '') {
+            $token = (string) ($_POST['csrf'] ?? '');
+        }
+
+        return Csrf::validate($token);
+    }
+
+    /** Отказ без CSRF: JSON для AJAX, возврат на исходную страницу для форм. */
+    private function rejectCsrf(): void
+    {
+        $message = TranslatorService::instance()->t('error.session_short');
+
+        Session::setFlash('admin_error', $message);
+
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+        $isAjax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest'
+            || ($accept !== '' && !str_contains($accept, 'text/html'));
+
+        if ($isAjax) {
+            Response::setStatus(403);
+            Response::setHeader('Content-Type', 'application/json; charset=utf-8');
+            echo json_encode(['success' => 0, 'message' => $message], JSON_UNESCAPED_UNICODE);
+
+            return;
+        }
+
+        Redirect::to($this->returnPath());
+    }
+
+    /** Адрес возврата: свой Referer, иначе корень админки или сайта. */
+    private function returnPath(): string
+    {
+        $referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+        $host = parse_url($referer, PHP_URL_HOST);
+        $current = (string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+
+        if (is_string($host) && $host !== '' && strcasecmp($host, $current) === 0) {
+            return (string) (parse_url($referer, PHP_URL_PATH) ?: '/');
+        }
+
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+
+        return str_starts_with($path, '/admin') ? '/admin' : '/';
+    }
     /**
      * После вызова контроллера: заголовки безопасности и сохранение
      * анонимной HTML-страницы в кэш.
@@ -209,8 +283,7 @@ final class ControllerEvent extends Event
      */
     private function securityHeaders(): void
     {
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         header('X-Frame-Options: DENY');
         header('X-Content-Type-Options: nosniff');

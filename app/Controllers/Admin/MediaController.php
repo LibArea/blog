@@ -11,10 +11,12 @@ use App\Services\Pagination\Paginator;
 use App\Services\Http\BinaryResponse;
 use App\Services\Hooks\Hooks;
 use App\Services\Images\ImageProcessor;
+use App\Services\Images\UploadException;
 use App\Services\Security\Audit;
 use App\Models\Db;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
+use Hleb\Static\Log;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -111,6 +113,15 @@ final class MediaController extends Controller
     }
 
 
+    /** Внутренняя ошибка загрузки: детали в лог, клиенту — общий текст. */
+    private function logFailure(string $context, \Throwable $e): void
+    {
+        Log::error($context . ': ' . $e->getMessage(), [
+            'request_id' => $this->container->requestId()->get(),
+            'place' => $e->getFile() . ':' . $e->getLine(),
+        ]);
+    }
+
     /**
      * Загрузка изображения (JSON для EditorJS image-tool и библиотеки).
      */
@@ -131,8 +142,12 @@ final class MediaController extends Controller
 
         try {
             $image = (new ImageProcessor())->storeUpload($file);
-        } catch (\Throwable $e) {
+        } catch (UploadException $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            $this->logFailure('media.upload', $e);
+
+            return $this->json(['success' => 0, 'message' => $this->t('admin.upload_failed')]);
         }
 
         $id = Media::create([

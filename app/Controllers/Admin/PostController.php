@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Services\Hooks\Hooks;
-
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\Media;
@@ -336,11 +335,11 @@ final class PostController extends Controller
 
         Post::restore($id);
         Audit::log('post.restore', 'post', $id);
-            Session::setFlash('admin', $this->t('admin.post_restored'));
+        Session::setFlash('admin', $this->t('admin.post_restored'));
         Redirect::to('/admin?status=deleted');
     }
 
-    
+
 
     /** Экспорт записи в Markdown (GET). */
     public function exportMarkdown(string $id): string

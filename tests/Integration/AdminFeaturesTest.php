@@ -1233,7 +1233,8 @@ final class Plugin extends AbstractPlugin
     }
 
     /** Служебные страницы получают своё описание вместо общего. */
-    public function testServicePagesHaveOwnDescriptions(): void    {
+    public function testServicePagesHaveOwnDescriptions(): void
+    {
         $contact = $this->client->get('/contact')['body'];
         $this->assertStringContainsString('Связаться с автором блога', $contact);
 
@@ -1299,6 +1300,35 @@ final class Plugin extends AbstractPlugin
         $appNow = new DateTimeImmutable('now', $zone);
 
         $this->assertLessThan(120, abs($dbNow->getTimestamp() - $appNow->getTimestamp()));
+    }
+
+    /** Заголовки ответа: версия PHP не раскрывается, COOP/CORP включены. */
+    public function testSecurityHeadersHideVersion(): void
+    {
+        $headers = $this->client->get('/')['headers'];
+
+        $this->assertArrayNotHasKey('x-powered-by', $headers);
+        $this->assertSame('same-origin', $headers['cross-origin-opener-policy'] ?? '');
+        $this->assertSame('same-origin', $headers['cross-origin-resource-policy'] ?? '');
+    }
+
+    /** Устаревшая стоимость хеша обновляется при входе. */
+    public function testLoginRehashesOutdatedPassword(): void
+    {
+        $pdo = self::$app->pdo();
+        $email = self::$app->email;
+        $weak = password_hash(self::$app->password, PASSWORD_BCRYPT, ['cost' => 4]);
+        $pdo->prepare('UPDATE `users` SET `password` = ? WHERE `email` = ?')->execute([$weak, $email]);
+
+        (new TestClient(self::$app))->login();
+
+        $hash = (string) $pdo->query(
+            "SELECT `password` FROM `users` WHERE `email` = " . $pdo->quote($email)
+        )->fetchColumn();
+
+        $this->assertNotSame($weak, $hash);
+        $this->assertTrue(password_verify(self::$app->password, $hash));
+        $this->assertFalse(password_needs_rehash($hash, PASSWORD_DEFAULT));
     }
 
     /** SEO-поля статической страницы: сохраняются и попадают в head. */

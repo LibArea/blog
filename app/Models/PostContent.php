@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\Hooks\Hooks;
-
 use App\Bootstrap\BaseContainer;
 use App\Services\Content\InlineHtml;
 use App\Services\EditorJsRenderer;

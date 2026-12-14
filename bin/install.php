@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../app/Services/Installer.php';
 
-$installer = new Installer(dirname(__DIR__));
+$installer = new \App\Services\Installer(dirname(__DIR__));
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Services\Hooks\Hooks;
-
 use App\Models\PostQuery;
 use App\Services\Hooks\HookManager;
 

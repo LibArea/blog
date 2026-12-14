@@ -85,11 +85,11 @@ final class ImageProcessor
     {
         $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($error !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
-            throw new \RuntimeException('Файл не загружен.');
+            throw new UploadException('Файл не загружен.');
         }
         $limitMb = self::limitMegabytes();
         if ((int) ($file['size'] ?? 0) > $limitMb * 1024 * 1024) {
-            throw new \RuntimeException('Файл больше ' . $limitMb . ' МБ.');
+            throw new UploadException('Файл больше ' . $limitMb . ' МБ.');
         }
     }
 
@@ -101,10 +101,10 @@ final class ImageProcessor
     public function processFile(string $absPath, ?string $dir = null): array
     {
         if (!is_file($absPath)) {
-            throw new \RuntimeException('Файл не найден: ' . $absPath);
+            throw new UploadException('Файл не найден.');
         }
         if (filesize($absPath) > self::MAX_BYTES * 2) {
-            throw new \RuntimeException('Файл слишком большой для переобработки.');
+            throw new UploadException('Файл слишком большой для переобработки.');
         }
 
         return $this->convert($absPath, $dir);
@@ -120,10 +120,10 @@ final class ImageProcessor
     {
         $info = @getimagesize($source);
         if ($info === false) {
-            throw new \RuntimeException('Не удалось прочитать изображение.');
+            throw new UploadException('Не удалось прочитать изображение.');
         }
         if ($info[0] * $info[1] > self::MAX_PIXELS) {
-            throw new \RuntimeException('Слишком большое разрешение изображения.');
+            throw new UploadException('Слишком большое разрешение изображения.');
         }
 
         // Анимированный GIF конвертировать нельзя: GD оставит только первый кадр.
@@ -133,7 +133,7 @@ final class ImageProcessor
 
         $src = @imagecreatefromstring((string) file_get_contents($source));
         if ($src === false) {
-            throw new \RuntimeException('Неподдерживаемый формат изображения.');
+            throw new UploadException('Неподдерживаемый формат изображения.');
         }
 
         $src = $this->normalize($src);
@@ -145,7 +145,7 @@ final class ImageProcessor
         $rel = $this->resolveDir($dir);
         $abs = $this->publicDir . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
-            throw new \RuntimeException('Не удалось создать папку загрузки.');
+            throw new UploadException('Не удалось создать папку загрузки.');
         }
 
         $base = bin2hex(random_bytes(8));
@@ -154,7 +154,7 @@ final class ImageProcessor
         $baseImg = $this->resize($src, $maxWidth);
         $baseName = $base . '.webp';
         if (!imagewebp($baseImg, $abs . '/' . $baseName, self::quality())) {
-            throw new \RuntimeException('Не удалось сохранить изображение.');
+            throw new UploadException('Не удалось сохранить изображение.');
         }
         $baseW = imagesx($baseImg);
         $baseH = imagesy($baseImg);
@@ -218,15 +218,15 @@ final class ImageProcessor
     {
         $info = @getimagesize($source);
         if ($info === false) {
-            throw new \RuntimeException('Не удалось прочитать изображение.');
+            throw new UploadException('Не удалось прочитать изображение.');
         }
         if ($info[0] * $info[1] > self::MAX_PIXELS) {
-            throw new \RuntimeException('Слишком большое разрешение изображения.');
+            throw new UploadException('Слишком большое разрешение изображения.');
         }
 
         $src = @imagecreatefromstring((string) file_get_contents($source));
         if ($src === false) {
-            throw new \RuntimeException('Неподдерживаемый формат изображения.');
+            throw new UploadException('Неподдерживаемый формат изображения.');
         }
 
         $src = $this->normalize($src);
@@ -249,14 +249,14 @@ final class ImageProcessor
         $rel = 'uploads/users/avatars/' . $userId;
         $abs = $this->publicDir . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
-            throw new \RuntimeException('Не удалось создать папку загрузки.');
+            throw new UploadException('Не удалось создать папку загрузки.');
         }
 
         $base = bin2hex(random_bytes(8));
         $main = $this->resize($square, self::AVATAR_SIZE);
         $baseName = $base . '.webp';
         if (!imagewebp($main, $abs . '/' . $baseName, self::quality())) {
-            throw new \RuntimeException('Не удалось сохранить изображение.');
+            throw new UploadException('Не удалось сохранить изображение.');
         }
         $width = imagesx($main);
         $height = imagesy($main);
@@ -288,12 +288,12 @@ final class ImageProcessor
         $rel = $this->resolveDir($dir);
         $abs = $this->publicDir . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
-            throw new \RuntimeException('Не удалось создать папку загрузки.');
+            throw new UploadException('Не удалось создать папку загрузки.');
         }
 
         $name = bin2hex(random_bytes(8)) . '.' . $ext;
         if (!@copy($source, $abs . '/' . $name)) {
-            throw new \RuntimeException('Не удалось сохранить изображение.');
+            throw new UploadException('Не удалось сохранить изображение.');
         }
 
         $path = $rel . '/' . $name;
@@ -327,12 +327,12 @@ final class ImageProcessor
         }
     }
 
-/** Прозрачный цвет для нового холста (0,0,0,127) или исключение. */
+    /** Прозрачный цвет для нового холста (0,0,0,127) или исключение. */
     private function transparentColor(\GdImage $img): int
     {
         $color = imagecolorallocatealpha($img, 0, 0, 0, 127);
         if ($color === false) {
-            throw new \RuntimeException('Не удалось выделить цвет изображения.');
+            throw new UploadException('Не удалось выделить цвет изображения.');
         }
 
         return $color;

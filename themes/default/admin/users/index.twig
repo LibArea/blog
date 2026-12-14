@@ -19,13 +19,13 @@
     <table class="table table-hover align-middle bg-body mb-0">
         <thead>
         <tr>
-            <th style="width:60px;">ID</th>
+            <th class="w-60">ID</th>
             <th>{{ __('admin.th_user') }}</th>
-            <th style="width:170px;">{{ __('admin.th_role') }}</th>
-            <th style="width:150px;">{{ __('admin.th_status') }}</th>
-            <th style="width:110px;">{{ __('admin.th_posts') }}</th>
-            <th style="width:160px;">{{ __('admin.th_last_login') }}</th>
-            <th style="width:170px;"></th>
+            <th class="w-170">{{ __('admin.th_role') }}</th>
+            <th class="w-150">{{ __('admin.th_status') }}</th>
+            <th class="w-110">{{ __('admin.th_posts') }}</th>
+            <th class="w-160">{{ __('admin.th_last_login') }}</th>
+            <th class="w-170"></th>
         </tr>
         </thead>
         <tbody>
@@ -76,7 +76,7 @@
                     {% if u.last_login_ip %}
                         {% set ipDupCount = u.ip_user_count|default(0) %}
                         <div class="mt-1 d-flex align-items-baseline gap-1">
-                            <a href="/admin/users?q={{ u.last_login_ip|url_encode }}" class="text-secondary text-decoration-none" title="{{ __('admin.ip_show_users') }}" style="font-family: monospace;">
+                            <a href="/admin/users?q={{ u.last_login_ip|url_encode }}" class="text-secondary text-decoration-none font-monospace" title="{{ __('admin.ip_show_users') }}">
                                 {{ u.last_login_ip }}
                             </a>
                             {% if ipDupCount > 1 %}
@@ -100,7 +100,7 @@
                             </form>
                         {% else %}
                             <details>
-                                <summary class="text-danger small" style="cursor:pointer;">{{ __('admin.ban_user') }}</summary>
+                                <summary class="text-danger small" class="u-pointer">{{ __('admin.ban_user') }}</summary>
                                 <form method="post" action="/admin/users/{{ u.id }}/ban" class="mt-2 d-flex flex-column gap-1">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     <select name="days" class="form-select form-select-sm">

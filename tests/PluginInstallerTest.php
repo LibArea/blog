@@ -119,7 +119,7 @@ final class PluginInstallerTest extends TestCase
         $result = (new PluginInstaller($this->plugins))->install($zip);
 
         $this->assertSame('error', $result['status']);
-        $this->assertSame('admin.plugin_api_unsupported', $result['error']);
+        $this->assertSame('admin.plugin_requires_unmet', $result['error']);
     }
 
     public function testRefusesBrokenManifest(): void

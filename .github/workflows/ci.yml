@@ -55,5 +55,8 @@ jobs:
       - name: Lang scan
         run: php bin/lang-scan.php --check
 
+      - name: Code style
+        run: php vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php
+
       - name: PHPUnit
         run: php vendor/bin/phpunit --colors=never

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Services\Hooks\Hooks;
-
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\Post;

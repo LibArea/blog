@@ -29,7 +29,7 @@ $adminEmail = $options['email'] ?? 'admin@example.com';
 $adminPassword = $options['password'] ?? 'demo12345';
 $siteName = $options['site-name'] ?? 'Демо-блог';
 
-$installer = new Installer($root);
+$installer = new \App\Services\Installer($root);
 
 if (!$installer->isInstalled()) {
     exit("Сначала установите блог (bin/install.php).\n");

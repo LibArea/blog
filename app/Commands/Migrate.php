@@ -42,7 +42,7 @@ class Migrate extends Task
             echo 'Резервная копия: ' . basename($result['path']) . PHP_EOL;
         }
 
-        $result = (new \Installer($root))->migrate();
+        $result = (new \App\Services\Installer($root))->migrate();
 
         echo $result['output'], PHP_EOL;
 

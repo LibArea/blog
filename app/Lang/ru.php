@@ -592,6 +592,10 @@ return [
     'admin.plugin_install_file' => 'Архив плагина',
     'admin.plugin_install_button' => 'Установить',
     'admin.plugin_installed' => 'Плагин установлен: {slug} {version}. Включите его в списке, если он выключен.',
+    'admin.plugin_signature_bad' => 'Подпись плагина неверна: файлы изменены после подписи.',
+    'admin.plugin_signature_unknown' => 'Плагин подписан неизвестным ключом: добавьте ключ издателя в plugins.trusted_keys.',
+    'admin.plugin_signature_required' => 'Установка разрешена только для подписанных плагинов.',
+    'admin.plugin_unsigned' => 'Плагин установлен без подписи: целостность не подтверждена.',
     'admin.plugin_not_uploaded' => 'Файл не загружен.',
     'admin.plugin_zip_missing' => 'На сервере нет расширения ZIP — установка из архива недоступна.',
     'admin.plugin_zip_bad' => 'Архив повреждён или это не ZIP.',
@@ -603,6 +607,13 @@ return [
     'admin.plugin_unpack_failed' => 'Не удалось распаковать архив.',
     'admin.plugin_manifest_invalid' => 'plugin.json не читается как JSON.',
     'admin.plugin_api_unsupported' => 'Плагин требует более новую версию API, чем поддерживает ядро.',
+    'admin.plugin_requires_unmet' => 'Плагин несовместим с этой версией ядра: проверьте requires в манифесте.',
+    'settings.tab_plugins' => 'Плагины',
+    'settings.plugin_signature_hint' => 'Подпись подтверждает, что архив плагина собран известным издателем. Хеши файлов хранятся в storage/plugin-lock.json.',
+    'settings.plugin_trusted_keys' => 'Доверенные ключи издателей',
+    'settings.plugin_trusted_keys_hint' => 'JSON-объект {отпечаток: публичный ключ PEM}. Отпечаток печатает команда php console plugin-keygen.',
+    'settings.plugin_require_signature' => 'Устанавливать только подписанные плагины',
+    'admin.plugin_keys_invalid' => 'Ключи издателей не сохранены: нужен JSON-объект, где отпечаток соответствует ключу PEM.',
     'admin.plugin_delete' => 'Удалить',
     'admin.plugin_delete_confirm' => 'Удалить плагин «{slug}» с диска? Файлы плагина и его настройки будут удалены безвозвратно.',
     'admin.plugin_delete_active' => 'Сначала выключите плагин, потом удаляйте.',
@@ -1134,6 +1145,7 @@ return [
 
     // ---- Медиа ----
     'admin.file_not_uploaded' => 'Файл не загружен.',
+    'admin.upload_failed' => 'Не удалось загрузить файл. Попробуйте ещё раз.',
     'admin.file_deleted' => 'Файл удалён.',
 
     // ---- Пользователи ----
@@ -1404,7 +1416,7 @@ return [
     'dashboard.checks_link' => 'Подробнее',
     'dashboard.view_all' => 'все',
 
-    
+
     'status.backup_title' => 'Резервные копии',
     'status.backup_hint' => 'Архив содержит дамп базы и все файлы из uploads. .env и отметка установки по умолчанию не включаются. Хранятся последние 7.',
     'status.backup_include_env' => 'Включить .env и installed.lock (для переноса на другой сервер)',

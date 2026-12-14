@@ -113,8 +113,7 @@ final class Csrf
 
     private static function sendCookie(string $token): void
     {
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         setcookie(self::COOKIE, $token, [
             'expires' => 0,
@@ -135,8 +134,6 @@ final class Csrf
      */
     private static function sameOrigin(): bool
     {
-        $host = self::requestHost();
-
         foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $header) {
             $value = trim((string) ($_SERVER[$header] ?? ''));
             if ($value === '') {
@@ -145,10 +142,30 @@ final class Csrf
 
             $originHost = parse_url($value, PHP_URL_HOST);
 
-            return is_string($originHost) && strcasecmp($originHost, $host) === 0;
+            return is_string($originHost) && strcasecmp($originHost, self::appHost()) === 0;
         }
 
         return false;
+    }
+
+    /**
+     * Ожидаемый хост: из APP_URL, иначе — из запроса.
+     *
+     * Сравнение с APP_URL не даёт подменить источник через заголовок Host
+     * (обратный прокси, кэш, кривая конфигурация сервера).
+     */
+    private static function appHost(): string
+    {
+        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
+
+        if ($fromEnv !== '') {
+            $host = parse_url($fromEnv, PHP_URL_HOST);
+            if (is_string($host) && $host !== '') {
+                return strtolower($host);
+            }
+        }
+
+        return strtolower(self::requestHost());
     }
 
     private static function requestHost(): string

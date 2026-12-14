@@ -257,6 +257,8 @@ required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
 - `audit_logs` — действия в админке: `action`, `category`, `payload` (JSON),
   `user_id` с `ON DELETE SET NULL`.
 - `rate_limits` — окно и счётчик запросов по `identifier` + `endpoint_action`.
+  Окна фиксированные (`floor(time()/N)*N`), инкремент атомарный
+  (`INSERT ... ON DUPLICATE KEY UPDATE`), старые окна чистит обслуживание.
 - `password_resets` — селектор и хеш токена, сам токен не хранится.
 - `user_bans` — история блокировок с `expires_at` и `unbanned_at`.
 

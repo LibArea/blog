@@ -1,6 +1,8 @@
 <?php
 
-if (file_exists(__DIR__ . '/main-local.php')) { return (require __DIR__ . '/main-local.php');}
+if (file_exists(__DIR__ . '/main-local.php')) {
+    return (require __DIR__ . '/main-local.php');
+}
 
 /*
  * Сессия стартует только там, где она действительно нужна:

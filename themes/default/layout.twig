@@ -57,7 +57,8 @@
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
-    <style>:root { --m-accent-base: {{ accent|e('html') }};{% for name, value in theme_tokens() %} --theme-{{ name }}: {{ value|e('html') }};{% endfor %} }</style>
+    <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
+    <link rel="stylesheet" href="/theme.css?v={{ theme_css_version() }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}

@@ -1,6 +1,8 @@
 <?php
 
-if (file_exists(__DIR__ . '/common-local.php')) { return (require __DIR__ . '/common-local.php');}
+if (file_exists(__DIR__ . '/common-local.php')) {
+    return (require __DIR__ . '/common-local.php');
+}
 
 /*
  * This file contains settings that are shared across the entire project (including modules).
@@ -112,7 +114,7 @@ return [
     │ Изначально: info
     │
     */
-    'max.log.level' => env('APP_LOG_LEVEL','info'),
+    'max.log.level' => env('APP_LOG_LEVEL', 'info'),
 
     /*
     │-----------------------------------------------------------------------------
@@ -137,7 +139,7 @@ return [
     │ Изначально: info
     │
     */
-    'max.cli.log.level' => env('CLI_LOG_LEVEL','info'),
+    'max.cli.log.level' => env('CLI_LOG_LEVEL', 'info'),
 
     /*
     │-----------------------------------------------------------------------------
@@ -255,7 +257,7 @@ return [
     │ Изначально: (false|string) false - не используется.
     │
     */
-    'log.stream' => get_env('APP_LOG_STREAM',false),
+    'log.stream' => get_env('APP_LOG_STREAM', false),
 
     /*
     │-----------------------------------------------------------------------------
@@ -274,7 +276,7 @@ return [
     │ Изначально: row.
     │
     */
-    'log.format' => env('APP_LOG_FORMAT','row'),
+    'log.format' => env('APP_LOG_FORMAT', 'row'),
 
     /*
     │-----------------------------------------------------------------------------
@@ -330,7 +332,7 @@ return [
     │ Изначально: 'Europe/Moscow'
     │
     */
-    'timezone' => env('APP_TIMEZONE','Europe/Moscow'),
+    'timezone' => env('APP_TIMEZONE', 'Europe/Moscow'),
 
     /*
     │-----------------------------------------------------------------------------

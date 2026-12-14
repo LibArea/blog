@@ -134,12 +134,12 @@ final class ListingController extends Controller
         ]);
     }
 
-/**
-     * Публичная страница автора: /author/{username}.
-     *
-     * Показывает опубликованные посты автора. Если автор скрыл страницу
-     * (show_author_page = 0) или её нет — 404.
-     */
+    /**
+         * Публичная страница автора: /author/{username}.
+         *
+         * Показывает опубликованные посты автора. Если автор скрыл страницу
+         * (show_author_page = 0) или её нет — 404.
+         */
     public function author(string $username): string
     {
         $author = UserQuery::findByUsername($username);

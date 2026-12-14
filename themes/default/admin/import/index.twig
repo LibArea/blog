@@ -10,7 +10,7 @@
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <label class="form-label" for="wxr">{{ __('admin.import_file') }}</label>
             <div class="d-flex flex-wrap align-items-start gap-2">
-                <input class="form-control flex-grow-1" style="max-width: 460px;" type="file"
+                <input class="form-control flex-grow-1 maxw-460" type="file"
                        id="wxr" name="wxr" accept=".xml,application/xml,text/xml" required>
                 <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.import_submit') }}</button>
             </div>
@@ -27,7 +27,7 @@
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <label class="form-label" for="export_file">{{ __('admin.import_export_file') }}</label>
             <div class="d-flex flex-wrap align-items-start gap-2">
-                <input class="form-control flex-grow-1" style="max-width: 460px;" type="file"
+                <input class="form-control flex-grow-1 maxw-460" type="file"
                        id="export_file" name="export_file" accept=".zip,.json" required>
                 <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.import_export_button') }}</button>
             </div>

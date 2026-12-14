@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Auth;
 
 use App\Services\Hooks\Hooks;
-
 use App\Bootstrap\BaseContainer;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -161,6 +160,9 @@ final class AuthService extends Container
         if (!User::verifyPassword($user, $password)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
+
+        // Алгоритм или стоимость хеша могли устареть — переносим на актуальные.
+        User::rehashPasswordIfNeeded($user, $password);
 
         if (!User::isActive($user)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_not_active')];
@@ -359,8 +361,7 @@ final class AuthService extends Container
      */
     private function persistSessionCookie(int $lifetime): void
     {
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         $name = (string) session_name();
         $id = (string) session_id();
@@ -394,8 +395,7 @@ final class AuthService extends Container
             return;
         }
 
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
 
         setcookie(self::REMEMBER_FLAG_COOKIE, '', [
             'expires' => time() - 3600,

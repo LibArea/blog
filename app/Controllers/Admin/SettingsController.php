@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Services\Hooks\Hooks;
-
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Reaction;
 use App\Models\Settings;
@@ -71,7 +70,7 @@ final class SettingsController extends Controller
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics'], true);
+        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics', 'plugins'], true);
     }
 
     public function saveSettings(): void

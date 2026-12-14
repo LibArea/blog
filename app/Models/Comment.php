@@ -70,7 +70,7 @@ final class Comment extends Model
             [self::STATUS_APPROVED, $limit]
         )->fetchAll();
 
-        
+
 
         // Короткое превью по границе слова: убираем разметку и лишние пробелы,
         // берём N слов и добавляем многоточие, если текст обрезан.

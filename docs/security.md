@@ -67,7 +67,7 @@ CSP ставится в двух местах, и это не дублирова
 ```
 default-src 'self'
 img-src     'self' data: https:
-style-src   'self' 'unsafe-inline'
+style-src   'self' 'nonce-<случайный>'
 script-src  'self'
 frame-src   'self'
 connect-src 'self'
@@ -81,7 +81,7 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 **Сознательные послабления в ней — не недосмотр:**
 
-- `style-src 'unsafe-inline'` — иначе не работают inline-стили редактора и оформления темы.
+- `style-src` работает по nonce: переменные темы вынесены в `/theme.css`, инлайн-стили плагинов и редактора получают `nonce` текущего запроса.
 - `img-src … https:` — картинки в статьях можно встраивать с любого HTTPS-домена.
 - `script-src` расширяется **только** доменами капчи: `Captcha::cspSources()` возвращает
   списки для `script-src`/`frame-src`/`connect-src`, и они добавляются, лишь когда капча
@@ -92,7 +92,7 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 поведение, а не поломка. Отдельной точки расширения для произвольных доменов нет:
 третий источник добавляется в `securityHeaders()` осознанно, с записью в этом файле.
 
-Единственное исключение — `APP_DEBUG=true`: в `script-src` добавляется `'unsafe-inline'`,
+Единственное исключение — `APP_DEBUG=true`: в `script-src` и `style-src` добавляется `'unsafe-inline'`,
 потому что панель отладки фреймворка вставляет скрипты в разметку. На боевом сервере
 этого быть не должно, проверка — в чек-листе ниже.
 
@@ -103,6 +103,7 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 | SQL-инъекции | Prepared statements повсеместно | `app/Models/Db.php`, все `*Query` |
 | XSS | Twig `autoescape`; белый список + `htmlspecialchars` в EditorJS; экранирование комментариев | `app/Services/Themes/ViewFinder.php`, `app/Services/EditorJsRenderer.php` |
 | CSRF | Double-submit cookie + HMAC-подпись; без `Origin`/`Referer` токен-less POST отклоняется; неудачная проверка завершает действие явным `return`/`throw` | `app/Services/Security/Csrf.php`, `AdminHelpers::validCsrf()` |
+| Rate limit | Фиксированные окна в `rate_limits`, атомарный инкремент; IP клиента берётся из `X-Forwarded-For` только для адресов из `TRUSTED_PROXIES` | `app/Services/Security/Throttle.php` |
 | Session fixation | `session_regenerate_id(true)` на входе/выходе | `app/Services/Auth/AuthService.php` |
 | Перечисление аккаунтов | Фиктивная проверка пароля для несуществующего адреса | `app/Models/User.php` |
 | Повторное использование TOTP-кода | Атомарное потребление шага | `User::consumeTotpStep` |
@@ -114,6 +115,52 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 | Раскрытие информации | Строгие заголовки (X-Frame-Options, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS) и CSP — см. раздел выше | `public/index.php`, `app/Bootstrap/Events/ControllerEvent.php` |
 | Секреты в бэкапах | По умолчанию в архив идут только дамп БД и `public/uploads`; `.env` и `storage/installed.lock` включаются лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
 | Host header injection в письмах | Ссылки в письмах строятся из `APP_URL`, Host запроса игнорируется | `Url::absoluteFromApp()` в `app/Services/Http/Url.php` |
+
+## Веб-сервер: Apache и Nginx
+
+Служебные каталоги закрыты файлами `.htaccess` (`config/`, `storage/`,
+`public/uploads/`), но они действуют только под Apache. На Nginx их нужно
+заменить правилами: каталоги `config`, `storage`, `vendor`, `db`, `tests`,
+`bin`, `docs` не должны отдаваться наружу, а `public/uploads` — только как
+статика.
+
+```nginx
+server {
+    root /var/www/blog/public;
+    index index.php;
+
+    # Служебные каталоги и точечные файлы недоступны.
+    location ~ ^/(config|storage|vendor|db|tests|bin|docs)/ { deny all; }
+    location ~ /\.                                   { deny all; }
+    location ~* \.(env|md|neon|lock|sql|log|ini)$    { deny all; }
+
+    # Загрузки — только файлы, без исполнения и листинга.
+    location ^~ /uploads/ {
+        autoindex off;
+        location ~* \.(php|phtml|phar|pl|py|sh|cgi|asp|aspx|jsp)$ { deny all; }
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+```
+
+Заодно отключите раскрытие версии PHP в `php.ini`:
+
+```ini
+expose_php = Off
+```
+
+Код уже удаляет заголовок `X-Powered-By` (`public/index.php`), но `expose_php`
+надёжнее выключить на уровне сервера.
 
 ## Сообщение об уязвимостях
 
@@ -129,8 +176,9 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 - [ ] `composer check` (phpstan + phpunit) — без ошибок
 - [ ] `APP_DEBUG=false`
-- [ ] CSP на боевой странице без `'unsafe-inline'` в `script-src` (проверка: `curl -I https://домен/ | grep -i content-security-policy`)
+- [ ] CSP на боевой странице без `'unsafe-inline'` в `script-src` и `style-src` (проверка: `curl -I https://домен/ | grep -i content-security-policy`)
 - [ ] `allowed.hosts` сужен до своих доменов
 - [ ] `public/install.php` удалён из развёртывания
 - [ ] HTTPS включён, HSTS активен
 - [ ] Файл `public/uploads/.htaccess` на месте (блокировка исполняемых файлов)
+- [ ] `storage/installed.lock` имеет права `0444` и не перезаписывается веб-процессом

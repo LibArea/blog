@@ -16,7 +16,7 @@ final class TestClient
 
     /**
      * @param array<string, string> $data
-     * @return array{status: int, body: string, location: string}
+     * @return array{status: int, body: string, location: string, headers: array<string, string>}
      */
     public function request(string $path, ?array $data = null, bool $follow = true): array
     {
@@ -53,6 +53,14 @@ final class TestClient
 
     public function login(): void
     {
+        if (!$this->loginAs($this->app->email, $this->app->password)) {
+            throw new RuntimeException('Вход не удался');
+        }
+    }
+
+    /** Вход под указанным пользователем песочницы. */
+    public function loginAs(string $email, string $password): bool
+    {
         // Встроенный сервер PHP однонитевой и стартует не сразу: при высокой
         // нагрузке теста первый запрос может не уложиться в таймаут (HTTP 0).
         // Пара повторов убирает случайные обрывы CI.
@@ -62,12 +70,12 @@ final class TestClient
 
             $result = $this->request('/login', [
                 'csrf' => $token,
-                'email' => $this->app->email,
-                'password' => $this->app->password,
+                'email' => $email,
+                'password' => $password,
             ], false);
 
             if ($result['status'] === 302) {
-                return;
+                return true;
             }
 
             if ($attempt < 2) {
@@ -75,7 +83,43 @@ final class TestClient
             }
         }
 
-        throw new RuntimeException('Вход не удался: HTTP ' . $result['status']);
+        return false;
+    }
+
+    /**
+     * POST с файлами (multipart/form-data).
+     *
+     * @param array<string, string> $fields
+     * @param array<string, array{name: string, content: string, type?: string}> $files
+     * @return array{status: int, body: string, location: string, headers: array<string, string>}
+     */
+    public function postMultipart(string $path, array $fields, array $files): array
+    {
+        $boundary = '----mts' . bin2hex(random_bytes(8));
+        $body = '';
+
+        foreach ($fields as $name => $value) {
+            $body .= '--' . $boundary . "\r\n"
+                . 'Content-Disposition: form-data; name="' . $name . '"' . "\r\n\r\n"
+                . $value . "\r\n";
+        }
+
+        foreach ($files as $name => $file) {
+            $body .= '--' . $boundary . "\r\n"
+                . 'Content-Disposition: form-data; name="' . $name . '"; filename="' . $file['name'] . '"' . "\r\n"
+                . 'Content-Type: ' . ($file['type'] ?? 'application/octet-stream') . "\r\n\r\n"
+                . $file['content'] . "\r\n";
+        }
+
+        $body .= '--' . $boundary . "--\r\n";
+
+        return $this->single(
+            $this->app->url($path),
+            null,
+            $body,
+            'multipart/form-data; boundary=' . $boundary,
+            ['X-Requested-With: XMLHttpRequest']
+        );
     }
 
     /** Значение CSRF-cookie текущего клиента (его же заполняет JS в форме). */
@@ -92,14 +136,23 @@ final class TestClient
 
     /**
      * @param array<string, string>|null $data
-     * @return array{status: int, body: string, location: string}
+     * @return array{status: int, body: string, location: string, headers: array<string, string>}
      */
-    private function single(string $url, ?array $data): array
-    {
+    private function single(
+        string $url,
+        ?array $data,
+        ?string $rawBody = null,
+        string $contentType = '',
+        array $extraHeaders = []
+    ): array {
         $headers = [
             'Accept: text/html,application/json',
             'Connection: close',
         ];
+
+        foreach ($extraHeaders as $extraHeader) {
+            $headers[] = $extraHeader;
+        }
 
         if ($this->cookies !== []) {
             $pairs = [];
@@ -111,7 +164,7 @@ final class TestClient
 
         $options = [
             'http' => [
-                'method' => $data === null ? 'GET' : 'POST',
+                'method' => ($data === null && $rawBody === null) ? 'GET' : 'POST',
                 'header' => implode("\r\n", $headers),
                 'ignore_errors' => true,
                 'follow_location' => 0,
@@ -119,7 +172,10 @@ final class TestClient
             ],
         ];
 
-        if ($data !== null) {
+        if ($rawBody !== null) {
+            $options['http']['header'] .= "\r\nContent-Type: " . $contentType;
+            $options['http']['content'] = $rawBody;
+        } elseif ($data !== null) {
             $options['http']['header'] .= "\r\nContent-Type: application/x-www-form-urlencoded";
             $options['http']['content'] = http_build_query($data);
         }
@@ -129,6 +185,7 @@ final class TestClient
 
         $status = 0;
         $location = '';
+        $collected = [];
         foreach ($responseHeaders as $header) {
             if (preg_match('#^HTTP/\S+\s+(\d{3})#', $header, $matches)) {
                 $status = (int) $matches[1];
@@ -137,6 +194,11 @@ final class TestClient
 
             if (stripos($header, 'Location:') === 0) {
                 $location = trim(substr($header, 9));
+            }
+
+            if (str_contains($header, ':')) {
+                [$headerName, $headerValue] = explode(':', $header, 2);
+                $collected[strtolower(trim($headerName))] = trim($headerValue);
             }
 
             if (stripos($header, 'Set-Cookie:') === 0) {
@@ -149,6 +211,6 @@ final class TestClient
             }
         }
 
-        return ['status' => $status, 'body' => (string) $body, 'location' => $location];
+        return ['status' => $status, 'body' => (string) $body, 'location' => $location, 'headers' => $collected];
     }
 }

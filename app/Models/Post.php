@@ -238,7 +238,7 @@ final class Post extends Model
         );
     }
 
-    
+
 
     /** Транслитерация в человекочитаемый slug. */
     public static function makeSlug(string $text): string

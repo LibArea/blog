@@ -1,0 +1,36 @@
+/*
+ * Служебные утилиты вместо инлайновых style="": их требует строгая CSP
+ * (style-src без 'unsafe-inline'). Значения совпадают с прежними инлайнами.
+ */
+
+.w-36 { width: 36px; }
+.w-60 { width: 60px; }
+.w-72 { width: 72px; height: 72px; }
+.w-110 { width: 110px; }
+.w-130 { width: 130px; }
+.w-150 { width: 150px; }
+.w-160 { width: 160px; }
+.w-170 { width: 170px; }
+.w-180 { width: 180px; }
+.w-200 { width: 200px; }
+
+.maxw-240 { max-width: 240px; }
+.maxw-320 { max-width: 320px; }
+.maxw-420 { max-width: 420px; }
+.maxw-460 { max-width: 460px; }
+.maxw-520 { max-width: 520px; }
+.maxw-60p { max-width: 60%; }
+.maxw-96 { max-width: 96px; }
+.maxh-96 { max-height: 96px; }
+.maxh-220 { max-height: 220px; }
+
+.minw-0 { min-width: 0; }
+.minw-220 { min-width: 220px; }
+.minw-240 { min-width: 240px; }
+.minw-640 { min-width: 640px; }
+
+.u-pre-line { white-space: pre-line; }
+.u-pre-wrap { white-space: pre-wrap; }
+.u-pointer { cursor: pointer; }
+.u-object-cover { object-fit: cover; }
+.u-object-contain { object-fit: contain; }

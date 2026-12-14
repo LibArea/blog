@@ -58,21 +58,26 @@ final class PostAdminQuery
     {
         $days = max(1, min(60, $days));
         $limit = max(1, min(50, $limit));
-        $author = $authorId !== null
-            ? ' AND (`author_id` = ' . $authorId . ' OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ' . $authorId . '))'
-            : '';
 
-        /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
-            "SELECT `id`, `type`, `title`, `slug`, `published_at`
+        $sql = "SELECT `id`, `type`, `title`, `slug`, `published_at`
              FROM `posts`
              WHERE `status` = 'published' AND `deleted_at` IS NULL
                AND `published_at` IS NOT NULL AND `published_at` > NOW()
-               AND `published_at` <= DATE_ADD(NOW(), INTERVAL " . $days . " DAY)"
-            . $author . "
-             ORDER BY `published_at` ASC
-             LIMIT " . $limit
-        )->fetchAll();
+               AND `published_at` <= DATE_ADD(NOW(), INTERVAL ? DAY)";
+        $params = [$days];
+
+        if ($authorId !== null) {
+            $sql .= ' AND (`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa
+                        WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ?))';
+            $params[] = $authorId;
+            $params[] = $authorId;
+        }
+
+        $sql .= ' ORDER BY `published_at` ASC LIMIT ?';
+        $params[] = $limit;
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run($sql, $params)->fetchAll();
 
         return $rows;
     }
@@ -90,20 +95,21 @@ final class PostAdminQuery
              FROM `posts`
              WHERE `deleted_at` IS NULL
              ORDER BY `updated_at` DESC, `id` DESC
-             LIMIT " . max(1, min(300, $limit))
+             LIMIT ?",
+            [max(1, min(300, $limit))]
         )->fetchAll();
 
         return $rows;
     }
 
-/**
-     * Список постов админки вместе с общим числом под фильтром — одним запросом.
-     *
-     * total берётся из того же результата через COUNT(*) OVER (), поэтому список
-     * и счётчик не могут разойтись.
-     *
-     * @return array{0: array<int, array<string, mixed>>, 1: int}
-     */
+    /**
+         * Список постов админки вместе с общим числом под фильтром — одним запросом.
+         *
+         * total берётся из того же результата через COUNT(*) OVER (), поэтому список
+         * и счётчик не могут разойтись.
+         *
+         * @return array{0: array<int, array<string, mixed>>, 1: int}
+         */
     public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null): array
     {
         [$where, $params] = self::adminWhere($type, $query, $status, $authorId);

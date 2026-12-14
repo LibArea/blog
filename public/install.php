@@ -8,12 +8,13 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/../app/Services/Installer.php';
+require __DIR__ . '/../app/Services/Security/SessionPolicy.php';
 
-$installer = new Installer(dirname(__DIR__));
+$installer = new \App\Services\Installer(dirname(__DIR__));
 
-ini_set('session.cookie_httponly', '1');
-ini_set('session.use_only_cookies', '1');
-ini_set('session.cookie_samesite', 'Lax');
+\App\Services\Security\SessionPolicy::apply(
+    \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER)
+);
 session_start();
 
 if (!isset($_SESSION['install_csrf'])) {

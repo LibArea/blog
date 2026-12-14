@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Services\Hooks\Hooks;
-
 use App\Models\Comment;
 use App\Models\Post;
 use App\Models\Settings;
@@ -134,43 +133,43 @@ final class PostController extends Controller
             unset($c);
         }
 
-return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
-            'title' => (string) ($post['seo_title'] ?: $postTitle),
-            'seo' => [
-                'title' => (string) ($post['seo_title'] ?: $postTitle),
-                'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
-                    'type' => 'post',
+        return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
+                    'title' => (string) ($post['seo_title'] ?: $postTitle),
+                    'seo' => [
+                        'title' => (string) ($post['seo_title'] ?: $postTitle),
+                        'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
+                            'type' => 'post',
+                            'post' => $post,
+                        ]),
+                        // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
+                        'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
+                        // Снятая галочка «в sitemap» убирает запись и из индекса.
+                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
+                    ],
                     'post' => $post,
-                ]),
-                // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
-                'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
-                // Снятая галочка «в sitemap» убирает запись и из индекса.
-                'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
-            ],
-            'post' => $post,
-            'post_title' => $postTitle,
-            'content_html' => $content,
-            'toc' => $renderer->headings($rawContent),
-            'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
-            'tags' => Taxonomy::forPost((int) $post['id']),
-            'mentions' => \App\Models\Settings::flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
-            'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
-            'comments_flat' => $commentsMode === 'flat',
-            'comments_can_reply' => $canReply,
-            'comments_max_depth' => Settings::number('comments.max_depth', 1, 5),
-            'comments_count' => count($approved),
-            'comments_enabled' => Settings::flag('comments.enabled'),
-            'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
-            'comments_guests' => Settings::flag('comments.guests_allowed'),
-            'comments_moderation' => Settings::flag('comments.moderation'),
-            'reactions_enabled' => $reactionsEnabled,
-            'reaction_mode' => $reactionMode,
-            'reaction_kinds' => $reactionKinds,
-            'comment_reaction_kinds' => $commentReactionKinds,
-            'reaction_counts' => $reactionCounts,
-            'reaction_actor' => $reactionActor,
-            'comments_reactions' => $commentsReactions,
-        ]);
+                    'post_title' => $postTitle,
+                    'content_html' => $content,
+                    'toc' => $renderer->headings($rawContent),
+                    'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
+                    'tags' => Taxonomy::forPost((int) $post['id']),
+                    'mentions' => \App\Models\Settings::flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
+                    'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
+                    'comments_flat' => $commentsMode === 'flat',
+                    'comments_can_reply' => $canReply,
+                    'comments_max_depth' => Settings::number('comments.max_depth', 1, 5),
+                    'comments_count' => count($approved),
+                    'comments_enabled' => Settings::flag('comments.enabled'),
+                    'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
+                    'comments_guests' => Settings::flag('comments.guests_allowed'),
+                    'comments_moderation' => Settings::flag('comments.moderation'),
+                    'reactions_enabled' => $reactionsEnabled,
+                    'reaction_mode' => $reactionMode,
+                    'reaction_kinds' => $reactionKinds,
+                    'comment_reaction_kinds' => $commentReactionKinds,
+                    'reaction_counts' => $reactionCounts,
+                    'reaction_actor' => $reactionActor,
+                    'comments_reactions' => $commentsReactions,
+                ]);
     }
 
     /**

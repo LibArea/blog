@@ -8,6 +8,7 @@ use App\Models\Settings;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
+use App\Services\System\Version;
 use App\Services\Security\Gate;
 
 /**
@@ -44,7 +45,13 @@ final class PluginManager
 {
     public const SETTING_KEY = 'plugins.enabled';
 
-    /** Версия API плагинов, поддерживаемая ядром. */
+    /** Версия API плагинов (semver): major меняет контракт, minor добавляет. */
+    public const API_VERSION = '1.0.0';
+
+    /** Версия схемы манифеста, которую понимает ядро. */
+    public const MANIFEST_VERSION = 1;
+
+    /** Прежнее числовое поле `api`: читается как `>=N.0 <N+1`. */
     public const API = 1;
 
     /** Типы полей настроек плагина. */
@@ -152,7 +159,7 @@ final class PluginManager
 
         foreach ($this->enabled() as $slug) {
             $manifest = $this->all()[$slug] ?? null;
-            if ($manifest === null) {
+            if ($manifest === null || ($manifest['compatible'] ?? true) === false) {
                 continue;
             }
             foreach ($manifest['routes'] ?? [] as $route) {
@@ -275,6 +282,43 @@ final class PluginManager
     }
 
     /**
+     * Проверить версию схемы манифеста и требования плагина к API и ядру.
+     *
+     * @param array<string, mixed> $data
+     * @return string|null текст ошибки или null
+     */
+    public static function compatibilityError(array $data): ?string
+    {
+        $schema = (int) ($data['manifest'] ?? self::MANIFEST_VERSION);
+        if ($schema > self::MANIFEST_VERSION) {
+            return sprintf(
+                'манифест версии %d не поддерживается (ядро понимает %d)',
+                $schema,
+                self::MANIFEST_VERSION
+            );
+        }
+
+        $requires = is_array($data['requires'] ?? null) ? $data['requires'] : [];
+
+        $api = trim((string) ($requires['api'] ?? ''));
+        if ($api === '' && isset($data['api'])) {
+            $legacy = max(1, (int) $data['api']);
+            $api = '>=' . $legacy . '.0 <' . ($legacy + 1) . '.0';
+        }
+
+        if ($api !== '' && !PluginSemver::satisfies(self::API_VERSION, $api)) {
+            return sprintf('плагин требует API %s, ядро поддерживает %s', $api, self::API_VERSION);
+        }
+
+        $app = trim((string) ($requires['app'] ?? ''));
+        if ($app !== '' && !PluginSemver::satisfies(Version::current(), $app)) {
+            return sprintf('плагин требует версию приложения %s, установлена %s', $app, Version::current());
+        }
+
+        return null;
+    }
+
+    /**
      * Привести манифест к внутреннему виду и проверить секции.
      *
      * @param array<string, mixed> $data
@@ -282,9 +326,9 @@ final class PluginManager
      */
     private function normalize(string $slug, string $dir, array $data): array
     {
-        $api = (int) ($data['api'] ?? self::API);
-        if ($api > self::API) {
-            $this->error($slug, sprintf('плагин требует API %d, ядро поддерживает %d', $api, self::API));
+        $incompatible = self::compatibilityError($data);
+        if ($incompatible !== null) {
+            $this->error($slug, $incompatible);
         }
 
         return [
@@ -295,7 +339,10 @@ final class PluginManager
             'author' => trim((string) ($data['author'] ?? '')),
             'class' => trim((string) ($data['class'] ?? '')),
             'file' => trim((string) ($data['file'] ?? 'plugin.php')) ?: 'plugin.php',
-            'api' => $api,
+            'api' => self::API_VERSION,
+            'requires' => is_array($data['requires'] ?? null) ? $data['requires'] : [],
+            'compatible' => $incompatible === null,
+            'incompatible' => $incompatible,
             'capability' => $this->normalizeCapability($slug, $data['capability'] ?? null),
             'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
             'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
@@ -374,6 +421,10 @@ final class PluginManager
 
         foreach ($this->enabled() as $slug) {
             $manifest = $this->all()[$slug] ?? null;
+            if ($manifest === null || ($manifest['compatible'] ?? true) === false) {
+                continue;
+            }
+
             $items = $manifest['admin_menu'] ?? [];
 
             if (!is_array($items)) {
@@ -619,6 +670,11 @@ final class PluginManager
     /** @param array<string, mixed> $manifest */
     private function load(array $manifest): void
     {
+        // Несовместимый плагин виден в списке с ошибкой, но не исполняется.
+        if (($manifest['compatible'] ?? true) === false) {
+            return;
+        }
+
         $file = $manifest['dir'] . '/' . $manifest['file'];
 
         if (!is_file($file)) {
@@ -660,7 +716,7 @@ final class PluginManager
         }
     }
 
-/** Зарегистрировать PSR-4-подобную автозагрузку классов плагина. */
+    /** Зарегистрировать PSR-4-подобную автозагрузку классов плагина. */
     private function registerAutoload(string $class, string $dir): void
     {
         $pos = strrpos($class, '\\');

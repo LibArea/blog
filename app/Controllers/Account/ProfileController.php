@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Account;
 
 use App\Services\Hooks\Hooks;
-
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Media;

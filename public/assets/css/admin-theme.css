@@ -496,3 +496,26 @@
     border-color: var(--bs-primary, #0d6efd);
     box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .2);
 }
+
+/* Высота столбцов обзора: классы вместо style="height: N%". */
+.dash-chart__bar--h0 { height: 0%; }
+.dash-chart__bar--h5 { height: 5%; }
+.dash-chart__bar--h10 { height: 10%; }
+.dash-chart__bar--h15 { height: 15%; }
+.dash-chart__bar--h20 { height: 20%; }
+.dash-chart__bar--h25 { height: 25%; }
+.dash-chart__bar--h30 { height: 30%; }
+.dash-chart__bar--h35 { height: 35%; }
+.dash-chart__bar--h40 { height: 40%; }
+.dash-chart__bar--h45 { height: 45%; }
+.dash-chart__bar--h50 { height: 50%; }
+.dash-chart__bar--h55 { height: 55%; }
+.dash-chart__bar--h60 { height: 60%; }
+.dash-chart__bar--h65 { height: 65%; }
+.dash-chart__bar--h70 { height: 70%; }
+.dash-chart__bar--h75 { height: 75%; }
+.dash-chart__bar--h80 { height: 80%; }
+.dash-chart__bar--h85 { height: 85%; }
+.dash-chart__bar--h90 { height: 90%; }
+.dash-chart__bar--h95 { height: 95%; }
+.dash-chart__bar--h100 { height: 100%; }

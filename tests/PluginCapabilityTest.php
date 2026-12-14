@@ -59,6 +59,6 @@ final class PluginCapabilityTest extends TestCase
 
     public function testMalformedCapabilityFallsBackToDefault(): void
     {
-        $this->assertSame('plugin.manage', $this->manifest(['capability' => 'admin'] )['capability']);
+        $this->assertSame('plugin.manage', $this->manifest(['capability' => 'admin'])['capability']);
     }
 }

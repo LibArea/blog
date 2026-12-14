@@ -32,18 +32,22 @@
 **Публичная страница**
 
 1. `public/index.php` → HLEB ищет маршрут в `routes/map.php`.
-2. Middleware (если есть): для админки — `AdminMiddleware`.
-3. Контроллер: `HomeController` (главная), `BlogController` (запись, листинги,
+2. Событие `ControllerEvent::before` проверяет CSRF для всех изменяющих методов
+   (кроме `GET/HEAD/OPTIONS`); исключение — `/webmention`, где источник
+   проверяется по протоколу. Отказ: 403 JSON для AJAX, иначе возврат на страницу.
+3. Middleware (если есть): для админки — `AdminMiddleware`.
+4. Контроллер: `HomeController` (главная), `BlogController` (запись, листинги,
    комментарии), `SeoController` (sitemap, RSS), `QuestionsController`, `Content\TypeController`.
-4. Данные: `PostQuery` / `PostContent`; права и настройки — `Settings`, `Gate`.
-5. Рендер: `ViewFinder` ищет шаблон в активной теме, затем в `default`.
-6. Кэш страницы проверяется до рендера, запись в кэш — после.
+5. Данные: `PostQuery` / `PostContent`; права и настройки — `Settings`, `Gate`.
+6. Рендер: `ViewFinder` ищет шаблон в активной теме, затем в `default`.
+7. Кэш страницы проверяется до рендера, запись в кэш — после.
 
 **Админка**
 
 1. Префикс `/admin`, middleware проверяет право раздела.
 2. `app/Controllers/Admin/*`: список, форма, действия.
-3. `AdminHelpers`: CSRF, JSON, рендер, проверки типа записи.
+3. `AdminHelpers`: JSON, рендер, проверки типа записи; CSRF уже проверен
+   в `ControllerEvent::before` — ручные вызовы остаются как страховка.
 4. Действия пишут `Audit`, дергают хуки, инвалидируют кэш.
 
 **Плагин**

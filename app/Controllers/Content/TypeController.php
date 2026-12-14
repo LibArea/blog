@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Services\Hooks\Hooks;
-
 use App\Controllers\Concerns\Translates;
 use App\Models\PostContent;
 use App\Models\PostMeta;
@@ -139,4 +138,3 @@ abstract class TypeController extends Controller
         return preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
     }
 }
-

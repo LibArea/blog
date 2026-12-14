@@ -48,8 +48,9 @@ final class Taxonomy extends Model
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?
              GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description, t.color, t.logo_path
-             ORDER BY t.`name` ASC"
-        , [$taxonomy])->fetchAll();
+             ORDER BY t.`name` ASC",
+            [$taxonomy]
+        )->fetchAll();
 
         return $rows;
     }
@@ -233,8 +234,8 @@ final class Taxonomy extends Model
                AND (t.`name` LIKE ? ESCAPE '\\\\' OR t.`slug` LIKE ? ESCAPE '\\\\')
              GROUP BY t.`id`, t.`name`, t.`slug`
              ORDER BY `cnt` DESC, t.`name` ASC
-             LIMIT " . $limit,
-            [self::TAG, $like, $like]
+             LIMIT ?",
+            [self::TAG, $like, $like, $limit]
         )->fetchAll();
 
         return $rows;

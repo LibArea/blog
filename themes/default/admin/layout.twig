@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/brand.css') }}?v={{ asset_version('css/brand.css') }}">
     <link rel="stylesheet" href="{{ asset('css/admin-theme.css') }}?v={{ asset_version('css/admin-theme.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {{ do_action('admin.head') }}
     {% block head %}{% endblock %}
@@ -109,7 +110,7 @@
         </div>
     </div>
 
-    <div class="flex-grow-1 d-flex flex-column" style="min-width:0;">
+    <div class="flex-grow-1 d-flex flex-column minw-0">
         <header class="navbar bg-body border-bottom px-3 sticky-top justify-content-between gap-2">
             <div class="d-flex align-items-center gap-2">
                 <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"

@@ -14,6 +14,17 @@ namespace App\Services\Security;
 final class Csp
 {
     /**
+     * Одноразовый nonce на запрос. Политика строится дважды (в index.php и в
+     * ControllerEvent::after), значение должно совпадать внутри запроса.
+     */
+    private static ?string $nonce = null;
+
+    public static function nonce(): string
+    {
+        return self::$nonce ??= base64_encode(random_bytes(16));
+    }
+
+    /**
      * @param list<string> $script  дополнительные источники script-src (капча, аналитика)
      * @param list<string> $frame   дополнительные источники frame-src (капча)
      * @param list<string> $connect дополнительные источники connect-src
@@ -24,13 +35,15 @@ final class Csp
         array $frame = [],
         array $connect = []
     ): string {
+        // style-src по nonce: инлайн-стили шаблонов и редактора подписаны nonce.
+        $styleSrc = "'self' 'nonce-" . self::nonce() . "'" . ($debug ? " 'unsafe-inline'" : '');
         $scriptSrc = "'self'" . ($debug ? " 'unsafe-inline'" : '') . self::suffix($script);
         $frameSrc = "'self'" . self::suffix($frame);
         $connectSrc = "'self'" . self::suffix($connect);
 
         return "default-src 'self'; "
             . "img-src 'self' data: https:; "
-            . "style-src 'self' 'unsafe-inline'; "
+            . "style-src $styleSrc; "
             . "script-src $scriptSrc; "
             . "frame-src $frameSrc; "
             . "connect-src $connectSrc; "

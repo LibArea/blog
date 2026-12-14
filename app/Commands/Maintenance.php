@@ -41,7 +41,7 @@ class Maintenance extends Task
         }
 
         if (!$report['backup']['ok']) {
-                echo 'Бэкап не сделан: ' . $report['backup']['error'] . PHP_EOL;
+            echo 'Бэкап не сделан: ' . $report['backup']['error'] . PHP_EOL;
 
             return self::ERROR_CODE;
         }

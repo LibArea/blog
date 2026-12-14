@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="h4 mb-3">{{ __('admin.media_title') }}</h1>
 
-<form method="get" action="/admin/media" class="d-flex flex-wrap gap-2 mb-3" style="max-width: 520px;">
+<form method="get" action="/admin/media" class="d-flex flex-wrap gap-2 mb-3 maxw-520">
     <input type="search" name="q" class="form-control" value="{{ query|default('')|e('html') }}"
            placeholder="{{ __('admin.media_search') }}" aria-label="{{ __('admin.media_search') }}">
     <button type="submit" class="btn btn-outline-secondary">{{ __('search.submit') }}</button>

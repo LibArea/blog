@@ -1,4 +1,5 @@
 <?php
+
 /**
  * @author  Foma Tuturov <fomiash@yandex.ru>
  */
@@ -32,23 +33,25 @@ if (PHP_SAPI !== 'cli') {
     // inline-скрипты, т.к. debug-панель фреймворка их подключает.
     // Политика строится в едином месте — App\Services\Security\Csp.
     require_once HLEB_GLOBAL_DIR . '/app/Services/Security/Csp.php';
+    require_once HLEB_GLOBAL_DIR . '/app/Services/Security/SessionPolicy.php';
     $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
     header('Content-Security-Policy: ' . \App\Services\Security\Csp::policy($debugOn));
 
-    $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+    $isSecure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
     if ($isSecure) {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
 
-    // Строгая cookie сессии: HttpOnly + SameSite=Lax (Secure — в production по HTTPS).
-    ini_set('session.cookie_httponly', '1');
-    ini_set('session.use_only_cookies', '1');
-    ini_set('session.cookie_samesite', 'Lax');
+    // Cookie сессии: HttpOnly, SameSite=Lax, Secure на HTTPS и строгий режим —
+    // чужой идентификатор сессии из cookie не принимается.
+    \App\Services\Security\SessionPolicy::apply($isSecure);
 }
 
 // Общие заголовки (дополняются поверх политики выше).
-header('X-Powered-By: -');
+// X-Powered-By: не подменяем значение, а убираем заголовок.
+header_remove('X-Powered-By');
+header('Cross-Origin-Opener-Policy: same-origin');
+header('Cross-Origin-Resource-Policy: same-origin');
 // ... //
 
 // Initialization.

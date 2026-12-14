@@ -28,7 +28,9 @@ final class PluginManifestTest extends TestCase
     {
         $manifest = $this->manager()->manifest('footer-note');
 
-        $this->assertSame(PluginManager::API, $manifest['api']);
+        $this->assertSame(PluginManager::API_VERSION, $manifest['api']);
+        $this->assertTrue($manifest['compatible']);
+        $this->assertNull($manifest['incompatible']);
         $this->assertSame([], $manifest['routes']);
         $this->assertNull($manifest['assets']);
     }

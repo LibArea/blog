@@ -9,6 +9,7 @@ use App\Models\Notification;
 use App\Models\PostAdminQuery;
 use App\Models\User;
 use App\Models\UserQuery;
+use App\Services\Security\Gate;
 
 /**
  * Постановка уведомлений на сайте (колокольчик).
@@ -125,6 +126,10 @@ final class Notify
     {
         $this->safe(function () use ($postTitle): void {
             foreach (UserQuery::idsByRole(['admin', 'moderator']) as $userId) {
+                if (!Gate::allows((int) $userId, 'webmention.moderate')) {
+                    continue;
+                }
+
                 Notification::bumpAggregate(
                     $userId,
                     Notification::PENDING_WEBMENTIONS,
@@ -237,6 +242,10 @@ final class Notify
             ];
 
             foreach (UserQuery::idsByRole(['admin', 'moderator']) as $userId) {
+                if (!Gate::allows((int) $userId, 'message.manage')) {
+                    continue;
+                }
+
                 Notification::add($userId, Notification::CONTACT_MESSAGE, '/admin/messages', $data, null, 'contact', $id);
             }
         });

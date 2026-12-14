@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Comments;
 
 use App\Services\Hooks\Hooks;
-
 use App\Models\Comment;
 use App\Models\PostQuery;
 use App\Models\Settings;

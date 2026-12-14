@@ -24,10 +24,12 @@ final class Plugin extends AbstractPlugin
         $this->addAction(Hooks::FOOTER_BEFORE, $this->note(...));
     }
 
-    /** Стили подключаются инлайном: CSP разрешает style-src 'unsafe-inline'. */
+    /** Инлайн-стили получают nonce текущей CSP-политики (style-src без 'unsafe-inline'). */
     public function styles(): void
     {
-        echo '<style>'
+        $nonce = htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8');
+
+        echo '<style nonce="' . $nonce . '">'
             . '.m-outro{padding:8px 0 28px}'
             . '.m-outro-inner{color:var(--m-muted);font-size:14px;line-height:1.65;max-width:44em}'
             . '.m-outro-center .m-outro-inner{margin:0 auto;text-align:center}'

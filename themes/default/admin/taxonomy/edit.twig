@@ -34,7 +34,7 @@
             <label class="form-label" for="logo">{{ __('admin.tax_logo_label') }}</label>
             {% if term.logo_path is defined and term.logo_path %}
                 <div class="mb-2">
-                    <img class="rounded border bg-white" src="{{ image_path(term.logo_path, 96) }}" alt="" style="width: auto; height: auto; max-width: 96px; max-height: 96px; object-fit: contain;">
+                    <img class="rounded border bg-white maxw-96 maxh-96 u-object-contain" src="{{ image_path(term.logo_path, 96) }}" alt="">
                 </div>
             {% endif %}
             <input type="file" id="logo" name="logo" class="form-control" accept="image/*">

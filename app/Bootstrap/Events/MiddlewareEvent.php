@@ -28,8 +28,8 @@ final class MiddlewareEvent extends Event
      *
      * ```php
      *  switch([$class, $method]) {
-     *      case [DefaultMiddleware::class, 'index']:
-     *          return (new DefaultMiddlewareEvent())->beforeIndex($arguments);
+     *      case [AdminMiddleware::class, 'index']:
+     *          return (new AdminMiddlewareEvent())->beforeIndex($arguments);
      *      // ... //
      *      default:
      *  }

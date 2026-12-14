@@ -175,8 +175,7 @@ final class Readiness
             return $appUrl === '' || str_starts_with(strtolower($appUrl), 'https://');
         }
 
-        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        return \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
     }
 
     private function demoUsersCount(): int

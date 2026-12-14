@@ -7,7 +7,6 @@ namespace App\Models;
 use App\Services\Pagination\PageRows;
 use App\Services\Pagination\Paginator;
 
-
 /**
  * Публичные выборки записей: лента, страницы, поиск, архив, похожие.
  */

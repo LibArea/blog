@@ -16,7 +16,7 @@
                                 href="/admin/questions?deleted=1">{{ __('admin.questions_deleted') }} ({{ counts.deleted }})</a></li>
     </ul>
 
-    <form method="get" action="/admin/questions" class="d-flex gap-2" style="min-width:240px;">
+    <form method="get" action="/admin/questions" class="d-flex gap-2 minw-240">
         {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
         {% if deleted %}<input type="hidden" name="deleted" value="1">{% endif %}
         <input type="search" name="q" value="{{ query|default('')|e('html') }}" class="form-control form-control-sm" placeholder="{{ __('admin.questions_search') }}">
@@ -30,7 +30,7 @@
 {% if questions is not empty %}
     <div class="card">
         <div class="table-responsive">
-            <table class="table align-middle mb-0" style="min-width: 640px;">
+            <table class="table align-middle mb-0 minw-640">
                 <thead class="table-light">
                     <tr>
                         <th>{{ __('admin.th_title') }}</th>

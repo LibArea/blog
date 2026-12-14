@@ -592,6 +592,10 @@ return [
     'admin.plugin_install_file' => 'Plugin archive',
     'admin.plugin_install_button' => 'Install',
     'admin.plugin_installed' => 'Plugin installed: {slug} {version}. Enable it in the list if it is disabled.',
+    'admin.plugin_signature_bad' => 'The plugin signature is invalid: files changed after signing.',
+    'admin.plugin_signature_unknown' => 'The plugin is signed by an unknown key: add the publisher key to plugins.trusted_keys.',
+    'admin.plugin_signature_required' => 'Only signed plugins can be installed.',
+    'admin.plugin_unsigned' => 'The plugin was installed without a signature: integrity is not confirmed.',
     'admin.plugin_not_uploaded' => 'No file uploaded.',
     'admin.plugin_zip_missing' => 'The ZIP extension is not available on the server — installing from an archive is disabled.',
     'admin.plugin_zip_bad' => 'The archive is corrupted or is not a ZIP file.',
@@ -603,6 +607,13 @@ return [
     'admin.plugin_unpack_failed' => 'Failed to unpack the archive.',
     'admin.plugin_manifest_invalid' => 'plugin.json is not valid JSON.',
     'admin.plugin_api_unsupported' => 'The plugin requires a newer API version than the core supports.',
+    'admin.plugin_requires_unmet' => 'The plugin is incompatible with this core version: check requires in its manifest.',
+    'settings.tab_plugins' => 'Plugins',
+    'settings.plugin_signature_hint' => 'A signature confirms that the plugin archive was built by a known publisher. File hashes are stored in storage/plugin-lock.json.',
+    'settings.plugin_trusted_keys' => 'Trusted publisher keys',
+    'settings.plugin_trusted_keys_hint' => 'JSON object {fingerprint: public PEM key}. Run php console plugin-keygen to print a fingerprint.',
+    'settings.plugin_require_signature' => 'Install only signed plugins',
+    'admin.plugin_keys_invalid' => 'Publisher keys were not saved: expected a JSON object where each fingerprint matches its PEM key.',
     'admin.plugin_delete' => 'Delete',
     'admin.plugin_delete_confirm' => 'Delete the plugin "{slug}" from disk? Plugin files and its settings will be removed permanently.',
     'admin.plugin_delete_active' => 'Disable the plugin first, then delete it.',
@@ -1134,6 +1145,7 @@ return [
 
     // ---- Media ----
     'admin.file_not_uploaded' => 'File not uploaded.',
+    'admin.upload_failed' => 'The file could not be uploaded. Try again.',
     'admin.file_deleted' => 'File deleted.',
 
     // ---- Users ----
@@ -1404,7 +1416,7 @@ return [
     'dashboard.checks_link' => 'Details',
     'dashboard.view_all' => 'all',
 
-    
+
     'status.backup_title' => 'Backups',
     'status.backup_hint' => 'The archive contains a database dump and every file from uploads. .env and the install marker are excluded by default. The last 7 are kept.',
     'status.backup_include_env' => 'Include .env and installed.lock (to move to another server)',

@@ -216,7 +216,7 @@ final class QuestionController extends Controller
 
         Redirect::to('/admin/questions?deleted=1');
     }
-/** Проверка CSRF для POST-действий над вопросом. */
+    /** Проверка CSRF для POST-действий над вопросом. */
     private function guardCsrf(): void
     {
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {

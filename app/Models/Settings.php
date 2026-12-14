@@ -16,6 +16,8 @@ final class Settings extends Model
 
     /** Значения по умолчанию для всех известных настроек. */
     public const DEFAULTS = [
+        'plugins.require_signature' => '0',
+        'plugins.trusted_keys' => '',
         'site.name' => 'Мой блог',
         'site.logo' => '',
         'analytics.metrika_id' => '',

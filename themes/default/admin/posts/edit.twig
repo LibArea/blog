@@ -67,7 +67,7 @@
                     </button>
                 </div>
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}"></div>
                 </div>
             </div>
 
@@ -210,7 +210,7 @@
                                 {% endif %}
                                 {% for rev in revisions %}
                                     <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
-                                        <span class="text-truncate" style="max-width: 60%;">
+                                        <span class="text-truncate maxw-60p">
                                             {{ rev.created_at|date('d.m.Y H:i:s') }}
                                             <span class="text-secondary">· {{ rev.username|default('—')|e('html') }}</span>
                                             {% if rev.reason == 'restore' %}

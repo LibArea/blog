@@ -51,15 +51,39 @@ final class AnalyticsRegistryTest extends TestCase
 
     public function testCustomProviderAndDuplicateProtection(): void
     {
-        $provider = new class implements AnalyticsProvider {
-            public function id(): string { return 'matomo'; }
-            public function label(): string { return 'settings.analytics_matomo'; }
-            public function counterLabel(): string { return 'settings.analytics_matomo_counter'; }
-            public function placeholder(): string { return 'https://matomo.example'; }
-            public function settingKey(): string { return 'analytics.matomo_url'; }
-            public function isValid(string $counterId): bool { return str_starts_with($counterId, 'https://'); }
-            public function scriptUrl(string $counterId): ?string { return $counterId . '/matomo.js'; }
-            public function hosts(): array { return ['script' => ['https://matomo.example'], 'connect' => []]; }
+        $provider = new class () implements AnalyticsProvider {
+            public function id(): string
+            {
+                return 'matomo';
+            }
+            public function label(): string
+            {
+                return 'settings.analytics_matomo';
+            }
+            public function counterLabel(): string
+            {
+                return 'settings.analytics_matomo_counter';
+            }
+            public function placeholder(): string
+            {
+                return 'https://matomo.example';
+            }
+            public function settingKey(): string
+            {
+                return 'analytics.matomo_url';
+            }
+            public function isValid(string $counterId): bool
+            {
+                return str_starts_with($counterId, 'https://');
+            }
+            public function scriptUrl(string $counterId): ?string
+            {
+                return $counterId . '/matomo.js';
+            }
+            public function hosts(): array
+            {
+                return ['script' => ['https://matomo.example'], 'connect' => []];
+            }
         };
 
         AnalyticsRegistry::register($provider);
@@ -73,15 +97,39 @@ final class AnalyticsRegistryTest extends TestCase
 
     public function testInvalidProviderIdIsRejected(): void
     {
-        $provider = new class implements AnalyticsProvider {
-            public function id(): string { return 'Bad Id'; }
-            public function label(): string { return 'x'; }
-            public function counterLabel(): string { return 'x'; }
-            public function placeholder(): string { return 'x'; }
-            public function settingKey(): string { return 'x'; }
-            public function isValid(string $counterId): bool { return true; }
-            public function scriptUrl(string $counterId): ?string { return null; }
-            public function hosts(): array { return ['script' => [], 'connect' => []]; }
+        $provider = new class () implements AnalyticsProvider {
+            public function id(): string
+            {
+                return 'Bad Id';
+            }
+            public function label(): string
+            {
+                return 'x';
+            }
+            public function counterLabel(): string
+            {
+                return 'x';
+            }
+            public function placeholder(): string
+            {
+                return 'x';
+            }
+            public function settingKey(): string
+            {
+                return 'x';
+            }
+            public function isValid(string $counterId): bool
+            {
+                return true;
+            }
+            public function scriptUrl(string $counterId): ?string
+            {
+                return null;
+            }
+            public function hosts(): array
+            {
+                return ['script' => [], 'connect' => []];
+            }
         };
 
         $this->expectException(InvalidArgumentException::class);

@@ -106,7 +106,7 @@ final class ContentAudit
         return $report;
     }
 
-/** Сколько картинок в тексте без alt (или с пустым alt). */
+    /** Сколько картинок в тексте без alt (или с пустым alt). */
     private function imagesWithoutAlt(string $contentJson): int
     {
         $html = PostContent::contentHtml(['content_json' => $contentJson]);

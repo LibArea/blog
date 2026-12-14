@@ -24,9 +24,9 @@
         <div class="account-section__body">
             <div class="d-flex align-items-center gap-3 mb-3">
                 {% if avatar_path %}
-                    <img class="rounded-circle" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" style="object-fit: cover;">
+                    <img class="rounded-circle u-object-cover" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72">
                 {% else %}
-                    <span class="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center" style="width: 72px; height: 72px;">
+                    <span class="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center w-72">
                         <svg class="icon" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1c-3 0-5 1.6-5 3.6V14h10v-1.4C13 10.6 11 9 8 9z"/></svg>
                     </span>
                 {% endif %}
@@ -148,7 +148,7 @@
                 <p class="text-success small mb-3">{{ __('auth.totp_status_enabled') }}</p>
                 <form method="post" action="/account/totp/disable" class="mb-0">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                    <div class="input-group input-group-sm" style="max-width: 320px;">
+                    <div class="input-group input-group-sm maxw-320">
                         <input class="form-control" type="text" name="code" required autocomplete="one-time-code"
                                inputmode="numeric" placeholder="{{ __('auth.totp_login_code_placeholder') }}">
                         <button type="submit" class="btn btn-outline-danger">{{ __('auth.totp_disable') }}</button>

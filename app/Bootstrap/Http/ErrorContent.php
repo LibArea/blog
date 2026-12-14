@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Bootstrap\Http;
 
 use Hleb\Constructor\Attributes\Dependency;
-use \App\Bootstrap\ContainerInterface;
+use App\Bootstrap\ContainerInterface;
 use JsonException;
 
 /**
@@ -17,7 +17,7 @@ use JsonException;
  * никогда не превращалась в необработанное исключение.
  */
 #[Dependency]
-readonly final class ErrorContent
+final readonly class ErrorContent
 {
     /**
      * @param int $httpCode - код ошибки, например 404.
@@ -27,8 +27,7 @@ readonly final class ErrorContent
         private int                $httpCode,
         private string             $message,
         private ContainerInterface $container,
-    )
-    {
+    ) {
     }
 
     /**

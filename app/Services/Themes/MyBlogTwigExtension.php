@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
-
 use App\Bootstrap\BaseContainer;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
@@ -286,6 +285,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                 return is_string($path) && $path !== '' ? $path : '/';
             }),
+            new TwigFunction('csp_nonce', static fn (): string => \App\Services\Security\Csp::nonce()),
+            new TwigFunction('theme_css_version', static fn (): string => \App\Services\Themes\ThemeVars::version()),
             new TwigFunction('theme_tokens', static function (): array {
                 $themes = BaseContainer::instance()->themes();
 
@@ -386,7 +387,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('banned_users_count', static function (): int {
                 try {
                     return \App\Models\UserQuery::countBanned();
-                } catch (\Throwable) {                    return 0;
+                } catch (\Throwable) {
+                    return 0;
                 }
             }),
 

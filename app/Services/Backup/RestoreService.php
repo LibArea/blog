@@ -163,6 +163,11 @@ final class RestoreService
         }
 
         $pdo = BackupService::connection();
+
+        // Дамп проверяется до выполнения: бэкап из чужого источника
+        // не должен управлять учётками, глобальными настройками и файлами.
+        self::validateDump($sql, $pdo);
+
         $done = 0;
 
         foreach ($statements as $statement) {
@@ -173,6 +178,100 @@ final class RestoreService
         return $done;
     }
 
+    /** Запрещённые конструкции: не нужны для восстановления данных блога. */
+    private const FORBIDDEN = [
+        '/^\s*DROP\s+(DATABASE|SCHEMA)\b/i',
+        '/^\s*(CREATE|ALTER|DROP|RENAME)\s+USER\b/i',
+        '/^\s*SET\s+PASSWORD\b/i',
+        '/^\s*(GRANT|REVOKE)\b/i',
+        '/^\s*SET\s+(GLOBAL|PERSIST)\b/i',
+        '/^\s*LOAD\s+(DATA|XML)\b/i',
+        '/\bINTO\s+(OUTFILE|DUMPFILE)\b/i',
+        '/^\s*(INSTALL|UNINSTALL)\s+PLUGIN\b/i',
+        '/^\s*CREATE\s+(FUNCTION|PROCEDURE|TRIGGER|EVENT)\b/i',
+        '/\bSONAME\b/i',
+        '/^\s*(USE|CREATE\s+DATABASE)\b/i',
+        '/^\s*CALL\b/i',
+    ];
+
+    /**
+     * Проверить дамп до выполнения: запрещённые операторы и чужие таблицы.
+     */
+    private static function validateDump(string $sql, \PDO $pdo): void
+    {
+        $list = $pdo->query('SHOW TABLES');
+        if ($list === false) {
+            throw new RuntimeException('не удалось прочитать список таблиц базы');
+        }
+
+        $allowed = [];
+        foreach ($list->fetchAll(\PDO::FETCH_NUM) as $row) {
+            $allowed[strtolower((string) $row[0])] = true;
+        }
+
+        $index = 0;
+        $coreTables = 0;
+
+        foreach (self::splitStatements($sql) as $statement) {
+            $statement = ltrim($statement);
+            if ($statement === '') {
+                continue;
+            }
+
+            $index++;
+
+            foreach (self::FORBIDDEN as $pattern) {
+                if (preg_match($pattern, $statement) === 1) {
+                    throw new RuntimeException(
+                        'оператор №' . $index . ' запрещён при восстановлении: ' . mb_substr($statement, 0, 60)
+                    );
+                }
+            }
+
+            foreach (self::statementTables($statement) as $table) {
+                if ($table === 'users' || $table === 'settings') {
+                    $coreTables++;
+                }
+
+                if (!isset($allowed[$table])) {
+                    throw new RuntimeException(
+                        'оператор №' . $index . ' меняет неизвестную таблицу `' . $table . '`'
+                    );
+                }
+            }
+        }
+
+        if ($coreTables === 0) {
+            throw new RuntimeException('db.sql не похож на копию этого движка: нет таблиц users/settings.');
+        }
+    }
+
+    /**
+     * Таблицы, которые меняет оператор (по первому имени после ключевого слова).
+     *
+     * @return list<string>
+     */
+    private static function statementTables(string $statement): array
+    {
+        $patterns = [
+            '/^(?:INSERT|REPLACE)\s+(?:IGNORE\s+)?INTO\s+`?([A-Za-z0-9_]+)`?/i',
+            '/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([A-Za-z0-9_]+)`?/i',
+            '/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?`?([A-Za-z0-9_]+)`?/i',
+            '/^ALTER\s+TABLE\s+`?([A-Za-z0-9_]+)`?/i',
+            '/^TRUNCATE\s+(?:TABLE\s+)?`?([A-Za-z0-9_]+)`?/i',
+            '/^LOCK\s+TABLES\s+`?([A-Za-z0-9_]+)`?/i',
+            '/^UPDATE\s+`?([A-Za-z0-9_]+)`?/i',
+            '/^DELETE\s+FROM\s+`?([A-Za-z0-9_]+)`?/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $statement, $match) === 1) {
+                return [strtolower($match[1])];
+            }
+        }
+
+        return [];
+    }
     /**
      * Разбор SQL на запросы с учётом кавычек и комментариев.
      *

@@ -31,6 +31,25 @@ final class User extends Model
     }
 
     /**
+     * Обновить хеш пароля, если алгоритм или стоимость устарели.
+     *
+     * @param array<string, mixed> $user
+     */
+    public static function rehashPasswordIfNeeded(array $user, string $password): void
+    {
+        $hash = (string) ($user['password'] ?? '');
+
+        if ($hash === '' || !password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+            return;
+        }
+
+        Db::run(
+            'UPDATE `' . self::TABLE . '` SET `password` = ? WHERE `id` = ?',
+            [password_hash($password, PASSWORD_DEFAULT), (int) ($user['id'] ?? 0)]
+        );
+    }
+
+    /**
      * Холостая проверка пароля для несуществующего пользователя.
      *
      * Вызывается, когда email не найден: время ответа не должно выдавать,

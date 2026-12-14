@@ -52,8 +52,9 @@
 
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
-    <style>:root { --theme-accent: {{ accent|e('html') }};{% for name, value in theme_tokens() %} --theme-{{ name }}: {{ value|e('html') }};{% endfor %} }</style>
+    <link rel="stylesheet" href="/theme.css?v={{ theme_css_version() }}">
     <link rel="stylesheet" href="{{ theme_asset('minimal.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
     <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>

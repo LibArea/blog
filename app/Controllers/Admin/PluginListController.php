@@ -89,6 +89,10 @@ final class PluginListController extends Controller
             'version' => (string) ($result['version'] ?? ''),
         ]));
 
+        if (($result['signed'] ?? false) !== true) {
+            Session::setFlash('admin_error', $this->t('admin.plugin_unsigned'));
+        }
+
         Redirect::to('/admin/plugins');
     }
 
