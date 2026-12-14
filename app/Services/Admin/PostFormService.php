@@ -317,7 +317,7 @@ final class PostFormService
 
     /**
      * Дата публикации из формы: пустое значение при статусе «published» —
-     * публикация сейчас; будущая дата — запись в расписании.
+     * публикация сейчас (дату ставит база), будущая дата — запись в расписании.
      */
     public function publishedAt(string $status): ?string
     {
@@ -327,11 +327,13 @@ final class PostFormService
 
         $input = trim((string) $this->request->post('published_at')->asString());
         if ($input === '') {
-            return date('Y-m-d H:i:s');
+            // Дату поставит база (NOW()) — по тем же часам, по которым
+            // проверяется публикация.
+            return null;
         }
 
         $timestamp = strtotime($input);
 
-        return $timestamp === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $timestamp);
+        return $timestamp === false ? null : date('Y-m-d H:i:s', $timestamp);
     }
 }

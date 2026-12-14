@@ -15,6 +15,7 @@ use App\Services\Auth\AccountMailer;
 use App\Services\Auth\Requests\AccountRequest;
 use App\Services\Auth\Requests\PasswordChangeRequest;
 use App\Services\Images\ImageProcessor;
+use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
@@ -51,6 +52,7 @@ final class ProfileController extends Controller
             'notify_activity' => User::notifyActivity($user),
             'show_author_page' => User::showAuthorPage($user),
             'about' => User::about($user),
+            'profile_fields' => ProfileFields::formFields((int) $user['id']),
         ]);
     }
 
@@ -106,6 +108,16 @@ final class ProfileController extends Controller
             }
         }
 
+        $profileInput = (array) ($_POST['profile'] ?? []);
+        $profileErrors = ProfileFields::validate($profileInput);
+        if ($profileErrors !== []) {
+            $this->backWithError(
+                'account_error',
+                implode(' ', array_map(fn (string $key): string => $this->t($key), $profileErrors)),
+                '/account'
+            );
+        }
+
         $pluginErrors = $this->container->hooks()->applyFilters(Hooks::FILTER_AUTH_PROFILE_ERRORS, [], $this->request(), $user);
         if (is_array($pluginErrors) && $pluginErrors !== []) {
             $this->backWithError('account_error', implode(' ', array_map('strval', $pluginErrors)), '/account');
@@ -115,6 +127,7 @@ final class ProfileController extends Controller
         User::setNotifyReplies((int) $user['id'], $form->notifyReplies());
         User::setNotifyActivity((int) $user['id'], $form->notifyActivity());
         User::setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
+        ProfileFields::save((int) $user['id'], $profileInput);
 
         if ($emailChanged) {
             User::resetEmailVerification((int) $user['id']);

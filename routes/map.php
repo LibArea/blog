@@ -249,6 +249,9 @@ Route::toGroup()
     Route::post('/settings/mail-test', null)->controller(SettingsController::class, 'mailTest');
 
     Route::get('/users', null)->controller(UserController::class, 'users');
+    Route::get('/users/profile-fields', null)->controller(UserController::class, 'profileFields');
+    Route::post('/users/profile-fields', null)->controller(UserController::class, 'profileFieldSave');
+    Route::post('/users/profile-fields/delete', null)->controller(UserController::class, 'profileFieldDelete');
     Route::post('/users/{id}/role', null)->controller(UserController::class, 'userRole');
     Route::get('/users/{id}/edit', null)->controller(UserController::class, 'userEdit');
     Route::post('/users/{id}', null)->controller(UserController::class, 'userUpdate');

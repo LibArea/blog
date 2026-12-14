@@ -14,6 +14,7 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
 use App\Services\Pagination\Paginator;
+use App\Services\Profile\ProfileFields;
 use Hleb\Http404NotFoundException;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
@@ -74,6 +75,56 @@ final class UserController extends Controller
             'capLabels' => $capLabels,
             'csrf' => Csrf::token(),
         ]);
+    }
+
+    /** Дополнительные поля профиля: список и форма добавления. */
+    public function profileFields(): string
+    {
+        return $this->adminRender('admin/users/profile-fields', [
+            'title' => $this->t('admin.profile_fields_title'),
+            'active' => 'users',
+            'fields' => array_values(ProfileFields::schema()),
+            'builtin' => ProfileFields::builtinFields(),
+            'types' => ProfileFields::TYPES,
+            'csrf' => Csrf::token(),
+        ]);
+    }
+
+    /** Добавить поле профиля или обновить существующее (POST). */
+    public function profileFieldSave(): void
+    {
+        if (!$this->validCsrf('/admin/users/profile-fields')) {
+            return;
+        }
+
+        $error = ProfileFields::upsert([
+            'key' => (string) $this->request()->post('key')->asString(),
+            'label' => (string) $this->request()->post('label')->asString(),
+            'type' => (string) $this->request()->post('type')->asString(),
+            'options' => preg_split('/[\r\n,]+/u', (string) $this->request()->post('options')->asString()) ?: [],
+            'required' => $this->request()->post('required')->asString() === '1',
+            'public' => $this->request()->post('public')->asString() === '1',
+        ]);
+
+        Session::setFlash(
+            $error === '' ? 'admin' : 'admin_error',
+            $this->t($error === '' ? 'admin.profile_field_saved' : $error)
+        );
+
+        Redirect::to('/admin/users/profile-fields');
+    }
+
+    /** Удалить поле профиля и его значения (POST). */
+    public function profileFieldDelete(): void
+    {
+        if (!$this->validCsrf('/admin/users/profile-fields')) {
+            return;
+        }
+
+        ProfileFields::remove(trim((string) $this->request()->post('key')->asString()));
+        Session::setFlash('admin', $this->t('admin.profile_field_deleted'));
+
+        Redirect::to('/admin/users/profile-fields');
     }
 
 
@@ -163,6 +214,7 @@ final class UserController extends Controller
             'user' => $user,
             'roleOptions' => $this->roleOptionsFor((int) (new AuthService())->id()),
             'about' => User::about($user),
+            'profile_fields' => ProfileFields::formFields($id),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -187,6 +239,14 @@ final class UserController extends Controller
         $about = mb_substr(trim((string) $this->request()->post('about')->asString()), 0, 1000);
 
         $back = '/admin/users/'.$id.'/edit';
+
+        $profileInput = (array) ($_POST['profile'] ?? []);
+        $profileErrors = ProfileFields::validate($profileInput);
+        if ($profileErrors !== []) {
+            Session::setFlash('admin_error', implode(' ', array_map(fn (string $key): string => $this->t($key), $profileErrors)));
+            Redirect::to($back);
+            return;
+        }
 
         if (mb_strlen($username) < 2) {
             Session::setFlash('admin_error', $this->t('admin.invalid_username'));
@@ -240,6 +300,7 @@ final class UserController extends Controller
             User::setRole($id, $role);
         }
         User::setAbout($id, $about);
+        ProfileFields::save($id, $profileInput);
 
         Audit::log('user.update', 'user', $id, ['email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0]);
         Session::setFlash('admin', $this->t('admin.user_updated'));

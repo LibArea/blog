@@ -30,6 +30,27 @@
             <textarea class="form-control" id="about" name="about" rows="4" maxlength="1000">{{ about|default('')|e('html') }}</textarea>
             <div class="form-text">{{ __('auth.about_hint') }}</div>
         </div>
+                {% if profile_fields %}
+                    {% for field in profile_fields %}
+                        <div class="mb-3">
+                            <label class="form-label" for="pf_{{ field.key }}">{{ field.label|e('html') }}</label>
+                            {% if field.type == 'textarea' %}
+                                <textarea class="form-control" id="pf_{{ field.key }}" name="profile[{{ field.key }}]" rows="3"{% if field.required %} required{% endif %}>{{ field.value|e('html') }}</textarea>
+                            {% elseif field.type == 'select' %}
+                                <select class="form-select" id="pf_{{ field.key }}" name="profile[{{ field.key }}]"{% if field.required %} required{% endif %}>
+                                    {% if not field.required %}<option value=""></option>{% endif %}
+                                    {% for opt in field.options %}<option value="{{ opt|e('html') }}"{{ field.value == opt ? ' selected' : '' }}>{{ opt|e('html') }}</option>{% endfor %}
+                                </select>
+                            {% elseif field.type == 'date' %}
+                                <input class="form-control" type="date" id="pf_{{ field.key }}" name="profile[{{ field.key }}]" value="{{ field.value|e('html') }}"{% if field.required %} required{% endif %}>
+                            {% elseif field.type == 'url' %}
+                                <input class="form-control" type="url" id="pf_{{ field.key }}" name="profile[{{ field.key }}]" value="{{ field.value|e('html') }}"{% if field.required %} required{% endif %}>
+                            {% else %}
+                                <input class="form-control" type="text" id="pf_{{ field.key }}" name="profile[{{ field.key }}]" value="{{ field.value|e('html') }}" maxlength="500"{% if field.required %} required{% endif %}>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% endif %}
         <button type="submit" class="btn btn-primary">{{ __('admin.user_edit_save') }}</button>
     </div>
 </form>

@@ -150,15 +150,16 @@ final class Post extends Model
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
+        $status = (string) ($data['status'] ?? 'draft');
 
         Db::run(
             "INSERT INTO `posts`
              (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
-                $data['status'] ?? 'draft',
+                $status,
                 $title,
                 $data['slug'] ?? '',
                 $data['excerpt'] ?? null,
@@ -173,6 +174,7 @@ final class Post extends Model
                 (int) ($data['is_pinned'] ?? 0),
                 (int) ($data['comments_closed'] ?? 0),
                 $data['published_at'] ?? null,
+                $status,
             ]
         );
 
@@ -188,16 +190,17 @@ final class Post extends Model
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
+        $status = (string) ($data['status'] ?? 'draft');
 
         Db::run(
             "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
                 `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
-                `published_at` = ?, `updated_at` = NOW()
+                `published_at` = COALESCE(?, IF(? = 'published', COALESCE(`published_at`, NOW()), NULL)), `updated_at` = NOW()
              WHERE `id` = ?",
             [
                 $data['type'] ?? 'post',
-                $data['status'] ?? 'draft',
+                $status,
                 $title,
                 $data['slug'] ?? '',
                 $data['excerpt'] ?? null,
@@ -211,6 +214,7 @@ final class Post extends Model
                 (int) ($data['is_pinned'] ?? 0),
                 (int) ($data['comments_closed'] ?? 0),
                 $data['published_at'] ?? null,
+                $status,
                 $id,
             ]
         );

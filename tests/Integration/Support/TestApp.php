@@ -114,7 +114,14 @@ final class TestApp
             $this->env['DB_USER'],
             $this->env['DB_PASS'],
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
+            + \App\Services\Db\DbTimeZone::pdoOptions($this->timezone())
         );
+    }
+
+    /** Часовой пояс приложения песочницы. */
+    public function timezone(): string
+    {
+        return $this->env['APP_TIMEZONE'] ?? \App\Services\Db\DbTimeZone::DEFAULT_TIMEZONE;
     }
 
     public function url(string $path = '/'): string

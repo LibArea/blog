@@ -70,14 +70,11 @@ final class PostFormServiceTest extends TestCase
         $this->assertNull($service->publishedAt('draft'));
     }
 
-    public function testPublishedWithoutDatePublishesNow(): void
+    public function testPublishedWithoutDateLeavesDateToDatabase(): void
     {
         $service = $this->service(['published_at' => '']);
 
-        $result = $service->publishedAt('published');
-
-        $this->assertNotNull($result);
-        $this->assertLessThanOrEqual(5, abs(time() - (int) strtotime((string) $result)));
+        $this->assertNull($service->publishedAt('published'));
     }
 
     public function testFutureDateIsKept(): void
@@ -87,13 +84,10 @@ final class PostFormServiceTest extends TestCase
         $this->assertSame('2030-01-02 10:30:00', $service->publishedAt('published'));
     }
 
-    public function testInvalidDateFallsBackToNow(): void
+    public function testInvalidDateLeavesDateToDatabase(): void
     {
         $service = $this->service(['published_at' => 'не дата']);
 
-        $result = $service->publishedAt('published');
-
-        $this->assertNotNull($result);
-        $this->assertLessThanOrEqual(5, abs(time() - (int) strtotime((string) $result)));
+        $this->assertNull($service->publishedAt('published'));
     }
 }

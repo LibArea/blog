@@ -1,0 +1,184 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">{{ __('admin.profile_fields_title') }}</h1>
+    <a href="/admin/users" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+</div>
+
+<p class="text-secondary">{{ __('admin.profile_fields_hint') }}</p>
+
+<h2 class="h5 mt-4 mb-2">{{ __('admin.profile_builtin_title') }}</h2>
+<p class="text-secondary small">{{ __('admin.profile_builtin_hint') }}</p>
+
+<div class="table-responsive mb-4">
+    <table class="table table-sm align-middle bg-body">
+        <thead>
+        <tr>
+            <th style="width:200px;">{{ __('admin.profile_field_key') }}</th>
+            <th>{{ __('admin.profile_field_label') }}</th>
+            <th style="width:180px;">{{ __('admin.profile_builtin_where') }}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for field in builtin %}
+            <tr>
+                <td><code>{{ field.key|e('html') }}</code></td>
+                <td>{{ __(field.labelKey) }}</td>
+                <td class="text-secondary small">{{ __(field.whereKey) }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5 mb-2">{{ __('admin.profile_custom_title') }}</h2>
+
+<div class="table-responsive mb-4">
+        <table class="table table-hover align-middle bg-body">
+            <thead>
+            <tr>
+                <th style="width:180px;">{{ __('admin.profile_field_key') }}</th>
+                <th>{{ __('admin.profile_field_label') }}</th>
+                <th style="width:170px;">{{ __('admin.profile_field_type') }}</th>
+                <th style="width:130px;">{{ __('admin.profile_field_required') }}</th>
+                <th style="width:160px;">{{ __('admin.profile_field_public') }}</th>
+                <th style="width:150px;"></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% if fields is empty %}
+                <tr>
+                    <td colspan="6" class="text-secondary">{{ __('admin.profile_fields_empty') }}</td>
+                </tr>
+            {% endif %}
+            {% for field in fields %}
+                <tr>
+                    <td><code>{{ field.key|e('html') }}</code></td>
+                    <td>{{ field.label|e('html') }}</td>
+                    <td>{{ __('admin.profile_type_' ~ field.type) }}</td>
+                    <td>
+                        {% if field.required %}
+                            <i class="bi bi-check-lg text-success" aria-hidden="true"></i>
+                        {% else %}
+                            <span class="text-secondary">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if field.public %}
+                            <i class="bi bi-check-lg text-success" aria-hidden="true"></i>
+                        {% else %}
+                            <span class="text-secondary">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#edit-{{ field.key }}"
+                                aria-expanded="false" aria-controls="edit-{{ field.key }}">
+                            {{ __('admin.profile_field_edit') }}
+                        </button>
+                        <form method="post" action="/admin/users/profile-fields/delete" class="d-inline"
+                              data-confirm="{{ __('admin.profile_field_delete_confirm')|e('html') }}">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="key" value="{{ field.key|e('html') }}">
+                            <button class="btn btn-sm btn-outline-danger" type="submit"
+                                    title="{{ __('admin.profile_field_delete') }}"
+                                    aria-label="{{ __('admin.profile_field_delete') }}">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                <tr class="collapse" id="edit-{{ field.key }}">
+                    <td colspan="6" class="bg-body-tertiary">
+                        <form method="post" action="/admin/users/profile-fields" class="row g-2 align-items-end">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="key" value="{{ field.key|e('html') }}">
+                            <div class="col-md-2">
+                                <label class="form-label small">{{ __('admin.profile_field_key') }}</label>
+                                <input class="form-control form-control-sm" value="{{ field.key|e('html') }}" readonly>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small" for="label_{{ field.key }}">{{ __('admin.profile_field_label') }}</label>
+                                <input class="form-control form-control-sm" id="label_{{ field.key }}" name="label"
+                                       value="{{ field.label|e('html') }}" required maxlength="100">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small" for="type_{{ field.key }}">{{ __('admin.profile_field_type') }}</label>
+                                <select class="form-select form-select-sm" id="type_{{ field.key }}" name="type">
+                                    {% for type in types %}
+                                        <option value="{{ type }}"{{ field.type == type ? ' selected' : '' }}>{{ __('admin.profile_type_' ~ type) }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small" for="options_{{ field.key }}">{{ __('admin.profile_field_options') }}</label>
+                                <input class="form-control form-control-sm" id="options_{{ field.key }}" name="options"
+                                       value="{{ field.options|join(', ')|e('html') }}"
+                                       placeholder="{{ __('admin.profile_field_options_hint') }}">
+                            </div>
+                            <div class="col-md-2 d-flex flex-column gap-1">
+                                <label class="form-check small mb-0">
+                                    <input class="form-check-input" type="checkbox" name="required" value="1"{{ field.required ? ' checked' : '' }}>
+                                    {{ __('admin.profile_field_required') }}
+                                </label>
+                                <label class="form-check small mb-0">
+                                    <input class="form-check-input" type="checkbox" name="public" value="1"{{ field.public ? ' checked' : '' }}>
+                                    {{ __('admin.profile_field_public') }}
+                                </label>
+                            </div>
+                            <div class="col-12">
+                                <button class="btn btn-sm btn-primary" type="submit">{{ __('admin.profile_field_save') }}</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+<div class="card">
+    <div class="card-body">
+        <h2 class="h5 mb-3">{{ __('admin.profile_fields_add') }}</h2>
+        <form method="post" action="/admin/users/profile-fields" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <div class="col-md-2">
+                <label class="form-label small" for="new_key">{{ __('admin.profile_field_key') }}</label>
+                <input class="form-control form-control-sm" id="new_key" name="key" required
+                       pattern="[a-z][a-z0-9_]{1,31}" maxlength="32">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="new_label">{{ __('admin.profile_field_label') }}</label>
+                <input class="form-control form-control-sm" id="new_label" name="label" required maxlength="100">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small" for="new_type">{{ __('admin.profile_field_type') }}</label>
+                <select class="form-select form-select-sm" id="new_type" name="type">
+                    {% for type in types %}
+                        <option value="{{ type }}">{{ __('admin.profile_type_' ~ type) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="new_options">{{ __('admin.profile_field_options') }}</label>
+                <input class="form-control form-control-sm" id="new_options" name="options"
+                       placeholder="{{ __('admin.profile_field_options_hint') }}">
+            </div>
+            <div class="col-md-2 d-flex flex-column gap-1">
+                <label class="form-check small mb-0">
+                    <input class="form-check-input" type="checkbox" name="required" value="1">
+                    {{ __('admin.profile_field_required') }}
+                </label>
+                <label class="form-check small mb-0">
+                    <input class="form-check-input" type="checkbox" name="public" value="1">
+                    {{ __('admin.profile_field_public') }}
+                </label>
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary" type="submit">{{ __('admin.profile_fields_add') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

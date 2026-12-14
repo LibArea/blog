@@ -32,6 +32,7 @@ use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Security\Csrf;
 use App\Services\Seo\ListingSchema;
+use App\Services\Profile\ProfileFields;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -171,6 +172,7 @@ final class ListingController extends Controller
             'seo' => $seo,
             'listing' => ListingSchema::author($seo, $posts, $author, $page, $avatarPath),
             'author' => $author,
+            'author_fields' => ProfileFields::publicFields((int) $author['id']),
             'posts' => $posts,
             'avatar_path' => $avatarPath,
             'pager' => $pager->toArray(),

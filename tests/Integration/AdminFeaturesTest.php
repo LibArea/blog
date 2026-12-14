@@ -1286,6 +1286,21 @@ final class Plugin extends AbstractPlugin
         $this->assertStringNotContainsString('evil.example', $evil['location']);
     }
 
+    /** Пояс MySQL-сессии совпадает с поясом приложения: NOW() и date() согласованы. */
+    public function testDatabaseTimezoneMatchesApplication(): void
+    {
+        $pdo = self::$app->pdo();
+        $session = (string) $pdo->query('SELECT @@session.time_zone')->fetchColumn();
+
+        $this->assertSame(\App\Services\Db\DbTimeZone::offset(self::$app->timezone()), $session);
+
+        $zone = new DateTimeZone(self::$app->timezone());
+        $dbNow = new DateTimeImmutable((string) $pdo->query('SELECT NOW()')->fetchColumn(), $zone);
+        $appNow = new DateTimeImmutable('now', $zone);
+
+        $this->assertLessThan(120, abs($dbNow->getTimestamp() - $appNow->getTimestamp()));
+    }
+
     /** SEO-поля статической страницы: сохраняются и попадают в head. */
     public function testPageSeoFieldsFromAdmin(): void
     {
@@ -1388,6 +1403,90 @@ final class Plugin extends AbstractPlugin
         $statement->execute(array_values($data));
 
         return (int) $pdo->lastInsertId();
+    }
+
+    /** Дополнительное поле профиля: добавление в админке, сохранение и вывод у автора. */
+    public function testProfileFieldsFlow(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM settings WHERE setting_key = 'profile.fields'");
+        $pdo->exec("DELETE FROM user_meta WHERE meta_key = 'telegram'");
+
+        $page = $this->client->get('/admin/users/profile-fields');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('Встроенные поля пользователя', $page['body']);
+        $this->assertStringContainsString('<code>username</code>', $page['body']);
+        $this->assertStringContainsString('<code>about</code>', $page['body']);
+
+        $save = $this->client->request('/admin/users/profile-fields', [
+            'csrf' => $this->client->csrf($page['body']),
+            'key' => 'telegram',
+            'label' => 'Telegram',
+            'type' => 'url',
+            'options' => '',
+            'public' => '1',
+        ], false);
+        $this->assertSame(302, $save['status']);
+
+        $raw = (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'profile.fields'")->fetchColumn();
+        $this->assertStringContainsString('telegram', $raw);
+
+        $account = $this->client->get('/account');
+        $this->assertSame(200, $account['status']);
+        $this->assertStringContainsString('name="profile[telegram]"', $account['body']);
+
+        $admin = $pdo->query("SELECT id, username, email FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")->fetch();
+        $this->assertIsArray($admin);
+
+        $update = $this->client->request('/account/profile', [
+            'csrf' => $this->client->csrf($account['body']),
+            'username' => (string) $admin['username'],
+            'email' => (string) $admin['email'],
+            'about' => '',
+            'notify_replies' => '1',
+            'notify_activity' => '1',
+            'profile' => ['telegram' => 'https://t.me/itblog'],
+        ], false);
+        $this->assertSame(302, $update['status']);
+
+        $value = (string) $pdo->query(
+            "SELECT meta_value FROM user_meta WHERE user_id = " . (int) $admin['id'] . " AND meta_key = 'telegram'"
+        )->fetchColumn();
+        $this->assertSame('https://t.me/itblog', $value);
+
+        $author = $this->client->get('/author/' . rawurlencode((string) $admin['username']));
+        $this->assertSame(200, $author['status']);
+        $this->assertStringContainsString('https://t.me/itblog', $author['body']);
+
+        $pdo->exec("DELETE FROM user_meta WHERE meta_key = 'telegram'");
+        $pdo->exec("DELETE FROM settings WHERE setting_key = 'profile.fields'");
+    }
+
+    /** Ключ встроенного поля users нельзя занять дополнительным. */
+    public function testProfileFieldReservedKeyRejected(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM settings WHERE setting_key = 'profile.fields'");
+
+        $page = $this->client->get('/admin/users/profile-fields');
+        $this->assertSame(200, $page['status']);
+
+        $save = $this->client->request('/admin/users/profile-fields', [
+            'csrf' => $this->client->csrf($page['body']),
+            'key' => 'about',
+            'label' => 'О себе',
+            'type' => 'text',
+            'options' => '',
+        ], false);
+        $this->assertSame(302, $save['status']);
+
+        $after = $this->client->get('/admin/users/profile-fields');
+        $this->assertStringContainsString('Ключ занят встроенным полем пользователя.', $after['body']);
+
+        $raw = (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'profile.fields'")->fetchColumn();
+        $this->assertStringNotContainsString('"about"', $raw);
+
+        $pdo->exec("DELETE FROM settings WHERE setting_key = 'profile.fields'");
     }
 
 }

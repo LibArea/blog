@@ -10,6 +10,11 @@
 - Применить миграции: в админке «Состояние» → «Проверить обновление схемы» (без консоли)
   или `php console migrate`; обычно это делает мастер установки.
 - Кодировка: `utf8mb4` / `utf8mb4_unicode_ci` у всех таблиц.
+- Часовой пояс: при подключении сессия MySQL получает смещение `APP_TIMEZONE`
+  (`config/database.php` → `MYSQL_ATTR_INIT_COMMAND`, класс
+  `App\Services\Db\DbTimeZone`). Поэтому `NOW()` в SQL и `date()` в PHP
+  считают одинаково, а `published_at`, записанный формой, сразу попадает
+  в выдачу. Менять пояс сервера MySQL не требуется.
 
 ## Состав
 
@@ -18,6 +23,7 @@
 | Таблица | Назначение |
 |---|---|
 | `users` | аккаунты: админы, модераторы, читатели |
+| `user_meta` | значения дополнительных полей профиля |
 | `posts` | записи (`type = post`) и страницы (`type = page`) |
 | `post_authors` | дополнительные авторы записи (соавторы) |
 | `comments` | комментарии с ответами |
@@ -210,6 +216,22 @@
 - `ON DELETE CASCADE` на запись/комментарий не настроен: реакции удаляются
   кодом (`Reaction::clearFor()`), потому что цель полиморфная.
 
+## user_meta — дополнительные поля профиля
+
+Схема полей задаётся в админке («Пользователи» → «Поля профиля») и хранится
+в настройке `profile.fields` как список объектов `{key, label, type, options,
+required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
+
+Значения — пары «ключ — строка» в `user_meta` (первичный ключ `user_id` + `meta_key`,
+`ON DELETE CASCADE` от `users`). Пустые значения не хранятся. Публичные поля
+выводятся на странице автора; код — `App\Services\Profile\ProfileFields`
+и `App\Models\UserMeta`.
+
+Ключи колонок `users` (`username`, `email`, `about`, `avatar_id`, `role`,
+`created_at` и остальные) зарезервированы константой `ProfileFields::RESERVED`:
+`upsert()` возвращает `admin.profile_field_reserved`, поэтому `meta_key` в
+`user_meta` никогда не совпадает с колонкой `users`.
+
 ## users
 
 - `role`: `user`, `moderator`, `editor`, `admin` или slug пользовательской роли
@@ -239,9 +261,9 @@
 - `user_bans` — история блокировок с `expires_at` и `unbanned_at`.
 
 В базе, где проект долго разрабатывался, могут остаться таблицы от прежних
-версий: `auth_attempts`, `banned_ips`, `user_meta`, `email_activations`,
+версий: `auth_attempts`, `banned_ips`, `email_activations`,
 `remember_tokens`, `phinxlog`. Код их не использует, в чистой установке их нет —
-на схему блога они не влияют.
+на схему блога они не влияют. (`user_meta` — наоборот, теперь рабочая таблица.)
 
 ## Как добавлять данные
 

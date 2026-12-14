@@ -5,12 +5,16 @@ declare(strict_types=1);
 /**
  * Сборка релизного архива для GitHub.
  *
- *   php bin/build-release.php              # без dev-зависимостей
- *   php bin/build-release.php --keep-dev   # вместе с PHPUnit/PHPStan
+ *   php bin/build-release.php                        # без dev-зависимостей
+ *   php bin/build-release.php --keep-dev             # вместе с PHPUnit/PHPStan
+ *   php bin/build-release.php --github --version=0.7 # архив для репозитория
  *   php bin/build-release.php --out=D:/myblog.zip
  *   php bin/build-release.php --no-vendor --prefix=myblog-0.6.4 --out=D:/myblog-github.zip
  *
- * В архив не попадают: .env, tests/, phpstan*, phpunit.xml, .github,
+ * С `--github` в архив попадают tests/, phpunit.xml(.dist), phpstan*, .github
+ * и .gitignore, а vendor — нет; обычный архив их не содержит.
+ *
+ * В обычный архив не попадают: .env, tests/, phpstan*, phpunit.xml, .github,
  * кэши и бэкапы storage/, загруженные файлы. Dev-пакеты из vendor
  * удаляются, автозагрузчик перегенерируется без них.
  */
@@ -21,6 +25,11 @@ $args = $argv;
 array_shift($args);
 $keepDev = in_array('--keep-dev', $args, true);
 $noVendor = in_array('--no-vendor', $args, true);
+$github = in_array('--github', $args, true);
+if ($github) {
+    // Архив для репозитория: с тестами и dev-конфигами, без vendor.
+    $noVendor = true;
+}
 $prefix = '';
 $out = null;
 $versionArg = null;
@@ -128,17 +137,32 @@ $sourceDirs = ['app', 'bin', 'config', 'db', 'docs', 'plugins', 'public', 'route
 if (!$noVendor) {
     $sourceDirs[] = 'vendor';
 }
+if ($github) {
+    $sourceDirs[] = 'tests';
+}
 
 foreach ($sourceDirs as $dir) {
     @mkdir($temp . '/' . $dir, 0775, true);
     $copied += copyTree($root . '/' . $dir, $temp . '/' . $dir, $dir);
 }
 
-foreach (['composer.json', 'composer.lock', 'console', '.env.example', '.htaccess', 'README.md', 'README.ru.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'VERSION'] as $file) {
+$rootFiles = ['composer.json', 'composer.lock', 'console', '.env.example', '.htaccess', 'README.md', 'README.ru.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'VERSION'];
+if ($github) {
+    $rootFiles = array_merge($rootFiles, [
+        '.gitignore', '.gitattributes', 'phpstan.neon', 'phpstan-baseline.neon', 'phpunit.xml', 'phpunit.xml.dist',
+    ]);
+}
+
+foreach ($rootFiles as $file) {
     if (is_file($root . '/' . $file)) {
         @copy($root . '/' . $file, $temp . '/' . $file);
         $copied++;
     }
+}
+
+if ($github && is_dir($root . '/.github')) {
+    @mkdir($temp . '/.github', 0775, true);
+    $copied += copyTree($root . '/.github', $temp . '/.github', '.github');
 }
 
 // Каталог storage: структура и защита, но без кэшей и бэкапов.
@@ -226,10 +250,12 @@ $size = is_file($out) ? (int) filesize($out) : 0;
 echo 'Архив: ' . $out . PHP_EOL;
 echo 'Размер: ' . round($size / 1048576, 1) . ' МБ, файлов: ' . $files . PHP_EOL;
 echo 'Скопировано исходных файлов: ' . $copied . PHP_EOL;
-if (!$keepDev) {
+if (!$keepDev && !$noVendor) {
     echo 'Удалено dev-пакетов: ' . $removedDev . PHP_EOL;
 }
 
 if ($noVendor) {
-    echo 'Архив без vendor: после распаковки выполните composer install --no-dev' . PHP_EOL;
+    echo $github
+        ? 'Архив без vendor: после распаковки выполните composer install (dev-пакеты нужны для тестов и CI)' . PHP_EOL
+        : 'Архив без vendor: после распаковки выполните composer install --no-dev' . PHP_EOL;
 }

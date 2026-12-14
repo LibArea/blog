@@ -18,6 +18,15 @@
         {% if author.about %}
             <p class="author-about">{{ author.about|e('html') }}</p>
         {% endif %}
+
+{% if author_fields %}
+<dl class="author-fields">
+    {% for f in author_fields %}
+        <dt>{{ f.label|e('html') }}</dt>
+        <dd>{% if f.type == 'url' %}<a href="{{ f.value|e('html') }}" rel="nofollow noopener" target="_blank">{{ f.value|e('html') }}</a>{% else %}{{ f.value|e('html') }}{% endif %}</dd>
+    {% endfor %}
+</dl>
+{% endif %}
     </div>
 </header>
 
