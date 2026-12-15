@@ -114,13 +114,11 @@ final class PostQuery
     public static function latestPublishedPage(int $limit, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
+                    COUNT(*) OVER () AS `total` "
+             . PostSelect::JOINS_AUTHOR_COVER . "
              WHERE " . self::PUBLIC_WHERE . "
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
@@ -142,13 +140,11 @@ final class PostQuery
     public static function latestByAuthorPage(int $authorId, int $limit, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
+                    COUNT(*) OVER () AS `total` "
+             . PostSelect::JOINS_AUTHOR_COVER . "
              WHERE " . self::PUBLIC_WHERE . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))
-             ORDER BY p.`published_at` DESC
+             ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$authorId, $authorId, $limit, $offset]
         )->fetchAll();
@@ -175,7 +171,7 @@ final class PostQuery
         $rows = Db::run(
             self::PUBLIC_SELECT . "
              WHERE " . self::PUBLIC_WHERE . "
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
@@ -254,7 +250,7 @@ final class PostQuery
              WHERE `type` = 'page' AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL
-             ORDER BY `title` ASC"
+             ORDER BY `title` ASC, `id` ASC"
         )->fetchAll();
 
         $pages = [];
@@ -359,7 +355,7 @@ final class PostQuery
              WHERE tr1.`post_id` = ?
                AND " . self::PUBLIC_WHERE . "
              GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`, m.`path`
-             ORDER BY `shared` DESC, p.`published_at` DESC
+             ORDER BY `shared` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
             [$postId, $limit]
         )->fetchAll();
@@ -378,7 +374,7 @@ final class PostQuery
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE " . self::PUBLIC_WHERE . " AND p.`id` NOT IN ($placeholders)
-             ORDER BY p.`published_at` DESC
+             ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
             array_merge($exclude, [$limit - count($related)])
         )->fetchAll();

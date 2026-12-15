@@ -56,7 +56,8 @@ final class HealthController extends Controller
     private function databaseOk(): bool
     {
         try {
-            return (int) \App\Models\Db::run('SELECT 1')->fetchColumn() === 1;
+            // Не только соединение: ключевая таблица должна существовать.
+            return \App\Models\Db::run("SHOW TABLES LIKE 'users'")->fetchColumn() !== false;
         } catch (\Throwable) {
             return false;
         }

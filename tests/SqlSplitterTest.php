@@ -72,4 +72,17 @@ final class SqlSplitterTest extends TestCase
     {
         $this->assertSame([], RestoreService::splitStatements("  \n\n  "));
     }
+
+    public function testKeepsExecutableDirectivesLikeNgramParser(): void
+    {
+        $sql = "CREATE TABLE `posts` (
+  `search_text` text,
+  FULLTEXT KEY `ft_search_text` (`search_text`) /*!50100 WITH PARSER `ngram` */
+) ENGINE=InnoDB;";
+
+        $statements = RestoreService::splitStatements($sql);
+
+        $this->assertCount(1, $statements);
+        $this->assertStringContainsString('/*!50100 WITH PARSER `ngram` */', $statements[0]);
+    }
 }

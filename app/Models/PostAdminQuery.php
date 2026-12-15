@@ -73,7 +73,7 @@ final class PostAdminQuery
             $params[] = $authorId;
         }
 
-        $sql .= ' ORDER BY `published_at` ASC LIMIT ?';
+        $sql .= ' ORDER BY `published_at` ASC, `id` ASC LIMIT ?';
         $params[] = $limit;
 
         /** @var array<int, array<string, mixed>> $rows */
@@ -223,7 +223,7 @@ final class PostAdminQuery
                     COUNT(*) OVER () AS `total` '
             . PostSelect::JOINS_AUTHOR
             . ' ' . $where . '
-             ORDER BY p.`deleted_at` DESC
+             ORDER BY p.`deleted_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?',
             array_merge($params, [$limit, $offset])
         )->fetchAll();

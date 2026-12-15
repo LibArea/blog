@@ -39,10 +39,14 @@ $adminValues = [
 ];
 
 $installed = $installer->isInstalled();
+$installToken = $installed ? '' : $installer->installToken();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
     if (!hash_equals($csrf, (string) ($_POST['csrf'] ?? ''))) {
         $errors[] = 'Сессия устарела, обновите страницу.';
+        $step = 'requirements';
+    } elseif (!$installer->verifyInstallToken((string) ($_POST['install_token'] ?? ''))) {
+        $errors[] = 'Секрет мастера устарел — откройте страницу установки заново.';
         $step = 'requirements';
     } elseif ($step === 'database') {
         $port = (int) ($_POST['port'] ?? 3306);
@@ -94,8 +98,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
         if (!$result['ok']) {
             $errors[] = (string) ($result['error'] ?? 'Не удалось создать администратора.');
             $step = 'admin';
+        } elseif (!$installer->lock(trim((string) ($_POST['site_name'] ?? '')))) {
+            $errors[] = 'Не удалось записать storage/installed.lock — проверьте права на папку storage.';
+            $step = 'admin';
         } else {
-            $installer->lock(trim((string) ($_POST['site_name'] ?? '')));
             $step = 'done';
         }
     }
@@ -162,6 +168,7 @@ function e(string $value): string
             <?php elseif ($step === 'database'): ?>
                 <form method="post">
                     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                    <input type="hidden" name="install_token" value="<?= e($installToken) ?>">
                     <input type="hidden" name="step" value="database">
                     <div class="row g-3">
                         <div class="col-12 col-md-8">
@@ -191,6 +198,7 @@ function e(string $value): string
             <?php elseif ($step === 'admin'): ?>
                 <form method="post">
                     <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                    <input type="hidden" name="install_token" value="<?= e($installToken) ?>">
                     <input type="hidden" name="step" value="admin">
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
@@ -237,6 +245,7 @@ function e(string $value): string
                 <?php if ($installer->requirementsPassed()): ?>
                     <form method="post">
                         <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
+                        <input type="hidden" name="install_token" value="<?= e($installToken) ?>">
                         <input type="hidden" name="step" value="database">
                         <button class="btn btn-primary" type="submit">Продолжить</button>
                     </form>

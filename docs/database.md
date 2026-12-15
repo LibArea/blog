@@ -31,7 +31,7 @@
 | `term_relationships` | связь записей с категориями и тегами |
 | `media` | файлы медиатеки: обложки, картинки в тексте, аватары |
 | `post_revisions` | снимки версий записи |
-| `post_autosaves` | автосохранение редактора (одна строка на запись) |
+| `post_autosaves` | автосохранение редактора (строка на запись и редактора) |
 | `menu_items` | пункты меню |
 | `settings` | настройки в формате ключ → значение |
 | `audit_logs` | журнал действий в админке |
@@ -64,6 +64,7 @@
 | `in_sitemap` | попадёт ли запись в `sitemap.xml` |
 | `comments_closed` | комментарии к записи закрыты |
 | `is_pinned` | «закрепить»: запись идёт первой в списках |
+| `version` | номер версии: растёт при каждом сохранении, защита от перезаписи из другой вкладки |
 
 Правила:
 
@@ -78,6 +79,10 @@
 - **`slug` уникален для всей таблицы**, а не в рамках типа. `Post::uniqueSlug()`
   транслитерирует кириллицу, обходит занятые системные адреса (`admin`, `login`,
   `tag`, `uploads` и т. п.) и добавляет `-2`, `-3` при совпадении.
+- **Оптимистическая блокировка**: `version` увеличивается при каждом сохранении
+  (`Post::updatePost()`). Если форма передала `version` и она устарела (запись успели
+  сохранить в другой вкладке), сохранение отклоняется с сообщением
+  `admin.post_version_conflict`; без поля `version` проверка не выполняется.
 - **Удаление мягкое**: `Post::softDelete()` проставляет `deleted_at`,
   `Post::restore()` снимает. Окончательного удаления из админки нет — записи
   остаются в базе, реакции и комментарии сохраняются.
@@ -252,8 +257,10 @@ required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
   Доступ: `Settings::value()`, `Settings::flag()`, `Settings::number()`,
   `Settings::setMany()`. Ключи точечные: `site.name`, `comments.enabled`,
   `reactions.guests`; значения по умолчанию — в `Settings::DEFAULTS`.
-- `post_revisions` — снимки записи, `reason`: `save`, `restore`, `autosave`.
-- `post_autosaves` — одна строка на запись, первичный ключ `post_id`.
+- `post_revisions` — снимки записи, `reason`: `create`, `save`, `restore`, `autosave`.
+- `post_autosaves` — черновик редактора: одна строка на пару `(post_id, user_id)`, первичный
+  ключ составной; `post_id` — внешний ключ на `posts.id` с `ON DELETE CASCADE`. Черновик без
+  блоков не применяется.
 - `audit_logs` — действия в админке: `action`, `category`, `payload` (JSON),
   `user_id` с `ON DELETE SET NULL`.
 - `rate_limits` — окно и счётчик запросов по `identifier` + `endpoint_action`.

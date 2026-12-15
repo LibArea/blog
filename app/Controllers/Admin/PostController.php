@@ -111,6 +111,12 @@ final class PostController extends Controller
             $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) $authorId);
 
+            // Начальная версия записи сразу попадает в историю.
+            $created = PostAdminQuery::findForEdit($id);
+            if ($created !== null) {
+                PostRevision::snapshot($id, $created, $authorId, 'create');
+            }
+
             return $id;
         });
 
@@ -160,7 +166,7 @@ final class PostController extends Controller
             'mediaList' => Media::all(200),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
             'revisions' => PostRevision::forPost($id, 10),
-            'autosave' => PostAutosave::get($id),
+            'autosave' => PostAutosave::get($id, (new AuthService())->id()),
             'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
             ...$this->contentFormContext($id),
         ]);
@@ -186,17 +192,34 @@ final class PostController extends Controller
             $data['content_json'] = $post['content_json'];
         }
 
-        Db::transaction(function () use ($id, $data, $post): void {
-            Post::updatePost($id, $data);
+        $versionField = trim((string) $this->request()->post('version')->asString());
+        $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+
+        $updated = Db::transaction(function () use ($id, $data, $post, $expectedVersion): bool {
+            // Устаревшая версия — запись уже сохранил кто-то другой.
+            if (!Post::updatePost($id, $data, $expectedVersion)) {
+                return false;
+            }
+
             $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+
+            // История версий — в той же транзакции, что и само сохранение.
+            $saved = PostAdminQuery::findForEdit($id);
+            if ($saved !== null) {
+                PostRevision::snapshot($id, $saved, (new AuthService())->id(), 'save');
+            }
+
+            return true;
         });
 
-        // История версий: снимок сохранённого состояния + очистка автосохранения.
-        $saved = PostAdminQuery::findForEdit($id);
-        if ($saved !== null) {
-            PostRevision::snapshot($id, $saved, (new AuthService())->id(), 'save');
+        if (!$updated) {
+            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            Redirect::to('/admin/posts/' . $id . '/edit');
+
+            return;
         }
+
         PostAutosave::clear($id);
 
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
@@ -262,7 +285,13 @@ final class PostController extends Controller
         $action = trim((string) $this->request()->post('action')->asString());
         $raw = $_POST['ids'] ?? [];
         $ids = is_array($raw) ? array_slice(array_map('intval', $raw), 0, 200) : [];
-        $ids = array_values(array_filter($ids));
+        $ids = array_values(array_filter($ids, function (int $id): bool {
+            $row = PostAdminQuery::accessRow($id);
+
+            return $row !== null
+                && $row['type'] === 'post'
+                && $this->canManagePost($row);
+        }));
 
         if ($ids === []) {
             Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
@@ -300,13 +329,7 @@ final class PostController extends Controller
      */
     public function destroy(int $id): void
     {
-        $post = PostAdminQuery::findForEdit($id);
-
-        if ($post === null) {
-            throw new Http404NotFoundException($this->t('error.404.title'));
-        }
-
-        $this->authorizePost($post);
+        $this->authorizeRecordOfType($id, 'post');
 
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));
@@ -325,7 +348,7 @@ final class PostController extends Controller
     /** Восстановить мягко удалённый пост (POST). */
     public function restorePost(int $id): void
     {
-        $this->authorizeRecord($id);
+        $this->authorizeRecordOfType($id, 'post');
 
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {
             Session::setFlash('admin_error', $this->t('error.session_short'));

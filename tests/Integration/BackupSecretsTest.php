@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Backup\BackupService;
+use App\Services\Backup\RestoreService;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/TestApp.php';
@@ -47,7 +48,14 @@ final class BackupSecretsTest extends TestCase
     protected function setUp(): void
     {
         if (self::$app === null) {
-            $this->markTestSkipped(self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.');
+            $reason = self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.';
+
+            // Пропускаем штатные случаи; сбой подготовки стенда — ошибка CI.
+            if (!str_starts_with($reason, 'Не удалось подготовить тестовый стенд')) {
+                $this->markTestSkipped($reason);
+            }
+
+            $this->fail($reason);
         }
     }
 
@@ -81,6 +89,40 @@ final class BackupSecretsTest extends TestCase
         $names = self::archiveNames($result['path']);
         $this->assertContains('.env', $names, 'При includeEnv=true .env должен войти в архив.');
         $this->assertContains('installed.lock', $names, 'При includeEnv=true installed.lock должен войти в архив.');
+
+        self::cleanup($root, $result['path']);
+    }
+
+    /** Восстановление после частичного сбоя возвращает таблицы и парсер ngram. */
+    public function testBackupAndRestoreKeepTablesAndNgramParser(): void
+    {
+        $root = $this->prepareRoot();
+
+        $result = (new BackupService($root))->create(keep: 7);
+        $this->assertTrue($result['ok'], $result['error'] ?? '');
+
+        $archive = new PharData($result['path']);
+        $dumpSize = $archive['db.sql']->getSize();
+        unset($archive);
+        $this->assertGreaterThan(0, $dumpSize);
+
+        $pdo = self::$app->pdo();
+        $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
+        $isMariaDb = stripos($version, 'mariadb') !== false;
+
+        // Частичный сбой: таблицы уже нет, восстановление должно создать её из дампа.
+        $pdo->exec('DROP TABLE menu_items');
+
+        $restore = (new RestoreService($root))->restore($result['path'], false, false, false);
+        $this->assertTrue($restore['ok'], $restore['error'] ?? '');
+
+        $exists = $pdo->query("SHOW TABLES LIKE 'menu_items'")->fetchColumn();
+        $this->assertNotFalse($exists, 'Таблица menu_items должна вернуться из дампа.');
+
+        if (!$isMariaDb) {
+            $create = $pdo->query('SHOW CREATE TABLE posts')->fetch(PDO::FETCH_NUM);
+            $this->assertStringContainsString('WITH PARSER `ngram`', (string) $create[1]);
+        }
 
         self::cleanup($root, $result['path']);
     }

@@ -1110,6 +1110,7 @@ return [
     // ---- Posts (controllers) ----
     'admin.post_created' => 'Post created.',
     'admin.post_saved' => 'Post saved.',
+    'admin.post_version_conflict' => 'This record was changed in another tab or by another author — reload the page and try again.',
     'admin.autosave_empty' => 'Empty body not saved',
     'admin.no_posts_selected' => 'No posts selected.',
     'admin.bulk_updated' => 'Posts updated: {count}.',

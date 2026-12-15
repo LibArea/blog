@@ -82,6 +82,36 @@ final class ContentImportTest extends TestCase
         $this->assertSame('export.import_empty', $result['error']);
     }
 
+    public function testZipIsDetectedByExplicitFormatNotTmpName(): void
+    {
+        if (!class_exists(ZipArchive::class)) {
+            $this->markTestSkipped('Расширение zip недоступно.');
+        }
+
+        $json = (string) json_encode([
+            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 1],
+            'posts' => [],
+        ]);
+
+        $zipPath = $this->base . '/upload.zip';
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+        $zip->addFromString('export.json', $json);
+        $zip->close();
+
+        // Временный файл загрузки приходит без расширения.
+        $tmp = $this->base . '/upload.tmp';
+        copy($zipPath, $tmp);
+
+        $wrong = (new ContentImport($this->base))->import($tmp);
+        $this->assertFalse($wrong['ok']);
+        $this->assertSame('export.import_bad_json', $wrong['error']);
+
+        $right = (new ContentImport($this->base))->import($tmp, 0, 'zip');
+        $this->assertFalse($right['ok']);
+        $this->assertSame('export.import_empty', $right['error']);
+    }
+
     private function write(string $name, string $content): string
     {
         $path = $this->base . '/' . $name;

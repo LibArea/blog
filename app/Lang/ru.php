@@ -1110,6 +1110,7 @@ return [
     // ---- Посты (контроллеры) ----
     'admin.post_created' => 'Пост создан.',
     'admin.post_saved' => 'Пост сохранён.',
+    'admin.post_version_conflict' => 'Запись уже изменена в другой вкладке или другим автором — обновите страницу и повторите.',
     'admin.autosave_empty' => 'Пустое тело не сохранено',
     'admin.no_posts_selected' => 'Не выбрано ни одного поста.',
     'admin.bulk_updated' => 'Обновлено постов: {count}.',

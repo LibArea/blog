@@ -103,9 +103,17 @@ final class Readiness
     private function schemaReady(): bool
     {
         try {
-            Db::run("SHOW TABLES LIKE 'users'")->fetch();
+            foreach (['users', 'settings', 'posts'] as $table) {
+                $found = Db::run("SHOW TABLES LIKE '" . $table . "'")->fetchColumn();
+                if ($found === false) {
+                    return false;
+                }
+            }
 
-            return true;
+            // Ожидаемая версия схемы: все файлы миграций применены.
+            $status = (new \App\Services\System\SchemaStatus($this->root))->pending();
+
+            return $status['ok'] && $status['pending'] === [];
         } catch (Throwable) {
             return false;
         }

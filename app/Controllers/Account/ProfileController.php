@@ -169,6 +169,7 @@ final class ProfileController extends Controller
         }
 
         User::setPassword((int) $user['id'], $form->password());
+        $this->service()->rememberPasswordHash((int) $user['id']);
         Audit::log('user.password', 'user', (int) $user['id']);
         Session::setFlash('account_success', $this->t('auth.password_changed'));
         Redirect::to('/account');

@@ -182,42 +182,52 @@ final class Post extends Model
     }
 
     /**
-     * Обновить пост.
+     * Обновить запись. При переданной $expectedVersion сохранение проходит,
+     * только если в базе всё ещё эта версия (защита от перезаписи из другой вкладки).
      *
      * @param array<string, mixed> $data
      */
-    public static function updatePost(int $id, array $data): void
+    public static function updatePost(int $id, array $data, ?int $expectedVersion = null): bool
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
         $status = (string) ($data['status'] ?? 'draft');
 
-        Db::run(
-            "UPDATE `posts` SET
+        $sql = "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
                 `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
-                `published_at` = COALESCE(?, IF(? = 'published', COALESCE(`published_at`, NOW()), NULL)), `updated_at` = NOW()
-             WHERE `id` = ?",
-            [
-                $data['type'] ?? 'post',
-                $status,
-                $title,
-                $data['slug'] ?? '',
-                $data['excerpt'] ?? null,
-                $contentJson,
-                PostContent::searchableText((string) $title, $contentJson),
-                PostContent::readingForContent($contentJson),
-                $data['cover_id'] ?? null,
-                $data['seo_title'] ?? null,
-                $data['seo_description'] ?? null,
-                (int) ($data['in_sitemap'] ?? 1),
-                (int) ($data['is_pinned'] ?? 0),
-                (int) ($data['comments_closed'] ?? 0),
-                $data['published_at'] ?? null,
-                $status,
-                $id,
-            ]
-        );
+                `published_at` = COALESCE(?, IF(? = 'published', COALESCE(`published_at`, NOW()), NULL)), `updated_at` = NOW(),
+                `version` = `version` + 1
+             WHERE `id` = ?";
+
+        $params = [
+            $data['type'] ?? 'post',
+            $status,
+            $title,
+            $data['slug'] ?? '',
+            $data['excerpt'] ?? null,
+            $contentJson,
+            PostContent::searchableText((string) $title, $contentJson),
+            PostContent::readingForContent($contentJson),
+            $data['cover_id'] ?? null,
+            $data['seo_title'] ?? null,
+            $data['seo_description'] ?? null,
+            (int) ($data['in_sitemap'] ?? 1),
+            (int) ($data['is_pinned'] ?? 0),
+            (int) ($data['comments_closed'] ?? 0),
+            $data['published_at'] ?? null,
+            $status,
+            $id,
+        ];
+
+        if ($expectedVersion !== null) {
+            $sql .= ' AND `version` = ?';
+            $params[] = $expectedVersion;
+        }
+
+        $statement = Db::run($sql, $params);
+
+        return $expectedVersion === null || $statement->rowCount() > 0;
     }
 
     /** Мягкое удаление поста. */

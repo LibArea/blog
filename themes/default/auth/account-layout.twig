@@ -25,7 +25,7 @@
             </li>
             {% if auth.check() and auth.user().show_author_page|default(1) %}
                 <li class="nav-item">
-                    <a class="nav-link" href="/author/{{ auth.user().username|url_encode }}">{{ __('nav.author_page') }}</a>
+                    <a class="nav-link" href="/author/{{ auth.user().id|default(auth.user().username|url_encode) }}">{{ __('nav.author_page') }}</a>
                 </li>
             {% endif %}
         </ul>

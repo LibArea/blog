@@ -75,6 +75,11 @@ final class TwoFactorController extends Controller
             Redirect::to('/account');
         }
 
+        // Смена второго фактора из захваченной сессии невозможна без пароля.
+        if (!User::verifyPassword($user, (string) $this->request()->post('password')->asString())) {
+            $this->backWithError('form', $this->t('auth.current_password_wrong'), '/account/totp/setup');
+        }
+
         if (!Totp::verify($secret, $code)) {
             $this->backWithError('form', $this->t('auth.totp_invalid'), '/account/totp/setup');
         }
@@ -112,6 +117,11 @@ final class TwoFactorController extends Controller
         $user = $this->requireUser();
         if (!User::totpEnabled($user)) {
             Redirect::to('/account');
+        }
+
+        // Одного кода мало: отключение из чужой сессии требует и пароля.
+        if (!User::verifyPassword($user, (string) $this->request()->post('password')->asString())) {
+            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
         }
 
         $code = trim((string) $this->request()->post('code')->asString());

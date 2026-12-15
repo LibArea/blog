@@ -137,18 +137,32 @@ final class TypeRecordsController extends Controller
         $this->authorizePost($post);
         $data = $this->forms()->validateTypedData($type, $id);
 
-        Db::transaction(function () use ($type, $id, $data, $post): void {
-            Post::updatePost($id, $data + [
+        $versionField = trim((string) $this->request()->post('version')->asString());
+        $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+
+        $updated = Db::transaction(function () use ($type, $id, $data, $post, $expectedVersion): bool {
+            if (!Post::updatePost($id, $data + [
                 'cover_id' => $post['cover_id'] ?? null,
                 'seo_title' => $post['seo_title'] ?? null,
                 'seo_description' => $post['seo_description'] ?? null,
                 'in_sitemap' => (int) ($post['in_sitemap'] ?? 0),
                 'is_pinned' => (int) ($post['is_pinned'] ?? 0),
                 'comments_closed' => (int) ($post['comments_closed'] ?? 0),
-            ]);
+            ], $expectedVersion)) {
+                return false;
+            }
             TypeFields::save($type, $id, $_POST);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
+
+            return true;
         });
+
+        if (!$updated) {
+            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
+
+            return;
+        }
 
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
         Session::setFlash('admin', $this->t('admin.type_saved'));

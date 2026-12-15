@@ -44,9 +44,9 @@
 
         {% if pager.last_page > 1 %}
             <nav class="m-pager">
-                {% if pager.page > 1 %}<a href="/author/{{ author.username }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+                {% if pager.page > 1 %}<a href="/author/{{ author.id }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
                 <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-                {% if pager.page < pager.last_page %}<a href="/author/{{ author.username }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+                {% if pager.page < pager.last_page %}<a href="/author/{{ author.id }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
             </nav>
         {% endif %}
         {{ do_action('author.profile.after', author) }}

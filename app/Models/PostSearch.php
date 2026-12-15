@@ -22,11 +22,9 @@ final class PostSearch
      */
     public static function page(string $query, int $limit, int $offset = 0): array
     {
-        $select = "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
-                    COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             LEFT JOIN `users` u ON u.`id` = p.`author_id`
-             LEFT JOIN `media` m ON m.`id` = p.`cover_id`";
+        $select = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
+                    COUNT(*) OVER () AS `total` "
+            . PostSelect::JOINS_AUTHOR_COVER;
 
         // Поиск идёт только по типам, у которых он включён в реестре.
         $types = [];
@@ -59,7 +57,7 @@ final class PostSearch
         $rows = Db::run(
             $select . "
              WHERE " . $where . "
-             ORDER BY p.`published_at` DESC
+             ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [...$params, $limit, $offset]
         )->fetchAll();

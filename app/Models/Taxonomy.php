@@ -79,7 +79,7 @@ final class Taxonomy extends Model
     public static function posts(string $taxonomy, string $slug, int $limit, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path
+            "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . "
              FROM `posts` p
              JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
@@ -89,7 +89,7 @@ final class Taxonomy extends Model
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$taxonomy, $slug, $limit, $offset]
         )->fetchAll();
@@ -109,7 +109,7 @@ final class Taxonomy extends Model
     public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT p.*, u.username AS author_name, m.`path` AS cover_path,
+            "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total`
              FROM `posts` p
              JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
@@ -120,7 +120,7 @@ final class Taxonomy extends Model
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$taxonomy, $slug, $limit, $offset]
         )->fetchAll();

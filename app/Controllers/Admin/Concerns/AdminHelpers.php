@@ -95,6 +95,28 @@ trait AdminHelpers
         }
     }
 
+    /**
+     * Право на управление записью по id с проверкой ожидаемого типа.
+     *
+     * Раздел админки закрыт правом своего типа, но id в запросе может
+     * принадлежать другому типу: такая запись считается не найденной.
+     *
+     * @return array{id:int,type:string,author_id:int}
+     */
+    protected function authorizeRecordOfType(int $id, string $type): array
+    {
+        $row = PostAdminQuery::accessRow($id);
+        if ($row === null || $row['type'] !== $type) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        if (!$this->canManagePost($row)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
+
+        return $row;
+    }
+
     /** Проверка CSRF для POST-действий админки: при провале — флеш и редирект. */
     protected function validCsrf(string $back): bool
     {

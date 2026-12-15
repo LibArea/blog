@@ -142,7 +142,15 @@ final class ListingController extends Controller
          */
     public function author(string $username): string
     {
-        $author = UserQuery::findByUsername($username);
+        if (ctype_digit($username)) {
+            $author = UserQuery::findById((int) $username);
+        } else {
+            $author = UserQuery::findByUsername($username);
+            if ($author !== null && User::showAuthorPage($author)) {
+                // Постоянный адрес автора — по id: логин можно изменить.
+                Redirect::to('/author/' . (int) $author['id'], 301);
+            }
+        }
 
         if ($author === null || !User::showAuthorPage($author)) {
             throw new Http404NotFoundException($this->t('error.404.title'));

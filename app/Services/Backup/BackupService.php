@@ -94,6 +94,9 @@ final class BackupService
 
             $archive->compress(Phar::GZ);
             unset($archive);
+
+            // Ротация старых копий — только после проверки, что новый архив читается.
+            $this->verifyArchive($gzPath);
         } catch (Throwable $e) {
             @unlink($dump);
             @unlink($tarPath);
@@ -116,6 +119,24 @@ final class BackupService
             'files' => count($files),
             'removed' => $removed,
         ];
+    }
+
+    /** Проверить, что архив записался на диск и содержит непустой дамп. */
+    private function verifyArchive(string $gzPath): void
+    {
+        if (!is_file($gzPath) || (int) @filesize($gzPath) === 0) {
+            throw new RuntimeException('архив не записан на диск');
+        }
+
+        $check = new PharData($gzPath);
+        if (!isset($check['db.sql'])) {
+            throw new RuntimeException('в архиве нет db.sql');
+        }
+        if ($check['db.sql']->getSize() <= 0) {
+            throw new RuntimeException('дамп в архиве пуст');
+        }
+
+        unset($check);
     }
 
     /** Когда сделан последний бэкап (timestamp) или 0. */
@@ -170,73 +191,99 @@ final class BackupService
             throw new RuntimeException('Не удалось открыть файл дампа.');
         }
 
-        fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+        // Согласованный снимок InnoDB: таблицы читаются из одного состояния,
+        // даже если сайт пишет в базу во время бэкапа.
+        $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
 
-        $tables = 0;
-        $rows = 0;
+        try {
+            self::write($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
-        $listTables = $pdo->query('SHOW FULL TABLES');
-        if ($listTables === false) {
-            throw new RuntimeException('Не удалось прочитать список таблиц.');
-        }
+            $tables = 0;
+            $rows = 0;
 
-        foreach ($listTables->fetchAll(PDO::FETCH_NUM) as $table) {
-            if (($table[1] ?? '') !== 'BASE TABLE') {
-                continue;
+            $listTables = $pdo->query('SHOW FULL TABLES');
+            if ($listTables === false) {
+                throw new RuntimeException('Не удалось прочитать список таблиц.');
             }
 
-            $name = (string) $table[0];
-            $quoted = '`' . str_replace('`', '``', $name) . '`';
+            foreach ($listTables->fetchAll(PDO::FETCH_NUM) as $table) {
+                if (($table[1] ?? '') !== 'BASE TABLE') {
+                    continue;
+                }
 
-            $create = $pdo->query('SHOW CREATE TABLE ' . $quoted);
-            if ($create === false) {
-                throw new RuntimeException('Не удалось прочитать структуру таблицы ' . $name . '.');
-            }
-            $createRow = $create->fetch(PDO::FETCH_NUM);
-            if (!is_array($createRow)) {
-                throw new RuntimeException('Пустая структура таблицы ' . $name . '.');
-            }
-            fwrite($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $createRow[1] . ";\n\n");
+                $name = (string) $table[0];
+                $quoted = '`' . str_replace('`', '``', $name) . '`';
 
-            $buffer = [];
-            $statement = $pdo->query('SELECT * FROM ' . $quoted);
-            if ($statement === false) {
-                throw new RuntimeException('Не удалось прочитать таблицу ' . $name . '.');
-            }
+                $create = $pdo->query('SHOW CREATE TABLE ' . $quoted);
+                if ($create === false) {
+                    throw new RuntimeException('Не удалось прочитать структуру таблицы ' . $name . '.');
+                }
+                $createRow = $create->fetch(PDO::FETCH_NUM);
+                if (!is_array($createRow)) {
+                    throw new RuntimeException('Пустая структура таблицы ' . $name . '.');
+                }
+                self::write($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $createRow[1] . ";\n\n");
 
-            while ($row = $statement->fetch()) {
-                $values = [];
-                foreach ($row as $value) {
-                    if ($value === null) {
-                        $values[] = 'NULL';
-                    } elseif (is_int($value) || is_float($value)) {
-                        $values[] = (string) $value;
-                    } else {
-                        $values[] = $pdo->quote((string) $value);
+                $buffer = [];
+                $statement = $pdo->query('SELECT * FROM ' . $quoted);
+                if ($statement === false) {
+                    throw new RuntimeException('Не удалось прочитать таблицу ' . $name . '.');
+                }
+
+                while ($row = $statement->fetch()) {
+                    $values = [];
+                    foreach ($row as $value) {
+                        if ($value === null) {
+                            $values[] = 'NULL';
+                        } elseif (is_int($value) || is_float($value)) {
+                            $values[] = (string) $value;
+                        } else {
+                            $values[] = $pdo->quote((string) $value);
+                        }
+                    }
+
+                    $buffer[] = '(' . implode(',', $values) . ')';
+                    $rows++;
+
+                    if (count($buffer) >= 100) {
+                        self::write($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+                        $buffer = [];
                     }
                 }
 
-                $buffer[] = '(' . implode(',', $values) . ')';
-                $rows++;
-
-                if (count($buffer) >= 100) {
-                    fwrite($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
-                    $buffer = [];
+                if ($buffer !== []) {
+                    self::write($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
                 }
+
+                self::write($fh, "\n");
+                $tables++;
             }
 
-            if ($buffer !== []) {
-                fwrite($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+            $pdo->exec('COMMIT');
+            self::write($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
+        } catch (Throwable $e) {
+            try {
+                $pdo->exec('ROLLBACK');
+            } catch (Throwable) {
+                // Откат не удался — важнее исходная ошибка дампа.
             }
+            fclose($fh);
 
-            fwrite($fh, "\n");
-            $tables++;
+            throw $e;
         }
 
-        fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
         fclose($fh);
 
         return [$tables, $rows];
+    }
+
+    /** @param resource $fh */
+    private static function write($fh, string $data): void
+    {
+        if (fwrite($fh, $data) !== strlen($data)) {
+            throw new RuntimeException('Не удалось записать дамп на диск.');
+        }
     }
 
     /**

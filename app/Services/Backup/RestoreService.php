@@ -101,13 +101,25 @@ final class RestoreService
         }
 
         $files = 0;
-        if ($uploads) {
-            $files = $this->extractUploads($working);
-        }
+        try {
+            if ($uploads) {
+                $files = $this->extractUploads($working);
+            }
 
-        if ($withEnv) {
-            $this->extractRootFile($working, '.env');
-            $this->extractRootFile($working, 'installed.lock');
+            if ($withEnv) {
+                $this->extractRootFile($working, '.env');
+                $this->extractRootFile($working, 'installed.lock');
+            }
+        } catch (Throwable $e) {
+            CacheCleaner::clear(true);
+            unset($archive);
+            @unlink($working);
+
+            return [
+                'ok' => false,
+                'error' => 'База восстановлена, но файлы восстановлены не полностью: ' . $e->getMessage()
+                    . ' Повторите восстановление из архива ' . basename($source) . '.',
+            ];
         }
 
         // Кэш страниц и шаблонов описывает прежние данные — после подмены базы он неверен.
@@ -209,10 +221,21 @@ final class RestoreService
             $allowed[strtolower((string) $row[0])] = true;
         }
 
+        $statements = self::splitStatements($sql);
+
+        // Таблицы, которые дамп создаёт сам: их может не быть в текущей базе,
+        // например при восстановлении после частичного сбоя.
+        foreach ($statements as $statement) {
+            $trimmed = ltrim($statement);
+            if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([A-Za-z0-9_]+)`?/i', $trimmed, $match) === 1) {
+                $allowed[strtolower($match[1])] = true;
+            }
+        }
+
         $index = 0;
         $coreTables = 0;
 
-        foreach (self::splitStatements($sql) as $statement) {
+        foreach ($statements as $statement) {
             $statement = ltrim($statement);
             if ($statement === '') {
                 continue;
@@ -352,6 +375,20 @@ final class RestoreService
             }
 
             if ($char === '/' && ($sql[$i + 1] ?? '') === '*') {
+                // /*! ... */ — исполняемая директива MySQL (например,
+                // WITH PARSER `ngram` в SHOW CREATE TABLE): её нельзя выбрасывать.
+                if (($sql[$i + 2] ?? '') === '!') {
+                    $end = strpos($sql, '*/', $i + 3);
+                    if ($end === false) {
+                        $buffer .= substr($sql, $i);
+                        break;
+                    }
+                    $buffer .= substr($sql, $i, $end + 2 - $i);
+                    $i = $end + 1;
+
+                    continue;
+                }
+
                 $blockComment = true;
                 $i++;
 
@@ -410,20 +447,22 @@ final class RestoreService
             }
 
             $relative = substr($full, $position + 1);
-            // Защита от ../ в именах файлов архива.
+            // Защита от ../ в именах файлов архива: такой архив не восстанавливаем.
             if (str_contains($relative, '..')) {
-                continue;
+                throw new RuntimeException('недопустимый путь в архиве: ' . $relative);
             }
 
             $destination = $target . '/' . substr($relative, strlen('uploads/'));
             $dir = dirname($destination);
             if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-                continue;
+                throw new RuntimeException('не удалось создать каталог ' . $dir);
             }
 
-            if (@copy($full, $destination)) {
-                $restored++;
+            if (!@copy($full, $destination)) {
+                throw new RuntimeException('не удалось восстановить файл ' . $relative);
             }
+
+            $restored++;
         }
 
         return $restored;
@@ -431,8 +470,12 @@ final class RestoreService
 
     private function extractRootFile(string $archivePath, string $name): void
     {
-        if (@copy('phar://' . $archivePath . '/' . $name, $this->root . '/' . $name)) {
+        if (!is_file('phar://' . $archivePath . '/' . $name)) {
             return;
+        }
+
+        if (!@copy('phar://' . $archivePath . '/' . $name, $this->root . '/' . $name)) {
+            throw new RuntimeException('не удалось восстановить ' . $name);
         }
     }
 }

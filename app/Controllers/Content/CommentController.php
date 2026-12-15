@@ -155,6 +155,13 @@ final class CommentController extends Controller
             'comment_success',
             $this->t($action === 'delete' ? 'comment.delete_ok' : 'comment.edit_ok')
         );
+
+        // Страница поста в кэше ещё содержит прежний текст комментария.
+        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        if (is_array($post)) {
+            $this->invalidateAfterComment((string) ($post['slug'] ?? ''));
+        }
+
         Redirect::to($back);
     }
 

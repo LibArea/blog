@@ -38,6 +38,9 @@ final class AuthService extends Container
      */
     public const REMEMBER_FLAG_COOKIE = 'mts_remember';
 
+    /** Отпечаток хеша пароля в сессии: после смены пароля старые сессии перестают действовать. */
+    private const SESSION_PASSWORD = 'auth_password_fp';
+
     /**
      * Текущий пользователь (кэш на запрос) или null.
      *
@@ -93,7 +96,37 @@ final class AuthService extends Container
             return self::$current = null;
         }
 
+        $fingerprint = self::passwordFingerprint($user);
+        $stored = (string) Session::get(self::SESSION_PASSWORD);
+
+        if ($stored !== '' && !hash_equals($stored, $fingerprint)) {
+            // Пароль сменили (например, через сброс) — прежняя сессия недействительна.
+            $this->logout();
+
+            return self::$current = null;
+        }
+
+        if ($stored === '') {
+            // Сессия выдана до появления отпечатка: принимаем и запоминаем.
+            Session::set(self::SESSION_PASSWORD, $fingerprint);
+        }
+
         return self::$current = $user;
+    }
+
+    /** Запомнить отпечаток пароля в текущей сессии после плановой смены. */
+    public function rememberPasswordHash(int $userId): void
+    {
+        $user = UserQuery::findById($userId);
+        if ($user !== null) {
+            Session::set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
+        }
+    }
+
+    /** @param array<string, mixed> $user */
+    private static function passwordFingerprint(array $user): string
+    {
+        return hash('sha256', (string) ($user['password'] ?? ''));
     }
 
     /**
@@ -331,6 +364,7 @@ final class AuthService extends Container
             session_regenerate_id(true);
         }
         Session::set(self::SESSION_ID, (int) $user['id']);
+        Session::set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
         Session::set('user_name', (string) $user['username']);
         Session::set('user_role', User::role($user));
         Session::set('is_banned', UserQuery::isBanned((int) $user['id']));

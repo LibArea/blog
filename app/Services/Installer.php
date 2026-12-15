@@ -47,7 +47,8 @@ final class Installer
         return is_file($this->lockPath());
     }
 
-    public function lock(string $siteName = ''): void
+    /** Записать отметку об установке. false — файл не создан, мастер не завершён. */
+    public function lock(string $siteName = ''): bool
     {
         $dir = dirname($this->lockPath());
         if (!is_dir($dir)) {
@@ -59,11 +60,12 @@ final class Installer
         // Повторный запуск мастера не перезаписывает отметку об установке.
         if (is_file($path)) {
             @chmod($path, 0444);
+            $this->clearInstallToken();
 
-            return;
+            return true;
         }
 
-        file_put_contents($path, json_encode([
+        $written = @file_put_contents($path, json_encode([
             'installed_at' => date('c'),
             'site' => $siteName,
             'php' => PHP_VERSION,
@@ -71,6 +73,60 @@ final class Installer
 
         // Только чтение: случайная перезапись через веб-процесс не пройдёт.
         @chmod($path, 0444);
+
+        if ($written === false || !is_file($path)) {
+            return false;
+        }
+
+        $this->clearInstallToken();
+
+        return true;
+    }
+
+    /**
+     * Одноразовый секрет веб-мастера: создаётся при первом открытии формы
+     * и удаляется после успешной установки. Прямой POST без формы отклоняется.
+     */
+    public function installToken(): string
+    {
+        $path = $this->installTokenPath();
+        if (is_file($path)) {
+            $current = trim((string) @file_get_contents($path));
+            if ($current !== '') {
+                return $current;
+            }
+        }
+
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $token = bin2hex(random_bytes(24));
+        @file_put_contents($path, $token);
+        @chmod($path, 0600);
+
+        return $token;
+    }
+
+    public function verifyInstallToken(string $token): bool
+    {
+        $expected = trim((string) @file_get_contents($this->installTokenPath()));
+
+        return $expected !== '' && hash_equals($expected, trim($token));
+    }
+
+    public function installTokenPath(): string
+    {
+        return $this->root . '/storage/install.token';
+    }
+
+    private function clearInstallToken(): void
+    {
+        $path = $this->installTokenPath();
+        if (is_file($path)) {
+            @unlink($path);
+        }
     }
 
     /**
@@ -407,6 +463,13 @@ final class Installer
         try {
             $pdo = $this->pdo();
 
+            // Повторная установка не должна создавать второго администратора,
+            // даже если отметка installed.lock пропала.
+            $existing = $pdo->query("SELECT `id` FROM `users` WHERE `role` = 'admin' LIMIT 1");
+            if ($existing !== false && $existing->fetchColumn() !== false) {
+                return ['ok' => false, 'error' => 'Администратор уже существует — установка завершена.'];
+            }
+
             $stmt = $pdo->prepare('SELECT `id` FROM `users` WHERE `email` = ? LIMIT 1');
             $stmt->execute([$email]);
             if ($stmt->fetchColumn()) {
@@ -450,6 +513,13 @@ final class Installer
 
     private function seedSettings(PDO $pdo, string $siteName, string $siteDescription): void
     {
+        // Явный список встроенных плагинов: без него не активен ни один.
+        $plugins = [];
+        foreach (glob($this->root . '/plugins/*/plugin.json') ?: [] as $manifest) {
+            $plugins[] = basename(dirname($manifest));
+        }
+        sort($plugins);
+
         $rows = [
             'site.name' => $siteName,
             'site.description' => $siteDescription,
@@ -457,6 +527,7 @@ final class Installer
             'site.registration_enabled' => '1',
             // Секретная ссылка обслуживания: /cron/{token}. Видна в админке.
             'service.cron_token' => bin2hex(random_bytes(16)),
+            'plugins.enabled' => json_encode($plugins, JSON_UNESCAPED_UNICODE) ?: '[]',
         ];
 
         $stmt = $pdo->prepare(

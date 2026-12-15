@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Export\ContentImport;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/TestApp.php';
@@ -44,7 +45,14 @@ final class AdminFeaturesTest extends TestCase
     protected function setUp(): void
     {
         if (self::$app === null) {
-            $this->markTestSkipped(self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.');
+            $reason = self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.';
+
+            // Пропускаем штатные случаи; сбой подготовки стенда — ошибка CI.
+            if (!str_starts_with($reason, 'Не удалось подготовить тестовый стенд')) {
+                $this->markTestSkipped($reason);
+            }
+
+            $this->fail($reason);
         }
 
         $this->client = self::$app->client();
@@ -1517,6 +1525,391 @@ final class Plugin extends AbstractPlugin
         $this->assertStringNotContainsString('"about"', $raw);
 
         $pdo->exec("DELETE FROM settings WHERE setting_key = 'profile.fields'");
+    }
+
+    /** Импорт сохраняет корзину и переносит пункты меню. */
+    public function testImportKeepsDeletedPostsAndMenu(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM posts WHERE slug = 'imported-deleted-post'");
+        $pdo->exec("DELETE FROM menu_items WHERE url = '/imported-menu-item'");
+
+        $export = [
+            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 1],
+            'posts' => [[
+                'id' => 1,
+                'type' => 'post',
+                'status' => 'published',
+                'title' => 'Импортированная удалённая запись',
+                'slug' => 'imported-deleted-post',
+                'excerpt' => '',
+                'content_json' => null,
+                'created_at' => '2026-01-01 10:00:00',
+                'updated_at' => '2026-01-01 10:00:00',
+                'deleted_at' => '2026-01-02 10:00:00',
+            ]],
+            'menu' => [[
+                'menu' => 'main',
+                'label' => 'Пункт из импорта',
+                'url' => '/imported-menu-item',
+                'target' => '_self',
+                'sort_order' => 50,
+                'is_active' => 1,
+            ]],
+        ];
+
+        $page = $this->client->get('/admin/import');
+        $this->assertSame(200, $page['status']);
+
+        $result = $this->client->postMultipart('/admin/import/export', [
+            'csrf' => $this->client->csrf($page['body']),
+        ], [
+            'export_file' => [
+                'name' => 'export.json',
+                'type' => 'application/json',
+                'content' => (string) json_encode($export, JSON_UNESCAPED_UNICODE),
+            ],
+        ]);
+
+        $this->assertSame(302, $result['status'], $result['body']);
+
+        $post = $pdo->query("SELECT status, deleted_at FROM posts WHERE slug = 'imported-deleted-post'")->fetch();
+        $this->assertNotFalse($post);
+        $this->assertSame('published', $post['status']);
+        $this->assertNotNull($post['deleted_at']);
+
+        $menu = $pdo->query("SELECT COUNT(*) FROM menu_items WHERE url = '/imported-menu-item'")->fetchColumn();
+        $this->assertSame(1, (int) $menu);
+
+        // Публичная выдача удалённую запись не отдаёт.
+        $this->assertSame(404, $this->client->get('/imported-deleted-post')['status']);
+
+        $pdo->exec("DELETE FROM posts WHERE slug = 'imported-deleted-post'");
+        $pdo->exec("DELETE FROM menu_items WHERE url = '/imported-menu-item'");
+    }
+
+    /** Смена пароля завершает сессии, открытые под прежним паролем. */
+    public function testPasswordChangeRevokesOtherSessions(): void
+    {
+        $pdo = self::$app->pdo();
+        $email = 'session-revoke@example.com';
+
+        $pdo->exec("DELETE FROM users WHERE email = 'session-revoke@example.com'");
+        $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES (?, ?, ?, 'user', 1, NOW(), NOW(), NOW())"
+        )->execute(['session-revoke', $email, password_hash('FirstPass-2026!', PASSWORD_DEFAULT)]);
+
+        $first = self::$app->client();
+        $second = self::$app->client();
+        $this->assertTrue($first->loginAs($email, 'FirstPass-2026!'));
+        $this->assertTrue($second->loginAs($email, 'FirstPass-2026!'));
+
+        $this->assertSame(200, $second->get('/account')['status']);
+
+        $page = $first->get('/account');
+        $changed = $first->post('/account/password', [
+            'csrf' => $first->csrf($page['body']),
+            'current_password' => 'FirstPass-2026!',
+            'password' => 'SecondPass-2026!',
+            'password_confirmation' => 'SecondPass-2026!',
+        ]);
+        $this->assertSame(200, $changed['status']);
+
+        // Текущая сессия продолжает работать, вторая — нет.
+        $this->assertSame(200, $first->get('/account')['status']);
+        $this->assertSame(302, $second->request('/account', null, false)['status']);
+
+        $pdo->exec("DELETE FROM users WHERE email = 'session-revoke@example.com'");
+    }
+
+    /** Схема: широкие колонки контента и уникальный логин. */
+    public function testSchemaHasWideContentAndUniqueUsername(): void
+    {
+        $pdo = self::$app->pdo();
+
+        foreach (['content_json', 'search_text'] as $column) {
+            $info = $pdo->query("SHOW COLUMNS FROM posts LIKE '" . $column . "'")->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($info);
+            $this->assertSame('mediumtext', strtolower((string) $info['Type']));
+        }
+
+        $index = $pdo->query("SHOW INDEX FROM users WHERE Key_name = 'username'")->fetchAll();
+        $this->assertNotEmpty($index);
+        $this->assertSame(0, (int) $index[0]['Non_unique']);
+
+        $failed = false;
+        try {
+            $pdo->exec("INSERT INTO users (username, email, password, role, is_active)
+                        VALUES ('itadmin', 'dup-login@example.com', 'x', 'user', 0)");
+        } catch (PDOException) {
+            $failed = true;
+        }
+        $this->assertTrue($failed, 'Дубликат username должен отклоняться уникальным индексом.');
+    }
+
+    /** Мастер установки не создаёт второго администратора и проверяет секрет. */
+    public function testInstallerProtectsAdminAndToken(): void
+    {
+        $installer = new \App\Services\Installer(self::$app->dir);
+
+        // Отдельный процесс: автозагрузчик песочницы нельзя подключать
+        // повторно в процессе PHPUnit (одинаковое имя класса Composer).
+        $code = 'require ' . var_export(self::$app->dir . '/vendor/autoload.php', true) . ';'
+            . '$r = (new \App\Services\Installer(' . var_export(self::$app->dir, true) . '))'
+            . '->createAdmin("second@example.com", "secondadmin", "SecondPass-2026!", "Сайт");'
+            . 'echo json_encode($r, JSON_UNESCAPED_UNICODE);';
+
+        $process = proc_open(
+            [PHP_BINARY, '-r', $code],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        $this->assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($process);
+
+        $second = json_decode($output, true);
+        $this->assertIsArray($second, $output);
+        $this->assertFalse($second['ok']);
+        $this->assertStringContainsString('уже существует', (string) ($second['error'] ?? ''));
+
+        $token = $installer->installToken();
+        $this->assertNotSame('', $token);
+        $this->assertTrue($installer->verifyInstallToken($token));
+        $this->assertFalse($installer->verifyInstallToken('wrong-token'));
+    }
+
+    /** /healthz проверяет не только соединение, но и схему. */
+    public function testHealthzReportsOk(): void
+    {
+        $response = $this->client->get('/healthz');
+        $this->assertSame(200, $response['status'], $response['body']);
+
+        $json = json_decode($response['body'], true);
+        $this->assertIsArray($json);
+        $this->assertSame('ok', $json['status'] ?? null);
+    }
+
+    /** Схема: черновик на (запись, редактор), версия записи и внешний ключ. */
+    public function testSchemaHasVersionAutosaveKeyAndFk(): void
+    {
+        $pdo = self::$app->pdo();
+
+        $version = $pdo->query("SHOW COLUMNS FROM posts LIKE 'version'")->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($version);
+
+        $keys = $pdo->query('SHOW KEYS FROM post_autosaves WHERE Key_name = "PRIMARY"')->fetchAll();
+        $columns = array_map(static fn (array $row): string => (string) $row['Column_name'], $keys);
+        sort($columns);
+        $this->assertSame(['post_id', 'user_id'], $columns);
+
+        $fk = $pdo->query("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'post_autosaves'
+                              AND CONSTRAINT_NAME = 'post_autosaves_post_fk'")->fetchColumn();
+        $this->assertNotFalse($fk);
+    }
+
+    /** Открытая вкладка со старой версией не затирает сохранённую запись; ревизия — в транзакции. */
+    public function testPostVersionConflictKeepsContent(): void
+    {
+        $pdo = self::$app->pdo();
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = '" . self::$app->email . "'")->fetchColumn();
+
+        $pdo->exec("DELETE FROM posts WHERE slug = 'version-test-post'");
+        $pdo->prepare(
+            "INSERT INTO posts (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
+             VALUES ('post', 'draft', 'Версия 1', 'version-test-post', ?, ?, NOW(), NOW(), 1)"
+        )->execute(['{"blocks":[]}', $adminId]);
+        $postId = (int) $pdo->lastInsertId();
+
+        $page = $this->client->get('/admin/posts/' . $postId . '/edit');
+        $this->assertSame(200, $page['status']);
+        $csrf = $this->client->csrf($page['body']);
+
+        $saved = $this->client->post('/admin/posts/' . $postId, [
+            'csrf' => $csrf,
+            'version' => 1,
+            'title' => 'Версия 2',
+            'slug' => 'version-test-post',
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
+        ]);
+        $this->assertSame(200, $saved['status']);
+
+        $row = $pdo->query('SELECT title, version FROM posts WHERE id = ' . $postId)->fetch();
+        $this->assertSame('Версия 2', $row['title']);
+        $this->assertSame(2, (int) $row['version']);
+
+        $revision = $pdo->query('SELECT reason FROM post_revisions WHERE post_id = ' . $postId . ' ORDER BY id DESC LIMIT 1')->fetchColumn();
+        $this->assertSame('save', $revision);
+
+        // Вторая вкладка отправила устаревшую версию — сохранение отклонено.
+        $stale = $this->client->post('/admin/posts/' . $postId, [
+            'csrf' => $csrf,
+            'version' => 1,
+            'title' => 'Версия 3',
+            'slug' => 'version-test-post',
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Устарело"}}],"version":"1"}',
+        ]);
+        $this->assertSame(200, $stale['status']);
+
+        $row = $pdo->query('SELECT title, version FROM posts WHERE id = ' . $postId)->fetch();
+        $this->assertSame('Версия 2', $row['title']);
+        $this->assertSame(2, (int) $row['version']);
+
+        $pdo->exec("DELETE FROM posts WHERE slug = 'version-test-post'");
+    }
+
+    /** Создание записи фиксирует начальную ревизию. */
+    public function testCreatedPostStartsWithRevision(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM posts WHERE slug = 'created-revision-post'");
+
+        $page = $this->client->get('/admin/posts/create');
+        $csrf = $this->client->csrf($page['body']);
+
+        $created = $this->client->request('/admin/posts', [
+            'csrf' => $csrf,
+            'title' => 'Созданная запись',
+            'slug' => 'created-revision-post',
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Привет"}}],"version":"1"}',
+        ], false);
+
+        $this->assertSame(302, $created['status']);
+        $this->assertMatchesRegularExpression('#^/admin/posts/(\d+)/edit$#', $created['location']);
+
+        $newId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $created['location']);
+        $reason = $pdo->query('SELECT reason FROM post_revisions WHERE post_id = ' . $newId . ' ORDER BY id ASC LIMIT 1')->fetchColumn();
+        $this->assertSame('create', $reason);
+
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $newId);
+    }
+
+    /** Постоянный адрес автора — по id; старый адрес с логином редиректит. */
+    public function testAuthorUrlRedirectsToId(): void
+    {
+        $pdo = self::$app->pdo();
+        $admin = $pdo->query("SELECT id, username FROM users WHERE email = '" . self::$app->email . "'")->fetch();
+        $this->assertIsArray($admin);
+
+        $old = $this->client->request('/author/' . rawurlencode((string) $admin['username']), null, false);
+        $this->assertSame(301, $old['status']);
+        $this->assertSame('/author/' . (int) $admin['id'], $old['location']);
+
+        $this->assertSame(200, $this->client->get('/author/' . (int) $admin['id'])['status']);
+    }
+
+    /** Плагины включаются только явным списком. */
+    public function testPluginsRequireExplicitEnabledList(): void
+    {
+        $pdo = self::$app->pdo();
+        $original = (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'plugins.enabled'")->fetchColumn();
+
+        $set = function (string $value) use ($pdo): void {
+            $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('plugins.enabled', ?)
+                           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$value]);
+            $this->clearCache();
+        };
+
+        $set('["footer-note"]');
+        $this->assertStringContainsString('m-outro', $this->client->get('/')['body']);
+
+        $set('[]');
+        $this->assertStringNotContainsString('m-outro', $this->client->get('/')['body']);
+
+        $pdo->exec("DELETE FROM settings WHERE setting_key = 'plugins.enabled'");
+        $this->clearCache();
+        $this->assertStringNotContainsString('m-outro', $this->client->get('/')['body']);
+
+        $set($original);
+    }
+
+    /** Менеджер пользователей не может выдать права шире собственных. */
+    public function testUserManagerCannotGrantMoreCapabilitiesThanOwn(): void
+    {
+        $pdo = self::$app->pdo();
+
+        $roles = json_decode((string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'roles.custom'")->fetchColumn(), true);
+        $roles = is_array($roles) ? $roles : [];
+        $originalRoles = $roles;
+
+        $roles['manager'] = ['name' => 'Manager', 'capabilities' => ['user.manage', 'content.create']];
+        $roles['super'] = ['name' => 'Super', 'capabilities' => ['settings.manage']];
+
+        $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('roles.custom', ?)
+                       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+            ->execute([json_encode($roles, JSON_UNESCAPED_UNICODE)]);
+
+        $pdo->exec("DELETE FROM users WHERE email IN ('manager@example.com', 'victim@example.com')");
+        $insert = $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 1, NOW(), NOW(), NOW())"
+        );
+        $insert->execute(['manager', 'manager@example.com', password_hash('ManagerPass-2026!', PASSWORD_DEFAULT), 'manager']);
+        $insert->execute(['victim', 'victim@example.com', password_hash('VictimPass-2026!', PASSWORD_DEFAULT), 'user']);
+        $victimId = (int) $pdo->lastInsertId();
+
+        $client = self::$app->client();
+        $this->assertTrue($client->loginAs('manager@example.com', 'ManagerPass-2026!'));
+
+        $page = $client->get('/admin/users');
+        $this->assertSame(200, $page['status']);
+
+        // Роль с чужим правом создать нельзя — settings.manage отбрасывается.
+        $created = $client->request('/admin/users/roles', [
+            'csrf' => $client->csrf($page['body']),
+            'slug' => 'wider',
+            'name' => 'Wider',
+            'caps' => ['settings.manage', 'content.create'],
+        ], false);
+        $this->assertSame(302, $created['status']);
+
+        $saved = json_decode((string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'roles.custom'")->fetchColumn(), true);
+        $this->assertNotContains('settings.manage', $saved['wider']['capabilities'] ?? []);
+        $this->assertContains('content.create', $saved['wider']['capabilities'] ?? []);
+
+        // Назначить роль с правом выше своего другому пользователю нельзя.
+        $assigned = $client->request('/admin/users/' . $victimId, [
+            'csrf' => $client->csrf($page['body']),
+            'username' => 'victim',
+            'email' => 'victim@example.com',
+            'role' => 'super',
+            'about' => '',
+        ], false);
+        $this->assertSame(302, $assigned['status']);
+
+        $victimRole = (string) $pdo->query('SELECT role FROM users WHERE id = ' . $victimId)->fetchColumn();
+        $this->assertSame('user', $victimRole);
+
+        $pdo->exec("DELETE FROM users WHERE email IN ('manager@example.com', 'victim@example.com')");
+        $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('roles.custom', ?)
+                       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")
+            ->execute([json_encode($originalRoles, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    private function clearCache(): void
+    {
+        $dir = self::$app->dir . '/storage/cache';
+        if (!is_dir($dir)) {
+            return;
+        }
+
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $item) {
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
     }
 
 }

@@ -49,7 +49,14 @@ final class ShareButtonsTest extends TestCase
     protected function setUp(): void
     {
         if (self::$app === null) {
-            $this->markTestSkipped(self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.');
+            $reason = self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.';
+
+            // Пропускаем штатные случаи; сбой подготовки стенда — ошибка CI.
+            if (!str_starts_with($reason, 'Не удалось подготовить тестовый стенд')) {
+                $this->markTestSkipped($reason);
+            }
+
+            $this->fail($reason);
         }
 
         $this->client = self::$app->client();

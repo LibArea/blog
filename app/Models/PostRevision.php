@@ -40,7 +40,7 @@ final class PostRevision extends Model
             return;
         }
 
-        $reason = in_array($reason, ['save', 'restore', 'autosave'], true) ? $reason : 'save';
+        $reason = in_array($reason, ['save', 'restore', 'autosave', 'create'], true) ? $reason : 'save';
 
         Db::run(
             'INSERT INTO `' . self::TABLE . '`

@@ -161,12 +161,26 @@ final class PageController extends Controller
             $data['content_json'] = $page['content_json'];
         }
 
-        Db::transaction(function () use ($id, $data, $page): void {
+        $versionField = trim((string) $this->request()->post('version')->asString());
+        $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+
+        $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion): bool {
             $oldSlug = (string) $page['slug'];
-            Post::updatePost($id, array_merge($data, ['type' => 'page']));
+            if (!Post::updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
+                return false;
+            }
             $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
+
+            return true;
         });
+
+        if (!$updated) {
+            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            Redirect::to('/admin/pages/' . $id . '/edit');
+
+            return;
+        }
 
         Audit::log('page.update', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_saved'));
@@ -185,6 +199,8 @@ final class PageController extends Controller
             Redirect::to('/admin/pages');
             return;
         }
+
+        $this->authorizeRecordOfType($id, 'page');
 
         $page = PostAdminQuery::findForEdit($id);
         if ($page !== null) {

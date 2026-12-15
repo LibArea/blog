@@ -12,11 +12,14 @@ namespace App\Models;
  */
 final class PostSelect
 {
-    public const COLUMNS_AUTHOR_COVER = "p.*, u.username AS author_name, m.`path` AS cover_path";
+    /** Явный список колонок `posts`: запросы не зависят от `p.*` и порядка колонок. */
+    public const POST_COLUMNS = 'p.`id`, p.`type`, p.`status`, p.`title`, p.`slug`, p.`excerpt`, p.`content_json`, p.`cover_id`, p.`author_id`, p.`seo_title`, p.`seo_description`, p.`published_at`, p.`created_at`, p.`updated_at`, p.`deleted_at`, p.`search_text`, p.`reading_minutes`, p.`in_sitemap`, p.`comments_closed`, p.`is_pinned`, p.`version`';
 
-    public const COLUMNS_AUTHOR = "p.*, u.username AS author_name";
+    public const COLUMNS_AUTHOR_COVER = self::POST_COLUMNS . ', u.username AS author_name, m.`path` AS cover_path';
 
-    public const COLUMNS_COVER = "p.*, m.`path` AS cover_path";
+    public const COLUMNS_AUTHOR = self::POST_COLUMNS . ', u.username AS author_name';
+
+    public const COLUMNS_COVER = self::POST_COLUMNS . ', m.`path` AS cover_path';
 
     public const JOINS_AUTHOR_COVER = "FROM `posts` p
         LEFT JOIN `users` u ON u.`id` = p.`author_id`

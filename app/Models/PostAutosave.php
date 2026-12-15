@@ -7,7 +7,8 @@ namespace App\Models;
 use Hleb\Base\Model;
 
 /**
- * Автосохранение черновика: одна запись на пост, перезаписывается.
+ * Автосохранение черновика: у каждого редактора свой черновик записи
+ * (post_id + user_id), иначе соавторы перезаписывают друг друга.
  */
 final class PostAutosave extends Model
 {
@@ -20,14 +21,13 @@ final class PostAutosave extends Model
             'INSERT INTO `' . self::TABLE . '` (`post_id`, `user_id`, `title`, `excerpt`, `content_json`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, NOW())
              ON DUPLICATE KEY UPDATE
-                `user_id` = VALUES(`user_id`),
                 `title` = VALUES(`title`),
                 `excerpt` = VALUES(`excerpt`),
                 `content_json` = VALUES(`content_json`),
                 `updated_at` = NOW()',
             [
                 $postId,
-                $userId,
+                (int) ($userId ?? 0),
                 mb_substr((string) ($data['title'] ?? ''), 0, 255),
                 $data['excerpt'] ?? null,
                 $data['content_json'] ?? null,
@@ -35,10 +35,24 @@ final class PostAutosave extends Model
         );
     }
 
-    /** @return array<string, mixed>|null */
-    public static function get(int $postId): ?array
+    /**
+     * Черновик редактора или (без $userId) самый свежий черновик записи.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function get(int $postId, ?int $userId = null): ?array
     {
-        $row = Db::run('SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? LIMIT 1', [$postId])->fetch();
+        if ($userId !== null) {
+            $row = Db::run(
+                'SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ? LIMIT 1',
+                [$postId, $userId]
+            )->fetch();
+        } else {
+            $row = Db::run(
+                'SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `updated_at` DESC, `user_id` ASC LIMIT 1',
+                [$postId]
+            )->fetch();
+        }
 
         if (!is_array($row) || $row === []) {
             return null;

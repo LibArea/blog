@@ -99,7 +99,18 @@ final class SystemController extends Controller
             return;
         }
 
-        $result = (new SchemaStatus(dirname(__DIR__, 3)))->migrate();
+        $root = dirname(__DIR__, 3);
+
+        // Как и консольная миграция: сначала страховочная копия.
+        $backup = (new \App\Services\Backup\BackupService($root))->create(9999);
+        if (!$backup['ok']) {
+            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $backup['error']]));
+            Redirect::to('/admin/status/schema');
+
+            return;
+        }
+
+        $result = (new SchemaStatus($root))->migrate();
 
         Audit::log('system.schema_migrate', 'settings', null, [
             'ok' => $result['ok'],

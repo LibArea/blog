@@ -126,7 +126,8 @@ final class ListingSchema
     public static function author(array $seo, array $posts, array $author, int $page = 1, ?string $avatarPath = null): array
     {
         $username = (string) ($author['username'] ?? '');
-        $path = '/author/' . rawurlencode($username);
+        $id = (int) ($author['id'] ?? 0);
+        $path = $id > 0 ? '/author/' . $id : '/author/' . rawurlencode($username);
 
         $listing = self::build($seo, $path, self::postItems($posts), [
             self::crumb(self::t('crumbs.home'), '/'),

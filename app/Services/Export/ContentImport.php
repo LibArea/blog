@@ -38,9 +38,9 @@ final class ContentImport
      *   ok:true,posts:int,pages:int,comments:int,users:int,terms:int,media:int,menu:int,skipped:int,warnings:list<string>
      * }
      */
-    public function import(string $path, int $fallbackAuthor = 0): array
+    public function import(string $path, int $fallbackAuthor = 0, ?string $format = null): array
     {
-        $data = $this->payload($path);
+        $data = $this->payload($path, $format);
         if (!isset($data['json'])) {
             return ['ok' => false, 'error' => (string) ($data['error'] ?? 'export.import_bad_file')];
         }
@@ -212,8 +212,8 @@ final class ContentImport
                     "INSERT INTO `posts`
                      (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
                       `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`,
-                      `comments_closed`, `published_at`, `created_at`, `updated_at`)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         $type,
                         $status,
@@ -233,6 +233,7 @@ final class ContentImport
                         $post['published_at'] ?? null,
                         (string) ($post['created_at'] ?? date('Y-m-d H:i:s')),
                         (string) ($post['updated_at'] ?? date('Y-m-d H:i:s')),
+                        $post['deleted_at'] ?? null,
                     ]
                 );
 
@@ -334,8 +335,8 @@ final class ContentImport
                 }
 
                 Db::run(
-                    "INSERT INTO `menu_items` (`menu`, `label`, `url`, `page_id`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
-                     VALUES (?, ?, ?, NULL, ?, ?, ?, NOW(), NOW())",
+                    "INSERT INTO `menu_items` (`menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())",
                     [
                         (string) ($item['menu'] ?? 'main'),
                         $label,
@@ -384,13 +385,17 @@ final class ContentImport
      *
      * @return array{json:array<string,mixed>}|array{error:string}
      */
-    private function payload(string $path): array
+    private function payload(string $path, ?string $format = null): array
     {
         if (!is_file($path) || filesize($path) === 0 || filesize($path) > self::MAX_BYTES) {
             return ['error' => 'export.import_bad_file'];
         }
 
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        // Формат приходит от вызывающего кода: у временного файла загрузки
+        // расширения нет, поэтому по имени пути определять его нельзя.
+        $extension = $format !== null
+            ? strtolower($format)
+            : strtolower(pathinfo($path, PATHINFO_EXTENSION));
 
         try {
             if ($extension === 'zip') {
@@ -425,16 +430,51 @@ final class ContentImport
 
     private function fromZip(string $path): string
     {
+        if (class_exists(\ZipArchive::class)) {
+            $zip = new \ZipArchive();
+            if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
+                throw new RuntimeException('ZIP не открывается.');
+            }
+
+            $content = $zip->getFromName('export.json');
+            $zip->close();
+
+            if (!is_string($content)) {
+                throw new RuntimeException('В архиве нет export.json.');
+            }
+
+            return $content;
+        }
+
         if (!class_exists(PharData::class)) {
             throw new RuntimeException('Phar недоступен.');
         }
 
-        $archive = new PharData($path);
-        if (!isset($archive['export.json'])) {
-            throw new RuntimeException('В архиве нет export.json.');
+        // PharData определяет формат по расширению: временный файл загрузки
+        // без .zip читаем через копию с правильным именем.
+        $archivePath = $path;
+        $temp = null;
+
+        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'zip') {
+            $temp = (string) tempnam(sys_get_temp_dir(), 'export') . '.zip';
+            if (!@copy($path, $temp)) {
+                throw new RuntimeException('Не удалось открыть архив.');
+            }
+            $archivePath = $temp;
         }
 
-        return (string) $archive['export.json']->getContent();
+        try {
+            $archive = new PharData($archivePath);
+            if (!isset($archive['export.json'])) {
+                throw new RuntimeException('В архиве нет export.json.');
+            }
+
+            return (string) $archive['export.json']->getContent();
+        } finally {
+            if ($temp !== null) {
+                @unlink($temp);
+            }
+        }
     }
 
     private function uniqueSlug(string $slug, string $title): string

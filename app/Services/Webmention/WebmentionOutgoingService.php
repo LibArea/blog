@@ -183,36 +183,18 @@ final class WebmentionOutgoingService
         }
 
         try {
-            $ctx = stream_context_create([
-                'http' => [
-                    'method' => 'POST',
-                    'timeout' => 10,
-                    'follow_location' => 0,
-                    'max_redirects' => 0,
-                    'header' => "Content-Type: application/x-www-form-urlencoded\r\nUser-Agent: Blog-Webmention/0.1\r\n",
-                    'content' => http_build_query(['source' => $source, 'target' => $target]),
-                    'ignore_errors' => true,
-                ],
-                'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
-            ]);
+            // Тот же клиент, что у входящих: проверенный IP и лимит ответа.
+            $response = (new WebmentionHttpClient())->request(
+                'POST',
+                $endpoint,
+                ['Content-Type: application/x-www-form-urlencoded'],
+                http_build_query(['source' => $source, 'target' => $target]),
+                4096
+            );
 
-            $handle = @fopen($endpoint, 'rb', false, $ctx);
-            if ($handle === false) {
-                Webmention::markOutgoingSent($id, false, 'connection failed');
-
-                return false;
-            }
-            stream_get_contents($handle, 4096);
-            fclose($handle);
-
-            $status = 0;
-            $first = (string) ($http_response_header[0] ?? '');
-            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $first, $m) === 1) {
-                $status = (int) $m[1];
-            }
-
+            $status = $response['status'];
             $ok = in_array($status, [200, 201, 202], true);
-            Webmention::markOutgoingSent($id, $ok, $ok ? '' : 'HTTP ' . $status);
+            Webmention::markOutgoingSent($id, $ok, $ok ? '' : ($status === 0 ? 'connection failed' : 'HTTP ' . $status));
 
             return $ok;
         } catch (\Throwable $e) {

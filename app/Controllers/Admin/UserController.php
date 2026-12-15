@@ -144,10 +144,20 @@ final class UserController extends Controller
         }
 
         $roles = ['user', 'moderator', 'editor'];
-        $overrides = [];
+
+        $me = (int) (new AuthService())->id();
+        $actorCaps = $this->actorRole($me) === 'admin' ? Gate::known() : $this->actorCapabilities($me);
+
+        // Прежние переключатели сохраняем: не-администратор не может менять
+        // права, которых нет у него самого.
+        $current = json_decode((string) Settings::get(Gate::OVERRIDES_KEY, ''), true);
+        $overrides = is_array($current) ? $current : [];
 
         foreach ($roles as $role) {
             foreach (self::MANAGED_CAPS as $cap) {
+                if (!in_array($cap, $actorCaps, true)) {
+                    continue;
+                }
                 $overrides[$role][$cap] = trim((string) $this->request()->post('cap_' . $role . '_' . str_replace('.', '_', $cap))->asString()) === '1';
             }
         }
@@ -170,6 +180,12 @@ final class UserController extends Controller
         $name = trim((string) $this->request()->post('name')->asString());
         $caps = array_values(array_filter((array) ($_POST['caps'] ?? []), 'is_string'));
         $caps = array_values(array_intersect($caps, Gate::known()));
+
+        // Не-администратор не может объявлять права, которых нет у него самого.
+        $me = (int) (new AuthService())->id();
+        if ($this->actorRole($me) !== 'admin') {
+            $caps = array_values(array_intersect($caps, $this->actorCapabilities($me)));
+        }
 
         if (RoleRegistry::saveCustom($slug, $name, $caps)) {
             Audit::log('role.save', 'settings', null, ['slug' => $slug, 'capabilities' => $caps]);
@@ -278,7 +294,7 @@ final class UserController extends Controller
         $me = (int) (new AuthService())->id();
         $currentRole = User::role($user);
 
-        if (!RoleRegistry::canAssignRole($this->actorRole($me), $currentRole, $role)) {
+        if (!$this->canAssignRole($me, $currentRole, $role)) {
             Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
             Redirect::to($back);
             return;
@@ -323,7 +339,7 @@ final class UserController extends Controller
             Session::setFlash('admin_error', $this->t('admin.user_role_self'));
         } elseif (!in_array($role, User::ROLES, true)) {
             Session::setFlash('admin_error', $this->t('admin.unknown_role'));
-        } elseif (!RoleRegistry::canAssignRole($this->actorRole($me), User::role($user), $role)) {
+        } elseif (!$this->canAssignRole($me, User::role($user), $role)) {
             Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
         } elseif (User::role($user) === 'admin' && $role !== 'admin' && UserQuery::countAdmins() <= 1) {
             Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
@@ -434,6 +450,34 @@ final class UserController extends Controller
         return $actor !== null ? User::role($actor) : '';
     }
 
+    /** @return list<string> права актора с учётом переключателей ролей */
+    private function actorCapabilities(int $actorId): array
+    {
+        $role = $this->actorRole($actorId);
+
+        return $role !== '' ? Gate::roleCapabilities($role) : [];
+    }
+
+    /**
+     * Можно ли назначить роль.
+     *
+     * `admin` — только администратору; не-администратор не может выдать роль
+     * с правами шире собственных (иначе user.manage превращается в админа).
+     */
+    private function canAssignRole(int $actorId, ?string $targetRole, string $role): bool
+    {
+        $actorRole = $this->actorRole($actorId);
+
+        if (!RoleRegistry::canAssignRole($actorRole, $targetRole, $role)) {
+            return false;
+        }
+        if ($actorRole === 'admin') {
+            return true;
+        }
+
+        return array_diff(Gate::roleCapabilities($role), $this->actorCapabilities($actorId)) === [];
+    }
+
     /**
      * Доступные роли для форм. Роль `admin` показывается только администратору:
      * остальным она недоступна и на сервере (см. RoleRegistry::canAssignRole).
@@ -445,7 +489,11 @@ final class UserController extends Controller
         $options = RoleRegistry::all();
 
         if ($this->actorRole($actorId) !== 'admin') {
-            unset($options['admin']);
+            foreach (array_keys($options) as $role) {
+                if (!$this->canAssignRole($actorId, null, (string) $role)) {
+                    unset($options[$role]);
+                }
+            }
         }
 
         return $options;

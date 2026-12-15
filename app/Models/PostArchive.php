@@ -32,7 +32,7 @@ final class PostArchive
             PostQuery::PUBLIC_SELECT . "
              WHERE " . PostQuery::PUBLIC_WHERE . "
                AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
-             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC",
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC",
             [$year, $month]
         )->fetchAll();
 
@@ -78,7 +78,7 @@ final class PostArchive
                AND `status` = 'published'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `in_sitemap` = 1 AND `deleted_at` IS NULL
-             ORDER BY `published_at` DESC",
+             ORDER BY `published_at` DESC, `id` DESC",
             $types
         )->fetchAll();
 

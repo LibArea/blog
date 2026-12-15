@@ -15,6 +15,7 @@
 <form id="post-form" method="post"
       action="{{ post is null ? '/admin/type/' ~ type : '/admin/type/' ~ type ~ '/' ~ post.id }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+    <input type="hidden" name="version" value="{{ post.version|default(1) }}">
     <input type="hidden" name="content_json" id="content-json" value="">
     <script type="application/json" id="initial-content">{{ post.content_json|default('{"time":0,"blocks":[]}')|json_script }}</script>
 

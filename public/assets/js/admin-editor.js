@@ -427,6 +427,7 @@
 
         var statusEl = document.getElementById('autosave-status');
         var busy = false;
+        var lastSent = '';
 
         function setStatus(text) {
             if (!statusEl) {
@@ -458,17 +459,32 @@
                     return null;
                 }
 
+                var json = JSON.stringify(saved);
+                var title = (document.getElementById('title') || {}).value || '';
+                var excerpt = (document.getElementById('excerpt') || {}).value || '';
+                var payload = title + "\n" + excerpt + "\n" + json;
+
+                // Ничего не изменилось с прошлой отправки — не шумим запросами.
+                if (payload === lastSent) {
+                    return null;
+                }
+
                 var fd = new FormData();
                 fd.append('csrf', token);
-                fd.append('title', (document.getElementById('title') || {}).value || '');
-                fd.append('excerpt', (document.getElementById('excerpt') || {}).value || '');
-                fd.append('content_json', JSON.stringify(saved));
+                fd.append('title', title);
+                fd.append('excerpt', excerpt);
+                fd.append('content_json', json);
 
                 return fetch(url, {
                     method: 'POST',
                     headers: { 'X-CSRF-Token': token },
                     body: fd,
                     credentials: 'same-origin'
+                }).then(function (response) {
+                    if (response && response.ok) {
+                        lastSent = payload;
+                    }
+                    return response;
                 });
             }).then(function (response) {
                 return response ? response.json() : null;
