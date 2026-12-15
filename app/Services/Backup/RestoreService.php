@@ -73,13 +73,61 @@ final class RestoreService
             return ['ok' => false, 'error' => 'В архиве нет db.sql — это не копия этого движка.'];
         }
 
+        // Размер распакованного дампа проверяем до чтения в память и до любых
+        // изменений в базе: слишком большой файл откажем сразу.
+        $dumpSize = (int) $archive['db.sql']->getSize();
+        if ($dumpSize <= 0) {
+            unset($archive);
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'db.sql в архиве пуст или недоступен.'];
+        }
+        if ($dumpSize > self::MAX_DUMP_BYTES) {
+            unset($archive);
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'дамп больше 32 МБ — восстановите его через mysql из консоли.'];
+        }
+
+        // Каталог загрузок должен быть доступен до подмены базы.
+        if ($uploads) {
+            $uploadsDir = $this->root . '/public/uploads';
+            if (!is_dir($uploadsDir) && (file_exists($uploadsDir) || !@mkdir($uploadsDir, 0775, true))) {
+                unset($archive);
+                @unlink($working);
+
+                return ['ok' => false, 'error' => 'каталог public/uploads недоступен — восстановление отменено.'];
+            }
+        }
+
         // Страховочная копия не подчищается лимитом: восстановление не должно
         // удалять чьи-то старые копии ради своей.
         $safety = (new BackupService($this->root))->create(9999);
         if (!$safety['ok']) {
+            unset($archive);
             @unlink($working);
 
             return ['ok' => false, 'error' => 'Страховочная копия не создана, восстановление отменено: ' . $safety['error']];
+        }
+
+        // Если текущая база больше предела, откат из страховочной копии не
+        // сработает — лучше остановиться до первой операции с таблицами.
+        $safetySize = $this->archiveDumpSize((string) $safety['path']);
+        if ($safetySize === null || $safetySize <= 0) {
+            unset($archive);
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'Страховочная копия не читается, восстановление отменено.'];
+        }
+        if ($rollback && $safetySize > self::MAX_DUMP_BYTES) {
+            unset($archive);
+            @unlink($working);
+
+            return [
+                'ok' => false,
+                'error' => 'Текущая база больше 32 МБ: автоматический откат из страховочной копии невозможен, восстановление отменено. '
+                    . 'Восстановите дамп вручную через mysql из консоли.',
+            ];
         }
 
         try {
@@ -107,8 +155,20 @@ final class RestoreService
             }
 
             if ($withEnv) {
-                $this->extractRootFile($working, '.env');
-                $this->extractRootFile($working, 'installed.lock');
+                $this->extractArchiveFile($working, '.env', $this->root . '/.env');
+
+                // В архиве отметка лежит в корне (installed.lock), а на диске
+                // должна оказаться в storage/installed.lock; старые архивы
+                // могли положить её сразу с путём storage/installed.lock.
+                $lockDest = $this->root . '/storage/installed.lock';
+                if (is_file('phar://' . $working . '/installed.lock')) {
+                    $this->copyArchiveFile($working, 'installed.lock', $lockDest);
+                } elseif (is_file('phar://' . $working . '/storage/installed.lock')) {
+                    $this->copyArchiveFile($working, 'storage/installed.lock', $lockDest);
+                }
+                if (!is_file($lockDest)) {
+                    throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
+                }
             }
         } catch (Throwable $e) {
             CacheCleaner::clear(true);
@@ -243,8 +303,11 @@ final class RestoreService
 
             $index++;
 
+            // Запрещённые конструкции ищем в структуре SQL, а не в значениях:
+            // иначе текст статьи со словом вроде SONAME делает дамп «опасным».
+            $structure = self::maskSqlValues($statement);
             foreach (self::FORBIDDEN as $pattern) {
-                if (preg_match($pattern, $statement) === 1) {
+                if (preg_match($pattern, $structure) === 1) {
                     throw new RuntimeException(
                         'оператор №' . $index . ' запрещён при восстановлении: ' . mb_substr($statement, 0, 60)
                     );
@@ -267,6 +330,54 @@ final class RestoreService
         if ($coreTables === 0) {
             throw new RuntimeException('db.sql не похож на копию этого движка: нет таблиц users/settings.');
         }
+    }
+
+    /**
+     * Заменить содержимое строковых литералов и идентификаторов в кавычках
+     * пробелами, сохранив структуру оператора для проверки запрещённых слов.
+     */
+    private static function maskSqlValues(string $sql): string
+    {
+        $out = '';
+        $length = strlen($sql);
+        $quote = null;
+
+        for ($i = 0; $i < $length; $i++) {
+            $char = $sql[$i];
+
+            if ($quote !== null) {
+                if ($char === '\\' && $quote !== '`') {
+                    $out .= '  ';
+                    if ($i + 1 < $length) {
+                        $out .= ' ';
+                        $i++;
+                    }
+                    continue;
+                }
+                if ($char === $quote) {
+                    if (($sql[$i + 1] ?? '') === $quote) {
+                        $out .= '  ';
+                        $i++;
+                        continue;
+                    }
+                    $quote = null;
+                    $out .= $char;
+                    continue;
+                }
+                $out .= $char === "\n" ? "\n" : ' ';
+                continue;
+            }
+
+            if ($char === "'" || $char === '"' || $char === '`') {
+                $quote = $char;
+                $out .= $char;
+                continue;
+            }
+
+            $out .= $char;
+        }
+
+        return $out;
     }
 
     /**
@@ -423,12 +534,31 @@ final class RestoreService
         return $statements;
     }
 
+    /** Размер db.sql внутри архива без распаковки в память; null — не прочитать. */
+    private function archiveDumpSize(string $archivePath): ?int
+    {
+        try {
+            $archive = new PharData($archivePath);
+            if (!isset($archive['db.sql'])) {
+                unset($archive);
+
+                return null;
+            }
+            $size = (int) $archive['db.sql']->getSize();
+            unset($archive);
+
+            return $size;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** @return int число восстановленных файлов */
     private function extractUploads(string $archivePath): int
     {
         $target = $this->root . '/public/uploads';
         if (!is_dir($target) && !@mkdir($target, 0775, true) && !is_dir($target)) {
-            return 0;
+            throw new RuntimeException('не удалось создать каталог ' . $target);
         }
 
         $archive = new PharData($archivePath);
@@ -468,13 +598,23 @@ final class RestoreService
         return $restored;
     }
 
-    private function extractRootFile(string $archivePath, string $name): void
+    private function extractArchiveFile(string $archivePath, string $name, string $destination): void
     {
         if (!is_file('phar://' . $archivePath . '/' . $name)) {
             return;
         }
 
-        if (!@copy('phar://' . $archivePath . '/' . $name, $this->root . '/' . $name)) {
+        $this->copyArchiveFile($archivePath, $name, $destination);
+    }
+
+    private function copyArchiveFile(string $archivePath, string $name, string $destination): void
+    {
+        $dir = dirname($destination);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new RuntimeException('не удалось создать каталог ' . $dir);
+        }
+
+        if (!@copy('phar://' . $archivePath . '/' . $name, $destination)) {
             throw new RuntimeException('не удалось восстановить ' . $name);
         }
     }

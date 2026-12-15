@@ -178,13 +178,10 @@ final class Csrf
      */
     private static function appHost(): string
     {
-        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
+        $host = \App\Services\Http\Url::appHost();
 
-        if ($fromEnv !== '') {
-            $host = parse_url($fromEnv, PHP_URL_HOST);
-            if (is_string($host) && $host !== '') {
-                return strtolower($host);
-            }
+        if ($host !== '') {
+            return $host;
         }
 
         return strtolower(self::requestHost());

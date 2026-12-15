@@ -59,7 +59,7 @@ final class ContentImportTest extends TestCase
     public function testNewerFormatVersionIsRejected(): void
     {
         $file = $this->write('newer.json', json_encode([
-            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 2],
+            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 3],
             'posts' => [],
         ]));
 

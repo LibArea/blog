@@ -8,6 +8,7 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\Post;
+use App\Models\PostSlug;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Services\Admin\PostFormService;
@@ -96,6 +97,11 @@ final class TypeRecordsController extends Controller
     {
         $config = $this->type($type);
         $this->authorizeCreate($type);
+
+        if (!$this->allowCreateRate($type, '/admin/type/' . $type . '/create')) {
+            return;
+        }
+
         $data = $this->forms()->validateTypedData($type);
 
         $userId = (int) (new AuthService())->id();
@@ -151,6 +157,7 @@ final class TypeRecordsController extends Controller
             ], $expectedVersion)) {
                 return false;
             }
+            PostSlug::remember($id, (string) ($post['slug'] ?? ''), (string) ($data['slug'] ?? ''));
             TypeFields::save($type, $id, $_POST);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
 

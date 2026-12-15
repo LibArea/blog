@@ -13,6 +13,7 @@ use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
+use App\Services\Security\Throttle;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -51,6 +52,24 @@ trait AdminHelpers
         if (!$this->canCreateType($type)) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
+    }
+
+    /**
+     * Ограничение частоты создания записей: не больше 20 за 10 минут на пользователя.
+     * При превышении — флеш и редирект на форму создания.
+     */
+    protected function allowCreateRate(string $type, string $back): bool
+    {
+        $userId = (int) (new AuthService())->id();
+
+        if ($userId < 1 || Throttle::attempt('content.create.' . $type . ':' . $userId, 20, 600)) {
+            return true;
+        }
+
+        Session::setFlash('admin_error', $this->t('admin.create_rate_limited'));
+        Redirect::to($back);
+
+        return false;
     }
 
     /**

@@ -148,6 +148,7 @@ final class TestClient
         $headers = [
             'Accept: text/html,application/json',
             'Connection: close',
+            'User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
         ];
 
         foreach ($extraHeaders as $extraHeader) {

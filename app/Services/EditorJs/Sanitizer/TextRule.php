@@ -32,6 +32,13 @@ final class TextRule implements BlockRule
             $out['level'] = in_array($level, [1, 2, 3, 4, 5, 6], true) ? $level : 2;
         }
 
+        if ($type === 'quote') {
+            $caption = TextSanitizer::text((string) ($data['caption'] ?? ''), Limits::MAX_CAPTION);
+            if ($caption !== '') {
+                $out['caption'] = $caption;
+            }
+        }
+
         return $out;
     }
 }

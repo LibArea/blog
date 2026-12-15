@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\UserQuery;
 use App\Models\Reaction;
 use App\Models\PostQuery;
+use App\Models\PostSlug;
 use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
@@ -68,6 +69,15 @@ final class PostController extends Controller
             return $type === 'page' ? $this->renderPage($post) : $this->renderPost($post);
         }
 
+        // Прежний адрес записи после смены slug: 301 на текущий адрес.
+        $moved = PostSlug::target($slug);
+        if ($moved !== null) {
+            $route = (string) (PostTypes::routable()[$moved['type']]['route'] ?? '');
+            if ($route === '/{slug}') {
+                Redirect::to(PostTypes::url($moved['type'], $moved['slug']), 301);
+            }
+        }
+
         throw new Http404NotFoundException($this->t('error.404.title'));
     }
 
@@ -78,6 +88,14 @@ final class PostController extends Controller
      */
     private function renderPost(array $post): string
     {
+        // Учёт просмотров: отметка для кэша и инкремент для текущей выдачи.
+        // При отдаче из кэша просмотр засчитывается в ControllerEvent::before().
+        $postId = (int) $post['id'];
+        PageCache::setPost($postId);
+        if (\App\Services\Analytics\PostViews::record($postId)) {
+            $post['views'] = (int) ($post['views'] ?? 0) + 1;
+        }
+
         $post = PostContent::decorate([$post])[0];
 
         $hooks = $this->container->hooks();
@@ -208,7 +226,8 @@ final class PostController extends Controller
      */
     public function preview(int $id, string $token): string
     {
-        $post = PostAdminQuery::findForEdit($id);
+        // Выборка с автором и обложкой: стандартная тема обращается к author_name.
+        $post = PostAdminQuery::findById($id);
 
         if ($post === null || !hash_equals(Post::previewToken($id), $token)) {
             throw new Http404NotFoundException($this->t('error.404.title'));

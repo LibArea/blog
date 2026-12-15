@@ -148,7 +148,11 @@ final class ListingController extends Controller
             $author = UserQuery::findByUsername($username);
             if ($author !== null && User::showAuthorPage($author)) {
                 // Постоянный адрес автора — по id: логин можно изменить.
-                Redirect::to('/author/' . (int) $author['id'], 301);
+                // Номер страницы сохраняем, иначе старые ссылки на 2-ю страницу
+                // после редиректа открывали первую.
+                $page = (int) ($this->request()->get('page')?->asPositiveInt() ?? 0);
+                $suffix = $page > 1 ? '?page=' . $page : '';
+                Redirect::to('/author/' . (int) $author['id'] . $suffix, 301);
             }
         }
 

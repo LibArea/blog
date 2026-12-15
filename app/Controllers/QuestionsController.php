@@ -180,10 +180,13 @@ final class QuestionsController extends Controller
             return;
         }
 
+        $started = $request->post('question_started')->asPositiveInt();
+        $seconds = $started > 0 ? max(0, time() - $started) : null;
+
         $spam = SpamChecker::check([
             'content' => $title . ' ' . $text,
             'is_guest' => $user === null,
-            'seconds' => null,
+            'seconds' => $seconds,
             'honeypot' => $honeypot,
             'links' => SpamChecker::linkCount($text),
         ]);

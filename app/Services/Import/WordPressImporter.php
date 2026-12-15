@@ -112,10 +112,15 @@ final class WordPressImporter
         }
 
         $wpStatus = (string) ($item['status'] ?? 'draft');
-        $published = in_array($wpStatus, ['publish', 'future'], true);
+        // Статьи под паролем WordPress не публикуем: сохраняем черновиком до решения владельца.
+        $protected = (bool) ($item['password_protected'] ?? false);
+        $published = !$protected && in_array($wpStatus, ['publish', 'future'], true);
         $publishedAt = null;
         if ($published) {
             $publishedAt = $this->date((string) ($item['date'] ?? '')) ?? date('Y-m-d H:i:s');
+        }
+        if ($protected) {
+            $this->errors[] = $title . ': защищено паролем в WordPress — импортировано черновиком';
         }
 
         $contentJson = WordPressHtml::toEditorJson((string) ($item['content'] ?? ''));

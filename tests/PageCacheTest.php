@@ -139,6 +139,18 @@ final class PageCacheTest extends TestCase
         $this->assertGreaterThan(200, count($files), 'вытесняется только часть');
     }
 
+    /** Nonce в HTML заменяется меткой при записи и подставляется заново при отдаче. */
+    public function testNonceIsReplacedWithPlaceholderAndBack(): void
+    {
+        $nonce = \App\Services\Security\Csp::nonce();
+        $html = '<style nonce="' . $nonce . '">.x{}</style>';
+
+        $stored = PageCache::normalize($html);
+        $this->assertStringNotContainsString($nonce, $stored);
+        $this->assertStringContainsString('{{CSP_NONCE}}', $stored);
+        $this->assertSame($html, PageCache::render($stored));
+    }
+
     private function allowed(string $uri): bool
     {
         $query = (string) parse_url($uri, PHP_URL_QUERY);

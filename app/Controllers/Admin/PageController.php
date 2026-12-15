@@ -9,6 +9,7 @@ use App\Models\Db;
 use App\Models\MenuItem;
 use App\Models\Post;
 use App\Models\PostAuthor;
+use App\Models\PostSlug;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
@@ -98,6 +99,10 @@ final class PageController extends Controller
     {
         $this->authorizeCreate('page');
 
+        if (!$this->allowCreateRate('page', '/admin/pages/create')) {
+            return;
+        }
+
         $data = $this->forms()->validatePageData();
 
         $id = Db::transaction(function () use ($data): int {
@@ -169,6 +174,7 @@ final class PageController extends Controller
             if (!Post::updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
             }
+            PostSlug::remember($id, $oldSlug, (string) $data['slug']);
             $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
 

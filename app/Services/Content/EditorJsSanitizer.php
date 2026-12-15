@@ -29,8 +29,8 @@ use App\Services\Hooks\HookManager;
 final class EditorJsSanitizer
 {
     /** Предельный размер JSON и число блоков. */
-    private const MAX_BYTES = 524288;
-    private const MAX_BLOCKS = 500;
+    public const MAX_BYTES = 524288;
+    public const MAX_BLOCKS = 500;
 
     /** Разрешённые типы блоков. */
     private const TYPES = [
@@ -54,18 +54,36 @@ final class EditorJsSanitizer
      */
     public function sanitize(string $json): ?string
     {
-        if ($json === '' || strlen($json) > self::MAX_BYTES) {
-            return null;
+        return $this->sanitizeChecked($json)['json'];
+    }
+
+    /**
+     * Проверить и очистить контент с причиной отказа:
+     * empty | too_big | too_many_blocks | invalid | no_blocks.
+     *
+     * @return array{json: ?string, error: ?string}
+     */
+    public function sanitizeChecked(string $json): array
+    {
+        if ($json === '') {
+            return ['json' => null, 'error' => 'empty'];
+        }
+        if (strlen($json) > self::MAX_BYTES) {
+            return ['json' => null, 'error' => 'too_big'];
         }
 
         $data = json_decode($json, true);
         if (!is_array($data) || !isset($data['blocks']) || !is_array($data['blocks'])) {
-            return null;
+            return ['json' => null, 'error' => 'invalid'];
+        }
+
+        $rawBlocks = array_values($data['blocks']);
+        if (count($rawBlocks) > self::MAX_BLOCKS) {
+            return ['json' => null, 'error' => 'too_many_blocks'];
         }
 
         $blocks = [];
-
-        foreach (array_slice(array_values($data['blocks']), 0, self::MAX_BLOCKS) as $block) {
+        foreach ($rawBlocks as $block) {
             $clean = $this->block($block);
             if ($clean !== null) {
                 $blocks[] = $clean;
@@ -73,13 +91,18 @@ final class EditorJsSanitizer
         }
 
         if ($blocks === []) {
-            return null;
+            // Пустой список блоков — это пустое содержимое (черновик без текста),
+            // а вот блоки, которые все оказались непригодны, — ошибка.
+            return ['json' => null, 'error' => $rawBlocks === [] ? null : 'no_blocks'];
         }
 
-        return (string) json_encode(
-            ['time' => (int) ($data['time'] ?? time()), 'blocks' => $blocks, 'version' => (string) ($data['version'] ?? '')],
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        );
+        return [
+            'json' => (string) json_encode(
+                ['time' => (int) ($data['time'] ?? time()), 'blocks' => $blocks, 'version' => (string) ($data['version'] ?? '')],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            ),
+            'error' => null,
+        ];
     }
 
     /**

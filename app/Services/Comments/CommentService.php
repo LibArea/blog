@@ -232,9 +232,16 @@ final class CommentService
         $maxDepth = Settings::number('comments.max_depth', 1, 5);
         $parentDepth = Comment::depth($parentId);
 
-        // Ответ глубже лимита крепим к последнему разрешённому уровню.
+        // Ответ глубже лимита крепим к последнему разрешённому уровню
+        // (глубина от корня — как у Comment::depth(), корень = 1).
         if ($parentDepth + 1 > $maxDepth) {
-            return Comment::ancestorAtDepth($parentId, $maxDepth - 1) ?? 0;
+            $targetRootDepth = $maxDepth - 1;
+            if ($targetRootDepth < 1) {
+                return 0;
+            }
+            $stepsUp = $parentDepth - $targetRootDepth + 1;
+
+            return Comment::ancestorAtDepth($parentId, $stepsUp) ?? 0;
         }
 
         return $parentId;

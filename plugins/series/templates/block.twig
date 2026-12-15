@@ -1,5 +1,5 @@
 {% if parts is not empty and parts|length > 1 %}
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         .series-box { margin: 28px 0 8px; padding: 16px 18px; border: 1px solid var(--m-border, #e3e6ea); border-radius: 8px; }
         .series-box__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 4px; }
         .series-box__label { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--m-muted, #6b7280); }

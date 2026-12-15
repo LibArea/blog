@@ -41,11 +41,44 @@ final class PageCache
      */
     private const CACHEABLE_QUERY = ['page', 'q', 'sort'];
 
+    /**
+     * Метка одноразового CSP-nonce в сохранённом HTML.
+     *
+     * Nonce генерируется на запрос, поэтому в кэше его быть не может:
+     * при записи значение заменяется меткой, при отдаче — на nonce текущего
+     * запроса. Иначе `<style nonce="…">` из кэша не совпал бы с заголовком CSP.
+     */
+    private const NONCE_PLACEHOLDER = '{{CSP_NONCE}}';
+
     /** Ответы вроде превью черновика не кэшируются. */
     private static bool $disabled = false;
 
     /** Каталог кэша; null — штатный storage/cache/pages (подмена нужна тестам). */
     private static ?string $dirOverride = null;
+
+    /** Запись, чья страница сейчас рендерится: ей засчитывается просмотр. */
+    private static ?int $postId = null;
+
+    /** Отметить запись текущего рендера (вызывается публичной страницей записи). */
+    public static function setPost(int $postId): void
+    {
+        self::$postId = $postId > 0 ? $postId : null;
+    }
+
+    /** Запись, чья страница отрендерена в этом запросе (или null). */
+    public static function postId(): ?int
+    {
+        return self::$postId;
+    }
+
+    /** Запись, чья страница лежит в кэше под этим ключом (для учёта просмотра). */
+    public static function postIdFor(string $key): ?int
+    {
+        $raw = @file_get_contents(self::metaPath($key));
+        $raw = $raw === false ? '' : trim($raw);
+
+        return ctype_digit($raw) && (int) $raw > 0 ? (int) $raw : null;
+    }
 
     /** Запретить кэширование текущего ответа. */
     public static function disable(): void
@@ -115,7 +148,29 @@ final class PageCache
             // Вне запроса (юнит-тесты) контейнера нет — ключ остаётся прежним.
         }
 
-        return sha1($locale . '|' . $host . '|' . $theme . '|' . $uri);
+        // Версия приложения в ключе: после обновления файлов старая разметка
+        // (например, инлайн-стиль без nonce) не должна отдаваться из кэша.
+        $version = '';
+        $versionFile = dirname(__DIR__, 3) . '/VERSION';
+        if (is_file($versionFile)) {
+            $version = trim((string) @file_get_contents($versionFile));
+        }
+
+        return sha1($locale . '|' . $host . '|' . $theme . '|' . $version . '|' . $uri);
+    }
+
+    /** Заменить nonce текущего запроса меткой — так HTML сохраняется в кэш. */
+    public static function normalize(string $html): string
+    {
+        $nonce = \App\Services\Security\Csp::nonce();
+
+        return $nonce !== '' ? str_replace($nonce, self::NONCE_PLACEHOLDER, $html) : $html;
+    }
+
+    /** Подставить nonce текущего запроса вместо метки — так HTML отдаётся. */
+    public static function render(string $html): string
+    {
+        return str_replace(self::NONCE_PLACEHOLDER, \App\Services\Security\Csp::nonce(), $html);
     }
 
     /**
@@ -211,9 +266,17 @@ final class PageCache
 
         $file = self::path($key);
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $stored = self::normalize($html);
 
-        if (@file_put_contents($tmp, $html) !== false) {
+        if (@file_put_contents($tmp, $stored) !== false) {
             @rename($tmp, $file);
+
+            // Рядом с HTML — id записи: по нему засчитывается просмотр при отдаче из кэша.
+            if (self::$postId !== null) {
+                @file_put_contents(self::metaPath($key), (string) self::$postId);
+            } else {
+                @unlink(self::metaPath($key));
+            }
 
             // Индекс путь → ключ нужен для точечной инвалидации: ключ — это sha1.
             $index = self::readIndex();
@@ -276,6 +339,10 @@ final class PageCache
             @unlink($file);
         }
 
+        foreach (glob(self::dir() . '/*.meta') ?: [] as $file) {
+            @unlink($file);
+        }
+
         @unlink(self::indexPath());
     }
 
@@ -308,6 +375,7 @@ final class PageCache
             }
             $removed[basename($file, '.html')] = true;
             @unlink($file);
+            @unlink(self::metaPath(basename($file, '.html')));
         }
 
         if ($removed === []) {
@@ -366,6 +434,7 @@ final class PageCache
             }
 
             @unlink(self::path($key));
+            @unlink(self::metaPath($key));
             unset($index[$key]);
             $removed++;
         }
@@ -411,6 +480,7 @@ final class PageCache
 
         foreach (glob(self::dir() . '/*.html') ?: [] as $file) {
             if (time() - (int) filemtime($file) > self::TTL && @unlink($file)) {
+                @unlink(self::metaPath(basename($file, '.html')));
                 $removed++;
             }
         }
@@ -418,6 +488,7 @@ final class PageCache
         // Индекс не должен ссылаться на удалённые файлы.
         foreach ($index as $key => $_) {
             if (!is_file(self::path($key))) {
+                @unlink(self::metaPath($key));
                 unset($index[$key]);
                 $changed = true;
             }
@@ -455,5 +526,10 @@ final class PageCache
     private static function path(string $key): string
     {
         return self::dir() . '/' . $key . '.html';
+    }
+
+    private static function metaPath(string $key): string
+    {
+        return self::dir() . '/' . $key . '.meta';
     }
 }

@@ -9,6 +9,12 @@ use App\Services\EditorJs\TextSanitizer;
 
 final class ListRule implements BlockRule
 {
+    /** Предел пунктов на весь блок (вместе с вложенными). */
+    private const MAX_ITEMS = 200;
+
+    /** Предел вложенности — как у ListRenderer. */
+    private const MAX_DEPTH = 5;
+
     public function supports(string $type): bool
     {
         return $type === 'list';
@@ -21,20 +27,8 @@ final class ListRule implements BlockRule
             return null;
         }
 
-        $clean = [];
-        foreach (array_slice($items, 0, 200) as $item) {
-            if (is_array($item)) {
-                $content = TextSanitizer::text((string) ($item['content'] ?? ''), Limits::MAX_TEXT);
-                if ($content !== '') {
-                    $clean[] = ['content' => $content];
-                }
-                continue;
-            }
-            $text = TextSanitizer::text((string) $item, Limits::MAX_TEXT);
-            if ($text !== '') {
-                $clean[] = $text;
-            }
-        }
+        $total = 0;
+        $clean = $this->items($items, 0, $total);
 
         if ($clean === []) {
             return null;
@@ -46,5 +40,49 @@ final class ListRule implements BlockRule
                 : 'unordered',
             'items' => $clean,
         ];
+    }
+
+    /**
+     * @param array<int, mixed> $items
+     * @return array<int, mixed>
+     */
+    private function items(array $items, int $depth, int &$total): array
+    {
+        if ($depth > self::MAX_DEPTH) {
+            return [];
+        }
+
+        $clean = [];
+        foreach ($items as $item) {
+            if ($total >= self::MAX_ITEMS) {
+                break;
+            }
+
+            if (is_array($item)) {
+                $content = TextSanitizer::text((string) ($item['content'] ?? ''), Limits::MAX_TEXT);
+                $children = is_array($item['items'] ?? null)
+                    ? $this->items($item['items'], $depth + 1, $total)
+                    : [];
+                if ($content === '' && $children === []) {
+                    continue;
+                }
+
+                $entry = ['content' => $content];
+                if ($children !== []) {
+                    $entry['items'] = $children;
+                }
+                $clean[] = $entry;
+                $total++;
+                continue;
+            }
+
+            $text = TextSanitizer::text((string) $item, Limits::MAX_TEXT);
+            if ($text !== '') {
+                $clean[] = $text;
+                $total++;
+            }
+        }
+
+        return $clean;
     }
 }

@@ -7,7 +7,9 @@ namespace App\Services\Admin;
 use App\Models\Db;
 use App\Models\MenuItem;
 use App\Models\Post;
+use App\Models\PostAutosave;
 use App\Models\Taxonomy;
+use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Security\Csrf;
 use Hleb\Reference\RequestInterface;
@@ -24,6 +26,9 @@ final class PostFormService
 {
     /** @var \Closure(string, array<string, mixed>=): string */
     private \Closure $t;
+
+    /** Причина отказа разбора контента: too_big | too_many_blocks | invalid | no_blocks. */
+    private ?string $contentError = null;
 
     /**
      * @param \Closure(string, array<string, mixed>=): string $translator
@@ -50,6 +55,9 @@ final class PostFormService
         $slug = trim((string) $this->request->post('slug')->asString());
         $status = (string) $this->request->post('status')->asString();
         $contentJson = $this->contentJson();
+        if ($this->contentError !== null) {
+            $this->failContent($title, $id, $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
+        }
         $tagsRaw = trim((string) $this->request->post('tags')->asString());
         $categoryId = $this->request->post('category_id')->asPositiveInt();
         $coverId = $this->request->post('cover_id')->asPositiveInt();
@@ -171,12 +179,16 @@ final class PostFormService
 
         $seoTitle = trim((string) $this->request->post('seo_title')->asString());
         $seoDescription = trim((string) $this->request->post('seo_description')->asString());
+        $contentJson = $this->contentJson();
+        if ($this->contentError !== null) {
+            $this->failContent($title, $id, $id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
+        }
 
         return [
             'title' => mb_substr($title, 0, 200),
             'slug' => $slug,
             'excerpt' => null,
-            'content_json' => $this->contentJson(),
+            'content_json' => $contentJson,
             'cover_id' => null,
             'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
             'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
@@ -216,6 +228,10 @@ final class PostFormService
         $slugInput = trim((string) $this->request->post('slug')->asString());
         $status = trim((string) $this->request->post('status')->asString());
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
+        $contentJson = $this->contentJson();
+        if ($this->contentError !== null) {
+            $this->failContent($title, $id, $back);
+        }
 
         return [
             'type' => $type,
@@ -223,7 +239,7 @@ final class PostFormService
             'title' => $title,
             'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
             'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
-            'content_json' => $this->contentJson(),
+            'content_json' => $contentJson,
             'published_at' => $this->publishedAt($status),
         ];
     }
@@ -297,6 +313,7 @@ final class PostFormService
      */
     public function contentJson(): ?string
     {
+        $this->contentError = null;
         $raw = $this->request->post('content_json')->value();
         $value = trim(is_string($raw) ? $raw : '');
 
@@ -306,12 +323,56 @@ final class PostFormService
 
         $decoded = json_decode($value, true);
         if (!is_array($decoded) || !isset($decoded['blocks']) || !is_array($decoded['blocks'])) {
+            $this->contentError = 'invalid';
+
             return null;
         }
 
         // Нормализуем блоки до сохранения: неизвестные типы, опасные ссылки
         // и служебные поля в базу не попадают.
-        return (new EditorJsSanitizer())->sanitize($value);
+        $checked = (new EditorJsSanitizer())->sanitizeChecked($value);
+        if ($checked['json'] === null && $checked['error'] !== null) {
+            $this->contentError = $checked['error'];
+
+            return null;
+        }
+
+        return $checked['json'];
+    }
+
+    /** Код ошибки разбора контента (null — ошибки нет). */
+    public function contentError(): ?string
+    {
+        return $this->contentError;
+    }
+
+    /**
+     * Показать причину отказа в содержимом и вернуть в форму, сохранив
+     * присланный текст в автосохранении редактора (для существующей записи).
+     */
+    private function failContent(string $title, ?int $postId, string $back): never
+    {
+        $raw = $this->request->post('content_json')->value();
+        $raw = is_string($raw) ? trim($raw) : '';
+        $excerpt = trim((string) $this->request->post('excerpt')->asString()) ?: null;
+
+        if ($postId !== null && $postId > 0 && $raw !== '') {
+            PostAutosave::save($postId, [
+                'title' => $title,
+                'excerpt' => $excerpt,
+                'content_json' => $raw,
+            ], (int) (new AuthService())->id());
+        }
+
+        $key = match ($this->contentError) {
+            'too_big' => 'admin.content_too_big',
+            'too_many_blocks' => 'admin.content_too_many_blocks',
+            default => 'admin.content_invalid',
+        };
+
+        Session::setFlash('admin_error', ($this->t)($key));
+        Redirect::to($back);
+        throw new \RuntimeException('Редирект не выполнен.');
     }
 
 

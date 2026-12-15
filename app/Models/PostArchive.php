@@ -60,7 +60,7 @@ final class PostArchive
     public static function sitemapEntries(): array
     {
         $types = [];
-        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
+        foreach (\App\Services\Content\PostTypes::publicTypes() as $type => $config) {
             if (\App\Services\Content\PostTypes::inSitemap($type)) {
                 $types[] = $type;
             }

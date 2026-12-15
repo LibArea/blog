@@ -6,6 +6,7 @@ namespace App\Services\Health;
 
 use App\Models\Db;
 use App\Models\Settings;
+use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use Throwable;
 
@@ -159,14 +160,14 @@ final class Readiness
     private function appUrlState(): array
     {
         $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-        $appUrl = trim((string) (getenv('APP_URL') ?: ''));
+        $appUrl = Url::appUrl();
 
         // В консоли заголовка нет — сравнивать не с чем.
         if ($host === '' || $appUrl === '') {
             return [true, []];
         }
 
-        $appHost = (string) (parse_url($appUrl, PHP_URL_HOST) ?: '');
+        $appHost = Url::appHost();
 
         return [
             strcasecmp($appHost, preg_replace('/:\d+$/', '', $host) ?: '') === 0,
@@ -178,9 +179,7 @@ final class Readiness
     {
         // В консоли заголовков запроса нет — смотрим на схему в APP_URL.
         if (($_SERVER['HTTP_HOST'] ?? '') === '') {
-            $appUrl = trim((string) (getenv('APP_URL') ?: ''));
-
-            return $appUrl === '' || str_starts_with(strtolower($appUrl), 'https://');
+            return Url::appUrl() === '' || Url::appScheme() === 'https';
         }
 
         return \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);

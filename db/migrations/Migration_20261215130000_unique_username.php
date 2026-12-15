@@ -13,16 +13,13 @@ use Phphleb\Migration\Src\StandardMigration;
  */
 final class Migration_20261215130000_unique_username extends StandardMigration
 {
-    public function up(\PDO $db): void
-    {
-        $this->addSql(
-            "UPDATE `users`
-                SET `username` = CONCAT('user-', `id`)
-              WHERE `username` IS NULL OR TRIM(`username`) = ''"
-        );
-
-        $this->addSql(
-            "UPDATE `users` u
+    /**
+     * Переименовать дубликаты (все, кроме первого по id), добавив «-id».
+     * Повторяется несколько проходов: новый суффикс может совпасть с чужим
+     * логином (например, anna → anna-2 при существующем anna-2), и тогда
+     * конфликт разрешается на следующем проходе.
+     */
+    private const DEDUPE_SQL = "UPDATE `users` u
               JOIN (
                   SELECT `id`
                     FROM (
@@ -32,8 +29,21 @@ final class Migration_20261215130000_unique_username extends StandardMigration
                     ) ranked
                    WHERE ranked.`rn` > 1
               ) duplicates ON duplicates.`id` = u.`id`
-                SET u.`username` = CONCAT(LEFT(u.`username`, 90), '-', u.`id`)"
+                SET u.`username` = CONCAT(LEFT(u.`username`, 150), '-', u.`id`)";
+
+    public function up(\PDO $db): void
+    {
+        $this->addSql(
+            "UPDATE `users`
+                SET `username` = CONCAT('user-', `id`)
+              WHERE `username` IS NULL OR TRIM(`username`) = ''"
         );
+
+        // Несколько проходов, пока суффиксы не перестанут конфликтовать
+        // с уже занятыми логинами.
+        for ($pass = 0; $pass < 10; $pass++) {
+            $this->addSql(self::DEDUPE_SQL);
+        }
 
         $this->addSql('ALTER TABLE `users` ADD UNIQUE KEY `username` (`username`)');
     }

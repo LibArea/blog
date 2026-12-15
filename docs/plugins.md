@@ -563,7 +563,12 @@ return $this->container->viewFinder()->render('@plugin-portfolio/album', [
 - тема не может переопределить шаблон плагина: namespace `@plugin-{slug}`
   указывает прямо в папку шаблонов плагина;
 - для публичной страницы объявите маршрут в `routes.php` без `"admin": true` —
-  адрес будет вида `/plugin/portfolio/album/{id}`.
+  адрес будет вида `/plugin/portfolio/album/{id}`;
+- CSP: инлайн-`<style>` в разметке плагина обязателен с nonce — в Twig
+  `<style nonce="{{ csp_nonce() }}">`, в PHP `htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8')`.
+  Без nonce стиль заблокирует `style-src` (на кэшированных страницах движок сам
+  подставляет nonce текущего запроса). Инлайн-скрипты запрещены — код кладите
+  в `assets/` и подключайте внешним файлом. Подробнее — `docs/security.md`.
 
 ## Медиа-пикер
 

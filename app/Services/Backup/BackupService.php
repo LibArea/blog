@@ -108,7 +108,7 @@ final class BackupService
         @unlink($dump);
         @unlink($tarPath);
 
-        $removed = $this->prune($dir, max(1, $keep));
+        $removed = $this->prune($dir, max(1, $keep), $gzPath);
 
         return [
             'ok' => true,
@@ -313,13 +313,41 @@ final class BackupService
         return $files;
     }
 
-    private function prune(string $dir, int $keep): int
+    /**
+     * Удалить старые копии сверх лимита. Текущий архив не удаляется никогда:
+     * он уже засчитан в $keep; остальные сортируются по времени и номеру копии
+     * в пределах секунды (-2 старше/новее без опоры на лексикографию имени).
+     */
+    private function prune(string $dir, int $keep, string $currentPath): int
     {
-        $backups = glob($dir . '/backup-*.tar.gz') ?: [];
-        rsort($backups);
+        $currentReal = realpath($currentPath) ?: $currentPath;
+        $backups = [];
+        foreach (glob($dir . '/backup-*.tar.gz') ?: [] as $file) {
+            if ((realpath($file) ?: $file) !== $currentReal) {
+                $backups[] = $file;
+            }
+        }
+
+        $suffix = static function (string $file): int {
+            return preg_match('/-(\d+)\.tar\.gz$/', basename($file), $m) === 1 ? (int) $m[1] : 0;
+        };
+
+        usort($backups, static function (string $a, string $b) use ($suffix): int {
+            $byTime = (int) @filemtime($b) <=> (int) @filemtime($a);
+            if ($byTime !== 0) {
+                return $byTime;
+            }
+            $bySuffix = $suffix($b) <=> $suffix($a);
+            if ($bySuffix !== 0) {
+                return $bySuffix;
+            }
+
+            return strcmp(basename($b), basename($a));
+        });
 
         $removed = 0;
-        foreach (array_slice($backups, $keep) as $file) {
+        // Текущий архив уже занимает одно место из $keep.
+        foreach (array_slice($backups, max(0, $keep - 1)) as $file) {
             if (@unlink($file)) {
                 $removed++;
             }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Db;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostRevision;
@@ -144,9 +145,38 @@ final class RevisionController extends Controller
 
         $this->authorizePost($post);
 
-        // Текущее состояние тоже сохраняем, чтобы восстановление было обратимым.
-        PostRevision::snapshot($id, $post, (new AuthService())->id(), 'restore');
-        Post::applyRevision($id, $revision);
+        $versionField = trim((string) $this->request()->post('version')->asString());
+        $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+        $userId = (int) (new AuthService())->id();
+
+        // Снимок текущего состояния и откат — в одной транзакции с проверкой версии:
+        // устаревшая вкладка не должна отменять уже сделанное изменение.
+        $restored = Db::transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
+            $current = PostAdminQuery::findForEdit($id);
+            if ($current === null) {
+                return false;
+            }
+            if ($expectedVersion !== null && (int) ($current['version'] ?? 1) !== $expectedVersion) {
+                return false;
+            }
+            if ($expectedVersion !== null) {
+                $locked = Db::run('SELECT `version` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetchColumn();
+                if ((int) $locked !== $expectedVersion) {
+                    return false;
+                }
+            }
+
+            PostRevision::snapshot($id, $current, $userId, 'restore');
+
+            return Post::applyRevision($id, $revision, $expectedVersion);
+        });
+
+        if (!$restored) {
+            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            Redirect::to('/admin/posts/' . $id . '/edit');
+
+            return;
+        }
 
         Audit::log('post.restore_revision', 'post', $id, ['revision' => $revisionId]);
 

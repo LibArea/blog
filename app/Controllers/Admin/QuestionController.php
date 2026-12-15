@@ -8,6 +8,7 @@ use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\PostAdminQuery;
 use App\Models\Post;
+use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\PostAuthor;
 use App\Models\UserQuery;
@@ -79,6 +80,10 @@ final class QuestionController extends Controller
                 'author_name' => (string) PostMeta::get($id, 'question_name', ''),
                 'fields' => $fields,
                 'has_answer' => (string) ($fields['question_answer'] ?? '') !== '',
+                // Текст вопроса виден модератору сразу: публичная страница для
+                // pending/закрытого режима недоступна.
+                'question_html' => PostContent::contentHtml($row),
+                'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
             ];
         }
 
@@ -125,7 +130,8 @@ final class QuestionController extends Controller
         $this->guardCsrf();
 
         Db::run(
-            "UPDATE `posts` SET `status` = 'draft', `updated_at` = NOW() WHERE `id` = ? AND `type` = 'question'",
+            "UPDATE `posts` SET `status` = 'draft', `updated_at` = NOW(), `version` = `version` + 1
+             WHERE `id` = ? AND `type` = 'question'",
             [$id]
         );
         Audit::log('question.reject', 'post', $id);
@@ -207,9 +213,27 @@ final class QuestionController extends Controller
         $this->guard($id, true);
         $this->guardCsrf();
 
-        PostMeta::delete($id);
-        Db::run("DELETE FROM `post_revisions` WHERE `post_id` = ?", [$id]);
-        Db::run("DELETE FROM `posts` WHERE `id` = ? AND `type` = 'question' AND `deleted_at` IS NOT NULL", [$id]);
+        // Блокируем строку и проверяем состояние корзины заново в транзакции:
+        // устаревшая форма не должна удалить метаданные уже восстановленного вопроса.
+        $deleted = Db::transaction(function () use ($id): bool {
+            $row = Db::run('SELECT `type`, `deleted_at` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetch();
+            if (!is_array($row) || (string) ($row['type'] ?? '') !== 'question' || ($row['deleted_at'] ?? null) === null) {
+                return false;
+            }
+
+            PostMeta::delete($id);
+            Db::run("DELETE FROM `post_revisions` WHERE `post_id` = ?", [$id]);
+            Db::run("DELETE FROM `posts` WHERE `id` = ? AND `type` = 'question' AND `deleted_at` IS NOT NULL", [$id]);
+
+            return true;
+        });
+
+        if (!$deleted) {
+            Session::setFlash('admin_error', $this->t('admin.question_purge_failed'));
+            Redirect::to('/admin/questions?deleted=1');
+
+            return;
+        }
 
         Audit::log('question.purge', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_purged'));

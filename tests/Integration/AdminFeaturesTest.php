@@ -1896,6 +1896,242 @@ final class Plugin extends AbstractPlugin
             ->execute([json_encode($originalRoles, JSON_UNESCAPED_UNICODE)]);
     }
 
+    /** Загруженный файл помнит владельца; чужой файл редактор изменить или удалить не может. */
+    public function testMediaUploadRecordsOwnerAndProtectsForeignFiles(): void
+    {
+        $pdo = self::$app->pdo();
+        $png = $this->makePng();
+
+        $csrf = $this->client->csrf($this->client->get('/admin/media')['body']);
+        $upload = $this->client->postMultipart('/admin/media/upload', ['csrf' => $csrf], [
+            'file' => ['name' => 'admin-owner.png', 'content' => $png, 'type' => 'image/png'],
+        ]);
+        $json = json_decode((string) $upload['body'], true);
+        $this->assertIsArray($json, $upload['body']);
+        $this->assertSame(1, $json['success'] ?? 0, $upload['body']);
+        $adminMediaId = (int) ($json['file']['id'] ?? 0);
+        $this->assertGreaterThan(0, $adminMediaId);
+
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = '" . self::$app->email . "'")->fetchColumn();
+        $this->assertSame($adminId, (int) $pdo->query('SELECT user_id FROM media WHERE id = ' . $adminMediaId)->fetchColumn());
+
+        $pdo->exec("DELETE FROM users WHERE email = 'editor-media@example.com'");
+        $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES ('editormedia', ?, ?, 'editor', 1, NOW(), NOW(), NOW())"
+        )->execute(['editor-media@example.com', password_hash('EditorPass-2026!', PASSWORD_DEFAULT)]);
+        $editorId = (int) $pdo->lastInsertId();
+
+        $editor = self::$app->client();
+        $this->assertTrue($editor->loginAs('editor-media@example.com', 'EditorPass-2026!'));
+        $mediaPage = $editor->get('/admin/media');
+        $this->assertSame(200, $mediaPage['status']);
+        $editorCsrf = $editor->csrf($mediaPage['body']);
+
+        // Чужой файл: удаление и правка alt отклоняются.
+        $editor->request('/admin/media/delete', ['csrf' => $editorCsrf, 'id' => (string) $adminMediaId], false);
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM media WHERE id = ' . $adminMediaId)->fetchColumn());
+
+        $editor->request('/admin/media/alt', [
+            'csrf' => $editorCsrf, 'id' => (string) $adminMediaId, 'alt' => 'Чужой alt',
+        ], false);
+        $alt = $pdo->query('SELECT alt FROM media WHERE id = ' . $adminMediaId)->fetchColumn();
+        $this->assertNotSame('Чужой alt', $alt);
+
+        // Свой файл: владелец записывается и удаление проходит.
+        $own = $editor->postMultipart('/admin/media/upload', ['csrf' => $editorCsrf], [
+            'file' => ['name' => 'editor-own.png', 'content' => $png, 'type' => 'image/png'],
+        ]);
+        $ownJson = json_decode((string) $own['body'], true);
+        $this->assertIsArray($ownJson, $own['body']);
+        $this->assertSame(1, $ownJson['success'] ?? 0, $own['body']);
+        $editorMediaId = (int) ($ownJson['file']['id'] ?? 0);
+        $this->assertSame($editorId, (int) $pdo->query('SELECT user_id FROM media WHERE id = ' . $editorMediaId)->fetchColumn());
+
+        $editor->request('/admin/media/delete', ['csrf' => $editorCsrf, 'id' => (string) $editorMediaId], false);
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM media WHERE id = ' . $editorMediaId)->fetchColumn());
+
+        $pdo->exec("DELETE FROM users WHERE email = 'editor-media@example.com'");
+    }
+
+    /** Смена slug: старый адрес отвечает 301 на новый, а новый контент его не занимает. */
+    public function testRenamedPostRedirectsOldSlugPermanently(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $oldSlug = 'slug-old-' . $suffix;
+        $newSlug = 'slug-new-' . $suffix;
+        $pdo->exec("DELETE FROM posts WHERE slug IN ('$oldSlug', '$newSlug')");
+
+        $csrf = $this->client->csrf($this->client->get('/admin/posts/create')['body']);
+        $created = $this->client->request('/admin/posts', [
+            'csrf' => $csrf,
+            'title' => 'Старый адрес',
+            'slug' => $oldSlug,
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
+        ], false);
+        $this->assertSame(302, $created['status']);
+        $postId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $created['location']);
+
+        $edit = $this->client->get('/admin/posts/' . $postId . '/edit');
+        $this->assertSame(200, $edit['status']);
+        $renamed = $this->client->post('/admin/posts/' . $postId, [
+            'csrf' => $this->client->csrf($edit['body']),
+            'version' => '1',
+            'title' => 'Новый адрес',
+            'slug' => $newSlug,
+            'status' => 'published',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
+        ]);
+        $this->assertSame(200, $renamed['status']);
+
+        $row = $pdo->query('SELECT slug, version FROM posts WHERE id = ' . $postId)->fetch();
+        $this->assertSame($newSlug, $row['slug']);
+        $this->assertSame(2, (int) $row['version']);
+
+        $stored = $pdo->query('SELECT post_id FROM post_slugs WHERE slug = ' . $pdo->quote($oldSlug))->fetchColumn();
+        $this->assertSame($postId, (int) $stored);
+
+        $old = $this->client->request('/' . $oldSlug, null, false);
+        $this->assertSame(301, $old['status']);
+        $this->assertSame('/' . $newSlug, $old['location']);
+        $this->assertSame(200, $this->client->get('/' . $newSlug)['status']);
+
+        // Новый пост не занимает прежний адрес — получает суффикс.
+        $create = $this->client->request('/admin/posts', [
+            'csrf' => $this->client->csrf($this->client->get('/admin/posts/create')['body']),
+            'title' => 'Ещё один пост',
+            'slug' => $oldSlug,
+            'status' => 'draft',
+            'excerpt' => '',
+            'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
+        ], false);
+        $this->assertSame(302, $create['status']);
+        $secondId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $create['location']);
+        $secondSlug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $secondId)->fetchColumn();
+        $this->assertNotSame($oldSlug, $secondSlug);
+
+        $pdo->exec('DELETE FROM posts WHERE id IN (' . $postId . ', ' . $secondId . ')');
+    }
+
+    /** Комментарий к статье уведомляет и соавторов, а не только владельца. */
+    public function testCoAuthorReceivesCommentNotification(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM users WHERE email = 'coauthor-notify@example.com'");
+        $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES ('coauthornotify', ?, ?, 'user', 1, NOW(), NOW(), NOW())"
+        )->execute(['coauthor-notify@example.com', password_hash('CoAuthorPass-2026!', PASSWORD_DEFAULT)]);
+        $coauthorId = (int) $pdo->lastInsertId();
+
+        $postId = $this->createPost(['title' => 'Пост с соавтором', 'slug' => 'coauthor-notify-' . bin2hex(random_bytes(2))]);
+        $pdo->prepare("INSERT INTO post_authors (post_id, user_id, role) VALUES (?, ?, 'coauthor')")
+            ->execute([$postId, $coauthorId]);
+        $pdo->prepare(
+            "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+             VALUES (?, NULL, 'Гость', 'Комментарий соавтору', 'pending', NOW(), NOW())"
+        )->execute([$postId]);
+        $commentId = (int) $pdo->lastInsertId();
+
+        $before = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = $coauthorId AND type = 'post.comment'")->fetchColumn();
+
+        $csrf = $this->client->csrf($this->client->get('/admin/comments')['body']);
+        $this->client->request('/admin/comments/status', [
+            'csrf' => $csrf, 'id' => (string) $commentId, 'status' => 'approved',
+        ], false);
+
+        $after = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = $coauthorId AND type = 'post.comment'")->fetchColumn();
+        $this->assertSame($before + 1, $after);
+
+        $pdo->exec("DELETE FROM users WHERE email = 'coauthor-notify@example.com'");
+    }
+
+    /** Просмотры записи: счётчик растёт раз в сутки на посетителя, в том числе из кэша. */
+    public function testPostViewsCountedOncePerVisitorPerDay(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'views-test-' . bin2hex(random_bytes(3));
+        $postId = $this->createPost([
+            'title' => 'Пост со счётчиком просмотров',
+            'slug' => $slug,
+            'published_at' => date('Y-m-d H:i:s', time() - 60),
+        ]);
+
+        $this->assertSame(0, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+
+        $guest = self::$app->client();
+        $page = $guest->get('/' . $slug);
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('Просмотров: 1', $page['body']);
+
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $daily = $pdo->query(
+            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+        )->fetchColumn();
+        $this->assertSame(1, (int) $daily);
+
+        // Тот же посетитель: страница из кэша, просмотр за сутки уже учтён.
+        $guest->get('/' . $slug);
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+
+        // Новый посетитель: страница из кэша, но просмотр засчитывается.
+        $other = self::$app->client();
+        $otherPage = $other->get('/' . $slug);
+        $this->assertSame(200, $otherPage['status']);
+        $this->assertSame(2, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $daily = $pdo->query(
+            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+        )->fetchColumn();
+        $this->assertSame(2, (int) $daily);
+
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+    }
+
+    /** В очереди вопросов виден текст вопроса и админ-предпросмотр (в т.ч. pending). */
+    public function testPendingQuestionBodyVisibleInAdminQueue(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'question-body-' . bin2hex(random_bytes(3));
+        $body = 'Подробный текст вопроса, который должен быть виден модератору до одобрения.';
+        $postId = $this->createPost([
+            'type' => 'question',
+            'status' => 'pending',
+            'title' => 'Коротко',
+            'slug' => $slug,
+            'content_json' => json_encode(['time' => 0, 'blocks' => [['type' => 'paragraph', 'data' => ['text' => $body]]]], JSON_UNESCAPED_UNICODE),
+            'author_id' => 1,
+            'published_at' => null,
+        ]);
+
+        $page = $this->client->get('/admin/questions?status=pending');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString($body, $page['body']);
+        $this->assertMatchesRegularExpression('#href="/preview/' . $postId . '/[a-f0-9]+"#', $page['body']);
+
+        preg_match('#href="(/preview/' . $postId . '/[a-f0-9]+)"#', $page['body'], $m);
+        $preview = $this->client->get((string) ($m[1] ?? ''));
+        $this->assertSame(200, $preview['status']);
+        $this->assertStringContainsString($body, $preview['body']);
+
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+    }
+
+    private function makePng(): string
+    {
+        $image = imagecreatetruecolor(40, 40);
+        $this->assertNotFalse($image);
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        imagedestroy($image);
+
+        return $png;
+    }
+
     private function clearCache(): void
     {
         $dir = self::$app->dir . '/storage/cache';

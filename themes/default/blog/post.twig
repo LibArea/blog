@@ -23,6 +23,7 @@
         {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
         {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
         <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
+        {% if post.views is defined and post.views > 0 %}<span> · {{ __('post.views', {count: post.views}) }}</span>{% endif %}
     </div>
 
     {% if post.cover_path and setting('design.show_cover', '1') == '1' %}

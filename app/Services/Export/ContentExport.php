@@ -59,6 +59,10 @@ final class ContentExport
         );
         $media = $this->rows('SELECT * FROM `media` ORDER BY `id` ASC');
         $menu = $this->rows('SELECT * FROM `menu_items` ORDER BY `id` ASC');
+        $postMeta = $this->rows('SELECT `post_id`, `meta_key`, `meta_value` FROM `post_meta` ORDER BY `id` ASC');
+        $postAuthors = $this->rows(
+            'SELECT `post_id`, `user_id`, `role` FROM `post_authors` ORDER BY `post_id`, `user_id`'
+        );
 
         [$settings, $omitted] = $this->settings();
 
@@ -83,7 +87,7 @@ final class ContentExport
         $json = [
             'meta' => [
                 'format' => 'libarea-blog-export',
-                'format_version' => 1,
+                'format_version' => 2,
                 'engine' => Version::current(),
                 'schema' => Version::schema(),
                 'exported_at' => date('c'),
@@ -105,6 +109,8 @@ final class ContentExport
             'users' => $users,
             'media' => $media,
             'menu' => $menu,
+            'post_meta' => $postMeta,
+            'post_authors' => $postAuthors,
             'settings' => $settings,
         ];
 

@@ -86,10 +86,12 @@ final class Plugin extends AbstractPlugin
         echo '</div></div>';
     }
 
-    /** Стили блока. Инлайн: CSP разрешает style-src 'unsafe-inline'. */
+    /** Стили блока. Инлайн-стилю нужен nonce текущей CSP-политики (style-src без 'unsafe-inline'). */
     public function styles(): void
     {
-        echo '<style>'
+        $nonce = htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8');
+
+        echo '<style nonce="' . $nonce . '">'
             . '.sb-share{padding:24px 0 6px;border-top:1px solid var(--m-border,#e5e0d8);margin-top:34px}'
             . '.sb-label{display:block;font-size:13px;color:var(--m-muted,#8a847a);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}'
             . '.sb-list{display:flex;flex-wrap:wrap;gap:8px}'

@@ -7,6 +7,7 @@ namespace App\Services\Notifications;
 use App\Models\Comment;
 use App\Models\Notification;
 use App\Models\PostAdminQuery;
+use App\Models\PostAuthor;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Security\Gate;
@@ -58,10 +59,21 @@ final class Notify
                 }
             }
 
-            // Новый комментарий к статье — её автору.
+            // Новый комментарий к статье — её автору и соавторам.
             $postAuthor = (int) ($post['author_id'] ?? 0);
-            if ($postAuthor > 0 && $postAuthor !== $actorId && !isset($notified[$postAuthor]) && $this->activityAllowed($postAuthor)) {
-                Notification::add($postAuthor, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
+            if ($postAuthor > 0 && $postAuthor !== $actorId) {
+                $notified[$postAuthor] = true;
+                if ($this->activityAllowed($postAuthor)) {
+                    Notification::add($postAuthor, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
+                }
+            }
+
+            foreach (PostAuthor::forPost($postId) as $coauthor) {
+                $recipient = (int) $coauthor['id'];
+                if ($recipient > 0 && $recipient !== $actorId && !isset($notified[$recipient]) && $this->activityAllowed($recipient)) {
+                    Notification::add($recipient, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
+                    $notified[$recipient] = true;
+                }
             }
         });
     }

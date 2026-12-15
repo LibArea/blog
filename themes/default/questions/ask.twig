@@ -21,6 +21,7 @@
 {% if not sent %}
 <form method="post" action="/questions/ask" class="m-form">
     <input type="hidden" name="csrf" value="" data-csrf="cookie">
+    <input type="hidden" name="question_started" value="{{ 'now'|date('U') }}">
 
     {% if not user %}
         <label class="form-label" for="q-name">{{ __('questions.name') }}</label>

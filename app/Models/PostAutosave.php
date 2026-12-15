@@ -67,8 +67,20 @@ final class PostAutosave extends Model
         return $row;
     }
 
-    public static function clear(int $postId): void
+    /**
+     * Удалить черновик записи: только редактора ($userId) или все, если не указан.
+     */
+    public static function clear(int $postId, ?int $userId = null): void
     {
+        if ($userId !== null) {
+            Db::run(
+                'DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ?',
+                [$postId, $userId]
+            );
+
+            return;
+        }
+
         Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
     }
 }

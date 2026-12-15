@@ -16,12 +16,12 @@
     <div class="card mb-3">
         <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
             <span>{{ __('admin.scheduled_upcoming') }}</span>
-            <a href="/admin?status=scheduled" class="small link-secondary text-decoration-none">{{ __('admin.scheduled_all') }}</a>
+            <a href="/admin/posts?status=scheduled" class="small link-secondary text-decoration-none">{{ __('admin.scheduled_all') }}</a>
         </div>
         <ul class="list-unstyled small mb-0 px-3 py-2">
             {% for item in scheduledUpcoming %}
                 <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
-                    <a href="/admin/posts/{{ item.id }}/edit" class="text-decoration-none">{{ item.title|e('html') }}</a>
+                    <a href="{{ item.admin_url|default('/admin/posts/' ~ item.id ~ '/edit')|e('html') }}" class="text-decoration-none">{{ item.title|e('html') }}</a>
                     <span class="text-secondary text-nowrap">{{ item.published_at|date_locale('short_time') }}</span>
                 </li>
             {% endfor %}
@@ -31,24 +31,24 @@
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
     <ul class="nav nav-pills flex-wrap gap-1">
         <li class="nav-item"><a class="nav-link {{ status == 'all' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin{% if query %}?q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
+                                href="/admin/posts{% if query %}?q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'published' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin?status=published{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
+                                href="/admin/posts?status=published{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'scheduled' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin?status=scheduled{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_scheduled', {count: counts.scheduled|default(0)}) }}</a></li>
+                                href="/admin/posts?status=scheduled{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_scheduled', {count: counts.scheduled|default(0)}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'draft' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin?status=draft{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
+                                href="/admin/posts?status=draft{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'deleted' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin?status=deleted">{{ __('admin.posts_deleted', {count: counts.deleted|default(0)}) }}</a></li>
+                                href="/admin/posts?status=deleted">{{ __('admin.posts_deleted', {count: counts.deleted|default(0)}) }}</a></li>
     </ul>
 
     {% if status != 'deleted' %}
-    <form method="get" action="/admin" class="d-flex gap-2">
+    <form method="get" action="/admin/posts" class="d-flex gap-2">
         {% if status != 'all' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
         <input type="search" name="q" value="{{ query|e('html') }}" class="form-control form-control-sm"
                placeholder="{{ __('admin.posts_search_placeholder') }}" aria-label="{{ __('admin.posts_search_aria') }}">
         <button class="btn btn-outline-secondary btn-sm" type="submit">{{ __('admin.search') }}</button>
-        {% if query %}<a href="/admin{% if status != 'all' %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
+        {% if query %}<a href="/admin/posts{% if status != 'all' %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
     </form>
     {% endif %}
 </div>
@@ -94,11 +94,11 @@
             <nav class="mt-3">
                 <ul class="pagination justify-content-center mb-0">
                     <li class="page-item {{ page <= 1 ? 'disabled' : '' }}">
-                        <a class="page-link" href="/admin?status=deleted&page={{ page - 1 }}">{{ __('pager.prev') }}</a>
+                        <a class="page-link" href="/admin/posts?status=deleted&page={{ page - 1 }}">{{ __('pager.prev') }}</a>
                     </li>
                     <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: page, last_page: last_page}) }}</span></li>
                     <li class="page-item {{ not hasMore ? 'disabled' : '' }}">
-                        <a class="page-link" href="/admin?status=deleted&page={{ page + 1 }}">{{ __('pager.next') }}</a>
+                        <a class="page-link" href="/admin/posts?status=deleted&page={{ page + 1 }}">{{ __('pager.next') }}</a>
                     </li>
                 </ul>
             </nav>
@@ -109,7 +109,7 @@
 {% elseif posts %}
     <form method="post" action="/admin/posts/bulk" id="posts-bulk">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-        <input type="hidden" name="back" value="/admin{% if status != 'all' or query %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and query %}&{% endif %}{% if query %}q={{ query|url_encode }}{% endif %}{% endif %}">
+        <input type="hidden" name="back" value="/admin/posts{% if status != 'all' or query %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and query %}&{% endif %}{% if query %}q={{ query|url_encode }}{% endif %}{% endif %}">
 
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
             <label class="form-check-label small text-secondary" for="posts-select-all">
@@ -199,11 +199,11 @@
         <nav class="mt-3">
             <ul class="pagination justify-content-center mb-0">
                 <li class="page-item {{ page <= 1 ? 'disabled' : '' }}">
-                    <a class="page-link" href="/admin?page={{ page - 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a>
+                    <a class="page-link" href="/admin/posts?page={{ page - 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a>
                 </li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: page, last_page: last_page}) }}</span></li>
                 <li class="page-item {{ not hasMore ? 'disabled' : '' }}">
-                    <a class="page-link" href="/admin?page={{ page + 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a>
+                    <a class="page-link" href="/admin/posts?page={{ page + 1 }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a>
                 </li>
             </ul>
         </nav>
@@ -211,7 +211,7 @@
 {% else %}
     <div class="alert alert-info">
         {% if query or status != 'all' %}
-            {{ __('admin.no_results') }} <a href="/admin" class="alert-link">{{ __('admin.reset_filters') }}</a>.
+            {{ __('admin.no_results') }} <a href="/admin/posts" class="alert-link">{{ __('admin.reset_filters') }}</a>.
         {% else %}
             {{ __('admin.no_posts') }} <a href="/admin/posts/create" class="alert-link">{{ __('admin.create_first_post') }}</a>.
         {% endif %}

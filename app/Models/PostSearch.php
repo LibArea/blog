@@ -26,9 +26,9 @@ final class PostSearch
                     COUNT(*) OVER () AS `total` "
             . PostSelect::JOINS_AUTHOR_COVER;
 
-        // Поиск идёт только по типам, у которых он включён в реестре.
+        // Поиск идёт только по публичным типам, у которых он включён в реестре.
         $types = [];
-        foreach (PostTypes::all() as $type => $config) {
+        foreach (PostTypes::publicTypes() as $type => $config) {
             if (PostTypes::inSearch($type)) {
                 $types[] = $type;
             }

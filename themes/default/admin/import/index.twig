@@ -31,6 +31,10 @@
                        id="export_file" name="export_file" accept=".zip,.json" required>
                 <button type="submit" class="btn btn-primary text-nowrap">{{ __('admin.import_export_button') }}</button>
             </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="preserve_roles" name="preserve_roles" value="1">
+                <label class="form-check-label small" for="preserve_roles">{{ __('admin.import_export_preserve_roles') }}</label>
+            </div>
         </form>
     </div>
 </div>

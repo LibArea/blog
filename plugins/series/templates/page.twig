@@ -1,7 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         .series-page { margin: 28px 0; padding: 0; list-style: none; }
         .series-page__item { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--m-border, #e3e6ea); }
         .series-page__num { min-width: 28px; color: var(--m-muted, #6b7280); font-variant-numeric: tabular-nums; }

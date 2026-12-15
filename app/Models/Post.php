@@ -41,7 +41,7 @@ final class Post extends Model
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $params = array_merge([$status], $ids);
 
-        $sql = "UPDATE `posts` SET `status` = ?, `updated_at` = NOW()";
+        $sql = "UPDATE `posts` SET `status` = ?, `updated_at` = NOW(), `version` = `version` + 1";
         if ($status === 'published') {
             $sql .= ", `published_at` = IFNULL(`published_at`, NOW())";
         }
@@ -57,27 +57,35 @@ final class Post extends Model
      *
      * @param array<string, mixed> $revision
      */
-    public static function applyRevision(int $postId, array $revision): void
+    public static function applyRevision(int $postId, array $revision, ?int $expectedVersion = null): bool
     {
         $title = $revision['title'] ?? '';
         $contentJson = $revision['content_json'] ?? null;
 
-        Db::run(
-            "UPDATE `posts`
+        $sql = "UPDATE `posts`
              SET `title` = ?, `excerpt` = ?, `content_json` = ?,
-                 `search_text` = ?, `reading_minutes` = ?, `seo_title` = ?, `seo_description` = ?, `updated_at` = NOW()
-             WHERE `id` = ?",
-            [
-                $title,
-                $revision['excerpt'] ?? null,
-                $contentJson,
-                PostContent::searchableText((string) $title, $contentJson),
-                PostContent::readingForContent($contentJson),
-                $revision['seo_title'] ?? null,
-                $revision['seo_description'] ?? null,
-                $postId,
-            ]
-        );
+                 `search_text` = ?, `reading_minutes` = ?, `seo_title` = ?, `seo_description` = ?,
+                 `updated_at` = NOW(), `version` = `version` + 1
+             WHERE `id` = ?";
+        $params = [
+            $title,
+            $revision['excerpt'] ?? null,
+            $contentJson,
+            PostContent::searchableText((string) $title, $contentJson),
+            PostContent::readingForContent($contentJson),
+            $revision['seo_title'] ?? null,
+            $revision['seo_description'] ?? null,
+            $postId,
+        ];
+
+        if ($expectedVersion !== null) {
+            $sql .= ' AND `version` = ?';
+            $params[] = $expectedVersion;
+        }
+
+        $statement = Db::run($sql, $params);
+
+        return $expectedVersion === null || $statement->rowCount() > 0;
     }
 
     /**
@@ -109,7 +117,12 @@ final class Post extends Model
                 [$slug]
             )->fetch();
 
-        return is_array($row) && $row !== [];
+        if (is_array($row) && $row !== []) {
+            return true;
+        }
+
+        // Старый адрес другой записи тоже не занимаем: по нему стоит 301.
+        return PostSlug::exists($slug);
     }
 
     /**
@@ -234,7 +247,7 @@ final class Post extends Model
     public static function softDelete(int $id): void
     {
         Db::run(
-            "UPDATE `posts` SET `deleted_at` = NOW(), `updated_at` = NOW() WHERE `id` = ?",
+            "UPDATE `posts` SET `deleted_at` = NOW(), `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
             [$id]
         );
     }
@@ -243,7 +256,8 @@ final class Post extends Model
     public static function restore(int $id): void
     {
         Db::run(
-            "UPDATE `posts` SET `deleted_at` = NULL, `updated_at` = NOW() WHERE `id` = ? AND `deleted_at` IS NOT NULL",
+            "UPDATE `posts` SET `deleted_at` = NULL, `updated_at` = NOW(), `version` = `version` + 1
+             WHERE `id` = ? AND `deleted_at` IS NOT NULL",
             [$id]
         );
     }

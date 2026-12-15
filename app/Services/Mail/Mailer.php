@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mail;
 
 use App\Models\Settings;
+use App\Services\Http\Url;
 
 /**
  * Отправка писем: SMTP, встроенная mail() или запись в лог (для отладки).
@@ -31,7 +32,7 @@ final class Mailer
     {
         $from = Settings::value('mail.from');
 
-        return $from !== '' ? $from : 'no-reply@' . (parse_url((string) (getenv('APP_URL') ?: ''), PHP_URL_HOST) ?: 'localhost');
+        return $from !== '' ? $from : 'no-reply@' . (Url::appHost() ?: 'localhost');
     }
 
     /**
@@ -108,7 +109,7 @@ final class Mailer
                 return false;
             }
 
-            $hostname = (string) (parse_url((string) (getenv('APP_URL') ?: ''), PHP_URL_HOST) ?: 'localhost');
+            $hostname = Url::appHost() ?: 'localhost';
             self::command($socket, 'EHLO ' . $hostname);
             if (!self::expect($socket, [250])) {
                 return false;

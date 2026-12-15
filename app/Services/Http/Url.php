@@ -12,6 +12,36 @@ namespace App\Services\Http;
  */
 final class Url
 {
+    /** Настроенный адрес приложения из APP_URL (как записан) или пустая строка. */
+    public static function appUrl(): string
+    {
+        return trim((string) (getenv('APP_URL') ?: ''));
+    }
+
+    /** База приложения из APP_URL (без завершающего слэша) — без Host запроса. */
+    public static function appBase(): string
+    {
+        $fromEnv = self::appUrl();
+
+        return $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
+    }
+
+    /** Хост из APP_URL в нижнем регистре (без схемы и пути) или пустая строка. */
+    public static function appHost(): string
+    {
+        $host = parse_url(self::appUrl(), PHP_URL_HOST);
+
+        return is_string($host) ? strtolower($host) : '';
+    }
+
+    /** Схема из APP_URL (`http`/`https`) или пустая строка. */
+    public static function appScheme(): string
+    {
+        $scheme = parse_url(self::appUrl(), PHP_URL_SCHEME);
+
+        return is_string($scheme) ? strtolower($scheme) : '';
+    }
+
     public static function base(): string
     {
         $host = self::requestHost();
@@ -25,9 +55,7 @@ final class Url
             return ($https ? 'https' : 'http') . '://' . $host;
         }
 
-        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
-
-        return $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
+        return self::appBase();
     }
 
     /**
@@ -46,7 +74,7 @@ final class Url
             return false;
         }
 
-        $appHost = self::hostName((string) (parse_url(trim((string) (getenv('APP_URL') ?: '')), PHP_URL_HOST) ?: ''));
+        $appHost = self::hostName(self::appHost());
 
         if ($appHost !== '' && $name === $appHost) {
             return true;
@@ -146,11 +174,7 @@ final class Url
         }
 
         // Базой всегда служит APP_URL; Host из запроса не участвует.
-        $fromEnv = trim((string) (getenv('APP_URL') ?: ''));
-
-        $base = $fromEnv !== '' ? rtrim($fromEnv, '/') : 'http://localhost';
-
-        return $base . '/' . ltrim($path, '/');
+        return self::appBase() . '/' . ltrim($path, '/');
     }
 
     /** Текущий адрес без query-строки — для canonical. */

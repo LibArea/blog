@@ -264,30 +264,21 @@ final class PluginTypes
     }
 
     /**
-     * Включённые плагины: slug => true. null — включены все.
+     * Включённые плагины: slug => true. Пустой список — ни один плагин не активен.
      *
-     * @return array<string, true>|null
+     * @return array<string, true>
      */
-    private static function enabledMap(): ?array
+    private static function enabledMap(): array
     {
         try {
-            $raw = Settings::get(PluginManager::SETTING_KEY, null);
+            $slugs = PluginManager::enabledSlugs();
         } catch (\Throwable) {
-            return null;
-        }
-
-        if ($raw === null || $raw === '') {
-            return null;
-        }
-
-        $list = json_decode((string) $raw, true);
-        if (!is_array($list)) {
             return [];
         }
 
         $map = [];
-        foreach ($list as $item) {
-            if (is_string($item) && $item !== '') {
+        foreach ($slugs as $item) {
+            if ($item !== '') {
                 $map[$item] = true;
             }
         }

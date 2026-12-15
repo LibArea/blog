@@ -6,6 +6,12 @@ namespace App\Services\Export;
 
 use App\Models\Db;
 use App\Models\PostContent;
+use App\Models\PostMeta;
+use App\Models\UserQuery;
+use App\Models\User;
+use App\Services\Content\PostTypes;
+use App\Services\Security\Gate;
+use App\Services\Security\RoleRegistry;
 use PharData;
 use RuntimeException;
 use Throwable;
@@ -38,7 +44,7 @@ final class ContentImport
      *   ok:true,posts:int,pages:int,comments:int,users:int,terms:int,media:int,menu:int,skipped:int,warnings:list<string>
      * }
      */
-    public function import(string $path, int $fallbackAuthor = 0, ?string $format = null): array
+    public function import(string $path, int $fallbackAuthor = 0, ?string $format = null, bool $preserveRoles = false): array
     {
         $data = $this->payload($path, $format);
         if (!isset($data['json'])) {
@@ -55,6 +61,8 @@ final class ContentImport
         $media = is_array($json['media'] ?? null) ? $json['media'] : [];
         $menu = is_array($json['menu'] ?? null) ? $json['menu'] : [];
         $links = is_array($json['post_terms'] ?? null) ? $json['post_terms'] : [];
+        $postMeta = is_array($json['post_meta'] ?? null) ? $json['post_meta'] : [];
+        $postAuthors = is_array($json['post_authors'] ?? null) ? $json['post_authors'] : [];
 
         if ($posts === []) {
             return ['ok' => false, 'error' => 'export.import_empty'];
@@ -87,8 +95,15 @@ final class ContentImport
                 }
 
                 $username = $this->uniqueUsername((string) ($user['username'] ?? 'user' . $oldId));
-                $role = (string) ($user['role'] ?? 'user');
-                if (!in_array($role, ['user', 'moderator', 'editor', 'admin'], true)) {
+                // По умолчанию переносим авторство с минимальными правами; роли
+                // из архива применяются лишь по явному выбору и в пределах прав актора.
+                $sourceRole = (string) ($user['role'] ?? 'user');
+                if ($preserveRoles) {
+                    $role = $this->importedRole($sourceRole, $fallbackAuthor);
+                    if ($role !== $sourceRole) {
+                        $warnings[] = 'export.import_role_reduced';
+                    }
+                } else {
                     $role = 'user';
                 }
 
@@ -199,7 +214,15 @@ final class ContentImport
                     continue;
                 }
 
-                $type = ($post['type'] ?? 'post') === 'page' ? 'page' : 'post';
+                // Тип переносим как есть; неизвестный пропускаем, а не превращаем в статью.
+                $type = (string) ($post['type'] ?? 'post');
+                if (!PostTypes::exists($type)) {
+                    $skipped++;
+                    $warnings[] = 'export.import_unknown_type';
+
+                    continue;
+                }
+
                 $status = in_array(($post['status'] ?? 'draft'), ['draft', 'published', 'pending', 'trash'], true)
                     ? (string) $post['status']
                     : 'draft';
@@ -244,6 +267,43 @@ final class ContentImport
                 } else {
                     $postsCount++;
                 }
+            }
+
+            // 4б. Метаданные и соавторы записей (пересчёт post_id и user_id).
+            foreach ($postMeta as $meta) {
+                $newPostId = $postMap[(int) ($meta['post_id'] ?? 0)] ?? 0;
+                $key = trim((string) ($meta['meta_key'] ?? ''));
+                if ($newPostId <= 0 || !PostMeta::isValidKey($key)) {
+                    continue;
+                }
+
+                $raw = (string) ($meta['meta_value'] ?? '');
+                $decoded = json_decode($raw, true);
+                $value = ($decoded === null && trim($raw) !== 'null') ? $raw : $decoded;
+                if ($value === null) {
+                    continue;
+                }
+
+                try {
+                    PostMeta::set($newPostId, $key, $value);
+                } catch (Throwable) {
+                    // Некорректное значение метаданных не должно срывать импорт.
+                }
+            }
+
+            foreach ($postAuthors as $row) {
+                $newPostId = $postMap[(int) ($row['post_id'] ?? 0)] ?? 0;
+                $newUserId = $userMap[(int) ($row['user_id'] ?? 0)] ?? 0;
+                if ($newPostId <= 0 || $newUserId <= 0) {
+                    continue;
+                }
+
+                $role = trim((string) ($row['role'] ?? 'coauthor'));
+                $role = mb_substr($role !== '' ? $role : 'coauthor', 0, 20);
+                Db::run(
+                    'INSERT IGNORE INTO `post_authors` (`post_id`, `user_id`, `role`) VALUES (?, ?, ?)',
+                    [$newPostId, $newUserId, $role]
+                );
             }
 
             // 5. Связи записей с категориями и тегами.
@@ -421,11 +481,33 @@ final class ContentImport
             return ['error' => 'export.import_wrong_format'];
         }
 
-        if ((int) ($json['meta']['format_version'] ?? 0) > 1) {
+        if ((int) ($json['meta']['format_version'] ?? 0) > 2) {
             return ['error' => 'export.import_newer_format'];
         }
 
         return ['json' => $json];
+    }
+
+    /** Роль для нового пользователя при импорте: не выше прав актора, иначе user. */
+    private function importedRole(string $requested, int $actorId): string
+    {
+        if (!in_array($requested, RoleRegistry::BASE, true) && !isset(RoleRegistry::custom()[$requested])) {
+            return 'user';
+        }
+
+        $actor = $actorId > 0 ? UserQuery::findById($actorId) : null;
+        $actorRole = $actor !== null ? User::role($actor) : '';
+        if ($actorRole === '' || !RoleRegistry::canAssignRole($actorRole, null, $requested)) {
+            return 'user';
+        }
+
+        if ($actorRole !== 'admin'
+            && array_diff(Gate::roleCapabilities($requested), Gate::roleCapabilities($actorRole)) !== []
+        ) {
+            return 'user';
+        }
+
+        return $requested;
     }
 
     private function fromZip(string $path): string

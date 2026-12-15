@@ -16,7 +16,7 @@
 {% endif %}
 
 <form method="post" action="/contact" class="form">
-    <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+    <input type="hidden" name="csrf" value="" data-csrf="cookie">
     <input type="hidden" name="contact_started" value="{{ 'now'|date('U') }}">
 
     <label>{{ __('contact.name') }}

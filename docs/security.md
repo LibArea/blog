@@ -87,7 +87,10 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 **Сознательные послабления в ней — не недосмотр:**
 
-- `style-src` работает по nonce: переменные темы вынесены в `/theme.css`, инлайн-стили плагинов и редактора получают `nonce` текущего запроса.
+- `style-src` работает по nonce: переменные темы вынесены в `/theme.css`, инлайн-стили плагинов
+  (`footer-note`, `series`, `share-buttons`, редактор) получают `nonce` текущего запроса.
+  В кэшированных страницах nonce хранится меткой `{{CSP_NONCE}}` и подставляется заново при
+  отдаче (`PageCache::normalize()` / `render()`), иначе стиль из кэша не совпал бы с заголовком CSP.
 - `img-src … https:` — картинки в статьях можно встраивать с любого HTTPS-домена.
 - `script-src` расширяется **только** доменами капчи: `Captcha::cspSources()` возвращает
   списки для `script-src`/`frame-src`/`connect-src`, и они добавляются, лишь когда капча
@@ -109,7 +112,7 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 | SQL-инъекции | Prepared statements повсеместно | `app/Models/Db.php`, все `*Query` |
 | XSS | Twig `autoescape`; белый список + `htmlspecialchars` в EditorJS; экранирование комментариев | `app/Services/Themes/ViewFinder.php`, `app/Services/EditorJsRenderer.php` |
 | CSRF | Double-submit cookie + HMAC-подпись; без `Origin`/`Referer` токен-less POST отклоняется; неудачная проверка завершает действие явным `return`/`throw` | `app/Services/Security/Csrf.php`, `AdminHelpers::validCsrf()` |
-| Rate limit | Фиксированные окна в `rate_limits`, атомарный инкремент; IP клиента берётся из `X-Forwarded-For` только для адресов из `TRUSTED_PROXIES` | `app/Services/Security/Throttle.php` |
+| Rate limit | Фиксированные окна в `rate_limits`, атомарный инкремент; IP клиента берётся из `X-Forwarded-For` только для адресов из `TRUSTED_PROXIES`. Лимиты: вход, регистрация, комментарии, реакции, обратная связь, вопросы и создание записей (20 за 10 минут на пользователя) | `app/Services/Security/Throttle.php`, `AdminHelpers::allowCreateRate()` |
 | Session fixation | `session_regenerate_id(true)` на входе/выходе | `app/Services/Auth/AuthService.php` |
 | Перечисление аккаунтов | Фиктивная проверка пароля для несуществующего адреса | `app/Models/User.php` |
 | Повторное использование TOTP-кода | Атомарное потребление шага | `User::consumeTotpStep` |
@@ -117,7 +120,7 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 | XXE | Отказ по DOCTYPE, `LIBXML_NONET` при парсинге WXR | `WordPressWxr` |
 | SSRF | Только http/https и порты 80/443; резолв IPv4+IPv6, проверка публичности, «пиннинг» IP через `CURLOPT_RESOLVE` (закрывает DNS rebinding), лимит редиректов | `WebmentionService` |
 | Загрузка файлов | Проверка содержимого (`getimagesize`), случайные имена, лимиты размера; блокировка выполнения в `public/uploads/.htaccess` | `app/Services/Images/ImageProcessor.php` |
-| Эскалация привилегий | Роль `admin` назначает и снимает только администратор | `RoleRegistry::canAssignRole`, `Admin\UserController` |
+| Эскалация привилегий | Роль `admin` назначает и снимает только администратор; не-администратор не может назначить роль или выдать права шире собственных (ни при назначении роли, ни при создании пользовательской роли, ни переключателями прав) | `RoleRegistry::canAssignRole`, `Admin\UserController` (`canAssignRole`, `saveCustomRole`, `saveRoleCaps`) |
 | Раскрытие информации | Строгие заголовки (X-Frame-Options, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS) и CSP — см. раздел выше | `public/index.php`, `app/Bootstrap/Events/ControllerEvent.php` |
 | Секреты в бэкапах | По умолчанию в архив идут только дамп БД и `public/uploads`; `.env` и `storage/installed.lock` включаются лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
 | Host header injection в письмах | Ссылки в письмах строятся из `APP_URL`, Host запроса игнорируется | `Url::absoluteFromApp()` в `app/Services/Http/Url.php` |

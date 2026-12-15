@@ -13,6 +13,7 @@ use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
+use App\Models\PostSlug;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
@@ -62,6 +63,13 @@ final class PostController extends Controller
             [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId);
         }
 
+        $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
+        foreach ($scheduledUpcoming as &$scheduledRow) {
+            $base = \App\Services\Content\PostTypes::adminUrl((string) ($scheduledRow['type'] ?? 'post')) ?? '/admin/posts';
+            $scheduledRow['admin_url'] = rtrim($base, '/') . '/' . (int) $scheduledRow['id'] . '/edit';
+        }
+        unset($scheduledRow);
+
         return $this->adminRender('admin/posts/index', [
             'title' => $this->t('admin.posts_title'),
             'active' => 'posts',
@@ -73,7 +81,7 @@ final class PostController extends Controller
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),
             'hasMore' => count($posts) === $limit,
-            'scheduledUpcoming' => $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId),
+            'scheduledUpcoming' => $scheduledUpcoming,
             'csrf' => Csrf::token(),
         ]);
     }
@@ -102,6 +110,10 @@ final class PostController extends Controller
     public function store(): void
     {
         $this->authorizeCreate('post');
+
+        if (!$this->allowCreateRate('post', '/admin/posts/create')) {
+            return;
+        }
 
         $data = $this->forms()->validatePostData();
 
@@ -138,7 +150,7 @@ final class PostController extends Controller
     {
         $post = PostAdminQuery::findForEdit($id);
 
-        if ($post === null) {
+        if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
@@ -179,7 +191,7 @@ final class PostController extends Controller
     {
         $post = PostAdminQuery::findForEdit($id);
 
-        if ($post === null) {
+        if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
@@ -194,12 +206,15 @@ final class PostController extends Controller
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+        $userId = (int) (new AuthService())->id();
 
-        $updated = Db::transaction(function () use ($id, $data, $post, $expectedVersion): bool {
+        $updated = Db::transaction(function () use ($id, $data, $post, $expectedVersion, $userId): bool {
             // Устаревшая версия — запись уже сохранил кто-то другой.
             if (!Post::updatePost($id, $data, $expectedVersion)) {
                 return false;
             }
+
+            PostSlug::remember($id, (string) ($post['slug'] ?? ''), (string) ($data['slug'] ?? ''));
 
             $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
             PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
@@ -207,20 +222,30 @@ final class PostController extends Controller
             // История версий — в той же транзакции, что и само сохранение.
             $saved = PostAdminQuery::findForEdit($id);
             if ($saved !== null) {
-                PostRevision::snapshot($id, $saved, (new AuthService())->id(), 'save');
+                PostRevision::snapshot($id, $saved, $userId, 'save');
             }
 
             return true;
         });
 
         if (!$updated) {
+            // Присланный вариант сохраняем в автосохранении этого редактора,
+            // чтобы его можно было сравнить с новой версией и восстановить.
+            if (is_string($data['content_json'] ?? null) && $data['content_json'] !== '') {
+                PostAutosave::save($id, [
+                    'title' => (string) ($data['title'] ?? ''),
+                    'excerpt' => $data['excerpt'] ?? null,
+                    'content_json' => $data['content_json'],
+                ], $userId);
+            }
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
             Redirect::to('/admin/posts/' . $id . '/edit');
 
             return;
         }
 
-        PostAutosave::clear($id);
+        // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
+        PostAutosave::clear($id, $userId);
 
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
 
@@ -259,7 +284,14 @@ final class PostController extends Controller
 
         // Черновик без тела не сохраняем: иначе он перекрывает осмысленную версию.
         if ($contentJson === null) {
-            return (string) json_encode(['ok' => 0, 'message' => $this->t('admin.autosave_empty')]);
+            $errorKey = match ($this->forms()->contentError()) {
+                'too_big' => 'admin.content_too_big',
+                'too_many_blocks' => 'admin.content_too_many_blocks',
+                'invalid', 'no_blocks' => 'admin.content_invalid',
+                default => 'admin.autosave_empty',
+            };
+
+            return (string) json_encode(['ok' => 0, 'message' => $this->t($errorKey)]);
         }
 
         PostAutosave::save($id, [
@@ -278,7 +310,7 @@ final class PostController extends Controller
     {
         $this->authorizeType('post');
 
-        if (!$this->validCsrf('/admin')) {
+        if (!$this->validCsrf('/admin/posts')) {
             return;
         }
 
@@ -295,7 +327,7 @@ final class PostController extends Controller
 
         if ($ids === []) {
             Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
-            Redirect::to('/admin');
+            Redirect::to('/admin/posts');
         }
 
         $done = 0;
@@ -317,7 +349,7 @@ final class PostController extends Controller
 
         $back = trim((string) $this->request()->post('back')->asString());
 
-        Redirect::to($back !== '' && str_starts_with($back, '/admin') ? $back : '/admin');
+        Redirect::to($back !== '' && str_starts_with($back, '/admin') ? $back : '/admin/posts');
     }
 
     /**

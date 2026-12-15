@@ -68,7 +68,9 @@ final class ImportController extends Controller
         $auth = new AuthService();
         $adminId = (int) ($auth->user()['id'] ?? 0);
 
-        $result = (new ContentImport(dirname(__DIR__, 3)))->import((string) $file['tmp_name'], $adminId, $extension);
+        $preserveRoles = $this->request()->post('preserve_roles')->asString() === '1';
+        $result = (new ContentImport(dirname(__DIR__, 3)))
+            ->import((string) $file['tmp_name'], $adminId, $extension, $preserveRoles);
 
         if (!$result['ok']) {
             Session::setFlash('admin_error', $this->t('admin.import_export_error', ['error' => $this->t($result['error'])]));

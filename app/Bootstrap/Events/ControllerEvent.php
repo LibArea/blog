@@ -6,6 +6,7 @@ namespace App\Bootstrap\Events;
 
 use App\Services\Hooks\Hooks;
 use App\Services\Analytics\Analytics;
+use App\Services\Analytics\PostViews;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
@@ -56,8 +57,13 @@ final class ControllerEvent extends Event
         }
 
         if (PageCache::allowed()) {
-            $cached = PageCache::read(PageCache::key());
+            $key = PageCache::key();
+            $cached = PageCache::read($key);
             if ($cached !== null) {
+                $postId = PageCache::postIdFor($key);
+                if ($postId !== null) {
+                    PostViews::record($postId);
+                }
                 $this->serveCached($cached);
             }
         }
@@ -106,9 +112,13 @@ final class ControllerEvent extends Event
             || ($accept !== '' && !str_contains($accept, 'text/html'));
 
         if ($isAjax) {
-            Response::setStatus(403);
             Response::setHeader('Content-Type', 'application/json; charset=utf-8');
-            echo json_encode(['success' => 0, 'message' => $message], JSON_UNESCAPED_UNICODE);
+            // Тело только через ответ HLEB: echo до отправки статуса сбрасывает
+            // заголовки при output_buffering=0 и отказ превращается в 200.
+            Response::set(
+                (string) json_encode(['success' => 0, 'message' => $message], JSON_UNESCAPED_UNICODE),
+                403
+            );
 
             return;
         }
@@ -139,6 +149,12 @@ final class ControllerEvent extends Event
     {
         $this->securityHeaders();
 
+        // CSRF-cookie нужна на любой странице с формой, даже если она не попадёт
+        // в кэш (новый посетитель с utm-меткой): иначе токен формы пуст.
+        if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+            Csrf::ensureCookie();
+        }
+
         if (PageCache::allowed()
             && session_status() !== PHP_SESSION_ACTIVE
             && is_string($result)
@@ -147,6 +163,7 @@ final class ControllerEvent extends Event
             && $this->isHtmlResponse()
         ) {
             PageCache::write(PageCache::key(), $result);
+            $etagSource = PageCache::normalize($result);
 
             // Токен формы живёт в cookie посетителя, а не в HTML: страницу
             // можно отдавать из общего кэша.
@@ -157,7 +174,7 @@ final class ControllerEvent extends Event
             if ($this->isDebug()) {
                 Response::setHeader('X-Cache', 'miss');
             }
-            Response::setHeader('ETag', PageCache::etag($result));
+            Response::setHeader('ETag', PageCache::etag($etagSource));
             Response::setHeader('Cache-Control', 'private, max-age=' . PageCache::maxAge());
         }
 
@@ -199,7 +216,7 @@ final class ControllerEvent extends Event
             exit;
         }
 
-        echo $cached['html'];
+        echo PageCache::render($cached['html']);
         exit;
     }
 

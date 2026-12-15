@@ -146,6 +146,8 @@ final class WordPressWxr
                 'excerpt' => $excerpt,
                 'date' => trim((string) $xp->evaluate('string(wp:post_date)', $item)),
                 'author' => trim((string) $xp->evaluate('string(dc:creator)', $item)),
+                // Признак ограничения доступа: сам пароль не храним и не переносим.
+                'password_protected' => trim((string) $xp->evaluate('string(wp:post_password)', $item)) !== '',
                 'categories' => $postCategories,
                 'tags' => $postTags,
                 'comments' => $comments,

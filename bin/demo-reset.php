@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/../app/Services/Installer.php';
+require __DIR__ . '/../app/Services/System/CacheCleaner.php';
 
 $root = dirname(__DIR__);
 
@@ -69,7 +70,11 @@ try {
     foreach (['comments', 'term_relationships', 'posts', 'taxonomies'] as $table) {
         $pdo->exec('DELETE FROM `' . $table . '`');
     }
-    foreach (['audit_logs', 'rate_limits', 'user_bans', 'auth_attempts', 'banned_ips'] as $table) {
+    foreach ([
+        'post_meta', 'post_authors', 'post_slugs', 'post_views_daily', 'post_revisions', 'post_autosaves',
+        'notifications', 'webmentions',
+        'audit_logs', 'rate_limits', 'user_bans', 'auth_attempts', 'banned_ips',
+    ] as $table) {
         try {
             $pdo->exec('DELETE FROM `' . $table . '`');
         } catch (Throwable) {
@@ -175,7 +180,11 @@ try {
 
     $pdo->commit();
 
+    // Старые страницы, шаблоны и маршруты не должны пережить сброс демо.
+    $cache = \App\Services\System\CacheCleaner::clear(true);
+
     echo "Демо сброшено: постов 2, комментариев 2 (1 ждёт модерации), категорий 2, тегов 1.\n";
+    echo "Очищено файлов кэша: {$cache['files']}.\n";
     echo "Удалено файлов загрузок: {$uploaded}.\n";
     echo "Вход: {$adminEmail} / {$adminPassword}\n";
 } catch (Throwable $e) {

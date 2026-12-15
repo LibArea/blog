@@ -428,6 +428,8 @@
         var statusEl = document.getElementById('autosave-status');
         var busy = false;
         var lastSent = '';
+        // Если открыт баннер восстановления, не пишем черновик до решения редактора.
+        var waitingDecision = !!document.getElementById('autosave-banner');
 
         function setStatus(text) {
             if (!statusEl) {
@@ -435,6 +437,45 @@
             }
             statusEl.textContent = text;
             statusEl.classList.remove('d-none');
+        }
+
+        function payloadOf(saved, title, excerpt) {
+            // Editor.js добавляет новое время при каждом save(): его не сравниваем,
+            // иначе автосохранение уходило бы на каждого срабатывании таймера.
+            var blocks = saved && Array.isArray(saved.blocks) ? saved.blocks : [];
+            var version = saved && saved.version ? saved.version : '';
+            return title + "\n" + excerpt + "\n" + JSON.stringify({ blocks: blocks, version: version });
+        }
+
+        function initialInputs() {
+            var initialEl = document.getElementById('initial-content');
+            var data = null;
+            try {
+                data = JSON.parse((initialEl && initialEl.textContent) || 'null');
+            } catch (e) {
+                data = null;
+            }
+            if (!data || !Array.isArray(data.blocks)) {
+                return '';
+            }
+            return payloadOf(
+                data,
+                (document.getElementById('title') || {}).value || '',
+                (document.getElementById('excerpt') || {}).value || ''
+            );
+        }
+
+        lastSent = initialInputs();
+
+        if (waitingDecision) {
+            ['autosave-apply', 'autosave-dismiss'].forEach(function (id) {
+                var button = document.getElementById(id);
+                if (button) {
+                    button.addEventListener('click', function () {
+                        waitingDecision = false;
+                    });
+                }
+            });
         }
 
         function collect() {
@@ -447,7 +488,7 @@
         }
 
         function saveDraft() {
-            if (busy) {
+            if (busy || waitingDecision) {
                 return;
             }
             busy = true;
@@ -462,7 +503,7 @@
                 var json = JSON.stringify(saved);
                 var title = (document.getElementById('title') || {}).value || '';
                 var excerpt = (document.getElementById('excerpt') || {}).value || '';
-                var payload = title + "\n" + excerpt + "\n" + json;
+                var payload = payloadOf(saved, title, excerpt);
 
                 // Ничего не изменилось с прошлой отправки — не шумим запросами.
                 if (payload === lastSent) {
@@ -481,17 +522,14 @@
                     body: fd,
                     credentials: 'same-origin'
                 }).then(function (response) {
-                    if (response && response.ok) {
+                    return response && response.ok ? response.json() : null;
+                }).then(function (data) {
+                    if (data && data.ok) {
                         lastSent = payload;
+                        setStatus('Автосохранение: ' + data.saved_at);
                     }
-                    return response;
+                    return data;
                 });
-            }).then(function (response) {
-                return response ? response.json() : null;
-            }).then(function (data) {
-                if (data && data.ok) {
-                    setStatus('Автосохранение: ' + data.saved_at);
-                }
             }).catch(function () {
                 setStatus('Автосохранение не удалось');
             }).then(function () {

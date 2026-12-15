@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Media;
 use App\Models\PostAdminQuery;
+use App\Services\Auth\AuthService;
 use App\Services\Pagination\Paginator;
 use App\Services\Http\BinaryResponse;
 use App\Services\Hooks\Hooks;
@@ -113,6 +114,20 @@ final class MediaController extends Controller
     }
 
 
+    /**
+     * Можно ли менять и удалять файл: администратору — любой, остальным —
+     * только загруженный им самим (старые файлы без владельца доступны админу).
+     *
+     * @param array<string, mixed> $item
+     */
+    private function canManageMedia(array $item): bool
+    {
+        $auth = new AuthService();
+        $userId = (int) $auth->id();
+
+        return $auth->isAdmin() || ($userId > 0 && (int) ($item['user_id'] ?? 0) === $userId);
+    }
+
     /** Внутренняя ошибка загрузки: детали в лог, клиенту — общий текст. */
     private function logFailure(string $context, \Throwable $e): void
     {
@@ -153,6 +168,7 @@ final class MediaController extends Controller
         $id = Media::create([
             'disk' => 'local',
             'purpose' => 'post',
+            'user_id' => (new AuthService())->id(),
             'path' => $image['path'],
             'mime' => $image['mime'],
             'width' => $image['width'],
@@ -187,14 +203,25 @@ final class MediaController extends Controller
         $item = $id > 0 ? Media::find($id) : null;
 
         if ($item !== null) {
+            if (!$this->canManageMedia($item)) {
+                Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
+                Redirect::to('/admin/media');
+
+                return;
+            }
+
             if (Media::usedAsAvatar($id) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
                 Redirect::to('/admin/media');
+
+                return;
             }
 
             if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_in_use'));
                 Redirect::to('/admin/media');
+
+                return;
             }
 
             \App\Services\Images\ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
@@ -219,8 +246,22 @@ final class MediaController extends Controller
 
         $id = $this->request()->post('id')->asPositiveInt();
         $alt = (string) $this->request()->post('alt')->asString();
+        $item = $id > 0 ? Media::find($id) : null;
 
-        if ($id > 0 && Media::updateAlt($id, $alt)) {
+        if ($item === null) {
+            Redirect::to('/admin/media');
+
+            return;
+        }
+
+        if (!$this->canManageMedia($item)) {
+            Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
+            Redirect::to('/admin/media');
+
+            return;
+        }
+
+        if (Media::updateAlt($id, $alt)) {
             Audit::log('media.alt', 'media', $id);
             Session::setFlash('admin', $this->t('admin.media_alt_saved'));
         }
@@ -248,6 +289,10 @@ final class MediaController extends Controller
         foreach (array_slice($ids, 0, 200) as $id) {
             $item = Media::find($id);
             if ($item === null) {
+                continue;
+            }
+            if (!$this->canManageMedia($item)) {
+                $skipped++;
                 continue;
             }
             if (Media::usedAsAvatar($id) > 0) {
@@ -299,7 +344,17 @@ final class MediaController extends Controller
             return;
         }
 
-        Db::run("UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW() WHERE `id` = ?", [$mediaId, $postId]);
+        if (!$this->canManageMedia($media)) {
+            Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
+            Redirect::to('/admin/media');
+
+            return;
+        }
+
+        Db::run(
+            "UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
+            [$mediaId, $postId]
+        );
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));

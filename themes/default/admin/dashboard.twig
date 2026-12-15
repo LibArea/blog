@@ -239,7 +239,7 @@
             </div>
             <div class="list-group list-group-flush">
                 {% for p in recent_posts %}
-                    <a href="/admin/posts/{{ p.id }}/edit" class="list-group-item list-group-item-action d-flex justify-content-between gap-2">
+                    <a href="{{ p.admin_url|default('/admin/posts/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action d-flex justify-content-between gap-2">
                         <span class="text-truncate small">{{ p.title|e('html') }}</span>
                         <span class="badge text-bg-{{ p.status == 'published' ? 'success' : 'secondary' }} align-self-start">{{ p.status|e('html') }}</span>
                     </a>
@@ -257,7 +257,7 @@
             <div class="card-header bg-transparent fw-semibold">{{ __('dashboard.scheduled') }}</div>
             <div class="list-group list-group-flush">
                 {% for p in scheduled %}
-                    <a href="/admin/posts/{{ p.id }}/edit" class="list-group-item list-group-item-action">
+                    <a href="{{ p.admin_url|default('/admin/posts/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between gap-2">
                             <span class="text-truncate small">{{ p.title|e('html') }}</span>
                             <span class="small text-secondary text-nowrap">{{ p.published_at|date_locale('short_time') }}</span>

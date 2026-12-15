@@ -190,11 +190,21 @@ final class PluginManager
      */
     public function enabled(): array
     {
+        return self::enabledSlugs();
+    }
+
+    /**
+     * Включённые плагины из настройки plugins.enabled — единый разбор для
+     * менеджера и реестра типов плагинов. Пустая/отсутствующая настройка
+     * означает, что не активен ни один плагин.
+     *
+     * @return list<string>
+     */
+    public static function enabledSlugs(): array
+    {
         $raw = Settings::get(self::SETTING_KEY, null);
 
         if ($raw === null || $raw === '') {
-            // Пока список не задан, не активен ни один плагин: включение —
-            // явное действие (миграции и маршруты), а не побочный эффект установки.
             return [];
         }
 

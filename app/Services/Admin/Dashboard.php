@@ -187,9 +187,27 @@ final class Dashboard
         }
         $sql .= ' ORDER BY `id` DESC LIMIT ?';
         $params[] = max(1, $limit);
-        $rows = Db::run($sql, $params)->fetchAll();
+        $rows = (array) Db::run($sql, $params)->fetchAll();
 
-        return (array) $rows;
+        return $this->withAdminUrl($rows);
+    }
+
+    /**
+     * Ссылка на редактор записи по её типу: /admin/posts, /admin/pages,
+     * /admin/type/{type} и т. п. Раздел статей не должен открывать чужой тип.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function withAdminUrl(array $rows): array
+    {
+        foreach ($rows as &$row) {
+            $base = \App\Services\Content\PostTypes::adminUrl((string) ($row['type'] ?? 'post')) ?? '/admin/posts';
+            $row['admin_url'] = rtrim($base, '/') . '/' . (int) ($row['id'] ?? 0) . '/edit';
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**
@@ -205,7 +223,9 @@ final class Dashboard
      */
     public function scheduled(int $days = 7, int $limit = 5): array
     {
-        return PostAdminQuery::scheduledUpcoming($days, max(1, $limit), $this->authorId);
+        return $this->withAdminUrl(
+            PostAdminQuery::scheduledUpcoming($days, max(1, $limit), $this->authorId)
+        );
     }
 
     /**
