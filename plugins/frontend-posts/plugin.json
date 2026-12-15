@@ -1,0 +1,34 @@
+{
+    "manifest": 1,
+    "name": "Публикация с фронта",
+    "version": "1.0.0",
+    "requires": {"api": ">=1.0 <2.0", "app": ">=0.7.5"},
+    "description": "Форма публикации записей с фронта: редактор EditorJS, рубрика, теги, черновик или публикация сразу. Доступна авторизованным пользователям с правом создания записей.",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\FrontendPosts\\Plugin",
+    "file": "plugin.php",
+    "routes": {"file": "routes.php", "prefix": "/publish"},
+    "assets": "assets",
+    "admin_menu": {
+        "label": "Публикация с фронта",
+        "url": "/publish",
+        "icon": "pencil-square",
+        "capability": "content.create"
+    },
+    "settings": {
+        "fields": {
+            "heading": {
+                "type": "string",
+                "label": "Заголовок страницы",
+                "default": "",
+                "help": "Пусто — стандартный заголовок на языке интерфейса."
+            },
+            "intro": {
+                "type": "text",
+                "label": "Вводный текст",
+                "default": "",
+                "help": "Пусто — стандартный текст на языке интерфейса."
+            }
+        }
+    }
+}

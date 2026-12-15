@@ -4,6 +4,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
     <meta name="robots" content="noindex, noarchive">
     <title>Панель управления — {{ title|e('html') }}</title>
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">

@@ -11,6 +11,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
     <title>{{ seo_title_block|e('html') }}</title>
     {% set robots_meta = seo.robots is defined and seo.robots is not empty ? seo.robots : (setting('service.demo') == '1' ? 'noindex, nofollow' : '') %}
     {% if robots_meta is not empty %}<meta name="robots" content="{{ robots_meta|e('html') }}">{% endif %}
@@ -77,8 +79,9 @@
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
             <span class="m-header-auth">
-                {% if auth.can('content.edit') %}
-                    <a href="/admin/posts/create" class="m-icon-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
+                {% set new_post_url = apply_filters('post.new_url', auth.can('content.edit') ? '/admin/posts/create' : '') %}
+                {% if new_post_url is not empty %}
+                    <a href="{{ new_post_url|e('html') }}" class="m-icon-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
                 {% endif %}
                 <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
                 {% if auth.check() %}

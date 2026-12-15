@@ -154,7 +154,6 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('role_label', static fn (string $role): string => \App\Services\Security\RoleRegistry::label($role)),
             new TwigFunction('type_capability', static fn (string $type): string => PostTypes::capability($type)),
             new TwigFunction('admin_types', static fn (): array => PostTypes::adminTypes()),
-            // Статика плагина: plugin_asset('ai-assistant', 'app.js') с версией файла.
             // Статика активной темы: themes/{slug}/assets; при отсутствии файла —
             // из базовой темы, затем из общих public/assets.
             new TwigFunction('theme_asset', static function (string $path): string {
@@ -199,17 +198,12 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                 return $cache ??= \App\Models\Comment::latestApproved($limit);
             }),
+            // Статика плагина: plugin_asset('frontend-posts', 'js/modules/app.js')
+            // поддерживает вложенные подпапки внутри assets и добавляет ?v=filemtime.
             new TwigFunction('plugin_asset', static function (string $slug, string $file): string {
-                $url = '/plugin/' . rawurlencode($slug) . '/assets/' . rawurlencode($file);
                 $manifest = BaseContainer::instance()->plugins()->manifest($slug);
-                $folder = $manifest['assets'] ?? null;
-                if ($manifest !== null && $folder !== null) {
-                    $path = $manifest['dir'] . '/' . $folder . '/' . $file;
-                    if (is_file($path)) {
-                        $url .= '?v=' . filemtime($path);
-                    }
-                }
-                return $url;
+
+                return \App\Services\Plugins\PluginAssets::url($slug, $file, $manifest);
             }),
             // Пункты меню административной панели из манифестов активных плагинов.
             // Показываем только те, на которые у роли есть право.

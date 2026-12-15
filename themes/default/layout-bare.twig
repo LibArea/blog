@@ -1,0 +1,33 @@
+{#
+    Минимальный каркас страницы для плагинов: без шапки, сайдбара и подвала темы.
+    Плагин указывает {% extends 'layout-bare.twig' %} и заполняет блоки head/content/scripts.
+#}
+{% set site_name = setting('site.name', config('app.name', 'Блог')) %}
+{% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? '') %}
+<!DOCTYPE html>
+<html lang="{{ current_locale|e('html') }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
+    <title>{{ page_title is not empty ? (page_title == site_name ? site_name : page_title ~ ' — ' ~ site_name) : site_name }}</title>
+    {% if seo.robots is defined and seo.robots is not empty %}
+        <meta name="robots" content="{{ seo.robots|e('html') }}">
+    {% endif %}
+    {% if seo.description is defined and seo.description is not empty %}
+        <meta name="description" content="{{ seo.description|e('html') }}">
+    {% endif %}
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    {% block head %}{% endblock %}
+    {{ do_action('head.end') }}
+</head>
+<body class="bare-body{% block body_class %}{% endblock %}">
+{% block body_prefix %}{% endblock %}
+<main id="content" class="bare-main">
+    {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+{{ do_action('footer.end') }}
+</body>
+</html>

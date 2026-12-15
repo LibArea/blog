@@ -1,0 +1,197 @@
+{% extends 'layout-bare.twig' %}
+
+{% block body_class %} fp-body{% endblock %}
+
+{% block head %}
+    <link rel="stylesheet" href="{{ plugin_asset('frontend-posts', 'publish.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="fp-page">
+    <header class="fp-top">
+        <a class="fp-brand" href="/">{{ setting('site.name', 'Блог')|e('html') }}</a>
+        <div class="fp-top-right">
+            {% if logged_in and auth.check() %}
+                <span class="fp-user">{{ auth.user().username|default('')|e('html') }}</span>
+            {% endif %}
+            {% if mode == 'edit' and can_publish %}
+                <a class="fp-top-link" href="/publish">{{ labels.new_post|e('html') }}</a>
+            {% endif %}
+            <a class="fp-top-link" href="/">{{ labels.home|e('html') }}</a>
+        </div>
+    </header>
+
+    <div class="fp-shell">
+        <header class="fp-head">
+            <h1 class="fp-title">{{ heading|e('html') }}</h1>
+            {% if intro is not empty %}
+                <p class="fp-intro">{{ intro|e('html') }}</p>
+            {% endif %}
+        </header>
+
+        {% if not can_publish %}
+            <section class="fp-card fp-notice">
+                {% if not logged_in %}
+                    <h2 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h2>
+                    <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
+                    <a class="fp-btn fp-btn--primary" href="/login">{{ labels.login|e('html') }}</a>
+                {% else %}
+                    <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
+                    <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
+                    <a class="fp-btn" href="/">{{ labels.home|e('html') }}</a>
+                {% endif %}
+            </section>
+        {% else %}
+            {% if success %}
+                <div class="fp-alert fp-alert--success" role="status">
+                    <span>{{ success|e('html') }}</span>
+                    {% if published_slug %}
+                        <a class="fp-alert-link" href="/{{ published_slug|e('html') }}">{{ labels.open|e('html') }} →</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if errors is not empty %}
+                <div class="fp-alert fp-alert--error" role="alert">
+                    <strong>{{ labels.error_title|e('html') }}</strong>
+                    <ul>
+                        {% for item in errors %}
+                            <li>{{ item|e('html') }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            <form id="post-form" class="fp-form" method="post"
+                  action="{{ mode == 'edit' ? '/publish/edit/' ~ post_id : '/publish' }}" novalidate>
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                {% if mode == 'edit' %}
+                    <input type="hidden" name="version" value="{{ post_version }}">
+                {% endif %}
+                <input type="hidden" name="content_json" id="content-json" value="">
+                <script type="application/json" id="initial-content">{{ initial_json|json_script }}</script>
+
+                <div class="fp-layout">
+                    <div class="fp-main-col">
+                        <label class="fp-visually-hidden" for="title">{{ labels.title_label|e('html') }}</label>
+                        <input type="text" id="title" name="title" class="fp-title-input"
+                               maxlength="200" required autocomplete="off"
+                               placeholder="{{ labels.title_placeholder|e('html') }}"
+                               value="{{ form.title|e('html') }}">
+
+                        <section class="fp-card fp-card--editor">
+                            <div class="fp-label">{{ labels.content_label|e('html') }}</div>
+                            <p class="fp-hint fp-hint--top">{{ labels.content_hint|e('html') }}</p>
+                            <div id="editorjs" class="editorjs fp-editor"
+                                 data-csp-nonce="{{ csp_nonce() }}"
+                                 data-can-media="{{ can_media ? '1' : '0' }}"
+                                 data-upload-url="/admin/media/upload"
+                                 data-lang="{{ current_locale|e('html') }}"></div>
+                        </section>
+
+                        <section class="fp-card">
+                            <label class="fp-label" for="excerpt">{{ labels.excerpt_label|e('html') }}</label>
+                            <textarea id="excerpt" name="excerpt" class="fp-input" rows="3"
+                                      maxlength="500" placeholder="{{ labels.excerpt_placeholder|e('html') }}">{{ form.excerpt|e('html') }}</textarea>
+                            <p class="fp-hint">{{ labels.excerpt_hint|e('html') }}</p>
+                        </section>
+
+                        <section class="fp-my" aria-labelledby="fp-my-title">
+                            <h2 class="fp-my-heading" id="fp-my-title">{{ labels.my_title|e('html') }}</h2>
+                            {% if my_posts is empty %}
+                                <p class="fp-muted">{{ labels.my_empty|e('html') }}</p>
+                            {% else %}
+                                <ul class="fp-my-list">
+                                    {% for item in my_posts %}
+                                        <li class="fp-my-item">
+                                            <div class="fp-my-main">
+                                                <span class="fp-badge fp-badge--{{ item.status == 'published' ? 'published' : 'draft' }}">
+                                                    {{ (item.status == 'published' ? labels.badge_published : labels.badge_draft)|e('html') }}
+                                                </span>
+                                                {% if item.status == 'published' %}
+                                                    <a class="fp-my-title" href="/{{ item.slug|e('html') }}">{{ item.title|e('html') }}</a>
+                                                {% else %}
+                                                    <span class="fp-my-title">{{ item.title|e('html') }}</span>
+                                                {% endif %}
+                                            </div>
+                                            <div class="fp-my-meta">
+                                                {% if item.created_at %}
+                                                    <time datetime="{{ item.created_at|e('html') }}">{{ item.created_at|date_locale('short') }}</time>
+                                                {% endif %}
+                                                {% if item.status == 'published' %}
+                                                    <a href="/{{ item.slug|e('html') }}">{{ labels.open|e('html') }}</a>
+                                                {% endif %}
+                                                <a href="/publish/edit/{{ item.id }}">{{ labels.edit|e('html') }}</a>
+                                            </div>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </section>
+                    </div>
+
+                    <aside class="fp-side-col">
+                        <section class="fp-card fp-side-card">
+                            <label class="fp-label" for="status">{{ labels.status_label|e('html') }}</label>
+                            <select id="status" name="status" class="fp-input">
+                                <option value="draft" {{ form.status != 'published' ? 'selected' : '' }}>{{ labels.status_draft|e('html') }}</option>
+                                <option value="published" {{ form.status == 'published' ? 'selected' : '' }}>{{ labels.status_published|e('html') }}</option>
+                            </select>
+                            <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
+                            <button type="submit" class="fp-btn fp-btn--primary fp-btn--wide" id="fp-submit"
+                                    data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
+                        </section>
+
+                        <section class="fp-card fp-side-card">
+                            <div class="fp-field">
+                                <label class="fp-label" for="slug">{{ labels.slug_label|e('html') }}</label>
+                                <input type="text" id="slug" name="slug" class="fp-input"
+                                       maxlength="180" autocomplete="off"
+                                       placeholder="{{ labels.slug_placeholder|e('html') }}"
+                                       value="{{ form.slug|e('html') }}">
+                                <p class="fp-hint">{{ labels.slug_hint|e('html') }}</p>
+                            </div>
+
+                            <div class="fp-field">
+                                <label class="fp-label" for="category_id">{{ labels.category_label|e('html') }}</label>
+                                <select id="category_id" name="category_id" class="fp-input">
+                                    <option value="">{{ labels.no_category|e('html') }}</option>
+                                    {% for category in categories %}
+                                        <option value="{{ category.id }}" {{ form.category_id == category.id ? 'selected' : '' }}>{{ category.name|e('html') }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="fp-field fp-field--last">
+                                <label class="fp-label" for="tags">{{ labels.tags_label|e('html') }}</label>
+                                <input type="text" id="tags" name="tags" class="fp-input" autocomplete="off"
+                                       value="{{ form.tags|e('html') }}"
+                                       placeholder="{{ labels.tags_placeholder|e('html') }}">
+                                <p class="fp-hint">{{ labels.tags_hint|e('html') }}</p>
+                            </div>
+                        </section>
+                    </aside>
+                </div>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    {% if can_publish %}
+        <script src="{{ asset('js/vendor/editorjs/editorjs.js') }}?v={{ asset_version('js/vendor/editorjs/editorjs.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/header.js') }}?v={{ asset_version('js/vendor/editorjs/header.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/paragraph.js') }}?v={{ asset_version('js/vendor/editorjs/paragraph.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/list.js') }}?v={{ asset_version('js/vendor/editorjs/list.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/quote.js') }}?v={{ asset_version('js/vendor/editorjs/quote.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/code.js') }}?v={{ asset_version('js/vendor/editorjs/code.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/checklist.js') }}?v={{ asset_version('js/vendor/editorjs/checklist.js') }}"></script>
+        <script src="{{ asset('js/vendor/editorjs/table.js') }}?v={{ asset_version('js/vendor/editorjs/table.js') }}"></script>
+        {% if can_media %}
+            <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
+        {% endif %}
+        <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
+        <script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
+    {% endif %}
+{% endblock %}

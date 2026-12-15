@@ -22,10 +22,11 @@
     {% block record_title %}<h1 class="h-title">{{ (record_title|default(record.title))|e('html') }}</h1>{% endblock %}
 
     {% block record_actions %}
-        {% if record.id and auth.can('content.edit') %}
+        {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ record.id ~ '/edit') : '', record) %}
+        {% if record.id and post_edit_url is not empty %}
             <div class="h-post-actions">
-                <a class="h-post-edit" href="/admin/posts/{{ record.id }}/edit" title="{{ __('admin.post_edit_title') }}">
-                    {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>Редактировать</span>
+                <a class="h-post-edit" href="{{ post_edit_url|e('html') }}" title="{{ __('admin.post_edit_title') }}">
+                    {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>{{ __('common.edit') }}</span>
                 </a>
             </div>
         {% endif %}

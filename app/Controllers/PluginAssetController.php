@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Services\Http\BinaryResponse;
+use App\Services\Plugins\PluginAssets;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
@@ -12,14 +14,15 @@ use Hleb\Http404NotFoundException;
  *
  * Папка `plugins/` лежит вне DocumentRoot, поэтому напрямую браузеру
  * недоступна — иначе её пришлось бы показывать целиком. Здесь отдаются
- * только файлы из объявленной в манифесте папки `assets`, только плоские
- * имена и только с известным расширением.
+ * только файлы из объявленной в манифесте папки `assets`, включая
+ * вложенные подпапки, и только с известным расширением.
  */
 final class PluginAssetController extends Controller
 {
     /** Разрешённые типы файлов и их MIME. */
     private const MIME = [
         'js' => 'text/javascript; charset=utf-8',
+        'mjs' => 'text/javascript; charset=utf-8',
         'css' => 'text/css; charset=utf-8',
         'json' => 'application/json; charset=utf-8',
         'svg' => 'image/svg+xml',
@@ -27,15 +30,24 @@ final class PluginAssetController extends Controller
         'jpg' => 'image/jpeg',
         'jpeg' => 'image/jpeg',
         'webp' => 'image/webp',
+        'avif' => 'image/avif',
         'gif' => 'image/gif',
         'ico' => 'image/x-icon',
         'woff' => 'font/woff',
         'woff2' => 'font/woff2',
         'ttf' => 'font/ttf',
+        'otf' => 'font/otf',
     ];
 
-    public function asset(string $slug, string $file): string
-    {
+    public function asset(
+        string $slug,
+        string $file,
+        string $d1 = '',
+        string $d2 = '',
+        string $d3 = '',
+        string $d4 = '',
+        string $d5 = ''
+    ): string {
         $manifest = $this->container->plugins()->manifest($slug);
         $folder = $manifest['assets'] ?? null;
 
@@ -44,18 +56,14 @@ final class PluginAssetController extends Controller
             throw new Http404NotFoundException();
         }
 
-        $base = realpath((string) $manifest['dir'] . '/' . $folder);
-        if ($base === false) {
+        $dirs = array_values(array_filter([$d1, $d2, $d3, $d4, $d5], static fn (string $part): bool => $part !== ''));
+        $relative = implode('/', array_merge($dirs, [$file]));
+        if (PluginAssets::parsePath($relative) === null) {
             throw new Http404NotFoundException();
         }
 
-        // Только имя файла: без подкаталогов, без «..» и служебных символов.
-        if ($file !== basename($file) || !preg_match('/^[A-Za-z0-9._-]{1,120}$/', $file)) {
-            throw new Http404NotFoundException();
-        }
-
-        $path = realpath($base . DIRECTORY_SEPARATOR . $file);
-        if ($path === false || !is_file($path) || !str_starts_with($path, $base . DIRECTORY_SEPARATOR)) {
+        $path = PluginAssets::resolve((array) $manifest, $relative);
+        if ($path === null) {
             throw new Http404NotFoundException();
         }
 
@@ -64,10 +72,10 @@ final class PluginAssetController extends Controller
             throw new Http404NotFoundException();
         }
 
-        $this->response()->setHeader('Content-Type', $mime);
-        $this->response()->setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        $this->response()->setHeader('X-Content-Type-Options', 'nosniff');
-
-        return (string) file_get_contents($path);
+        // Отдаём напрямую: в режиме отладки фреймворк дописывает панель в тело
+        // GET-ответа, и JS/CSS плагина перестаёт разбираться браузером.
+        BinaryResponse::send((string) file_get_contents($path), $mime, [
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
     }
 }

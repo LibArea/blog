@@ -123,10 +123,91 @@ final class TranslatorService
         if (self::$messages === null) {
             $locale = $this->locale();
             $file = $this->langPath($locale);
-            self::$messages = is_file($file) ? (array) require $file : [];
+            $messages = is_file($file) ? (array) require $file : [];
+
+            // Переводы активных плагинов: plugins/{slug}/lang/{locale}.php,
+            // ключи доступны как plugin.{slug}.key.
+            $messages = array_merge($messages, $this->pluginMessages($locale));
+
+            // Если в текущей локали ключа плагина нет — берём из языка по умолчанию.
+            if ($locale !== self::DEFAULT) {
+                foreach ($this->pluginMessages(self::DEFAULT) as $key => $value) {
+                    if (!array_key_exists($key, $messages)) {
+                        $messages[$key] = $value;
+                    }
+                }
+            }
+
+            self::$messages = $messages;
         }
 
         return self::$messages;
+    }
+
+    /**
+     * Переводы включённых плагинов для локали.
+     *
+     * Файл плагина возвращает плоский массив «ключ => строка»; префикс
+     * plugin.{slug}. добавляется здесь. Битый или отсутствующий файл
+     * игнорируется и не роняет сайт.
+     *
+     * @return array<string, mixed>
+     */
+    private function pluginMessages(string $locale): array
+    {
+        $pluginsDir = dirname(__DIR__, 3) . '/plugins';
+        if (!is_dir($pluginsDir)) {
+            return [];
+        }
+
+        $messages = [];
+        foreach ($this->enabledPluginSlugs() as $slug) {
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
+                continue;
+            }
+
+            $file = $pluginsDir . '/' . $slug . '/lang/' . $locale . '.php';
+            if (!is_file($file)) {
+                continue;
+            }
+
+            try {
+                $data = require $file;
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if (!is_array($data)) {
+                continue;
+            }
+
+            foreach ($data as $key => $value) {
+                if (!is_string($key) || $key === '') {
+                    continue;
+                }
+                $messages['plugin.' . $slug . '.' . ltrim($key, '.')] = $value;
+            }
+        }
+
+        return $messages;
+    }
+
+    /** @return list<string> */
+    private function enabledPluginSlugs(): array
+    {
+        try {
+            $raw = \App\Models\Settings::get('plugins.enabled', '');
+        } catch (\Throwable) {
+            return [];
+        }
+
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+
+        $list = json_decode($raw, true);
+
+        return is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
     }
 
     /**

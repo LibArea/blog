@@ -130,6 +130,18 @@ final class Hooks
     /** Признак спама для комментария: (bool $isSpam, array $data). */
     public const FILTER_COMMENT_SPAM_CHECK = 'comment.spam_check';
 
+    /**
+     * Адрес кнопки «Новая запись» в шапке публичных тем: (string $url).
+     * Пустая строка скрывает кнопку; плагин может подставить свой редактор.
+     */
+    public const FILTER_POST_NEW_URL = 'post.new_url';
+
+    /**
+     * Адрес ссылки «Редактировать» на странице полной записи: (string $url, array $post).
+     * Пустая строка скрывает ссылку; плагин может вести в свой редактор.
+     */
+    public const FILTER_POST_EDIT_URL = 'post.edit_url';
+
     /** Ошибки полей регистрации: (array $errors, RequestInterface $request). */
     public const FILTER_AUTH_REGISTER_ERRORS = 'auth.register.errors';
 

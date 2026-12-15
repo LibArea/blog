@@ -26,8 +26,9 @@
             {% if post.reading %}
                 <span class="sep"> · </span><span class="t11-reading">{{ __('post.reading', {count: post.reading}) }}</span>
             {% endif %}
-            {% if auth.can('content.edit') %}
-                <a class="t11-edit" href="/admin/posts/{{ post.id }}/edit">{{ __('admin.post_edit_title') }}</a>
+            {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ post.id ~ '/edit') : '', post) %}
+            {% if post.id and post_edit_url is not empty %}
+                <a class="t11-edit" href="{{ post_edit_url|e('html') }}">{{ __('admin.post_edit_title') }}</a>
             {% endif %}
         </div>
     </header>

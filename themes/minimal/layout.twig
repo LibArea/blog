@@ -16,6 +16,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
     <title>{{ seo_title_block|e('html') }}</title>
     {% set robots_meta = seo.robots is defined and seo.robots is not empty ? seo.robots : (setting('service.demo') == '1' ? 'noindex, nofollow' : '') %}
     {% if robots_meta is not empty %}<meta name="robots" content="{{ robots_meta|e('html') }}">{% endif %}

@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Content;
+
+use App\Bootstrap\BaseContainer;
+use App\Models\Db;
+use App\Models\Post;
+use App\Models\PostAdminQuery;
+use App\Models\PostRevision;
+use App\Models\PostSlug;
+use App\Services\Hooks\Hooks;
+use App\Services\Webmention\WebmentionOutgoingService;
+
+/**
+ * Редактирование записи из готовых полей — без привязки к админке.
+ *
+ * Сохраняет запись с проверкой версии, помнит прежний slug, обновляет рубрику
+ * и теги, пишет ревизию и вызывает `post.saved`. Остальные поля записи
+ * (обложка, SEO, закрепление, комментарии) сохраняются как были.
+ */
+final class PostUpdater
+{
+    /**
+     * Обновить запись.
+     *
+     * @param array<string, mixed> $input те же ключи, что у PostCreator::create()
+     * @return array{ok: bool, errors: list<string>, id: ?int, slug: ?string, status: string}
+     */
+    public function update(int $id, array $input, int $userId, ?int $expectedVersion = null): array
+    {
+        $post = PostAdminQuery::findForEdit($id);
+        if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
+            return ['ok' => false, 'errors' => ['not_found'], 'id' => null, 'slug' => null, 'status' => 'draft'];
+        }
+
+        if ($userId < 1) {
+            return [
+                'ok' => false,
+                'errors' => ['author_required'],
+                'id' => $id,
+                'slug' => (string) ($post['slug'] ?? ''),
+                'status' => (string) ($post['status'] ?? 'draft'),
+            ];
+        }
+
+        $prepared = PostInput::prepare($input, $id);
+        if (!$prepared['ok'] || $prepared['data'] === null) {
+            return [
+                'ok' => false,
+                'errors' => $prepared['errors'],
+                'id' => $id,
+                'slug' => (string) ($post['slug'] ?? ''),
+                'status' => (string) ($post['status'] ?? 'draft'),
+            ];
+        }
+
+        $data = $prepared['data'];
+        $oldSlug = (string) ($post['slug'] ?? '');
+
+        $updateData = [
+            'type' => 'post',
+            'status' => $data['status'],
+            'title' => $data['title'],
+            'slug' => $data['slug'],
+            'excerpt' => $data['excerpt'],
+            'content_json' => $data['content_json'],
+            'cover_id' => (int) ($post['cover_id'] ?? 0) ?: null,
+            'seo_title' => $post['seo_title'] ?? null,
+            'seo_description' => $post['seo_description'] ?? null,
+            'in_sitemap' => (int) ($post['in_sitemap'] ?? 1),
+            'is_pinned' => (int) ($post['is_pinned'] ?? 0),
+            'comments_closed' => (int) ($post['comments_closed'] ?? 0),
+            'published_at' => null,
+        ];
+
+        $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId): bool {
+            if (!Post::updatePost($id, $updateData, $expectedVersion)) {
+                return false;
+            }
+
+            PostSlug::remember($id, $oldSlug, $data['slug']);
+            PostTaxonomies::sync($id, $data['category_id'], $data['tags']);
+
+            $saved = PostAdminQuery::findForEdit($id);
+            if ($saved !== null) {
+                PostRevision::snapshot($id, $saved, $userId, 'save');
+            }
+
+            return true;
+        });
+
+        if (!$updated) {
+            return [
+                'ok' => false,
+                'errors' => ['version_conflict'],
+                'id' => $id,
+                'slug' => (string) ($post['slug'] ?? ''),
+                'status' => (string) ($post['status'] ?? 'draft'),
+            ];
+        }
+
+        BaseContainer::instance()->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
+
+        if ($data['status'] === 'published') {
+            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
+        }
+
+        return [
+            'ok' => true,
+            'errors' => [],
+            'id' => $id,
+            'slug' => $data['slug'],
+            'status' => $data['status'],
+        ];
+    }
+}

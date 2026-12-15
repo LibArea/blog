@@ -91,6 +91,9 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   (`footer-note`, `series`, `share-buttons`, редактор) получают `nonce` текущего запроса.
   В кэшированных страницах nonce хранится меткой `{{CSP_NONCE}}` и подставляется заново при
   отдаче (`PageCache::normalize()` / `render()`), иначе стиль из кэша не совпал бы с заголовком CSP.
+  Для сторонних библиотек (EditorJS и др.), создающих `<style>`/`<script>` через DOM, во всех
+  layout-шаблонах есть `<meta name="csp-nonce">` и общий helper `/assets/js/csp-nonce.js`
+  (`window.CspNonce`), который проставляет nonce новым тегам.
 - `img-src … https:` — картинки в статьях можно встраивать с любого HTTPS-домена.
 - `script-src` расширяется **только** доменами капчи: `Captcha::cspSources()` возвращает
   списки для `script-src`/`frame-src`/`connect-src`, и они добавляются, лишь когда капча
