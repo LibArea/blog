@@ -1,6 +1,8 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+    {{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
+    {{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
     {% if posts %}
         {% include 'blog/parts/pager.twig' with {pager: pager, base: '/'} only %}
 

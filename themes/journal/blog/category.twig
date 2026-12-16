@@ -6,8 +6,10 @@
 
 {% block content %}
 <a href="/categories" class="m-back">{{ __('category.all') }}</a>
+{{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 <h1 class="j-page-title">{{ title|e('html') }}</h1>
 {% if category.description %}<p class="j-lead-excerpt">{{ category.description|e('html') }}</p>{% endif %}
+{{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 
 {% include 'blog/parts/cards.twig' with {posts: posts, empty_text: __('category.empty')} %}
 

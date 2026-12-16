@@ -15,6 +15,10 @@ define('HLEB_GLOBAL_DIR', realpath(__DIR__ . '/../'));
 require_once HLEB_GLOBAL_DIR . '/app/Bootstrap/Env.php';
 \App\Bootstrap\Env::load(HLEB_GLOBAL_DIR . '/.env');
 
+// Классы плагинов нужны уже при разборе их маршрутов (до boot плагинов).
+require_once HLEB_GLOBAL_DIR . '/app/Services/Plugins/PluginAutoloader.php';
+\App\Services\Plugins\PluginAutoloader::register(HLEB_GLOBAL_DIR);
+
 // Пока нет отметки об установке — ведём на мастер установки.
 if (PHP_SAPI !== 'cli' && !is_file(HLEB_GLOBAL_DIR . '/storage/installed.lock')) {
     header('Location: /install.php', true, 302);

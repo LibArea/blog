@@ -3,12 +3,14 @@
 {% block content %}
 {% set brand = setting('site.name', config('app.name', 'Мой блог')) %}
 {% set tagline = setting('design.greeting', setting('site.description', '')) %}
+{{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 {% if setting('design.show_masthead', '1') == '1' %}
 <header class="m-intro">
     <h1 class="m-intro-title">{{ brand|e('html') }}</h1>
     {% if tagline %}<div class="m-intro-text">{{ tagline|e('html')|nl2br }}</div>{% endif %}
 </header>
 {% endif %}
+{{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 {% if feeds|default({})|length > 1 %}
     <nav class="m-feeds" aria-label="{{ __('feed.switch') }}">
         {% for id, label in feeds %}
@@ -21,6 +23,7 @@
 {% if posts %}
     {% for post in posts %}
         <article class="m-post-item">
+            {{ do_action('post.card.before', post) }}
             <h2 class="m-post-item-title">
                 <a href="{{ post.url|e('html') }}">{{ post.title|e('html') }}</a>{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
             </h2>
@@ -42,6 +45,7 @@
                 <p class="m-post-item-excerpt">{{ post.card_excerpt_html|raw }}</p>
             {% endif %}
             <a class="m-readmore" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
+            {{ do_action('post.card.after', post) }}
         </article>
     {% endfor %}
 

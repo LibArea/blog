@@ -1,0 +1,677 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/TestApp.php';
+require_once __DIR__ . '/Support/TestClient.php';
+
+/**
+ * Плагин «Публикация с фронта» на реальном сервере: активация через админку, форма /publish,
+ * сохранение черновика и публикация записи с рубрикой, тегами и историей версий.
+ *
+ * База рабочего сайта не используется: TestApp создаёт отдельную временную БД.
+ */
+final class FrontendPostsPluginIntegrationTest extends TestCase
+{
+    private static ?TestApp $app = null;
+    private static string $skip = '';
+
+    private TestClient $client;
+
+    public static function setUpBeforeClass(): void
+    {
+        $env = TestApp::databaseEnv();
+
+        if (!TestApp::databaseAvailable($env)) {
+            self::$skip = 'MySQL недоступен — интеграционные тесты пропущены.';
+
+            return;
+        }
+
+        try {
+            self::$app = TestApp::create();
+
+            $client = self::$app->client();
+            $client->login();
+            $page = $client->get('/admin/plugins');
+            $csrf = $client->csrf($page['body']);
+            $result = $client->request('/admin/plugins/activate', [
+                'csrf' => $csrf,
+                'slug' => 'frontend-posts',
+            ], false);
+
+            if ($result['status'] !== 302) {
+                throw new RuntimeException('Не удалось активировать плагин: HTTP ' . $result['status']);
+            }
+        } catch (Throwable $e) {
+            self::$skip = 'Не удалось подготовить тестовый стенд: ' . $e->getMessage();
+            self::$app?->stop();
+            self::$app = null;
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::$app?->stop();
+        self::$app = null;
+    }
+
+    protected function setUp(): void
+    {
+        if (self::$app === null) {
+            $reason = self::$skip !== '' ? self::$skip : 'Тестовый стенд не создан.';
+
+            if (!str_starts_with($reason, 'Не удалось подготовить')) {
+                $this->markTestSkipped($reason);
+            }
+
+            $this->fail($reason);
+        }
+
+        $this->client = self::$app->client();
+        $this->client->login();
+
+        self::$app->pdo()->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES ('auth.totp_required_roles','')
+             ON DUPLICATE KEY UPDATE setting_value = ''"
+        );
+    }
+
+    public function testPluginIsActivatedAndMenuLinksToPublish(): void
+    {
+        $plugins = $this->client->get('/admin/plugins')['body'];
+        $this->assertStringContainsString('Публикация с фронта', $plugins);
+
+        $admin = $this->client->get('/admin')['body'];
+        $this->assertStringContainsString('href="/publish"', $admin);
+
+        $page = $this->client->get('/publish');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('id="post-form"', $page['body']);
+        $this->assertStringContainsString('id="editorjs"', $page['body']);
+        $this->assertStringContainsString('/plugin/frontend-posts/assets/publish.js', $page['body']);
+        $this->assertStringContainsString('name="content_json"', $page['body']);
+        $this->assertStringContainsString('class="fp-layout"', $page['body']);
+        $this->assertStringNotContainsString('class="h-side"', $page['body'], 'Страница публикации не должна наследовать сайдбар темы');
+        $this->assertStringNotContainsString('class="fp-top"', $page['body'], 'У плагина не должно быть собственной шапки');
+        $this->assertMatchesRegularExpression('/<header class="(m-header|h-util|site-header|j-header)/', $page['body'], 'Страница публикации должна использовать общую шапку темы');
+    }
+
+    /** На /publish остаётся общая шапка активной темы, а не собственная шапка плагина. */
+    public function testPublishUsesSharedThemeHeaderInHabra(): void
+    {
+        $pdo = self::$app->pdo();
+        $old = (string) ($pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'site.theme'")->fetchColumn() ?: 'default');
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('site.theme', 'habra')
+            ON DUPLICATE KEY UPDATE setting_value = 'habra'");
+
+        try {
+            $page = $this->client->get('/publish');
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('class="h-util"', $page['body']);
+            $this->assertStringContainsString('class="h-auth-links"', $page['body']);
+            $this->assertStringContainsString('h-wrap--single h-wrap--wide', $page['body']);
+            $this->assertStringNotContainsString('class="fp-top"', $page['body']);
+            $this->assertStringNotContainsString('class="h-side"', $page['body']);
+            $this->assertStringContainsString('id="post-form"', $page['body']);
+
+            $list = $this->client->get('/publish/posts');
+            $this->assertSame(200, $list['status']);
+            $this->assertStringContainsString('class="h-util"', $list['body']);
+            $this->assertStringContainsString('h-wrap--single h-wrap--wide', $list['body']);
+            $this->assertStringNotContainsString('class="fp-top"', $list['body']);
+        } finally {
+            $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('site.theme', ?)
+                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$old]);
+        }
+    }
+
+    public function testHomeHeaderLinkPointsToPublishWhenPluginActive(): void
+    {
+        $home = $this->client->get('/')['body'];
+
+        $this->assertStringContainsString('href="/publish"', $home);
+        $this->assertStringContainsString('>Написать</a>', $home);
+        $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
+    }
+
+    public function testGuestHomeHasNoNewPostLink(): void
+    {
+        $guest = self::$app->client();
+        $home = $guest->get('/')['body'];
+
+        $this->assertStringNotContainsString('href="/publish"', $home);
+        $this->assertStringNotContainsString('>Написать</a>', $home);
+        $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
+    }
+
+    public function testGuestSeesLoginInvitationInsteadOfForm(): void
+    {
+        $guest = self::$app->client();
+        $result = $guest->get('/publish');
+
+        $this->assertSame(200, $result['status']);
+        $this->assertStringContainsString('Войдите, чтобы опубликовать статью', $result['body']);
+        $this->assertStringNotContainsString('id="post-form"', $result['body']);
+    }
+
+    public function testPublishPageUsesPluginLangFiles(): void
+    {
+        $ru = $this->client->get('/publish');
+        $this->assertSame(200, $ru['status']);
+        $this->assertStringContainsString('Публикация с фронта', $ru['body']);
+        $this->assertStringContainsString('Сохранить запись', $ru['body']);
+
+        $enClient = self::$app->client();
+        $enClient->login();
+        $enClient->get('/lang/en');
+        $en = $enClient->get('/publish');
+
+        $this->assertSame(200, $en['status']);
+        $this->assertStringContainsString('Publish from the front end', $en['body']);
+        $this->assertStringContainsString('Save post', $en['body']);
+        $this->assertStringNotContainsString('Публикация с фронта', $en['body']);
+    }
+
+    public function testPluginAssetsAreServed(): void
+    {
+        $css = $this->client->get('/plugin/frontend-posts/assets/publish.css');
+        $this->assertSame(200, $css['status']);
+        $this->assertStringContainsString('text/css', $css['headers']['content-type'] ?? '');
+
+        $js = $this->client->get('/plugin/frontend-posts/assets/publish.js');
+        $this->assertSame(200, $js['status']);
+        $this->assertStringContainsString('javascript', $js['headers']['content-type'] ?? '');
+        $this->assertStringNotContainsString('</html>', $js['body'], 'Отладочная панель не должна дописываться к JS-ассету');
+        $this->assertStringEndsWith('})();', trim($js['body']));
+        $this->assertStringContainsString('CspNonce', $js['body']);
+    }
+
+    public function testNestedPluginAssetsAndCspNonceHelper(): void
+    {
+        $assets = self::$app->dir . '/plugins/frontend-posts/assets';
+        @mkdir($assets . '/js/modules', 0775, true);
+        @mkdir($assets . '/fonts/inter', 0775, true);
+        @mkdir($assets . '/img/deep/level/one/two', 0775, true);
+        file_put_contents($assets . '/js/modules/nested.js', "export const nested = true;\n");
+        file_put_contents($assets . '/fonts/inter/demo.woff2', "wOF2demo");
+        file_put_contents($assets . '/img/deep/level/one/two/pixel.png', base64_decode('iVBORw0KGgo=') ?: '');
+
+        $js = $this->client->get('/plugin/frontend-posts/assets/js/modules/nested.js');
+        $this->assertSame(200, $js['status']);
+        $this->assertStringContainsString('javascript', $js['headers']['content-type'] ?? '');
+        $this->assertStringContainsString('export const nested = true;', $js['body']);
+        $this->assertStringContainsString('immutable', $js['headers']['cache-control'] ?? '');
+
+        $font = $this->client->get('/plugin/frontend-posts/assets/fonts/inter/demo.woff2');
+        $this->assertSame(200, $font['status']);
+        $this->assertStringContainsString('font/woff2', $font['headers']['content-type'] ?? '');
+
+        $img = $this->client->get('/plugin/frontend-posts/assets/img/deep/level/one/two/pixel.png');
+        $this->assertSame(200, $img['status']);
+        $this->assertStringContainsString('image/png', $img['headers']['content-type'] ?? '');
+
+        $traversal = $this->client->get('/plugin/frontend-posts/assets/%2e%2e/plugin.json');
+        $this->assertSame(404, $traversal['status']);
+
+        $page = $this->client->get('/publish');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('<meta name="csp-nonce" content="', $page['body']);
+        $this->assertStringContainsString('/assets/js/csp-nonce.js', $page['body']);
+        $this->assertStringContainsString('data-csp-nonce="', $page['body']);
+
+        if (preg_match('/<meta name="csp-nonce" content="([^"]+)"/', $page['body'], $m) === 1) {
+            $this->assertStringContainsString("'nonce-" . $m[1] . "'", $page['headers']['content-security-policy'] ?? '');
+        } else {
+            $this->fail('В шаблоне публикации нет meta csp-nonce');
+        }
+    }
+
+    public function testPublishesPostFromFrontEndWithTaxonomiesAndRevision(): void
+    {
+        $pdo = self::$app->pdo();
+        $page = $this->client->get('/publish')['body'];
+        $csrf = $this->client->csrf($page);
+        $this->assertNotSame('', $csrf);
+
+        $slug = 'frontend-post-' . bin2hex(random_bytes(3));
+        $categoryId = (int) $pdo->query(
+            "SELECT id FROM taxonomies WHERE taxonomy = 'category' ORDER BY id LIMIT 1"
+        )->fetchColumn();
+
+        $content = json_encode([
+            'time' => time(),
+            'blocks' => [
+                ['type' => 'header', 'data' => ['text' => 'Подзаголовок с фронта', 'level' => 2]],
+                ['type' => 'paragraph', 'data' => ['text' => 'Текст статьи <script>alert(1)</script> с фронта']],
+            ],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        $result = $this->client->post('/publish', [
+            'csrf' => $csrf,
+            'title' => 'Фронтовая статья',
+            'slug' => $slug,
+            'excerpt' => 'Краткий анонс',
+            'status' => 'published',
+            'category_id' => $categoryId > 0 ? (string) $categoryId : '',
+            'tags' => 'фронт, php',
+            'content_json' => $content,
+        ]);
+
+        $this->assertSame(200, $result['status']);
+        $this->assertStringContainsString('Запись опубликована', $result['body']);
+        $this->assertStringContainsString('href="/' . $slug . '"', $result['body']);
+
+        $stmt = $pdo->prepare('SELECT * FROM posts WHERE slug = ? LIMIT 1');
+        $stmt->execute([$slug]);
+        $post = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $this->assertIsArray($post);
+        $this->assertSame('post', $post['type']);
+        $this->assertSame('published', $post['status']);
+        $this->assertSame(1, (int) $post['author_id']);
+        $this->assertSame('Фронтовая статья', $post['title']);
+        $this->assertSame('Краткий анонс', $post['excerpt']);
+        $this->assertStringContainsString('Текст статьи', (string) $post['content_json']);
+        $this->assertStringContainsString('Подзаголовок с фронта', (string) $post['content_json']);
+
+        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM post_revisions WHERE post_id = ' . (int) $post['id'])->fetchColumn();
+        $this->assertGreaterThanOrEqual(1, $revisions);
+
+        $relationships = (int) $pdo->query(
+            'SELECT COUNT(*) FROM term_relationships WHERE post_id = ' . (int) $post['id']
+        )->fetchColumn();
+        $this->assertGreaterThanOrEqual(2, $relationships);
+
+        $public = $this->client->get('/' . $slug);
+        $this->assertSame(200, $public['status']);
+        $this->assertStringContainsString('Фронтовая статья', $public['body']);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $public['body']);
+        $this->assertStringContainsString('Текст статьи', $public['body']);
+        $this->assertStringContainsString('href="/publish/edit/' . (int) $post['id'] . '"', $public['body']);
+        $this->assertStringNotContainsString('href="/admin/posts/' . (int) $post['id'] . '/edit"', $public['body']);
+
+        $home = $this->client->get('/');
+        $this->assertSame(200, $home['status']);
+        $this->assertStringContainsString('class="fp-card-edit" href="/publish/edit/' . (int) $post['id'] . '"', $home['body']);
+
+        $guestHome = self::$app->client()->get('/');
+        $this->assertStringNotContainsString('/publish/edit/' . (int) $post['id'], $guestHome['body']);
+    }
+
+    public function testDraftIsSavedAndListedForAuthor(): void
+    {
+        $pdo = self::$app->pdo();
+        $csrf = $this->client->csrf($this->client->get('/publish')['body']);
+        $slug = 'frontend-draft-' . bin2hex(random_bytes(3));
+        $title = 'Черновик с фронта ' . bin2hex(random_bytes(2));
+
+        $result = $this->client->post('/publish', [
+            'csrf' => $csrf,
+            'title' => $title,
+            'slug' => $slug,
+            'excerpt' => '',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст черновика']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->assertSame(200, $result['status']);
+        $this->assertStringContainsString('Черновик сохранён', $result['body']);
+        $this->assertStringContainsString($title, $result['body']);
+
+        $stmt = $pdo->prepare('SELECT id, status FROM posts WHERE slug = ? LIMIT 1');
+        $stmt->execute([$slug]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $this->assertSame('draft', $row['status']);
+        $this->assertStringContainsString('/publish/edit/' . (int) $row['id'], $result['body']);
+        $this->assertStringNotContainsString('/admin/posts/' . (int) $row['id'] . '/edit', $result['body']);
+
+        $public = $this->client->get('/' . $slug);
+        $this->assertSame(404, $public['status']);
+    }
+
+    public function testEditsPostFromFrontEndAndRemembersOldSlug(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'frontend-editable-' . bin2hex(random_bytes(3));
+        $title = 'Запись для правки ' . bin2hex(random_bytes(2));
+        $create = $this->client->post('/publish', [
+            'csrf' => $this->client->csrf($this->client->get('/publish')['body']),
+            'title' => $title,
+            'slug' => $slug,
+            'excerpt' => 'Старый анонс',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => 'старый',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Старый текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->assertSame(200, $create['status']);
+        $stmt = $pdo->prepare('SELECT id, version FROM posts WHERE slug = ? LIMIT 1');
+        $stmt->execute([$slug]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $id = (int) $row['id'];
+
+        $edit = $this->client->get('/publish/edit/' . $id);
+        $this->assertSame(200, $edit['status']);
+        $this->assertStringContainsString('action="/publish/edit/' . $id . '"', $edit['body']);
+        $this->assertStringContainsString('name="version" value="' . (int) $row['version'] . '"', $edit['body']);
+        $this->assertStringContainsString('value="' . $title . '"', $edit['body']);
+        $this->assertStringContainsString('Старый текст', $edit['body']);
+        $this->assertStringContainsString('href="/publish"', $edit['body']);
+
+        $csrf = $this->client->csrf($edit['body']);
+        $newSlug = 'frontend-edited-' . bin2hex(random_bytes(3));
+        $update = $this->client->post('/publish/edit/' . $id, [
+            'csrf' => $csrf,
+            'version' => (string) (int) $row['version'],
+            'title' => 'Обновлённая статья',
+            'slug' => $newSlug,
+            'excerpt' => 'Новый анонс',
+            'status' => 'published',
+            'category_id' => '',
+            'tags' => 'новый, фронт',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Обновлённый текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+
+        $this->assertSame(200, $update['status']);
+        $this->assertStringContainsString('Изменения сохранены', $update['body']);
+        $this->assertStringContainsString('href="/' . $newSlug . '"', $update['body']);
+
+        $stmt = $pdo->prepare('SELECT title, slug, status, excerpt, content_json, version FROM posts WHERE id = ?');
+        $stmt->execute([$id]);
+        $saved = $stmt->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($saved);
+        $this->assertSame('Обновлённая статья', $saved['title']);
+        $this->assertSame($newSlug, $saved['slug']);
+        $this->assertSame('published', $saved['status']);
+        $this->assertSame('Новый анонс', $saved['excerpt']);
+        $this->assertStringContainsString('Обновлённый текст', (string) $saved['content_json']);
+        $this->assertGreaterThan((int) $row['version'], (int) $saved['version']);
+
+        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM post_revisions WHERE post_id = ' . $id)->fetchColumn();
+        $this->assertGreaterThanOrEqual(2, $revisions);
+
+        $oldUrl = $this->client->request('/' . $slug, null, false);
+        $this->assertSame(301, $oldUrl['status']);
+        $this->assertStringContainsString('/' . $newSlug, $oldUrl['location']);
+
+        $stale = $this->client->post('/publish/edit/' . $id, [
+            'csrf' => $this->client->csrf($this->client->get('/publish/edit/' . $id)['body']),
+            'version' => (string) (int) $row['version'],
+            'title' => 'Устаревшая правка',
+            'slug' => $newSlug,
+            'excerpt' => '',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Устаревший текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        $this->assertSame(200, $stale['status']);
+        $this->assertStringContainsString('Запись уже изменена в другом месте', $stale['body']);
+        $this->assertSame(
+            'Обновлённая статья',
+            $pdo->query('SELECT title FROM posts WHERE id = ' . $id)->fetchColumn()
+        );
+
+        $guest = self::$app->client();
+        $guestEdit = $guest->get('/publish/edit/' . $id);
+        $this->assertSame(200, $guestEdit['status']);
+        $this->assertStringNotContainsString('id="post-form"', $guestEdit['body']);
+    }
+
+    public function testValidationErrorsAreShownWithoutSaving(): void
+    {
+        $pdo = self::$app->pdo();
+        $before = (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn();
+        $csrf = $this->client->csrf($this->client->get('/publish')['body']);
+
+        $result = $this->client->post('/publish', [
+            'csrf' => $csrf,
+            'title' => '',
+            'slug' => '',
+            'excerpt' => '',
+            'status' => 'published',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => '{"time":0,"blocks":[]}',
+        ]);
+
+        $this->assertSame(200, $result['status']);
+        $this->assertStringContainsString('Введите заголовок.', $result['body']);
+        $this->assertStringContainsString('Добавьте текст статьи.', $result['body']);
+        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn());
+
+        $broken = $this->client->post('/publish', [
+            'csrf' => $this->client->csrf($result['body']),
+            'title' => 'Битая статья',
+            'slug' => '',
+            'excerpt' => '',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => '{broken',
+        ]);
+
+        $this->assertSame(200, $broken['status']);
+        $this->assertStringContainsString('Не удалось прочитать текст статьи', $broken['body']);
+        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn());
+    }
+
+    public function testMyPostsPageListsAuthorPostsWithPagination(): void
+    {
+        $pdo = self::$app->pdo();
+        $prefix = 'my-posts-' . bin2hex(random_bytes(3));
+        $statement = $pdo->prepare(
+            'INSERT INTO posts (type, status, title, slug, content_json, author_id, in_sitemap, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 1, 0, NOW(), NOW())'
+        );
+        $oldestId = 0;
+        $newestTitle = '';
+        for ($i = 1; $i <= 21; $i++) {
+            $title = $prefix . ' #' . $i;
+            $statement->execute([
+                'post',
+                'draft',
+                $title,
+                $prefix . '-' . $i,
+                '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}]}',
+            ]);
+            if ($i === 1) {
+                $oldestId = (int) $pdo->lastInsertId();
+            }
+            if ($i === 21) {
+                $newestTitle = $title;
+            }
+        }
+
+        $page1 = $this->client->get('/publish/posts');
+        $this->assertSame(200, $page1['status']);
+        $this->assertStringContainsString('Мои записи', $page1['body']);
+        $this->assertStringContainsString($newestTitle, $page1['body']);
+        $this->assertStringContainsString('href="/publish/posts?page=2"', $page1['body']);
+        $this->assertStringContainsString('href="/publish/edit/', $page1['body']);
+
+        $page2 = $this->client->get('/publish/posts?page=2');
+        $this->assertSame(200, $page2['status']);
+        $this->assertStringContainsString($prefix . ' #1', $page2['body']);
+        $this->assertStringContainsString('Страница 2 из', $page2['body']);
+        $this->assertStringContainsString('href="/publish/edit/' . $oldestId . '"', $page2['body']);
+
+        $guest = self::$app->client()->get('/publish/posts');
+        $this->assertSame(200, $guest['status']);
+        $this->assertStringContainsString('Войдите, чтобы опубликовать статью', $guest['body']);
+        $this->assertStringNotContainsString($newestTitle, $guest['body']);
+    }
+
+    /** Обложка, SEO, отложенная публикация и предпросмотр черновика на фронте. */
+    public function testScheduledPostWithSeoCoverAndPreview(): void
+    {
+        $pdo = self::$app->pdo();
+        $csrf = $this->client->csrf($this->client->get('/publish')['body']);
+
+        $upload = $this->client->postMultipart('/media/upload', ['csrf' => $csrf], [
+            'file' => ['name' => 'cover.png', 'content' => $this->makePng(), 'type' => 'image/png'],
+        ]);
+        $uploadJson = json_decode((string) $upload['body'], true);
+        $this->assertIsArray($uploadJson, $upload['body']);
+        $this->assertSame(1, $uploadJson['success'] ?? 0, $upload['body']);
+        $coverId = (int) ($uploadJson['file']['id'] ?? 0);
+        $this->assertGreaterThan(0, $coverId);
+
+        $slug = 'frontend-scheduled-' . bin2hex(random_bytes(3));
+        $title = 'Отложенная статья ' . bin2hex(random_bytes(2));
+        $result = $this->client->post('/publish', [
+            'csrf' => $csrf,
+            'title' => $title,
+            'slug' => $slug,
+            'excerpt' => 'Анонс отложенной статьи',
+            'status' => 'published',
+            'category_id' => '',
+            'tags' => 'план',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст отложенной статьи']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'cover_id' => (string) $coverId,
+            'seo_title' => 'SEO заголовок статьи',
+            'seo_description' => 'SEO описание статьи',
+            'published_at' => date('Y-m-d\TH:i', time() + 86400),
+        ]);
+
+        $this->assertSame(200, $result['status']);
+        $this->assertStringContainsString('Запись запланирована.', $result['body']);
+
+        $stmt = $pdo->prepare('SELECT * FROM posts WHERE slug = ? LIMIT 1');
+        $stmt->execute([$slug]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $id = (int) $row['id'];
+        $this->assertSame('published', $row['status']);
+        $this->assertSame($coverId, (int) $row['cover_id']);
+        $this->assertSame('SEO заголовок статьи', $row['seo_title']);
+        $this->assertSame('SEO описание статьи', $row['seo_description']);
+        $this->assertGreaterThan(time(), strtotime((string) $row['published_at']));
+
+        $public = $this->client->get('/' . $slug);
+        $this->assertSame(404, $public['status']);
+
+        $edit = $this->client->get('/publish/edit/' . $id);
+        $this->assertSame(200, $edit['status']);
+        $this->assertStringContainsString('value="SEO заголовок статьи"', $edit['body']);
+        $this->assertStringContainsString('SEO описание статьи', $edit['body']);
+        $this->assertStringContainsString('name="published_at"', $edit['body']);
+        $this->assertStringContainsString('name="cover_id" value="' . $coverId . '"', $edit['body']);
+        $this->assertStringContainsString('/uploads/', $edit['body']);
+        $this->assertMatchesRegularExpression('#href="/preview/' . $id . '/[a-f0-9]+"#', $edit['body']);
+
+        preg_match('#href="(/preview/' . $id . '/[a-f0-9]+)"#', $edit['body'], $m);
+        $preview = $this->client->get((string) ($m[1] ?? ''));
+        $this->assertSame(200, $preview['status']);
+        $this->assertStringContainsString($title, $preview['body']);
+        $this->assertStringContainsString('Текст отложенной статьи', $preview['body']);
+    }
+
+    /** Правка SEO/обложки и удаление своей записи в корзину. */
+    public function testEditSeoAndDeleteOwnPost(): void
+    {
+        $pdo = self::$app->pdo();
+        $csrf = $this->client->csrf($this->client->get('/publish')['body']);
+        $title = 'Запись для удаления ' . bin2hex(random_bytes(2));
+        $create = $this->client->post('/publish', [
+            'csrf' => $csrf,
+            'title' => $title,
+            'slug' => 'frontend-delete-' . bin2hex(random_bytes(3)),
+            'excerpt' => '',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст для удаления']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        $this->assertSame(200, $create['status']);
+
+        $stmt = $pdo->prepare('SELECT id, version FROM posts WHERE title = ? LIMIT 1');
+        $stmt->execute([$title]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $id = (int) $row['id'];
+
+        $edit = $this->client->get('/publish/edit/' . $id);
+        $this->assertSame(200, $edit['status']);
+        $editCsrf = $this->client->csrf($edit['body']);
+
+        $updatedTitle = $title . ' (обновлено)';
+        $update = $this->client->post('/publish/edit/' . $id, [
+            'csrf' => $editCsrf,
+            'version' => (string) (int) $row['version'],
+            'title' => $updatedTitle,
+            'slug' => 'frontend-delete-' . bin2hex(random_bytes(3)),
+            'excerpt' => '',
+            'status' => 'draft',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Обновлённый текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'seo_title' => 'Новый SEO-заголовок',
+            'seo_description' => 'Новое SEO-описание',
+            'cover_id' => '',
+            'published_at' => '',
+        ]);
+        $this->assertSame(200, $update['status']);
+        $this->assertStringContainsString('Изменения сохранены.', $update['body']);
+
+        $saved = $pdo->query('SELECT title, seo_title, seo_description, cover_id, deleted_at FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($saved);
+        $this->assertSame($updatedTitle, $saved['title']);
+        $this->assertSame('Новый SEO-заголовок', $saved['seo_title']);
+        $this->assertSame('Новое SEO-описание', $saved['seo_description']);
+        $this->assertNull($saved['cover_id']);
+        $this->assertNull($saved['deleted_at']);
+
+        // Гость не может удалить чужую запись.
+        $guest = self::$app->client();
+        $guest->post('/publish/edit/' . $id . '/delete', []);
+        $this->assertNull($pdo->query('SELECT deleted_at FROM posts WHERE id = ' . $id)->fetchColumn() ?: null);
+
+        $delete = $this->client->post('/publish/edit/' . $id . '/delete', ['csrf' => $editCsrf]);
+        $this->assertSame(200, $delete['status']);
+        $this->assertStringContainsString('Запись перемещена в корзину.', $delete['body']);
+        $this->assertStringNotContainsString($updatedTitle, $delete['body']);
+        $this->assertNotEmpty($pdo->query('SELECT deleted_at FROM posts WHERE id = ' . $id)->fetchColumn());
+    }
+
+    private function makePng(): string
+    {
+        $image = imagecreatetruecolor(40, 40);
+        $this->assertNotFalse($image);
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        imagedestroy($image);
+
+        return $png;
+    }
+}

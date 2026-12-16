@@ -39,6 +39,42 @@ final class PluginAssetController extends Controller
         'otf' => 'font/otf',
     ];
 
+    /**
+     * Fallback для статики любой вложенности: /plugin/{slug}/assets/{path}.
+     *
+     * Остальные несовпавшие адреса уходят в стандартную 404.
+     */
+    public function fallback(): string
+    {
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            throw new Http404NotFoundException();
+        }
+
+        $rawPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        if (!str_starts_with($rawPath, '/plugin/')) {
+            throw new Http404NotFoundException();
+        }
+
+        $rest = substr($rawPath, strlen('/plugin/'));
+        $segments = explode('/', $rest);
+        if (count($segments) < 3) {
+            throw new Http404NotFoundException();
+        }
+
+        $slug = rawurldecode((string) array_shift($segments));
+        if (array_shift($segments) !== 'assets') {
+            throw new Http404NotFoundException();
+        }
+
+        $decoded = [];
+        foreach ($segments as $segment) {
+            $decoded[] = rawurldecode((string) $segment);
+        }
+
+        return $this->serve($slug, implode('/', $decoded));
+    }
+
+    /** Совместимый вход для старых вызовов (параметры маршрута). */
     public function asset(
         string $slug,
         string $file,
@@ -48,6 +84,13 @@ final class PluginAssetController extends Controller
         string $d4 = '',
         string $d5 = ''
     ): string {
+        $dirs = array_values(array_filter([$d1, $d2, $d3, $d4, $d5], static fn (string $part): bool => $part !== ''));
+
+        return $this->serve($slug, implode('/', array_merge($dirs, [$file])));
+    }
+
+    private function serve(string $slug, string $relative): string
+    {
         $manifest = $this->container->plugins()->manifest($slug);
         $folder = $manifest['assets'] ?? null;
 
@@ -56,8 +99,6 @@ final class PluginAssetController extends Controller
             throw new Http404NotFoundException();
         }
 
-        $dirs = array_values(array_filter([$d1, $d2, $d3, $d4, $d5], static fn (string $part): bool => $part !== ''));
-        $relative = implode('/', array_merge($dirs, [$file]));
         if (PluginAssets::parsePath($relative) === null) {
             throw new Http404NotFoundException();
         }

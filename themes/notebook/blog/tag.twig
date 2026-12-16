@@ -1,10 +1,12 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'tag', 'title': tag.name|default(title|default('')), 'tag': tag|default(null)}) }}
 <header class="page-title">
     <h1>{{ tag.name|e('html') }}</h1>
     {% if tag.description %}<div class="archive-meta">{{ tag.description|e('html') }}</div>{% endif %}
 </header>
+{{ do_action('listing.header.after', {'type': 'tag', 'title': tag.name|default(title|default('')), 'tag': tag|default(null)}) }}
 
 {% if posts %}
     {% include 'blog/parts/pager.twig' with {pager: pager, base: '/tag/' ~ tag.slug} only %}

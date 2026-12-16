@@ -156,7 +156,7 @@ final class MediaController extends Controller
         }
 
         try {
-            $image = (new ImageProcessor())->storeUpload($file);
+            $image = (new \App\Services\Content\MediaUploadService())->upload($file, (int) (new AuthService())->id());
         } catch (UploadException $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {
@@ -165,17 +165,7 @@ final class MediaController extends Controller
             return $this->json(['success' => 0, 'message' => $this->t('admin.upload_failed')]);
         }
 
-        $id = Media::create([
-            'disk' => 'local',
-            'purpose' => 'post',
-            'user_id' => (new AuthService())->id(),
-            'path' => $image['path'],
-            'mime' => $image['mime'],
-            'width' => $image['width'],
-            'height' => $image['height'],
-            'bytes' => $image['bytes'],
-        ]);
-
+        $id = $image['id'];
         $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $id, $image);
 
         return $this->json([

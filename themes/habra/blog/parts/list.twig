@@ -2,6 +2,7 @@
     <ul class="h-list">
         {% for post in posts %}
             <li>
+                {{ do_action('post.card.before', post) }}
                 <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>
                 {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                 <span class="h-list-meta">
@@ -9,6 +10,7 @@
                     {% if post.published_at %} · {{ post.published_at|date_locale('short') }}{% endif %}
                     {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="h-comments-count">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</span>{% endif %}
                 </span>
+                {{ do_action('post.card.after', post) }}
             </li>
         {% endfor %}
     </ul>

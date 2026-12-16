@@ -1,4 +1,5 @@
 <article class="post hentry t11-entry">
+    {{ do_action('post.card.before', post) }}
     <header class="entry-header">
         <h1 class="entry-title">
             <a href="{{ post.url|e('html') }}" rel="bookmark">{{ post.title|highlight(highlight_query|default('')) }}</a>
@@ -50,4 +51,5 @@
             <span class="comments-link"><a href="{{ post.url|e('html') }}#comments">{{ n('post.comments', post.comments_count) }}</a></span>
         {% endif %}
     </footer>
+    {{ do_action('post.card.after', post) }}
 </article>

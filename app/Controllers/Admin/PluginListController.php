@@ -9,6 +9,7 @@ use App\Models\Settings;
 use App\Services\Content\PluginTypes;
 use App\Services\Content\PostTypes;
 use App\Services\Plugins\PluginInstaller;
+use App\Services\Plugins\PluginText;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -33,10 +34,17 @@ final class PluginListController extends Controller
         // останутся только в логе.
         PostTypes::all();
 
+        $plugins = [];
+        foreach ($manager->all() as $slug => $manifest) {
+            $manifest['name'] = PluginText::translate((string) $slug, (string) ($manifest['name'] ?? ''));
+            $manifest['description'] = PluginText::translate((string) $slug, (string) ($manifest['description'] ?? ''));
+            $plugins[$slug] = $manifest;
+        }
+
         return $this->adminRender('admin/plugins/index', [
             'title' => $this->t('admin.plugins_title'),
             'active' => 'plugins',
-            'plugins' => $manager->all(),
+            'plugins' => $plugins,
             'enabled' => $manager->enabled(),
             'errors' => array_merge($manager->errors(), PluginTypes::errors()),
             'csrf' => Csrf::token(),

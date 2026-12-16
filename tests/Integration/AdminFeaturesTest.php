@@ -2091,6 +2091,76 @@ final class Plugin extends AbstractPlugin
         $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
     }
 
+    /** Просмотр под авторизованным пользователем тоже учитывается и виден на дашборде. */
+    public function testLoggedInPostViewsAreCountedAndShownOnDashboard(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'views-admin-' . bin2hex(random_bytes(3));
+        $postId = $this->createPost([
+            'title' => 'Пост для просмотра под админом',
+            'slug' => $slug,
+            'published_at' => date('Y-m-d H:i:s', time() - 60),
+        ]);
+
+        $page = $this->client->get('/' . $slug);
+        $this->assertSame(200, $page['status']);
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $daily = $pdo->query(
+            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+        )->fetchColumn();
+        $this->assertSame(1, (int) $daily);
+
+        // Повторно за сутки тем же браузером не накручивается.
+        $this->client->get('/' . $slug);
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+
+        $dashboard = $this->client->get('/admin');
+        $this->assertSame(200, $dashboard['status']);
+        $this->assertStringContainsString('Просмотры', $dashboard['body']);
+        $this->assertMatchesRegularExpression(
+            '#<div class="dash-stat__value">(\d+)</div>\s*<div class="dash-stat__label">Просмотры</div>#u',
+            $dashboard['body']
+        );
+        preg_match(
+            '#<div class="dash-stat__value">(\d+)</div>\s*<div class="dash-stat__label">Просмотры</div>#u',
+            $dashboard['body'],
+            $m
+        );
+        $total = (int) $pdo->query('SELECT COALESCE(SUM(views), 0) FROM posts WHERE deleted_at IS NULL')->fetchColumn();
+        $this->assertSame($total, (int) ($m[1] ?? -1));
+
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+    }
+
+    /** Публичная загрузка изображений: автор с правом медиатеки может, гость — нет. */
+    public function testPublicMediaUploadEndpoint(): void
+    {
+        $pdo = self::$app->pdo();
+        $png = $this->makePng();
+        $csrf = $this->client->csrf($this->client->get('/admin/media')['body']);
+
+        $upload = $this->client->postMultipart('/media/upload', ['csrf' => $csrf], [
+            'file' => ['name' => 'public-media.png', 'content' => $png, 'type' => 'image/png'],
+        ]);
+        $json = json_decode((string) $upload['body'], true);
+        $this->assertIsArray($json, $upload['body']);
+        $this->assertSame(1, $json['success'] ?? 0, $upload['body']);
+        $mediaId = (int) ($json['file']['id'] ?? 0);
+        $this->assertGreaterThan(0, $mediaId);
+
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = '" . self::$app->email . "'")->fetchColumn();
+        $this->assertSame($adminId, (int) $pdo->query('SELECT user_id FROM media WHERE id = ' . $mediaId)->fetchColumn());
+
+        $guest = self::$app->client();
+        $denied = $guest->postMultipart('/media/upload', [], [
+            'file' => ['name' => 'guest.png', 'content' => $png, 'type' => 'image/png'],
+        ]);
+        $deniedJson = json_decode((string) $denied['body'], true);
+        $this->assertSame(403, $denied['status']);
+        $this->assertIsArray($deniedJson, $denied['body']);
+        $this->assertSame(0, $deniedJson['success'] ?? 1);
+    }
+
     /** В очереди вопросов виден текст вопроса и админ-предпросмотр (в т.ч. pending). */
     public function testPendingQuestionBodyVisibleInAdminQueue(): void
     {
@@ -2116,6 +2186,8 @@ final class Plugin extends AbstractPlugin
         $preview = $this->client->get((string) ($m[1] ?? ''));
         $this->assertSame(200, $preview['status']);
         $this->assertStringContainsString($body, $preview['body']);
+        $this->assertSame('noindex, nofollow', $preview['headers']['x-robots-tag'] ?? '');
+        $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $preview['body']);
 
         $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
     }

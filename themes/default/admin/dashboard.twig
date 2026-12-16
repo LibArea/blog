@@ -52,6 +52,19 @@
     </div>
     {% endif %}
 
+    {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
+    <div class="col-6 col-lg-3">
+        <a href="/admin/posts" class="dash-stat dash-stat--sky text-decoration-none">
+            <div class="dash-stat__icon"><i class="bi bi-eye"></i></div>
+            <div class="dash-stat__value">{{ summary.views.total }}</div>
+            <div class="dash-stat__label">{{ __('dashboard.views') }}</div>
+            <div class="dash-stat__meta">
+                {{ __('dashboard.views_today', {count: summary.views.today}) }} · {{ __('dashboard.views_week', {count: summary.views.week}) }}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
     {% if auth.can('comment.moderate') %}
     <div class="col-6 col-lg-3">
         <a href="/admin/comments" class="dash-stat dash-stat--amber text-decoration-none">
@@ -138,10 +151,11 @@
             <div class="card-body">
                 <div class="dash-chart">
                     {% for day in activity %}
-                        <div class="dash-chart__day" title="{{ day.label }}: {{ day.posts }} / {{ day.comments }}">
+                        <div class="dash-chart__day" title="{{ day.label }}: {{ day.posts }} / {{ day.comments }} / {{ day.views }}">
                             <div class="dash-chart__bars">
                                 <span class="dash-chart__bar dash-chart__bar--posts dash-chart__bar--h{{ (day.height_posts / 5)|round * 5 }}"></span>
                                 <span class="dash-chart__bar dash-chart__bar--comments dash-chart__bar--h{{ (day.height_comments / 5)|round * 5 }}"></span>
+                                <span class="dash-chart__bar dash-chart__bar--views dash-chart__bar--h{{ (day.height_views / 5)|round * 5 }}"></span>
                             </div>
                             <div class="dash-chart__label">{{ day.label }}</div>
                         </div>

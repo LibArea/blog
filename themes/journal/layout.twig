@@ -72,6 +72,7 @@
 {% endif %}
 
 <header class="j-header">
+    {{ do_action('header.start') }}
     <div class="j-wrap j-header-inner">
         <a href="/" class="j-brand">{{ site_name|e('html') }}</a>
         <div class="j-header-side">
@@ -83,6 +84,7 @@
                 {% if new_post_url is not empty %}
                     <a href="{{ new_post_url|e('html') }}" class="m-icon-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
                 {% endif %}
+                {{ do_action('header.actions') }}
                 <button type="button" class="m-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
                 {% if auth.check() %}
                     {% include 'blog/parts/notifications-bell.twig' %}
@@ -93,6 +95,7 @@
             </span>
         </div>
     </div>
+    {{ do_action('header.end') }}
 </header>
 
 {% block layout %}
@@ -140,6 +143,7 @@
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
+            {{ do_action('footer.links') }}
         </span>
     </div>
     {{ do_action('footer.end') }}

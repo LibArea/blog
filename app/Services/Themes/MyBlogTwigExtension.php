@@ -247,20 +247,45 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('n', static fn (string $key, int $count, array $params = []) => self::translator()->n($key, $count, $params)),
             new TwigFunction('t', static fn (string $key, array $params = []) => self::translator()->t($key, $params)),
             new TwigFunction('menu_items', static function (): array {
-                static $items = null;
-                if ($items === null) {
+                static $raw = null;
+                if ($raw === null) {
                     try {
-                        $items = array_map(static fn (array $row): array => [
+                        $raw = array_map(static fn (array $row): array => [
                             'label' => (string) $row['label'],
                             'url' => \App\Models\MenuItem::safeUrl((string) $row['url']),
                             'target' => (string) ($row['target'] ?? '_self'),
                         ], \App\Models\MenuItem::visible());
                     } catch (\Throwable) {
-                        $items = [];
+                        $raw = [];
                     }
                 }
 
-                return $items;
+                $items = BaseContainer::instance()->hooks()->applyFilters(
+                    \App\Services\Hooks\Hooks::FILTER_NAV_ITEMS,
+                    $raw
+                );
+                if (!is_array($items)) {
+                    return $raw;
+                }
+
+                $result = [];
+                foreach ($items as $item) {
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $label = trim((string) ($item['label'] ?? ''));
+                    $url = trim((string) ($item['url'] ?? ''));
+                    if ($label === '' || $url === '') {
+                        continue;
+                    }
+                    $result[] = [
+                        'label' => $label,
+                        'url' => \App\Models\MenuItem::safeUrl($url),
+                        'target' => ($item['target'] ?? '_self') === '_blank' ? '_blank' : '_self',
+                    ];
+                }
+
+                return $result;
             }),
             new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
             new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),

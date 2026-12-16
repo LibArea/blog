@@ -36,6 +36,33 @@ themes/journal/
 
 Имя папки = slug темы в `site.theme` и в `/theme-asset`.
 
+## Базовый шаблон для плагинов
+
+По умолчанию страницы плагинов расширяют `layout.twig` и используют общую шапку
+и подвал активной темы (одна широкая колонка — параметр `hide_sidebar => true`).
+Если нужна рабочая область во всю ширину без ограничения одиночной страницы,
+передайте `wide_content => true` — тема `habra` снимет ограничение `860px`
+(класс `h-wrap--wide`), как на страницах редактора `frontend-posts`.
+Для автономной полноэкранной страницы без шапки, сайдбара и подвала темы в
+`themes/default/layout-bare.twig` лежит минимальный HTML-каркас: плагин подключает
+его через `{% extends 'layout-bare.twig' %}` и заполняет блоки `head`, `content`,
+`scripts` (и при необходимости `body_class`); доступны хуки `head.end` и `footer.end`.
+Активная тема может переопределить `layout-bare.twig`, если ей нужен свой каркас.
+
+## Хуки в шаблонах темы
+
+Публичная тема обязана оставлять точки расширения для плагинов (подробнее —
+`docs/plugins.md`):
+
+- в `layout.twig`: `do_action('header.start')`, `do_action('header.actions')`,
+  `do_action('header.end')`, `do_action('footer.links')`, `do_action('head.end')`,
+  `do_action('footer.end')`; меню строится через `menu_items()`, к которому уже применён
+  фильтр `nav.items`;
+- в карточке записи (`index.twig`/`parts/list.twig`/`parts/cards.twig`/`parts/entry.twig`):
+  `do_action('post.card.before', post)` и `do_action('post.card.after', post)`;
+- в шапке страницы-списка (главная, категория, тег, архив, поиск, категории, автор):
+  `do_action('listing.header.before', context)` и `do_action('listing.header.after', context)`.
+
 ## theme.json
 
 ```json

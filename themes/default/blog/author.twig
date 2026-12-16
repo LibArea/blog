@@ -34,7 +34,9 @@
         </div>
 
         {% if pager.total > 0 %}
+            {{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
             <h2 class="m-author-posts-title">{{ __('author.posts_count', {count: pager.total}) }}</h2>
+            {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
             <div class="m-list-wrap">
                 {% include 'blog/parts/list.twig' with {posts: posts} %}
             </div>

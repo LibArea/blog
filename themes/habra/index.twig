@@ -3,15 +3,17 @@
 {% block content %}
 {% set brand = setting('site.name', config('app.name', 'Хабрахабр')) %}
 {% set tagline = setting('design.greeting', setting('site.description', '')) %}
+{{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 {% if setting('design.show_masthead', '1') == '1' and tagline %}
     <div class="h-masthead">{{ tagline|e('html')|nl2br }}</div>
 {% endif %}
+{{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 
 
 {% if posts %}
     {% for post in posts %}
         <article class="h-post" id="post_{{ post.id }}">
-
+            {{ do_action('post.card.before', post) }}
             <h2 class="h-post-title">
                 {% if post.category_name %}
                     <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
@@ -57,6 +59,7 @@
                     <span class="h-post-foot__cell h-post-foot__rating">{% include 'blog/parts/icon.twig' with {name: 'like'} only %} {{ post.reactions_count }}</span>
                 {% endif %}
             </footer>
+            {{ do_action('post.card.after', post) }}
         </article>
     {% endfor %}
 

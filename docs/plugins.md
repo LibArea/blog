@@ -16,6 +16,9 @@ plugins/
     ├── plugin.php         класс плагина
     ├── routes.php         маршруты (необязательно)
     ├── settings.twig      своя форма настроек (необязательно)
+    ├── lang/
+    │   ├── ru.php         переводы (необязательно)
+    │   └── en.php
     └── assets/
         └── app.js         статика (необязательно)
 ```
@@ -55,7 +58,7 @@ plugins/
 | `requires` | Требования: `api` — версия API плагинов, `app` — версия приложения. Синтаксис semver: `^1.2`, `~1.2`, `>=1.0 <2.0`, `*`. Несовместимый плагин виден в списке с ошибкой, но не исполняется. |
 | `api` | Устаревшая форма: число `1` читается как `requires.api: ">=1.0 <2.0"`. Новым плагинам указывать `requires`. |
 | `routes` | Строка (файл маршрутов) или объект `{"file": "...", "admin": true}`. Массив объектов — несколько групп. Свой `prefix` (`"/series"`) заменяет технический `/plugin/{slug}`; `/admin` запрещён. |
-| `assets` | Папка со статикой, по умолчанию `assets`. Файлы доступны как `/plugin/{slug}/assets/{file}`. |
+| `assets` | Папка со статикой, по умолчанию `assets`. Файлы и вложенные подпапки доступны как `/plugin/{slug}/assets/{path}`. |
 | `settings` | Описание полей настроек. `template` — своя форма вместо авто-формы (файл в `templates/`). |
 | `capability` | Право, которое нужно для админ-страницы плагина и его пунктов меню. По умолчанию `plugin.manage` (раздел «Плагины»). Список прав — `config/capabilities.php`; неизвестное имя даёт ошибку и откат к `plugin.manage`. |
 | `admin_menu` | Пункт меню админки или массив пунктов: `{"label": "...", "url": "/admin/...", "icon": "briefcase", "capability": "..."}`. `url` только внутренний (начинается с `/`); `icon` — имя иконки Bootstrap Icons без префикса `bi-`. `capability` у пункта переопределяет право плагина. Пункты активных плагинов показываются отдельным блоком «Плагины» в меню и только тем ролям, у кого есть право. |
@@ -141,7 +144,14 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | Хук | Когда | Аргументы |
 |---|---|---|
 | `head.end` | конец `<head>` публичных страниц | — |
+| `header.start` | начало публичной шапки сайта (во всех темах) | — |
+| `header.actions` | область действий в шапке рядом с кнопками входа/профиля | — |
+| `header.end` | конец публичной шапки | — |
+| `footer.before` | перед подвалом публичных страниц | — |
 | `footer.end` | конец подвала публичных страниц | — |
+| `footer.links` | внутри блока ссылок подвала | — |
+| `plugin.activated` | плагин включён (после сохранения списка активных) | `$slug`, `$manifest` |
+| `plugin.deactivated` | плагин выключен | `$slug`, `$manifest` |
 | `post.saved` | после сохранения записи | `$id`, `$data`, `$isNew` |
 | `comment.created` | после создания комментария | `$postId`, `$content` |
 | `admin.head` | конец `<head>` админки | — |
@@ -152,7 +162,10 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `media.uploaded` | после загрузки файла в медиатеку | `$id`, `$image` |
 | `post.content.before` | перед содержимым записи на странице поста | `$post` |
 | `post.content.after` | после содержимого записи на странице поста | `$post` |
-| `post.card.after` | после каждой карточки записи в ленте | `$post` |
+| `post.card.before` | перед содержимым карточки записи в ленте/списке | `$post` |
+| `post.card.after` | после содержимого карточки записи в ленте/списке | `$post` |
+| `listing.header.before` | перед шапкой страницы-списка | `$context`: `type` (`home`, `category`, `tag`, `archive`, `search`, `categories`, `author`) и данные страницы (`title`, `category`, `tag`, `query`, `author`, `total`, …) |
+| `listing.header.after` | после шапки страницы-списка | `$context` |
 | `author.profile.before` | страница автора, перед карточкой | `$author` |
 | `author.profile.after` | страница автора, после списка записей | `$author` |
 | `post.deleted` | запись удалена в админке | `$id` |
@@ -179,12 +192,45 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `post.content` | готовый HTML записи |
 | `post.title` | заголовок записи |
 | `post.excerpt` | анонс для карточки и API: `($text, $post)` |
+| `nav.items` | пункты публичного меню: `(array $items)`, каждый пункт — `['label' => string, 'url' => string, 'target' => '_self'|'_blank']`. Плагин может добавить, изменить или удалить пункт; пустые `label`/`url` отбрасываются, относительные адреса нормализуются |
+| `post.new_url` | адрес кнопки «Новая запись» в шапке публичных тем: `(string $url)`. Пустая строка скрывает кнопку; плагин может подставить свой редактор, например `/publish` |
+| `post.edit_url` | адрес ссылки «Редактировать» на странице полной записи: `(string $url, array $post)`. Пустая строка скрывает ссылку; плагин может вести в свой редактор, например `/publish/edit/{id}` |
 | `seo.description` | `meta description` страницы: `($text, $context)`, где `$context['type']` — `post`, `page`, `category`, `tag`, `archive`, `archive_month`, `categories`, `author`, `search`, `contact`, `subscribe` |
 | `comment.spam_check` | признак спама для комментария: `true` — не сохранять |
 | `auth.register.errors` | ошибки полей регистрации до создания: `($errors, $request)`, массив сообщений |
 | `auth.profile.errors` | ошибки полей профиля: `($errors, $request, $user)` |
 | `author.posts` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
 | `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
+
+Пример добавления ссылки в публичное меню и кнопки в шапку/подвал/карточку:
+
+```php
+use App\Services\Hooks\Hooks;
+
+public function register(): void
+{
+    $this->addFilter(Hooks::FILTER_NAV_ITEMS, static function (array $items): array {
+        $items[] = ['label' => 'Каталог', 'url' => '/catalog', 'target' => '_self'];
+
+        return $items;
+    });
+
+    $this->addAction(Hooks::HEADER_ACTIONS, static function (): void {
+        echo '<a class="header-extra-link" href="/catalog">Каталог</a>';
+    });
+    $this->addAction(Hooks::FOOTER_LINKS, static function (): void {
+        echo '<a href="/catalog">Каталог</a>';
+    });
+    $this->addAction(Hooks::POST_CARD_AFTER, static function (array $post): void {
+        echo '<a class="card-extra-link" href="/catalog?from=' . (int) $post['id'] . '">В каталоге</a>';
+    });
+}
+```
+
+`listing.header.before`/`after` получают контекст списка: тип страницы (`type`) и её
+данные — например, для категории `title` и `category`, для поиска `query`, для автора
+`author` и `total`. Обработчик может по `type` показывать свой блок только на нужных
+списках.
 
 `author.posts` получает встроенную выборку и возвращает свою — с другой
 сортировкой или набором записей. Пагинация и шаблон остаются ядровыми:
@@ -471,6 +517,48 @@ FeedRegistry::register(new HotFeed());
 Тема показывает переключатель, если лент больше одной: переменные `feeds`
 (id → подпись) и `active_feed` уже передаются на главную. В теме `default`
 переключатель встроен; остальные темы могут отрисовать его по желанию.
+## Контроллер плагина
+
+Для публичных страниц плагина есть базовый класс
+`App\Services\Plugins\PluginController` (наследник `Hleb\Base\Controller`).
+Он даёт единые помощники:
+
+```php
+use App\Services\Plugins\PluginController;
+
+final class AlbumController extends PluginController
+{
+    protected function pluginSlug(): string { return 'portfolio'; }
+
+    public function show(): string
+    {
+        $user = $this->currentUser();               // или null
+        $this->requireCapability('content.edit');   // 403, если права нет
+        // requireUser() — 403 для гостя; validCsrf() / validateCsrfOrRedirect()
+        // проверяют CSRF; canAny('a', 'b') — любое из прав.
+        // authorizeUser(fn($u) => ..., fn($u) => ...) возвращает пользователя
+        // или готовую страницу-отказ (гость/нет прав).
+        return $this->renderPlugin('album', ['user' => $user]); // @plugin-portfolio/album.twig
+    }
+}
+```
+
+Дополнительные помощники базового класса:
+
+- `flash($key, $message)` / `flashed($key)` — запись и чтение flash-сообщений;
+- `errorMessages($codes, $labels['errors'])` — перевод кодов ошибок сервисов
+  (`PostCreator`, `PostUpdater`) в сообщения по языковой карте плагина;
+- `translateKeys($keys, $prefix)` — сборка подписей из `lang/{locale}.php`
+  с namespace `plugin.{slug}.`;
+- `pluginSettings()` — настройки плагина из манифеста (`PluginSettings`);
+- `authorizeUser($allow, $denied)` — проверка входа и условия доступа с возвратом
+  пользователя или результата отказа.
+
+`renderPlugin()` сам подставляет namespace `@plugin-{slug}` и расширение `.twig`.
+Шаблоны по умолчанию расширяют `layout.twig` и получают общую шапку и подвал
+активной темы; передайте `hide_sidebar => true`, если странице нужна одна
+широкая колонка.
+
 ## Маршруты
 
 Файл `routes.php` объявляет маршруты **относительно** префикса
@@ -504,14 +592,18 @@ Route::get('/{slug}', null)->controller(\Plugins\Series\SeriesController::class,
 и прочие из `PluginManager::RESERVED_PREFIXES` отклоняются с ошибкой. Два плагина
 с одним префиксом тоже не уживутся: второй не загрузится, в логе будет пара
 «кто занял». Класс из `routes.php`
-указывайте полностью: `use` в файле маршрутов не работает, а менеджер
-плагинов загружает классы позже разбора маршрутов — свой контроллер
-подключите через `require_once` в начале `routes.php`.
+указывайте полностью: `use` в файле маршрутов не работает. Классы плагинов
+автоматически подхватываются ранним `PluginAutoloader` по полю `class` из
+`plugin.json` (пространство имён до последнего `\` привязывается к папке
+плагина), поэтому `require_once` в начале `routes.php` больше не нужен.
+Автозагрузчик подключается в `public/index.php` и `console` до разбора маршрутов.
 
 Класс `Route` — глобальный (`Hleb\Main\Routes\Route`), `use` не требуется.
 
 Кеш маршрутов пересобирается автоматически при включении и выключении
 плагина; после ручной правки файлов плагина — `php console --update-routes-cache`.
+Если БД на момент сборки кэша недоступна, список включённых плагинов берётся
+из последнего сохранённого `storage/cache/plugins-enabled.json`.
 
 ## Шаблоны
 
@@ -558,6 +650,12 @@ return $this->container->viewFinder()->render('@plugin-portfolio/album', [
   пишется от корня шаблонов, префикс `templates/` не нужен и срезается;
 - пути ищутся в активной теме, затем в родительских, затем в `themes/default`,
   поэтому `extends 'layout.twig'` подхватывает оформление сайта;
+- по умолчанию страница плагина расширяет `layout.twig` и получает общую шапку
+  и подвал активной темы; для одной широкой колонки передайте `hide_sidebar => true`;
+  для полностью автономной страницы без шапки, сайдбара и подвала темы
+  используйте `{% extends 'layout-bare.twig' %}` (шаблон лежит в `themes/default`):
+  блоки `head`, `content`, `scripts`, необязательный `body_class`, плюс хуки
+  `head.end` и `footer.end`; тему можно стилизовать своим CSS в `assets/`;
 - служебные шаблоны (`admin/`, `auth/`, `errors/`) тема переопределять
   не может — их политика защищает;
 - тема не может переопределить шаблон плагина: namespace `@plugin-{slug}`
@@ -568,7 +666,113 @@ return $this->container->viewFinder()->render('@plugin-portfolio/album', [
   `<style nonce="{{ csp_nonce() }}">`, в PHP `htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8')`.
   Без nonce стиль заблокирует `style-src` (на кэшированных страницах движок сам
   подставляет nonce текущего запроса). Инлайн-скрипты запрещены — код кладите
-  в `assets/` и подключайте внешним файлом. Подробнее — `docs/security.md`.
+  в `assets/` и подключайте внешним файлом. Для сторонних библиотек (например,
+  EditorJS), которые сами вставляют `<style>`, используйте общий helper
+  `public/assets/js/csp-nonce.js`: шаблоны подключают его через мета-тег
+  `<meta name="csp-nonce">`, а JS вызывает `CspNonce.styleConfig()` или
+  `CspNonce.install()`. Подробнее — раздел «Статика» и `docs/security.md`.
+
+## Переводы плагина
+
+Подписи интерфейса не нужно держать в PHP-массиве контроллера: положите их в
+`plugins/{slug}/lang/{locale}.php` (например, `ru.php` и `en.php`). Файл возвращает
+плоский массив «ключ => строка»:
+
+```php
+<?php
+
+// plugins/frontend-posts/lang/ru.php
+return [
+    'heading_default' => 'Публикация с фронта',
+    'errors.not_found' => 'Запись не найдена.',
+];
+```
+
+В общем переводчике ключи активного плагина получают namespace `plugin.{slug}.`,
+поэтому в PHP и Twig используются полные имена:
+
+```php
+use App\Services\I18n\TranslatorService;
+
+$heading = TranslatorService::instance()->t('plugin.frontend-posts.heading_default');
+```
+
+```twig
+{{ t('plugin.frontend-posts.heading_default') }}
+```
+
+Правила:
+
+- переводы загружаются только у включённых плагинов (из `plugins.enabled`);
+- если в текущей локали ключа нет, берётся значение из языка по умолчанию (`ru`);
+- файл с ошибкой разбора или отсутствующий ключ не роняют страницу: неизвестный
+  ключ выводится как есть, поэтому опечатку видно в разработке;
+- поддерживаются плейсхолдеры `{var}` и плюральные формы через `|`, как в ядровых
+  переводах;
+- ключи лучше группировать префиксами (`errors.`, `admin.`), как в `app/Lang/`;
+- в `plugin.json` подписи `admin_menu.label`, `settings.fields.*.label`, `settings.fields.*.help`
+  и `settings.fields.*.options` можно задавать ключами `plugin.{slug}.key` — при выводе в админке
+  они переводятся, обычный текст остаётся как есть;
+- `plugin.activated` и `plugin.deactivated` получают `(string $slug, array $manifest)`:
+  например, плагин может записать настройки по умолчанию или очистить свой кэш. Хук
+  `plugin.activated` вызывается только при фактическом включении, повторное включение
+  активного плагина его не дублирует.
+
+## Создание записи из плагина
+
+Для публикации записей с фронта не нужно повторять валидацию и SQL админки — используйте
+`App\Services\Content\PostCreator`:
+
+```php
+use App\Services\Content\PostCreator;
+
+$result = (new PostCreator())->create([
+    'title' => $title,
+    'slug' => $slug,
+    'excerpt' => $excerpt,
+    'content_json' => $contentJson, // сырой JSON EditorJS
+    'status' => 'draft',            // или published
+    'category_id' => $categoryId,
+    'tags' => 'php, hleb2',         // строка через запятую или массив
+    'cover_id' => 12,               // id из медиатеки или null
+    'seo_title' => 'SEO-заголовок',
+    'seo_description' => 'SEO-описание',
+    'published_at' => '2026-12-20 10:00', // пусто — сейчас; будущая дата — расписание
+], $authorId);
+
+if (!$result['ok']) {
+    // $result['errors'] — коды: title_required, title_too_long, content_empty,
+    // content_invalid, content_too_big, content_too_many_blocks, content_no_blocks,
+    // seo_title_too_long, seo_description_too_long, cover_not_found, published_at_invalid
+}
+$postId = $result['id'];
+$slug = $result['slug'];
+$status = $result['status'];
+```
+
+Сервис проверяет заголовок, контент EditorJS и дополнительные поля, подбирает
+уникальный slug, сохраняет запись, рубрику, теги и начальную ревизию в одной
+транзакции, вызывает хук `post.saved` и ставит исходящие webmention для
+опубликованной записи. `published_at` действует при `status = published`: пустое
+значение — публикация сейчас, будущая дата — отложенная публикация. `PostUpdater`
+обновляет обложку, SEO и дату, только если эти ключи переданы, иначе сохраняет
+прежние значения. Ссылка предпросмотра черновика — `Post::previewUrl($id)`
+(маршрут `/preview/{id}/{token}`, `noindex` и без кэша).
+
+Для редактирования есть парный сервис `App\Services\Content\PostUpdater`:
+
+```php
+$result = (new PostUpdater())->update($postId, $input, $userId, $expectedVersion);
+
+if (!$result['ok']) {
+    // кроме ошибок полей: not_found, version_conflict, author_required
+}
+```
+
+Он проверяет те же поля, сохраняет запись с проверкой версии, запоминает прежний slug
+для 301-редиректа, обновляет рубрики и теги, пишет ревизию `save` и вызывает
+`post.saved`. Право на редактирование чужой/своей записи проверяет вызывающий контроллер
+(например, через `App\Services\Content\ContentAccess`).
 
 ## Медиа-пикер
 
@@ -598,21 +802,70 @@ window.MediaPicker.open({
 подставляет CSRF-токен и не требует вашей проверки прав: страница плагина
 с `"admin": true` уже закрыта `AdminMiddleware`.
 
+Для загрузки изображений из публичного редактора плагина (без доступа к админке)
+есть `POST /media/upload` с тем же форматом ответа (`success`, `file.id/url/size/name`),
+что и у `/admin/media/upload`. Нужны вход, право `media.manage` и CSRF-токен
+(заголовок `X-CSRF-Token` или поле `csrf`); действует лимит 30 загрузок за 10 минут.
+Общая операция сохранения — `App\Services\Content\MediaUploadService`.
+
 ## Статика
 
-Файл из папки `assets` отдаётся по `/plugin/{slug}/assets/app.js`.
-Подключение в шаблоне:
+Файл из папки `assets` отдаётся по `/plugin/{slug}/assets/app.js`. Внутри `assets/`
+можно держать вложенные подпапки (до пяти уровней): JS-модули, картинки, шрифты.
+Статику любой вложенности разбирает fallback-маршрут `PluginAssetController::fallback()`
+(отдельные маршруты на каждый уровень не нужны); остальные несовпавшие адреса
+получают 404. Путь в шаблоне передаётся через `plugin_asset()` и автоматически
+получает версию файла:
 
 ```twig
-<script src="{{ plugin_asset('ai-assistant', 'app.js') }}"></script>
+<link rel="stylesheet" href="{{ plugin_asset('frontend-posts', 'css/publish.css') }}">
+<script type="module" src="{{ plugin_asset('frontend-posts', 'js/modules/app.js') }}"></script>
 ```
 
+В PHP URL строит `App\Services\Plugins\PluginAssets::url($slug, $path, $manifest)`:
+сегменты пути кодируются по отдельности, поэтому импорты ES-модулей и ссылки на
+шрифты из CSS работают как обычно. Выход за пределы `assets/`, сегменты `..`,
+скрытые файлы и слишком глубокая вложенность отклоняются.
+
 Папка `plugins/` недоступна из браузера напрямую, отдаются только файлы
-с известным расширением (js, css, json, svg, png, jpg, webp, gif, ico, woff, woff2, ttf)
-и только из объявленной папки. Для выключенного плагина статика не отдаётся.
+с известным расширением (js, mjs, css, json, svg, png, jpg, jpeg, webp, avif, gif,
+ico, woff, woff2, ttf, otf) и только из объявленной папки. Для выключенного плагина
+статика не отдаётся. Ответы кешируются с `immutable`.
 
 Классические `<script>` в админке работают, потому что CSP разрешает `script-src 'self'`:
 инлайн-скрипты в проде запрещены, поэтому JS плагина должен быть файлом.
+
+### CSP-nonce для сторонних библиотек
+
+Библиотеки вроде EditorJS вставляют собственные `<style>` и `<link>` через
+`document.createElement` без nonce, и строгий `style-src 'self' 'nonce-…'` их блокирует.
+Вместо копирования обхода в каждый плагин подключите общий helper
+`/assets/js/csp-nonce.js` — он уже подключён во всех layout-шаблонах и сам читает
+nonce из `<meta name="csp-nonce">`:
+
+```js
+// Необязательно: helper устанавливает nonce автоматически при загрузке.
+// Явный вызов нужен, если скрипт инициализируется до появления meta или nonce
+// передан извне.
+window.CspNonce.install();
+
+// Конфиг EditorJS:
+new EditorJS({
+    holder: holder,
+    style: window.CspNonce.styleConfig(),
+    // ...
+});
+```
+
+API helper: `CspNonce.get()` — nonce текущей страницы, `CspNonce.install(nonce?)` —
+включить подстановку nonce для создаваемых через `document.createElement` /
+`createElementNS` тегов `<style>` и `<script>`, `CspNonce.styleConfig()` —
+готовый объект `{ nonce }` для EditorJS. Шаблон может передать nonce и через
+`data-csp-nonce="{{ csp_nonce() }}"`; helper использует его как запасной источник,
+если мета-тега нет.
+
+Для собственных инлайн-стилей плагина по-прежнему ставьте `nonce="{{ csp_nonce() }}"`
+вручную. Подробнее о CSP — `docs/security.md`.
 
 ## Настройки
 

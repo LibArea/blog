@@ -8,6 +8,7 @@
                 <li class="year-divider">{{ year }}</li>
             {% endif %}
             <li class="postlist-item">
+                {{ do_action('post.card.before', post) }}
                 {% if post.published_at %}
                     <time class="postlist-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m') }}</time>
                 {% else %}
@@ -19,6 +20,7 @@
                         <a class="post-tag" href="/tag/{{ post.tags|first.slug|e('html') }}">{{ post.tags|first.name|e('html') }}</a>
                     {% endif %}
                 </span>
+                {{ do_action('post.card.after', post) }}
             </li>
             {% set prev_year = year %}
         {% endfor %}

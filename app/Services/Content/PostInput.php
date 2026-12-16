@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Models\Media;
 use App\Models\Post;
 use App\Models\Taxonomy;
 
@@ -19,12 +20,16 @@ final class PostInput
     public const MAX_EXCERPT = 500;
     public const MAX_TAGS = 10;
     public const MAX_TAG_LENGTH = 50;
+    public const MAX_SEO_TITLE = 191;
+    public const MAX_SEO_DESCRIPTION = 255;
 
     /**
-     * @param array<string, mixed> $input title, slug, excerpt, content_json, status, category_id, tags
+     * @param array<string, mixed> $input title, slug, excerpt, content_json, status, category_id, tags,
+     *                                    cover_id, seo_title, seo_description, published_at
      * @return array{ok: bool, errors: list<string>, data: ?array{
      *     type: string, status: string, title: string, slug: string, excerpt: ?string,
-     *     content_json: string, category_id: ?int, tags: list<string>
+     *     content_json: string, category_id: ?int, tags: list<string>, cover_id: ?int,
+     *     seo_title: ?string, seo_description: ?string, published_at: ?string
      * }}
      */
     public static function prepare(array $input, ?int $excludeId = null): array
@@ -46,6 +51,19 @@ final class PostInput
             $errors[] = self::contentErrorCode($checked['error']);
         }
 
+        $seoTitle = trim((string) ($input['seo_title'] ?? ''));
+        if ($seoTitle !== '' && mb_strlen($seoTitle) > self::MAX_SEO_TITLE) {
+            $errors[] = 'seo_title_too_long';
+        }
+
+        $seoDescription = trim((string) ($input['seo_description'] ?? ''));
+        if ($seoDescription !== '' && mb_strlen($seoDescription) > self::MAX_SEO_DESCRIPTION) {
+            $errors[] = 'seo_description_too_long';
+        }
+
+        $coverId = self::coverId($input['cover_id'] ?? null, $errors);
+        $publishedAt = self::publishedAt($input['published_at'] ?? null, $status, $errors);
+
         if ($errors !== []) {
             return ['ok' => false, 'errors' => $errors, 'data' => null];
         }
@@ -64,8 +82,53 @@ final class PostInput
                 'content_json' => (string) $checked['json'],
                 'category_id' => self::categoryId($input['category_id'] ?? null),
                 'tags' => self::parseTags($input['tags'] ?? ''),
+                'cover_id' => $coverId,
+                'seo_title' => $seoTitle !== '' ? $seoTitle : null,
+                'seo_description' => $seoDescription !== '' ? $seoDescription : null,
+                'published_at' => $publishedAt,
             ],
         ];
+    }
+
+    /** @param list<string> $errors */
+    private static function coverId(mixed $raw, array &$errors): ?int
+    {
+        $id = (int) $raw;
+        if ($id < 1) {
+            return null;
+        }
+
+        if (Media::find($id) === null) {
+            $errors[] = 'cover_not_found';
+
+            return null;
+        }
+
+        return $id;
+    }
+
+    /** @param list<string> $errors */
+    private static function publishedAt(mixed $raw, string $status, array &$errors): ?string
+    {
+        if ($status !== 'published') {
+            return null;
+        }
+
+        $value = trim((string) $raw);
+        if ($value === '') {
+            // Пустая дата у опубликованной записи — «сейчас» (дату поставит БД)
+            // или сохранение прежней даты при обновлении.
+            return null;
+        }
+
+        $timestamp = strtotime($value);
+        if ($timestamp === false) {
+            $errors[] = 'published_at_invalid';
+
+            return null;
+        }
+
+        return date('Y-m-d H:i:s', $timestamp);
     }
 
     private static function contentErrorCode(?string $code): string

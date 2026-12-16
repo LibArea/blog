@@ -434,6 +434,7 @@
 
 .dash-chart__bar--posts { background: #4f46e5; }
 .dash-chart__bar--comments { background: #f59e0b; }
+.dash-chart__bar--views { background: #059669; }
 
 .dash-chart__label {
     margin-top: .35rem;

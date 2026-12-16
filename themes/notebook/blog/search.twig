@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
 <header class="page-title">
     <h1>{{ __('search.title') }}</h1>
     {% if query %}<div class="archive-meta">«{{ query|e('html') }}»</div>{% endif %}
@@ -11,6 +12,7 @@
     <input type="search" id="s-page" name="q" value="{{ query|default('')|e('html') }}">
     <button type="submit">{{ __('nav.search') }}</button>
 </form>
+{{ do_action('listing.header.after', {'type': 'search', 'query': query|default('')}) }}
 
 {% if results %}
     {% set base = '/search?q=' ~ query|url_encode %}

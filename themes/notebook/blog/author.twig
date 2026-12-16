@@ -2,6 +2,7 @@
 
 {% block content %}
 {{ do_action('author.profile.before', author) }}
+{{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
 <header class="page-title t11-author-head">
     {% if avatar_path %}
         {% set avatarSize = image_size(avatar_path, 96) %}<img class="t11-author-avatar" src="{{ image_path(avatar_path, 96) }}" width="64" height="64" alt="" loading="lazy" decoding="async">
@@ -19,6 +20,7 @@
 </dl>
 {% endif %}
 </header>
+{{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
 
 {% if posts %}
     {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id} only %}

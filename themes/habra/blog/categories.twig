@@ -1,7 +1,9 @@
 ﻿{% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'categories'}) }}
 <div class="h-page-title">{{ __('categories.title') }}</div>
+{{ do_action('listing.header.after', {'type': 'categories'}) }}
 
 {% if categories %}
     <ul class="h-list">

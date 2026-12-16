@@ -32,7 +32,8 @@ final class PostCreator
      * Создать запись.
      *
      * Ожидаемые ключи $input: title, slug, excerpt, content_json (сырой JSON EditorJS),
-     * status (draft|published), category_id, tags (строка через запятую или массив).
+     * status (draft|published), category_id, tags (строка через запятую или массив),
+     * cover_id, seo_title, seo_description, published_at (пусто — сейчас, будущая дата — расписание).
      *
      * @param array<string, mixed> $input
      * @return array{ok: bool, errors: list<string>, id: ?int, slug: ?string, status: string}
@@ -70,6 +71,10 @@ final class PostCreator
                 'excerpt' => $data['excerpt'],
                 'content_json' => $data['content_json'],
                 'author_id' => $authorId,
+                'cover_id' => $data['cover_id'],
+                'seo_title' => $data['seo_title'],
+                'seo_description' => $data['seo_description'],
+                'published_at' => $data['published_at'],
             ]);
 
             PostTaxonomies::sync($id, $data['category_id'], $data['tags']);

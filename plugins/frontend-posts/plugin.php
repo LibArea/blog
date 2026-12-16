@@ -9,6 +9,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Hooks\Hooks;
+use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Security\Gate;
 
@@ -24,6 +25,8 @@ final class Plugin extends AbstractPlugin
     {
         $this->addFilter(Hooks::FILTER_POST_NEW_URL, $this->newPostUrl(...));
         $this->addFilter(Hooks::FILTER_POST_EDIT_URL, $this->postEditUrl(...));
+        $this->addFilter(Hooks::FILTER_NAV_ITEMS, $this->navItems(...));
+        $this->addAction(Hooks::POST_CARD_AFTER, $this->cardEditLink(...));
     }
 
     /**
@@ -44,6 +47,56 @@ final class Plugin extends AbstractPlugin
         }
 
         return is_string($url) ? $url : '';
+    }
+
+    /**
+     * Пункт «Написать» в публичном меню для тех, кто может публиковать записи.
+     * Не дублирует уже существующий пункт /publish.
+     */
+    public function navItems(mixed $items): array
+    {
+        $list = is_array($items) ? array_values($items) : [];
+        $auth = new AuthService();
+        $user = $auth->user();
+        if ($user === null) {
+            return $list;
+        }
+
+        $id = (int) ($user['id'] ?? 0);
+        if ($id < 1 || !(Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user))) {
+            return $list;
+        }
+
+        foreach ($list as $item) {
+            if (is_array($item) && (string) ($item['url'] ?? '') === '/publish') {
+                return $list;
+            }
+        }
+
+        $list[] = [
+            'label' => TranslatorService::instance()->t('plugin.frontend-posts.nav_write'),
+            'url' => '/publish',
+            'target' => '_self',
+        ];
+
+        return $list;
+    }
+
+    /**
+     * Ссылка «Редактировать» в карточке записи для авторов и редакторов.
+     *
+     * @param mixed $post
+     */
+    public function cardEditLink(mixed $post): void
+    {
+        $url = $this->postEditUrl('', $post);
+        if ($url === '' || !str_starts_with($url, '/publish/edit/')) {
+            return;
+        }
+
+        $label = TranslatorService::instance()->t('plugin.frontend-posts.edit');
+        echo '<a class="fp-card-edit" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">'
+            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
     }
 
     /**

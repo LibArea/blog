@@ -154,7 +154,90 @@
         };
     }
 
+    function initCover() {
+        var form = document.getElementById('post-form');
+        var coverInput = document.getElementById('cover_id');
+        var fileInput = document.getElementById('cover-file');
+        if (!form || !coverInput || !fileInput) {
+            return;
+        }
+
+        var csrfEl = form.querySelector('input[name="csrf"]');
+        var token = csrfEl ? csrfEl.value : '';
+        var box = document.getElementById('fp-cover');
+        var img = document.getElementById('fp-cover-img');
+        var clearBtn = document.getElementById('fp-cover-clear');
+        var status = document.getElementById('fp-cover-status');
+        var uploadUrl = fileInput.dataset.uploadUrl || '/media/upload';
+
+        function setStatus(text) {
+            if (status) {
+                status.textContent = text || '';
+            }
+        }
+
+        fileInput.addEventListener('change', function () {
+            var file = fileInput.files && fileInput.files[0];
+            if (!file) {
+                return;
+            }
+
+            setStatus(uiText('Загрузка…', 'Uploading…'));
+            var fd = new FormData();
+            fd.append('file', file);
+
+            fetch(uploadUrl, {
+                method: 'POST',
+                headers: { 'X-CSRF-Token': token },
+                body: fd,
+                credentials: 'same-origin'
+            }).then(function (response) {
+                return response.json();
+            }).then(function (data) {
+                if (data && data.success && data.file) {
+                    coverInput.value = String(data.file.id || '');
+                    if (img) {
+                        img.src = data.file.url;
+                        img.classList.remove('fp-hidden');
+                    }
+                    if (box) {
+                        box.classList.remove('fp-cover--empty');
+                    }
+                    if (clearBtn) {
+                        clearBtn.hidden = false;
+                    }
+                    setStatus('');
+                    return;
+                }
+
+                setStatus((data && data.message) || uiText('Не удалось загрузить изображение.', 'Could not upload the image.'));
+            }).catch(function () {
+                setStatus(uiText('Не удалось загрузить изображение.', 'Could not upload the image.'));
+            }).then(function () {
+                fileInput.value = '';
+            });
+        });
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                coverInput.value = '';
+                if (img) {
+                    img.removeAttribute('src');
+                    img.classList.add('fp-hidden');
+                }
+                if (box) {
+                    box.classList.add('fp-cover--empty');
+                }
+                clearBtn.hidden = true;
+                setStatus('');
+                fileInput.value = '';
+            });
+        }
+    }
+
     function init() {
+        initCover();
+
         if (typeof EditorJS === 'undefined') {
             return;
         }
@@ -169,7 +252,7 @@
         var csrfEl = form.querySelector('input[name="csrf"]');
         var token = csrfEl ? csrfEl.value : '';
         var canMedia = holder.dataset.canMedia === '1';
-        var uploadUrl = holder.dataset.uploadUrl || '/admin/media/upload';
+        var uploadUrl = holder.dataset.uploadUrl || '/media/upload';
         var russian = isRussian();
         var styleConfig = window.CspNonce && typeof window.CspNonce.styleConfig === 'function'
             ? window.CspNonce.styleConfig()

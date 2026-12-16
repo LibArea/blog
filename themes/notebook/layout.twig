@@ -64,10 +64,13 @@
 <a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
 <div id="page" class="hfeed">
     <header id="branding">
+        {{ do_action('header.start') }}
         <hgroup>
             <h1 id="site-title"><span><a href="/" rel="home">{% if site_logo %}<img class="t11-site-logo" src="{{ image_path(site_logo, 480) }}" alt="{{ site_name|e('html') }}">{% else %}{{ site_name|e('html') }}{% endif %}</a></span></h1>
             {% if site_description %}<h2 id="site-description">{{ site_description|e('html') }}</h2>{% endif %}
         </hgroup>
+
+        {{ do_action('header.actions') }}
 
         <a class="t11-header-link" href="/" tabindex="-1" aria-hidden="true">
             <img class="t11-header-image" src="{{ theme_asset('header.svg') }}" width="1000" height="288" alt="" decoding="async" fetchpriority="high">
@@ -101,6 +104,7 @@
                 </li>
             </ul>
         </nav>
+        {{ do_action('header.end') }}
     </header>
 
     <div id="main">
@@ -111,6 +115,7 @@
         </div>
     </div>
 
+    {{ do_action('footer.before') }}
     <footer id="colophon">
         <div id="supplementary" class="one">
             <div id="first" class="widget-area" role="complementary">
@@ -148,7 +153,9 @@
         </div>
         <div id="site-generator">
             &copy; {{ 'now'|date('Y') }} <a href="/">{{ site_name|e('html') }}</a>{% if privacy_link %} · <a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
+            {{ do_action('footer.links') }}
         </div>
+        {{ do_action('footer.end') }}
     </footer>
 </div>
 <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>

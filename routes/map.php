@@ -64,7 +64,8 @@ Route::get('/preview/{id}/{token}', null)->controller(PublicPostController::clas
 Route::get('/lang/{code}', null)->controller(HomeController::class, 'switchLanguage')->name('lang');
 
 // Статика плагинов: plugins/ вне DocumentRoot, отдаём только объявленную папку assets.
-Route::get('/plugin/{slug}/assets/{file}', null)->controller(PluginAssetController::class, 'asset');
+// Путь может быть любой вложенности (js/modules/app.js, img/deep/.../pixel.png) —
+// его разбирает fallback-маршрут, остальные несовпавшие адреса получают 404.
 
 // Статика темы: themes/{slug}/assets, чтобы тема была одной папкой.
 Route::get('/theme-asset', null)->controller(ThemeAssetController::class, 'file');
@@ -98,6 +99,9 @@ Route::post('/comment', null)->controller(PublicCommentController::class, 'store
 Route::post('/comment/{id}/edit', null)->controller(PublicCommentController::class, 'updateComment')->name('comment.edit');
 Route::post('/comment/{id}/delete', null)->controller(PublicCommentController::class, 'deleteComment')->name('comment.delete');
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle');
+
+// Загрузка изображений для редакторов плагинов (право проверяется в контроллере).
+Route::post('/media/upload', null)->controller(\App\Controllers\MediaController::class, 'upload');
 
 // Аутентификация.
 Route::get('/login', null)->controller(LoginController::class, 'loginForm')->name('login');
@@ -279,3 +283,6 @@ Route::get('/api/taxonomies', null)->controller(ApiController::class, 'taxonomie
 // Отдельный пост — корневой путь /{slug}. Должен быть последним,
 // чтобы фиксированные маршруты обрабатывались с приоритетом.
 Route::get('/{slug}', null)->controller(PublicPostController::class, 'post')->name('post');
+
+// Несовпавшие адреса: статика плагинов с любой вложенностью или 404.
+Route::fallback()->controller(PluginAssetController::class, 'fallback');

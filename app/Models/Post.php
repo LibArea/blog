@@ -99,6 +99,12 @@ final class Post extends Model
         return substr(hash_hmac('sha256', 'preview:' . $id, SigningKey::get()), 0, 32);
     }
 
+    /** Готовая ссылка предпросмотра черновика /preview/{id}/{token}. */
+    public static function previewUrl(int $id): string
+    {
+        return '/preview/' . $id . '/' . self::previewToken($id);
+    }
+
     /**
      * Занят ли slug (исключая заданный id).
      *

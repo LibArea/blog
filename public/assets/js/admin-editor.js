@@ -281,10 +281,14 @@
         // оставляем стандартные строки Editor.js.
         var isRussian = (document.documentElement.lang || '').toLowerCase().indexOf('ru') === 0;
 
+        var styleConfig = window.CspNonce && typeof window.CspNonce.styleConfig === 'function'
+            ? window.CspNonce.styleConfig()
+            : (holder.dataset.cspNonce ? { nonce: holder.dataset.cspNonce } : undefined);
+
         var editorConfig = {
             holder: holder,
             // Стили самого редактора вставляются тегом <style>: нужен nonce из CSP.
-            style: holder.dataset.cspNonce ? { nonce: holder.dataset.cspNonce } : undefined,
+            style: styleConfig,
             i18n: { messages: isRussian ? EDITOR_I18N.messages : {} },
             tools: {
                 header: { class: Header, config: { levels: [2, 3, 4], defaultLevel: 2, placeholder: isRussian ? 'Заголовок' : '' } },

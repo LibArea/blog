@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
 <header class="page-header">
     <h1>{{ __('search.title') }}</h1>
 </header>
@@ -9,6 +10,7 @@
     <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">
     <button type="submit">{{ __('search.submit') }}</button>
 </form>
+{{ do_action('listing.header.after', {'type': 'search', 'query': query|default('')}) }}
 
 {% if query %}
     <p class="note">{{ __('search.found', {count: pager.total}) }}</p>

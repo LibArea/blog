@@ -2,6 +2,7 @@
     <ul class="j-list">
         {% for post in posts %}
             <li class="j-card{{ post.cover_image ? '' : ' j-card-no-thumb' }}">
+                {{ do_action('post.card.before', post) }}
                 {% if post.cover_image %}
                     <a class="j-card-thumb" href="{{ post.url|e('html') }}" tabindex="-1" aria-hidden="true">
                         {% set thumbSize = image_size(post.cover_image, 640) %}<img src="{{ image_path(post.cover_image, 640) }}"
@@ -23,8 +24,8 @@
                         <p class="j-card-excerpt">{{ post.card_excerpt_html|raw }}</p>
                     {% endif %}
                 </div>
+                {{ do_action('post.card.after', post) }}
             </li>
-            {{ do_action('post.card.after', post is defined ? post : null) }}
         {% endfor %}
     </ul>
 {% else %}

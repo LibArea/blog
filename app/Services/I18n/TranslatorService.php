@@ -192,6 +192,80 @@ final class TranslatorService
         return $messages;
     }
 
+    /**
+     * Текст плагина по ключу из его lang-файла, даже если плагин выключен
+     * (нужно для подписей манифеста в админке).
+     *
+     * Ключ можно передать полностью (`plugin.{slug}.key`) или коротко (`key`).
+     * Если ключ не найден, возвращается исходная строка — её видно в админке.
+     *
+     * @param array<string, scalar> $params
+     */
+    public function pluginText(string $slug, string $key, array $params = []): string
+    {
+        $key = trim($key);
+        if ($key === '') {
+            return '';
+        }
+
+        $full = str_starts_with($key, 'plugin.') ? $key : 'plugin.' . $slug . '.' . ltrim($key, '.');
+        $text = $this->messages()[$full] ?? null;
+
+        if (!is_string($text)) {
+            $text = $this->readPluginMessages($slug, $this->locale())[$full] ?? null;
+        }
+        if (!is_string($text) && $this->locale() !== self::DEFAULT) {
+            $text = $this->readPluginMessages($slug, self::DEFAULT)[$full] ?? null;
+        }
+        if (!is_string($text)) {
+            return $key;
+        }
+
+        if (str_contains($text, '|') && array_key_exists('count', $params)) {
+            $text = $this->pickPlural($text, (int) $params['count']);
+        }
+        if ($params !== []) {
+            $text = $this->format($text, $params);
+        }
+
+        return $text;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readPluginMessages(string $slug, string $locale): array
+    {
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
+            return [];
+        }
+
+        $file = dirname(__DIR__, 3) . '/plugins/' . $slug . '/lang/' . $locale . '.php';
+        if (!is_file($file)) {
+            return [];
+        }
+
+        try {
+            $data = require $file;
+        } catch (\Throwable) {
+            return [];
+        }
+
+        if (!is_array($data)) {
+            return [];
+        }
+
+        $messages = [];
+        foreach ($data as $key => $value) {
+            if (!is_string($key) || $key === '') {
+                continue;
+            }
+            $messages['plugin.' . $slug . '.' . ltrim($key, '.')] = $value;
+        }
+
+        return $messages;
+    }
+
     /** @return list<string> */
     private function enabledPluginSlugs(): array
     {

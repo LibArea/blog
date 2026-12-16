@@ -1,5 +1,95 @@
 # История изменений
 
+## v0.7.6 — 16 декабря 2026
+
+Подготовка ядра к плагинам:
+- базовый `App\Services\Plugins\PluginController` для контроллеров плагинов:
+  `currentUser()`, `can()`, `canAny()`, `requireUser()`, `requireCapability()`,
+  `validCsrf()`, `validateCsrfOrRedirect()`, `csrfToken()`, `redirect()`,
+  `renderPlugin()` (namespace `@plugin-{slug}`), а также `authorizeUser()`,
+  `flash()`/`flashed()`, `errorMessages()`, `translateKeys()` и `pluginSettings()`;
+  `AuthService::current()`/`currentId()`;
+- публичный контроллер `frontend-posts` сокращён: повторные проверки входа/прав,
+  сборка формы и ошибок, работа с flash и языковыми подписями вынесены в
+  `PluginController` и приватные помощники (`authorizeUser`, `executeSave`,
+  `formState`) — логика и тексты ответов прежние;
+- ранняя PSR-4-автозагрузка классов плагинов `PluginAutoloader` по `class` из `plugin.json`
+  подключается в `public/index.php` и `console` до разбора маршрутов — `require_once`
+  контроллеров в `routes.php` больше не нужен (убрано у `frontend-posts` и `series`);
+- `PluginManager::enabledSlugs()` при недоступной БД берёт последний сохранённый список
+  из `storage/cache/plugins-enabled.json`, поэтому сборка кэша маршрутов в консоли
+  не падает без базы;
+- статика плагинов любой вложенности отдаётся через fallback-маршрут
+  `PluginAssetController::fallback()` вместо шести отдельных маршрутов по уровням;
+- `PostInput`/`PostCreator`/`PostUpdater`: поддержка `cover_id`, `seo_title`,
+  `seo_description` и `published_at` (пусто — сейчас, будущая дата — расписание),
+  коды ошибок `seo_title_too_long`, `seo_description_too_long`, `cover_not_found`,
+  `published_at_invalid`; `PostUpdater` сохраняет поля, которых нет во входе;
+  добавлен `Post::previewUrl($id)` для ссылки предпросмотра черновика; страницы
+  `/preview/{id}/{token}` дополнительно отдают `<meta name="robots" content="noindex, nofollow">`
+  в дополнение к заголовку `X-Robots-Tag: noindex, nofollow` и `Cache-Control: no-store`;
+- медиа: общий сервис `MediaUploadService` и публичный `POST /media/upload` для
+  редакторов плагинов (вход, право `media.manage`, CSRF, лимит 30 загрузок / 10 минут);
+  `Admin\MediaController` использует тот же сервис;
+- просмотры: авторизованные посетители теперь тоже учитываются (повтор за сутки
+  отсекает cookie `mts_seen`), поэтому `posts.views` и `post_views_daily` наполняются
+  и под администратором; на дашборде админки добавлены карточка «Просмотры»
+  (всего, сегодня, 7 дней из `post_views_daily`) и третья серия графика активности;
+- `frontend-posts`: `/publish` и `/publish/posts` переведены на общий `layout.twig`
+  (общая шапка и подвал активной темы, без боковой колонки) вместо собственной шапки
+  `.fp-top` и `layout-bare.twig`; страницы передают `wide_content => true`, и тема
+  `habra` снимает для них ограничение `.h-wrap--single` в `860px` (`.h-wrap--wide`);
+  публикация изображений идёт через `/media/upload`; контроллер наследует `PluginController`;
+- `frontend-posts` доделан: обложка (загрузка через `/media/upload`), SEO-заголовок и
+  SEO-описание, отложенная публикация (`published_at`), предпросмотр черновика по
+  `/preview/{id}/{token}`, удаление своей записи в корзину с проверкой прав, CSRF,
+  аудитом и хуком `post.deleted`; в списках появились статус «Запланировано», дата
+  публикации и удаление записей; новые коды ошибок `PostInput` переведены в ru/en;
+- хуки публичной темы: `header.start`, `header.actions`, `header.end`, `footer.links`,
+  `post.card.before`/`post.card.after` и `listing.header.before`/`listing.header.after`
+  подключены во всех публичных темах (`default`, `habra`, `journal`, `minimal`, `notebook`);
+  добавлен фильтр `nav.items` для пунктов публичного меню (добавление, изменение, удаление
+  пунктов без JS);
+- статика плагинов: `assets/` поддерживает вложенные подпапки (до пяти уровней — JS-модули,
+  картинки, шрифты); добавлены MIME-типы `mjs`, `avif`, `otf`, а `plugin_asset()` кодирует
+  сегменты пути по отдельности; `PluginAssets` отклоняет выход за пределы `assets/`, `..`,
+  скрытые файлы и слишком глубокие пути;
+- единый CSP-nonce helper `public/assets/js/csp-nonce.js` (`window.CspNonce`) и мета-тег
+  `csp-nonce` во всех layout-шаблонах: сторонние библиотеки вроде EditorJS получают nonce
+  для создаваемых `<style>`/`<script>`; `admin-editor.js` и `frontend-posts/publish.js`
+  используют helper вместо отдельных обходов;
+- переводы плагинов: `TranslatorService` загружает `plugins/{slug}/lang/{locale}.php` активных
+  плагинов, ключи доступны как `plugin.{slug}.key` (в Twig — `t('plugin.frontend-posts.…')`),
+  с фолбэком на язык по умолчанию; подписи `admin_menu.label` и `settings.fields.*`
+  (`label`, `help`, `options`) в `plugin.json` могут быть такими ключами и переводятся
+  в админке через `PluginText`;
+- хуки жизненного цикла плагинов `plugin.activated` и `plugin.deactivated`
+  (`(string $slug, array $manifest)`): вызываются при включении/выключении плагина в админке;
+- фильтр `post.edit_url` на странице полной записи во всех темах (`default`, `habra`, `journal`,
+  `minimal`, `notebook`): плагин может вести «Редактировать» в свой редактор или скрыть ссылку
+  пустой строкой;
+- фильтр `post.new_url` в шапке публичных тем (`default`, `habra`, `journal`): плагин может
+  подставить свой редактор вместо `/admin/posts/create` или скрыть кнопку пустой строкой;
+- плагин «Публикация с фронта» получил переводы ru/en в `plugins/frontend-posts/lang/`, а ссылка
+  «Редактировать» в полной статье ведёт на `/publish/edit/{id}` для пользователей с правом
+  редактировать запись;
+- базовый шаблон `themes/default/layout-bare.twig` для полноэкранных страниц плагинов без
+  шапки, сайдбара и подвала темы (блоки `head`, `content`, `scripts`, `body_class`);
+- сервис `App\Services\Content\PostCreator`: создание записи с проверкой заголовка и
+  контента EditorJS, рубриками, тегами, начальной ревизией и хуком `post.saved` без
+  привязки к админке;
+- сервис `App\Services\Content\PostUpdater`: редактирование записи с проверкой версии,
+  историей slug, обновлением рубрик/тегов и ревизией; общие проверки полей вынесены в
+  `PostInput`, синхронизация таксономий — в `PostTaxonomies`;
+- исправлена выдача JS/CSS плагинов: `PluginAssetController` отдаёт файлы через
+  `BinaryResponse`, поэтому отладочная панель не дописывается в конец ассетов;
+- добавлен плагин «Публикация с фронта» (`plugins/frontend-posts/`): полноэкранный
+  редактор `/publish`, редактирование `/publish/edit/{id}` с сохранением версии и
+  старых slug, публикация и черновики, рубрики, теги, список своих записей; пункт
+  «Написать» в публичном меню и ссылка «Редактировать» в карточках записей добавлены
+  через новые хуки `nav.items` и `post.card.after` (без JS); добавлена страница
+  `/publish/posts` со всеми записями автора и пагинацией.
+
 ## v0.7.5 — 15 декабря 2026
 
 Исправления по итогам проверки снимка 0.7.4:

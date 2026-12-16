@@ -7,6 +7,7 @@ namespace App\Services\Plugins;
 use App\Models\Settings;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\HookManager;
+use App\Services\Hooks\Hooks;
 use App\Services\System\Version;
 
 /**
@@ -202,7 +203,13 @@ final class PluginManager
      */
     public static function enabledSlugs(): array
     {
-        $raw = Settings::get(self::SETTING_KEY, null);
+        try {
+            $raw = Settings::get(self::SETTING_KEY, null);
+        } catch (\Throwable) {
+            // БД недоступна (например, сборка кэша маршрутов в консоли):
+            // берём последний сохранённый список, а не роняем весь сайт.
+            return self::readEnabledCache();
+        }
 
         if ($raw === null || $raw === '') {
             return [];
@@ -211,6 +218,40 @@ final class PluginManager
         $list = json_decode((string) $raw, true);
 
         return is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
+    }
+
+    /** Файл-подстраховка списка включённых плагинов на случай недоступной БД. */
+    private static function enabledCacheFile(): string
+    {
+        return dirname(__DIR__, 3) . '/storage/cache/plugins-enabled.json';
+    }
+
+    /** @return list<string> */
+    private static function readEnabledCache(): array
+    {
+        $file = self::enabledCacheFile();
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $list = json_decode((string) @file_get_contents($file), true);
+
+        return is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
+    }
+
+    /** @param list<string> $slugs */
+    private static function writeEnabledCache(array $slugs): void
+    {
+        $file = self::enabledCacheFile();
+        $dir = dirname($file);
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            return;
+        }
+
+        $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
+        if (is_string($encoded)) {
+            @file_put_contents($file, $encoded, LOCK_EX);
+        }
     }
 
     public function isActive(string $slug): bool
@@ -237,10 +278,15 @@ final class PluginManager
         }
 
         $enabled = $this->enabled();
-        if (!in_array($slug, $enabled, true)) {
+        $alreadyEnabled = in_array($slug, $enabled, true);
+        if (!$alreadyEnabled) {
             $enabled[] = $slug;
         }
         $this->saveEnabled($enabled);
+
+        if (!$alreadyEnabled) {
+            $this->hooks->doAction(Hooks::PLUGIN_ACTIVATED, $slug, $manifest);
+        }
 
         return true;
     }
@@ -248,11 +294,18 @@ final class PluginManager
     /** Выключить плагин. */
     public function deactivate(string $slug): bool
     {
+        $wasEnabled = in_array($slug, $this->enabled(), true);
+        $manifest = $this->all()[$slug] ?? null;
+
         $enabled = array_values(array_filter(
             $this->enabled(),
             static fn (string $item): bool => $item !== $slug
         ));
         $this->saveEnabled($enabled);
+
+        if ($wasEnabled) {
+            $this->hooks->doAction(Hooks::PLUGIN_DEACTIVATED, $slug, $manifest ?? []);
+        }
 
         return true;
     }
@@ -350,7 +403,7 @@ final class PluginManager
                 $itemPath = (string) (parse_url($url, PHP_URL_PATH) ?: $url);
 
                 $menu[] = [
-                    'label' => (string) $item['label'],
+                    'label' => PluginText::translate($slug, (string) $item['label']),
                     'url' => $url,
                     'icon' => (string) $item['icon'],
                     'slug' => $slug,
@@ -369,6 +422,7 @@ final class PluginManager
         $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
 
         Settings::set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
+        self::writeEnabledCache($slugs);
 
         // Включение плагина может менять главную (ленты), меню и шаблоны:
         // старый HTML не должен пережить переключение до истечения TTL.

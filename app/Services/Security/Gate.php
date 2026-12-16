@@ -159,7 +159,7 @@ final class Gate
     /** Есть ли возможность у текущего авторизованного пользователя. */
     public static function allowsCurrent(string $cap): bool
     {
-        $id = (new \App\Services\Auth\AuthService())->id();
+        $id = \App\Services\Auth\AuthService::currentId();
 
         return $id !== null && self::allows($id, $cap);
     }

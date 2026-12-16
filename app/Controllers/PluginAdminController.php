@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Controllers\Concerns\Translates;
 use App\Services\Auth\AuthService;
 use App\Services\Plugins\PluginSettings;
+use App\Services\Plugins\PluginText;
 use Hleb\Base\Controller;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
@@ -42,10 +43,14 @@ use Hleb\Static\Session;
             }
         }
 
+        $display = $manifest;
+        $display['name'] = PluginText::translate($slug, (string) ($manifest['name'] ?? ''));
+        $display['description'] = PluginText::translate($slug, (string) ($manifest['description'] ?? ''));
+
         return $this->container->viewFinder()->render($template, [
-            'title' => $this->t('admin.plugin_settings_title', ['name' => (string) $manifest['name']]),
+            'title' => $this->t('admin.plugin_settings_title', ['name' => $display['name']]),
             'active' => 'plugins',
-            'plugin' => $manifest,
+            'plugin' => $display,
             'slug' => $slug,
             'fields' => $store->fields(),
             'values' => $store->values(),

@@ -6,13 +6,13 @@ declare(strict_types=1);
  * Публичная страница публикации: /publish.
  *
  * Маршруты подключаются относительно префикса из plugin.json.
- * Классы подключаются явно: маршруты разбираются раньше загрузки плагинов.
+ * Классы плагина загружает ранний PluginAutoloader (public/index.php, console),
+ * поэтому require_once здесь не нужен.
  */
-
-require_once __DIR__ . '/plugin.php';
-require_once __DIR__ . '/PublishController.php';
 
 Route::get('/', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'index');
 Route::post('/', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'store');
+Route::get('/posts', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'posts');
 Route::get('/edit/{id}', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'edit');
 Route::post('/edit/{id}', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'update');
+Route::post('/edit/{id}/delete', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'destroy');

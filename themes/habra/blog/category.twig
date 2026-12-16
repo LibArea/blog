@@ -6,6 +6,7 @@
 
 {% block content %}
 <a href="/categories" class="h-back">{{ __('categories.all') }}</a>
+{{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 <div class="h-category-head">
     {% if category.logo_path %}<img class="h-category-logo h-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
     <div>
@@ -13,6 +14,7 @@
         {% if category.description %}<p class="h-lead">{{ category.description|e('html') }}</p>{% endif %}
     </div>
 </div>
+{{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 
 {% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('category.empty')} %}
 

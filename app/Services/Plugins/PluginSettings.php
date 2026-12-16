@@ -38,7 +38,19 @@ final class PluginSettings
     /** @return array<string, array<string, mixed>> */
     public function fields(): array
     {
-        return $this->fields;
+        $fields = [];
+        foreach ($this->fields as $name => $field) {
+            $field['label'] = PluginText::translate($this->slug, (string) ($field['label'] ?? $name));
+            $field['help'] = PluginText::translate($this->slug, (string) ($field['help'] ?? ''));
+            if (isset($field['options']) && is_array($field['options'])) {
+                foreach ($field['options'] as $key => $label) {
+                    $field['options'][$key] = PluginText::translate($this->slug, (string) $label);
+                }
+            }
+            $fields[$name] = $field;
+        }
+
+        return $fields;
     }
 
     public function hasFields(): bool

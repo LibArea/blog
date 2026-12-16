@@ -67,6 +67,7 @@
     <div class="h-progress" aria-hidden="true"><span id="reading-progress"></span></div>
 {% endif %}
 
+{{ do_action('header.start') }}
 {# ===== Верхняя панель: входные ссылки сверху, логотип по центру, поиск справа ===== #}
 <div class="h-util">
     <div class="h-util-inner">
@@ -83,6 +84,7 @@
             {% if new_post_url is not empty %}
                 <a href="{{ new_post_url|e('html') }}" class="h-header-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
             {% endif %}
+            {{ do_action('header.actions') }}
             <button type="button" class="h-theme-toggle" data-theme-toggle aria-label="{{ __('nav.theme') }}" title="{{ __('nav.theme') }}">{% include 'blog/parts/icon.twig' with {name: 'theme'} only %}</button>
             {% if auth.check() %}
                 {% include 'blog/parts/notifications-bell.twig' %}
@@ -95,11 +97,12 @@
         </span>
     </div>
 </div>
+{{ do_action('header.end') }}
 
 
 {% set sidebar_on = theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}
 {% set is_single = (post is defined and post) or (hide_sidebar is defined and hide_sidebar) or not sidebar_on %}
-<div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}">
+<div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}{{ wide_content is defined and wide_content ? ' h-wrap--wide' : '' }}">
     <main class="h-main" id="content">
         {% block content %}{% endblock %}
     </main>
@@ -130,17 +133,25 @@
 
         <div class="h-box h-nav">
             <div class="h-box-title">{{ __('home.sections') }}</div>
-            {% set firstPage = first_page() %}
-            {% if firstPage %}
-                <a class="h-nav-link" href="/{{ firstPage.slug }}">{{ firstPage.title|e('html') }}</a>
+            {% set items = menu_items() %}
+            {% if items is not empty %}
+                {% for item in items %}
+                    <a class="h-nav-link" href="{{ item.url|e('html') }}"{% if item.url == current_path() %} aria-current="page"{% endif %}{% if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
+                {% endfor %}
+            {% else %}
+                {% set firstPage = first_page() %}
+                {% if firstPage %}
+                    <a class="h-nav-link" href="/{{ firstPage.slug }}">{{ firstPage.title|e('html') }}</a>
+                {% endif %}
+                <a class="h-nav-link" href="/categories">{{ __('nav.categories') }}</a>
+                <a class="h-nav-link" href="/archive">{{ __('nav.archive') }}</a>
             {% endif %}
-            <a class="h-nav-link" href="/categories">{{ __('nav.categories') }}</a>
-            <a class="h-nav-link" href="/archive">{{ __('nav.archive') }}</a>
         </div>
     </aside>
     {% endif %}
 </div>
 
+{{ do_action('footer.before') }}
 <footer class="h-footer">
     <div class="h-footer-inner">
         <span>{{ site_name|e('html') }} · © {{ 'now'|date('Y') }}</span>
@@ -152,6 +163,7 @@
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
+            {{ do_action('footer.links') }}
         </span>
     </div>
     {{ do_action('footer.end') }}

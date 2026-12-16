@@ -247,6 +247,7 @@ final class PostController extends Controller
             'seo' => [
                 'title' => $this->t('post.preview_title'),
                 'description' => $this->seoDescription('', ['type' => 'post', 'post' => $post]),
+                'robots' => 'noindex, nofollow',
             ],
             'post' => $post,
             'post_title' => (string) $post['title'],

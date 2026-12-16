@@ -48,6 +48,22 @@ final class AuthService extends Container
      */
     private static ?array $current = null;
 
+    /**
+     * Текущий авторизованный пользователь без создания сервиса вручную.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function current(): ?array
+    {
+        return (new self())->user();
+    }
+
+    /** Id текущего авторизованного пользователя или null. */
+    public static function currentId(): ?int
+    {
+        return (new self())->id();
+    }
+
     private static bool $loaded = false;
 
     /** Путь к аватару текущего пользователя (кэш на запрос). */

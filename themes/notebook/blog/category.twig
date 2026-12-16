@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'category', 'title': category.name|default(title|default('')), 'category': category|default(null)}) }}
 <header class="page-title t11-category-head">
     {% if category.logo_path %}<img class="t11-category-logo t11-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
     <div>
@@ -8,6 +9,7 @@
         {% if category.description %}<div class="archive-meta">{{ category.description|e('html') }}</div>{% endif %}
     </div>
 </header>
+{{ do_action('listing.header.after', {'type': 'category', 'title': category.name|default(title|default('')), 'category': category|default(null)}) }}
 
 {% if posts %}
     {% include 'blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}

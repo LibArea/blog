@@ -4,33 +4,34 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
+use App\Models\Media;
+use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\Taxonomy;
-use App\Services\Auth\AuthService;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostCreator;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostUpdater;
-use App\Services\I18n\TranslatorService;
-use App\Services\Plugins\PluginSettings;
-use App\Services\Security\Csrf;
+use App\Services\Hooks\Hooks;
+use App\Services\Plugins\PluginController;
+use App\Services\Security\Audit;
 use App\Services\Security\Gate;
 use App\Services\Security\Throttle;
-use Hleb\Base\Controller;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Log;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Публикация записей с фронта: форма, проверка прав и сохранение.
  *
  * Создание записи выполняет общий сервис ядра PostCreator; собственных таблиц нет.
  */
-final class PublishController extends Controller
+final class PublishController extends PluginController
 {
+    private const FLASH_ERROR = 'frontend_posts_error';
+    private const FLASH_SUCCESS = 'frontend_posts_success';
+
     private const LABEL_KEYS = [
         'heading_default',
         'intro_default',
@@ -75,6 +76,30 @@ final class PublishController extends Controller
         'success_published',
         'success_updated',
         'error_title',
+        'posts_title',
+        'posts_intro',
+        'my_all',
+        'pager_prev',
+        'pager_next',
+        'pager_info',
+        'seo_label',
+        'seo_title_label',
+        'seo_title_placeholder',
+        'seo_description_label',
+        'seo_description_placeholder',
+        'seo_description_hint',
+        'cover_label',
+        'cover_upload',
+        'cover_remove',
+        'cover_hint',
+        'published_at_label',
+        'published_at_hint',
+        'preview',
+        'delete',
+        'delete_confirm',
+        'success_scheduled',
+        'success_deleted',
+        'badge_scheduled',
     ];
 
     private const ERROR_KEYS = [
@@ -90,32 +115,26 @@ final class PublishController extends Controller
         'content_too_many_blocks',
         'content_no_blocks',
         'rate_limited',
+        'seo_title_too_long',
+        'seo_description_too_long',
+        'cover_not_found',
+        'published_at_invalid',
         'save_failed',
     ];
 
+    protected function pluginSlug(): string
+    {
+        return 'frontend-posts';
+    }
+
     public function index(): string
     {
-        $auth = new AuthService();
-        $user = $auth->user();
-
-        if ($user === null) {
-            return $this->renderPage([
-                'logged_in' => false,
-                'can_publish' => false,
-            ]);
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
         }
 
-        if (!$this->canPublish($user)) {
-            return $this->renderPage([
-                'logged_in' => true,
-                'can_publish' => false,
-            ]);
-        }
-
-        $flashError = Session::getFlash('frontend_posts_error');
-        $errors = is_string($flashError) && $flashError !== '' ? [$flashError] : [];
-        $success = Session::getFlash('frontend_posts_success');
-
+        $flashError = $this->flashed(self::FLASH_ERROR);
         $publishedSlug = null;
         $publishedId = (int) ($this->request()->get('published')?->asPositiveInt() ?? 0);
         if ($publishedId > 0) {
@@ -124,99 +143,101 @@ final class PublishController extends Controller
                 $row !== null
                 && (int) ($row['author_id'] ?? 0) === (int) ($user['id'] ?? 0)
                 && (string) ($row['status'] ?? '') === 'published'
+                && !$this->isScheduledRow($row)
             ) {
                 $publishedSlug = (string) ($row['slug'] ?? '');
             }
         }
 
         return $this->renderPage(array_merge($this->pageData($user), [
-            'errors' => $errors,
-            'success' => is_string($success) && $success !== '' ? $success : null,
+            'errors' => $flashError !== null ? [$flashError] : [],
+            'success' => $this->flashed(self::FLASH_SUCCESS),
             'published_slug' => $publishedSlug,
+        ]));
+    }
+
+    /** Полный список записей автора с пагинацией: /publish/posts. */
+    public function posts(): string
+    {
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
+        }
+
+        $labels = $this->labels();
+        $userId = (int) ($user['id'] ?? 0);
+        $limit = 20;
+        $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
+
+        [$rows, $total] = PostAdminQuery::adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+        $pages = max(1, (int) ceil($total / $limit));
+        if ($page > $pages) {
+            $page = $pages;
+            [$rows, $total] = PostAdminQuery::adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+        }
+
+        $flashError = $this->flashed(self::FLASH_ERROR);
+
+        return $this->renderPage(array_merge($this->pageData($user), [
+            'mode' => 'list',
+            'title' => $labels['posts_title'],
+            'heading' => $labels['posts_title'],
+            'intro' => $labels['posts_intro'],
+            'seo' => [
+                'title' => $labels['posts_title'],
+                'description' => $labels['posts_intro'],
+                'robots' => 'noindex, nofollow',
+            ],
+            'my_posts_all' => $this->postsForList($rows),
+            'pager' => ['page' => $page, 'pages' => $pages, 'total' => $total],
+            'success' => $this->flashed(self::FLASH_SUCCESS),
+            'errors' => $flashError !== null ? [$flashError] : [],
         ]));
     }
 
     public function store(): string
     {
-        $auth = new AuthService();
-        $user = $auth->user();
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
+        }
+
         $labels = $this->labels();
-
-        if ($user === null) {
-            return $this->renderPage([
-                'logged_in' => false,
-                'can_publish' => false,
-            ]);
-        }
-
-        if (!$this->canPublish($user)) {
-            return $this->renderPage([
-                'logged_in' => true,
-                'can_publish' => false,
-            ]);
-        }
-
-        if (!Csrf::validate((string) $this->request()->post('csrf')->asString())) {
-            Session::setFlash('frontend_posts_error', $labels['errors']['csrf']);
-            Redirect::to('/publish');
-
+        if (!$this->validateCsrfOrRedirect('/publish', self::FLASH_ERROR, $labels['errors']['csrf'])) {
             return '';
         }
 
         $userId = (int) ($user['id'] ?? 0);
         if ($userId < 1 || !Throttle::attempt('content.create.post:' . $userId, 20, 600)) {
-            Session::setFlash('frontend_posts_error', $labels['errors']['rate_limited']);
-            Redirect::to('/publish');
+            $this->flash(self::FLASH_ERROR, $labels['errors']['rate_limited']);
+            $this->redirect('/publish');
 
             return '';
         }
 
         $input = $this->inputFromRequest();
-        $form = [
-            'title' => $input['title'],
-            'slug' => $input['slug'],
-            'excerpt' => $input['excerpt'],
-            'status' => $input['status'],
-            'category_id' => $input['category_id'],
-            'tags' => $input['tags'],
-        ];
-        $initialJson = $this->initialJson($input['content_json']);
-
-        try {
-            $result = (new PostCreator())->create($input, $userId);
-        } catch (\Throwable $e) {
-            Log::error('frontend-posts.create: ' . $e->getMessage());
-
-            return $this->renderPage(array_merge($this->pageData($user), [
-                'form' => $form,
-                'initial_json' => $initialJson,
-                'errors' => [$labels['errors']['save_failed']],
-            ]));
-        }
-
-        if (!$result['ok']) {
-            $messages = [];
-            foreach ($result['errors'] as $code) {
-                $key = is_string($code) ? $code : 'save_failed';
-                $messages[] = $labels['errors'][$key] ?? $labels['errors']['save_failed'];
-            }
-
-            return $this->renderPage(array_merge($this->pageData($user), [
-                'form' => $form,
-                'initial_json' => $initialJson,
+        $state = $this->formState($input);
+        $result = $this->executeSave(
+            static fn (): array => (new PostCreator())->create($input, $userId),
+            fn (array $messages): string => $this->renderPage(array_merge($this->pageData($user), $state, [
                 'errors' => $messages,
-            ]));
+            ])),
+            $labels['errors'],
+            'frontend-posts.create'
+        );
+        if (is_string($result)) {
+            return $result;
         }
 
-        $id = (int) $result['id'];
-        $status = (string) $result['status'];
-
-        Session::setFlash(
-            'frontend_posts_success',
-            $status === 'published' ? $labels['success_published'] : $labels['success_draft']
-        );
-
-        Redirect::to('/publish?' . ($status === 'published' ? 'published=' . $id : 'draft=' . $id));
+        $id = (int) ($result['id'] ?? 0);
+        $status = (string) ($result['status'] ?? 'draft');
+        $row = PostAdminQuery::findById($id);
+        $scheduled = $row !== null && $this->isScheduledRow($row);
+        $successKey = $status === 'published'
+            ? ($scheduled ? 'success_scheduled' : 'success_published')
+            : 'success_draft';
+        $this->flash(self::FLASH_SUCCESS, $labels[$successKey]);
+        $this->redirect('/publish?' . ($status === 'published' ? 'published=' . $id : 'draft=' . $id));
 
         return '';
     }
@@ -224,32 +245,21 @@ final class PublishController extends Controller
     /** Форма редактирования записи: /publish/edit/{id}. */
     public function edit(int $id): string
     {
-        $auth = new AuthService();
-        $user = $auth->user();
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
+        }
+
         $labels = $this->labels();
-
-        if ($user === null) {
-            return $this->renderPage([
-                'logged_in' => false,
-                'can_publish' => false,
-            ]);
-        }
-
-        if (!$this->canPublish($user)) {
-            return $this->renderPage([
-                'logged_in' => true,
-                'can_publish' => false,
-            ]);
-        }
-
         $post = $this->findEditablePost($id, $user, $labels);
-        $success = Session::getFlash('frontend_posts_success');
 
         return $this->renderPage($this->editPageParams($post, $user, $labels, [
             'form' => $this->formFromPost($post),
+            'cover_url' => $this->coverUrlFromPath((string) ($post['cover_path'] ?? '')),
             'initial_json' => $this->initialJson((string) ($post['content_json'] ?? '')),
-            'success' => is_string($success) && $success !== '' ? $success : null,
+            'success' => $this->flashed(self::FLASH_SUCCESS),
             'published_slug' => (string) ($post['status'] ?? '') === 'published'
+                && !$this->isScheduledRow($post)
                 ? (string) ($post['slug'] ?? '')
                 : null,
         ]));
@@ -258,77 +268,107 @@ final class PublishController extends Controller
     /** Сохранение изменений записи: POST /publish/edit/{id}. */
     public function update(int $id): string
     {
-        $auth = new AuthService();
-        $user = $auth->user();
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
+        }
+
         $labels = $this->labels();
-
-        if ($user === null) {
-            return $this->renderPage([
-                'logged_in' => false,
-                'can_publish' => false,
-            ]);
-        }
-
-        if (!$this->canPublish($user)) {
-            return $this->renderPage([
-                'logged_in' => true,
-                'can_publish' => false,
-            ]);
-        }
-
         $post = $this->findEditablePost($id, $user, $labels);
 
-        if (!Csrf::validate((string) $this->request()->post('csrf')->asString())) {
-            Session::setFlash('frontend_posts_error', $labels['errors']['csrf']);
-            Redirect::to('/publish/edit/' . $id);
-
+        if (!$this->validateCsrfOrRedirect('/publish/edit/' . $id, self::FLASH_ERROR, $labels['errors']['csrf'])) {
             return '';
         }
 
         $input = $this->inputFromRequest();
-        $form = [
-            'title' => $input['title'],
-            'slug' => $input['slug'],
-            'excerpt' => $input['excerpt'],
-            'status' => $input['status'],
-            'category_id' => $input['category_id'],
-            'tags' => $input['tags'],
-        ];
-        $initialJson = $this->initialJson($input['content_json']);
+        $state = $this->formState($input);
         $version = $this->request()->post('version')->asPositiveInt();
         $expectedVersion = $version > 0 ? $version : null;
         $userId = (int) ($user['id'] ?? 0);
 
-        try {
-            $result = (new PostUpdater())->update($id, $input, $userId, $expectedVersion);
-        } catch (\Throwable $e) {
-            Log::error('frontend-posts.update: ' . $e->getMessage());
-
-            return $this->renderPage($this->editPageParams($post, $user, $labels, [
-                'form' => $form,
-                'initial_json' => $initialJson,
-                'errors' => [$labels['errors']['save_failed']],
-            ]));
-        }
-
-        if (!$result['ok']) {
-            $messages = [];
-            foreach ($result['errors'] as $code) {
-                $key = is_string($code) ? $code : 'save_failed';
-                $messages[] = $labels['errors'][$key] ?? $labels['errors']['save_failed'];
-            }
-
-            return $this->renderPage($this->editPageParams($post, $user, $labels, [
-                'form' => $form,
-                'initial_json' => $initialJson,
+        $result = $this->executeSave(
+            static fn (): array => (new PostUpdater())->update($id, $input, $userId, $expectedVersion),
+            fn (array $messages): string => $this->renderPage($this->editPageParams($post, $user, $labels, array_merge($state, [
                 'errors' => $messages,
-            ]));
+            ]))),
+            $labels['errors'],
+            'frontend-posts.update'
+        );
+        if (is_string($result)) {
+            return $result;
         }
 
-        Session::setFlash('frontend_posts_success', $labels['success_updated']);
-        Redirect::to('/publish/edit/' . $id . '?saved=1');
+        $this->flash(self::FLASH_SUCCESS, $labels['success_updated']);
+        $this->redirect('/publish/edit/' . $id . '?saved=1');
 
         return '';
+    }
+
+    /** Удалить свою запись в корзину: POST /publish/edit/{id}/delete. */
+    public function destroy(int $id): string
+    {
+        $user = $this->requirePublisher();
+        if (is_string($user)) {
+            return $user;
+        }
+
+        $labels = $this->labels();
+        $this->findEditablePost($id, $user, $labels);
+
+        if (!$this->validateCsrfOrRedirect('/publish/edit/' . $id, self::FLASH_ERROR, $labels['errors']['csrf'])) {
+            return '';
+        }
+
+        Post::softDelete($id);
+        Audit::log('post.delete', 'post', $id);
+        $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
+        $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
+        $this->redirect('/publish/posts');
+
+        return '';
+    }
+
+    /**
+     * Пользователь с правом публикации или готовая страница-уведомление.
+     *
+     * @return array<string, mixed>|string
+     */
+    private function requirePublisher(): array|string
+    {
+        return $this->authorizeUser(
+            fn (array $user): bool => $this->canPublish($user),
+            fn (?array $user): string => $this->renderPage([
+                'logged_in' => $user !== null,
+                'can_publish' => false,
+            ])
+        );
+    }
+
+    /**
+     * Выполнить сохранение и превратить ошибки сервиса в готовые сообщения.
+     *
+     * @param callable(): array<string, mixed> $action
+     * @param callable(list<string>): string $onFailure
+     * @param array<string, string> $errorLabels
+     * @return array<string, mixed>|string
+     */
+    private function executeSave(callable $action, callable $onFailure, array $errorLabels, string $logContext): array|string
+    {
+        try {
+            $result = $action();
+        } catch (\Throwable $e) {
+            Log::error($logContext . ': ' . $e->getMessage());
+
+            return $onFailure([$errorLabels['save_failed'] ?? 'save_failed']);
+        }
+
+        if (($result['ok'] ?? false) !== true) {
+            $errors = is_array($result['errors'] ?? null) ? $result['errors'] : [];
+
+            return $onFailure($this->errorMessages($errors, $errorLabels));
+        }
+
+        return $result;
     }
 
     /**
@@ -387,12 +427,13 @@ final class PublishController extends Controller
                 'description' => $labels['edit_intro'],
                 'robots' => 'noindex, nofollow',
             ],
+            'preview_url' => Post::previewUrl((int) ($post['id'] ?? 0)),
         ], $extra);
     }
 
     /**
      * @param array<string, mixed> $post
-     * @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string}
+     * @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string}
      */
     private function formFromPost(array $post): array
     {
@@ -414,7 +455,105 @@ final class PublishController extends Controller
             'status' => (string) ($post['status'] ?? 'draft') === 'published' ? 'published' : 'draft',
             'category_id' => $categoryId,
             'tags' => implode(', ', $tags),
+            'cover_id' => (int) ($post['cover_id'] ?? 0),
+            'seo_title' => (string) ($post['seo_title'] ?? ''),
+            'seo_description' => (string) ($post['seo_description'] ?? ''),
+            'published_at' => $this->datetimeLocal((string) ($post['published_at'] ?? '')),
         ];
+    }
+
+    /**
+     * Данные формы и начальный JSON редактора из входных полей.
+     *
+     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string} $input
+     * @return array{form: array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string}, initial_json:string, cover_url:string}
+     */
+    private function formState(array $input): array
+    {
+        return [
+            'form' => [
+                'title' => $input['title'],
+                'slug' => $input['slug'],
+                'excerpt' => $input['excerpt'],
+                'status' => $input['status'],
+                'category_id' => $input['category_id'],
+                'tags' => $input['tags'],
+                'cover_id' => $input['cover_id'],
+                'seo_title' => $input['seo_title'],
+                'seo_description' => $input['seo_description'],
+                'published_at' => $this->datetimeLocal($input['published_at']),
+            ],
+            'initial_json' => $this->initialJson($input['content_json']),
+            'cover_url' => $this->coverUrl($input['cover_id']),
+        ];
+    }
+
+    /** @param array<string, mixed> $row */
+    private function isScheduledRow(array $row): bool
+    {
+        $publishedAt = (string) ($row['published_at'] ?? '');
+        if ($publishedAt === '') {
+            return false;
+        }
+
+        $timestamp = strtotime($publishedAt);
+
+        return $timestamp !== false && $timestamp > time();
+    }
+
+    private function datetimeLocal(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp === false ? '' : date('Y-m-d\TH:i', $timestamp);
+    }
+
+    private function coverUrlFromPath(string $path): string
+    {
+        $path = trim($path);
+
+        return $path === '' ? '' : '/' . ltrim($path, '/');
+    }
+
+    private function coverUrl(int $coverId): string
+    {
+        if ($coverId < 1) {
+            return '';
+        }
+
+        $media = Media::find($coverId);
+
+        return $this->coverUrlFromPath((string) ($media['path'] ?? ''));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return list<array{id:int,title:string,slug:string,status:string,scheduled:bool,published_at:string,created_at:string,preview_url:string}>
+     */
+    private function postsForList(array $rows): array
+    {
+        $posts = [];
+
+        foreach ($rows as $row) {
+            $status = (string) ($row['status'] ?? 'draft');
+            $id = (int) ($row['id'] ?? 0);
+            $posts[] = [
+                'id' => $id,
+                'title' => (string) ($row['title'] ?? ''),
+                'slug' => (string) ($row['slug'] ?? ''),
+                'status' => $status,
+                'scheduled' => $status === 'published' && $this->isScheduledRow($row),
+                'published_at' => (string) ($row['published_at'] ?? ''),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'preview_url' => $id > 0 ? Post::previewUrl($id) : '',
+            ];
+        }
+
+        return $posts;
     }
 
     /**
@@ -422,7 +561,7 @@ final class PublishController extends Controller
      */
     private function renderPage(array $params = []): string
     {
-        $settings = PluginSettings::for('frontend-posts');
+        $settings = $this->pluginSettings();
         $labels = $this->labels();
 
         $heading = trim((string) $settings->get('heading', ''));
@@ -441,12 +580,14 @@ final class PublishController extends Controller
             'intro' => $intro,
             'labels' => $labels,
             'seo' => ['title' => $heading, 'description' => $intro, 'robots' => 'noindex, nofollow'],
-            'csrf' => Csrf::token(),
+            'csrf' => $this->csrfToken(),
             'logged_in' => false,
             'can_publish' => false,
             'can_media' => false,
             'categories' => [],
             'my_posts' => [],
+            'my_posts_all' => [],
+            'pager' => ['page' => 1, 'pages' => 1, 'total' => 0],
             'form' => [
                 'title' => '',
                 'slug' => '',
@@ -454,20 +595,30 @@ final class PublishController extends Controller
                 'status' => 'draft',
                 'category_id' => 0,
                 'tags' => '',
+                'cover_id' => 0,
+                'seo_title' => '',
+                'seo_description' => '',
+                'published_at' => '',
             ],
+            'cover_url' => '',
             'initial_json' => '{"time":0,"blocks":[]}',
             'errors' => [],
             'success' => null,
             'published_slug' => null,
+            'preview_url' => null,
             'mode' => 'create',
             'post_id' => 0,
             'post_version' => 1,
+            // Редактор занимает всю ширину основной колонки: боковая колонка темы
+            // не нужна, а ограничение ширины одиночной страницы снимается.
+            'hide_sidebar' => true,
+            'wide_content' => true,
         ];
 
-        return $this->container->viewFinder()->render(
-            '@plugin-frontend-posts/publish',
-            array_merge($defaults, $params)
-        );
+        $data = array_merge($defaults, $params);
+        $template = ($data['mode'] ?? 'create') === 'list' ? 'my-posts' : 'publish';
+
+        return $this->renderPlugin($template, $data);
     }
 
     /**
@@ -481,7 +632,7 @@ final class PublishController extends Controller
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
             'categories' => $this->categories(),
-            'my_posts' => $this->myPosts((int) ($user['id'] ?? 0)),
+            'my_posts' => $this->postsForList($this->recentPostRows((int) ($user['id'] ?? 0))),
         ];
     }
 
@@ -517,30 +668,19 @@ final class PublishController extends Controller
         return $categories;
     }
 
-    /** @return list<array{id:int,title:string,slug:string,status:string,created_at:string}> */
-    private function myPosts(int $userId): array
+    /** @return array<int, array<string, mixed>> */
+    private function recentPostRows(int $userId): array
     {
         if ($userId < 1) {
             return [];
         }
 
         [$rows] = PostAdminQuery::adminPage('post', '', 'all', 8, 0, $userId);
-        $posts = [];
 
-        foreach ($rows as $row) {
-            $posts[] = [
-                'id' => (int) ($row['id'] ?? 0),
-                'title' => (string) ($row['title'] ?? ''),
-                'slug' => (string) ($row['slug'] ?? ''),
-                'status' => (string) ($row['status'] ?? 'draft'),
-                'created_at' => (string) ($row['created_at'] ?? ''),
-            ];
-        }
-
-        return $posts;
+        return is_array($rows) ? $rows : [];
     }
 
-    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string} */
+    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string} */
     private function inputFromRequest(): array
     {
         $request = $this->request();
@@ -554,6 +694,10 @@ final class PublishController extends Controller
             'category_id' => $request->post('category_id')->asPositiveInt(),
             'tags' => trim((string) $request->post('tags')->asString()),
             'content_json' => is_string($rawContent) ? trim($rawContent) : '',
+            'cover_id' => $request->post('cover_id')->asPositiveInt(),
+            'seo_title' => trim((string) $request->post('seo_title')->asString()),
+            'seo_description' => trim((string) $request->post('seo_description')->asString()),
+            'published_at' => trim((string) $request->post('published_at')->asString()),
         ];
     }
 
@@ -572,21 +716,13 @@ final class PublishController extends Controller
         return '{"time":0,"blocks":[]}';
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     */
     private function labels(): array
     {
-        $translator = TranslatorService::instance();
-        $prefix = 'plugin.frontend-posts.';
-        $labels = [];
-
-        foreach (self::LABEL_KEYS as $key) {
-            $labels[$key] = $translator->t($prefix . $key);
-        }
-
-        $labels['errors'] = [];
-        foreach (self::ERROR_KEYS as $key) {
-            $labels['errors'][$key] = $translator->t($prefix . 'errors.' . $key);
-        }
+        $labels = $this->translateKeys(self::LABEL_KEYS);
+        $labels['errors'] = $this->translateKeys(self::ERROR_KEYS, 'errors');
 
         return $labels;
     }

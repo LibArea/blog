@@ -17,8 +17,9 @@ use App\Services\Webmention\WebmentionOutgoingService;
  * Редактирование записи из готовых полей — без привязки к админке.
  *
  * Сохраняет запись с проверкой версии, помнит прежний slug, обновляет рубрику
- * и теги, пишет ревизию и вызывает `post.saved`. Остальные поля записи
- * (обложка, SEO, закрепление, комментарии) сохраняются как были.
+ * и теги, пишет ревизию и вызывает `post.saved`. Обложка, SEO и дата публикации
+ * обновляются, если переданы; остальные поля (закрепление, комментарии)
+ * сохраняются как были.
  */
 final class PostUpdater
 {
@@ -58,6 +59,7 @@ final class PostUpdater
 
         $data = $prepared['data'];
         $oldSlug = (string) ($post['slug'] ?? '');
+        $has = static fn (string $key): bool => array_key_exists($key, $input);
 
         $updateData = [
             'type' => 'post',
@@ -66,13 +68,16 @@ final class PostUpdater
             'slug' => $data['slug'],
             'excerpt' => $data['excerpt'],
             'content_json' => $data['content_json'],
-            'cover_id' => (int) ($post['cover_id'] ?? 0) ?: null,
-            'seo_title' => $post['seo_title'] ?? null,
-            'seo_description' => $post['seo_description'] ?? null,
+            // Поля, которых нет во входе, сохраняются как были: плагин/API
+            // может присылать только заголовок, текст и таксономии.
+            'cover_id' => $has('cover_id') ? $data['cover_id'] : ((int) ($post['cover_id'] ?? 0) ?: null),
+            'seo_title' => $has('seo_title') ? $data['seo_title'] : ($post['seo_title'] ?? null),
+            'seo_description' => $has('seo_description') ? $data['seo_description'] : ($post['seo_description'] ?? null),
             'in_sitemap' => (int) ($post['in_sitemap'] ?? 1),
             'is_pinned' => (int) ($post['is_pinned'] ?? 0),
             'comments_closed' => (int) ($post['comments_closed'] ?? 0),
-            'published_at' => null,
+            // null при status=published сохраняет прежнюю дату (или ставит NOW()).
+            'published_at' => $has('published_at') ? $data['published_at'] : null,
         ];
 
         $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId): bool {

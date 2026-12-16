@@ -1,7 +1,9 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'categories'}) }}
 <h1 class="j-page-title">{{ __('categories.title') }}</h1>
+{{ do_action('listing.header.after', {'type': 'categories'}) }}
 
 {% if categories %}
     <ul class="j-cat-grid">

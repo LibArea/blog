@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Analytics;
 
 use App\Models\Db;
-use App\Services\Auth\AuthService;
 use App\Services\Security\SessionPolicy;
 
 /**
@@ -13,8 +12,9 @@ use App\Services\Security\SessionPolicy;
  * в post_views_daily.
  *
  * Один посетитель — один просмотр записи в сутки (cookie mts_seen).
- * Боты и авторизованные пользователи не считаются: иначе редактор,
- * обновляющий страницу, накручивал бы счётчик.
+ * Боты не считаются; авторизованные пользователи учитываются наравне с гостями
+ * (повторные просмотры за сутки отсекает cookie), поэтому счётчик наполняется
+ * и при проверке страницы под администратором.
  */
 final class PostViews
 {
@@ -25,7 +25,7 @@ final class PostViews
 
     private const BOT_PATTERN = '/bot|crawl|spider|slurp|yandex|google|bing|ahrefs|semrush|facebookexternalhit|telegram|vkshare|twitterbot|applebot|duckduckbot|baiduspider|petalbot|curl\/|wget\/|python-requests|go-http-client|headless|monitoring/i';
 
-    /** Засчитать просмотр записи (GET, анонимно, не бот, раз в сутки). true — если засчитан. */
+    /** Засчитать просмотр записи (GET, не бот, раз в сутки на посетителя). true — если засчитан. */
     public static function record(int $postId): bool
     {
         if ($postId < 1 || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
@@ -35,14 +35,6 @@ final class PostViews
         $ua = trim((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
         if ($ua === '' || preg_match(self::BOT_PATTERN, $ua) === 1) {
             return false;
-        }
-
-        try {
-            if ((new AuthService())->check()) {
-                return false;
-            }
-        } catch (\Throwable) {
-            // Вне HTTP-запроса (юнит-тесты без контейнера) просто продолжаем.
         }
 
         $today = date('Y-m-d');

@@ -20,11 +20,29 @@ final class Hooks
     /** Конец <head> публичных страниц. Аргументов нет. */
     public const HEAD_END = 'head.end';
 
+    /** Начало публичной шапки сайта. Аргументов нет. */
+    public const HEADER_START = 'header.start';
+
+    /** Область действий в публичной шапке (рядом с кнопками входа/профиля). Аргументов нет. */
+    public const HEADER_ACTIONS = 'header.actions';
+
+    /** Конец публичной шапки сайта. Аргументов нет. */
+    public const HEADER_END = 'header.end';
+
     /** Конец подвала публичных страниц. Аргументов нет. */
     public const FOOTER_END = 'footer.end';
 
     /** Начало подвала публичных страниц. Аргументов нет. */
     public const FOOTER_BEFORE = 'footer.before';
+
+    /** Внутри блока ссылок подвала публичных тем. Аргументов нет. */
+    public const FOOTER_LINKS = 'footer.links';
+
+    /** Плагин включён: (string $slug, array $manifest). */
+    public const PLUGIN_ACTIVATED = 'plugin.activated';
+
+    /** Плагин выключен: (string $slug, array $manifest). */
+    public const PLUGIN_DEACTIVATED = 'plugin.deactivated';
 
     /** После сохранения записи: (int $id, array $data, bool $isNew). */
     public const POST_SAVED = 'post.saved';
@@ -65,8 +83,17 @@ final class Hooks
     /** После содержимого записи на странице поста: (array $post). */
     public const POST_CONTENT_AFTER = 'post.content.after';
 
-    /** После карточки записи в ленте: (array $post). */
+    /** Перед карточкой записи в ленте/списке: (array $post). */
+    public const POST_CARD_BEFORE = 'post.card.before';
+
+    /** После карточки записи в ленте/списке: (array $post). */
     public const POST_CARD_AFTER = 'post.card.after';
+
+    /** Перед шапкой страницы-списка: (array $context), type = home|category|tag|archive|search|categories|author. */
+    public const LISTING_HEADER_BEFORE = 'listing.header.before';
+
+    /** После шапки страницы-списка: (array $context). */
+    public const LISTING_HEADER_AFTER = 'listing.header.after';
 
     /** Страница автора, перед карточкой: (array $author). */
     public const AUTHOR_PROFILE_BEFORE = 'author.profile.before';
@@ -129,6 +156,12 @@ final class Hooks
 
     /** Признак спама для комментария: (bool $isSpam, array $data). */
     public const FILTER_COMMENT_SPAM_CHECK = 'comment.spam_check';
+
+    /**
+     * Пункты публичного меню: (array $items), каждый пункт — ['label', 'url', 'target'].
+     * Плагин может добавить, изменить или удалить пункт.
+     */
+    public const FILTER_NAV_ITEMS = 'nav.items';
 
     /**
      * Адрес кнопки «Новая запись» в шапке публичных тем: (string $url).

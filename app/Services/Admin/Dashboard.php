@@ -41,7 +41,8 @@ final class Dashboard
      *   users: array{total:int,active:int,banned:int},
      *   media: int,
      *   messages: array{total:int,unread:int},
-     *   webmentions: int
+     *   webmentions: int,
+     *   views: array{total:int,today:int,week:int}
      * }
      */
     public function summary(): array
@@ -77,6 +78,46 @@ final class Dashboard
             ],
             'webmentions' => Webmention::countPending(),
             'questions' => $this->questions($this->authorId),
+            'views' => $this->views(),
+        ];
+    }
+
+    /**
+     * Просмотры записей: всего из posts.views, за сегодня и 7 дней из post_views_daily.
+     *
+     * @return array{total:int,today:int,week:int}
+     */
+    private function views(): array
+    {
+        $today = date('Y-m-d');
+        $weekStart = (new \DateTimeImmutable('today'))->modify('-6 days')->format('Y-m-d');
+
+        $totalSql = "SELECT COALESCE(SUM(`views`), 0) FROM `posts` WHERE `deleted_at` IS NULL";
+        $totalParams = [];
+        if ($this->authorId !== null) {
+            $totalSql .= ' AND `author_id` = ?';
+            $totalParams[] = $this->authorId;
+        }
+        $total = (int) Db::run($totalSql, $totalParams)->fetchColumn();
+
+        $dailySql = "SELECT
+                COALESCE(SUM(CASE WHEN v.`day` = ? THEN v.`views` ELSE 0 END), 0) AS `today`,
+                COALESCE(SUM(v.`views`), 0) AS `week`
+             FROM `post_views_daily` v
+             JOIN `posts` p ON p.`id` = v.`post_id` AND p.`deleted_at` IS NULL
+             WHERE v.`day` >= ?";
+        $dailyParams = [$today, $weekStart];
+        if ($this->authorId !== null) {
+            $dailySql .= ' AND p.`author_id` = ?';
+            $dailyParams[] = $this->authorId;
+        }
+        $daily = Db::run($dailySql, $dailyParams)->fetch();
+        $daily = is_array($daily) ? $daily : [];
+
+        return [
+            'total' => $total,
+            'today' => (int) ($daily['today'] ?? 0),
+            'week' => (int) ($daily['week'] ?? 0),
         ];
     }
 
@@ -113,7 +154,7 @@ final class Dashboard
      * Дни без событий возвращаются с нулями: иначе график «сжимается»
      * и провал в активности выглядит как непрерывная работа.
      *
-     * @return list<array{date:string,label:string,posts:int,comments:int,height_posts:int,height_comments:int}>
+     * @return list<array{date:string,label:string,posts:int,comments:int,views:int,height_posts:int,height_comments:int,height_views:int}>
      */
     public function activity(int $days = self::ACTIVITY_DAYS): array
     {
@@ -140,9 +181,23 @@ final class Dashboard
             [$from->format('Y-m-d 00:00:00')]
         );
 
-        // Одна шкала для обеих серий: иначе один пост и один комментарий
+        $viewsSql = "SELECT v.`day` AS `d`, SUM(v.`views`) AS `c`
+             FROM `post_views_daily` v
+             JOIN `posts` p ON p.`id` = v.`post_id` AND p.`deleted_at` IS NULL
+             WHERE v.`day` >= ?";
+        $viewsParams = [$from->format('Y-m-d')];
+        if ($this->authorId !== null) {
+            $viewsSql .= ' AND p.`author_id` = ?';
+            $viewsParams[] = $this->authorId;
+        }
+        $viewsSql .= ' GROUP BY v.`day`';
+        $views = $this->byDay($viewsSql, $viewsParams);
+
+        // Одна шкала для постов и комментариев: иначе один пост и один комментарий
         // выглядят одинаково высокими и график врёт о соотношении.
         $max = max(1, ...array_values($posts ?: [0]), ...array_values($comments ?: [0]));
+        // Просмотры обычно на порядки больше публикаций — для них отдельная шкала.
+        $maxViews = max(1, ...array_values($views ?: [0]));
 
         $result = [];
         for ($i = 0; $i < $days; $i++) {
@@ -150,14 +205,17 @@ final class Dashboard
             $key = $date->format('Y-m-d');
             $postCount = $posts[$key] ?? 0;
             $commentCount = $comments[$key] ?? 0;
+            $viewCount = $views[$key] ?? 0;
 
             $result[] = [
                 'date' => $key,
                 'label' => $date->format('d.m'),
                 'posts' => $postCount,
                 'comments' => $commentCount,
+                'views' => $viewCount,
                 'height_posts' => (int) round($postCount / $max * 100),
                 'height_comments' => (int) round($commentCount / $max * 100),
+                'height_views' => (int) round($viewCount / $maxViews * 100),
             ];
         }
 

@@ -45,6 +45,35 @@ final class CspTest extends TestCase
         $this->assertStringContainsString("connect-src 'self' https://analytics.example;", $policy);
     }
 
+    public function testEveryLayoutProvidesNonceMetaAndHelper(): void
+    {
+        $root = dirname(__DIR__);
+        foreach ([
+            'themes/default/layout.twig',
+            'themes/default/layout-bare.twig',
+            'themes/default/admin/layout.twig',
+            'themes/habra/layout.twig',
+            'themes/journal/layout.twig',
+            'themes/minimal/layout.twig',
+            'themes/notebook/layout.twig',
+        ] as $layout) {
+            $html = (string) file_get_contents($root . '/' . $layout);
+            $this->assertStringContainsString('<meta name="csp-nonce" content="{{ csp_nonce() }}">', $html, $layout);
+            $this->assertStringContainsString("asset('js/csp-nonce.js')", $html, $layout);
+        }
+    }
+
+    public function testCspNonceHelperExposesThirdPartyHook(): void
+    {
+        $js = (string) file_get_contents(dirname(__DIR__) . '/public/assets/js/csp-nonce.js');
+
+        $this->assertStringContainsString('window.CspNonce', $js);
+        $this->assertStringContainsString('meta[name="csp-nonce"]', $js);
+        $this->assertStringContainsString('document.createElement', $js);
+        $this->assertStringContainsString('styleConfig', $js);
+        $this->assertStringContainsString("tag !== 'style' && tag !== 'script'", $js);
+    }
+
     private function scriptPart(string $policy): string
     {
         if (preg_match('/script-src[^;]*/', $policy, $m) === 1) {

@@ -65,6 +65,7 @@
 <a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
 
 <header class="site-header{% if not header_image %} no-logo{% endif %}">
+    {{ do_action('header.start') }}
     {% if header_image %}
         <div class="logo{% if site_logo %} is-logo{% else %} is-avatar{% endif %}">
             <a href="/" rel="home"><img src="{{ image_path(header_image, 120) }}" alt="{{ site_name|e('html') }}" height="60" decoding="async"></a>
@@ -72,6 +73,7 @@
     {% endif %}
 
     <div class="site-title"><a href="/" rel="home">{{ site_name|e('html') }}</a></div>
+    {{ do_action('header.actions') }}
     <nav aria-label="{{ __('nav.menu') }}">
         <ul class="site-nav">
             {% set items = menu_items() %}
@@ -88,6 +90,7 @@
             {% endif %}
         </ul>
     </nav>
+    {{ do_action('header.end') }}
 </header>
 
 <main id="content" class="site-main">
@@ -96,6 +99,7 @@
 
 {% set months = archive_months() %}
 {% set oldest_year = months is not empty ? months|last.year : null %}
+{{ do_action('footer.before') }}
 <footer class="site-footer">
     <div class="wrap">
         <span>{{ site_name|e('html') }}{% if oldest_year %} · С {{ oldest_year }} года{% endif %}</span>
@@ -104,8 +108,10 @@
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
             <span>© {{ 'now'|date('Y') }}</span>
+            {{ do_action('footer.links') }}
         </span>
     </div>
+    {{ do_action('footer.end') }}
 </footer>
 
 <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>

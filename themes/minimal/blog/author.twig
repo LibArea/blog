@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
+{{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
 <header class="author-card">
     {% if avatar_path %}
         <img class="author-avatar" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" loading="lazy" decoding="async">
@@ -29,6 +30,7 @@
 {% endif %}
     </div>
 </header>
+{{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
 
 {% if pager.total > 0 %}
     {% include 'blog/parts/postlist.twig' with {posts: posts} only %}

@@ -4,18 +4,21 @@
 {% set brand = setting('site.name', config('app.name', 'Мой блог')) %}
 {% set tagline = setting('design.greeting', setting('site.description', '')) %}
 
+{{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 {% if setting('design.show_masthead', '1') == '1' %}
     <header class="j-masthead">
         <h1 class="j-masthead-title">{{ brand|e('html') }}</h1>
         {% if tagline %}<div class="j-masthead-text">{{ tagline|e('html')|nl2br }}</div>{% endif %}
     </header>
 {% endif %}
+{{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
 
 {% if posts %}
     {% set lead = posts|first %}
     {% set rest = posts|slice(1) %}
 
     <article class="j-lead">
+        {{ do_action('post.card.before', lead) }}
         <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}</h2>
         <div class="j-card-meta">
             {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date_locale('short') }}</time>{% endif %}
@@ -35,6 +38,7 @@
             <p class="j-lead-excerpt">{{ lead.card_excerpt_html|raw }}</p>
         {% endif %}
         <a class="m-readmore" href="/{{ lead.slug }}">{{ __('post.read_arrow') }}</a>
+        {{ do_action('post.card.after', lead) }}
     </article>
 
     {% if rest is not empty %}
