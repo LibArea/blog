@@ -20,10 +20,16 @@ final class Reaction extends Model
 
     public const KINDS = ['like', 'heart', 'fire', 'laugh', 'wow', 'sad'];
 
+    public const ACTION_ADDED = 'added';
+
+    public const ACTION_REMOVED = 'removed';
+
+    public const ACTION_CHANGED = 'changed';
+
     /**
      * Переключить реакцию.
      *
-     * @return array{active:bool,kind:string,counts:array<string,int>}
+     * @return array{active:bool,kind:string,counts:array<string,int>,action:string,previous_kind:?string}
      */
     public static function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
     {
@@ -33,16 +39,22 @@ final class Reaction extends Model
             [$type, $targetId, $actorKey]
         )->fetch();
 
+        $previousKind = null;
+
         if (is_array($existing) && $existing !== []) {
-            if ((string) $existing['kind'] === $kind) {
+            $previousKind = (string) $existing['kind'];
+
+            if ($previousKind === $kind) {
                 Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
                 $active = false;
+                $action = self::ACTION_REMOVED;
             } else {
                 Db::run(
                     "UPDATE `" . self::TABLE . "` SET `kind` = ?, `user_id` = ?, `created_at` = NOW() WHERE `id` = ?",
                     [$kind, $userId, (int) $existing['id']]
                 );
                 $active = true;
+                $action = self::ACTION_CHANGED;
             }
         } else {
             Db::run(
@@ -51,9 +63,16 @@ final class Reaction extends Model
                 [$type, $targetId, $userId, $actorKey, $kind]
             );
             $active = true;
+            $action = self::ACTION_ADDED;
         }
 
-        return ['active' => $active, 'kind' => $kind, 'counts' => self::countsForTarget($type, $targetId)];
+        return [
+            'active' => $active,
+            'kind' => $kind,
+            'counts' => self::countsForTarget($type, $targetId),
+            'action' => $action,
+            'previous_kind' => $previousKind,
+        ];
     }
 
     /**

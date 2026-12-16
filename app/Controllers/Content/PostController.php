@@ -14,6 +14,7 @@ use App\Models\UserQuery;
 use App\Models\Reaction;
 use App\Models\PostQuery;
 use App\Models\PostSlug;
+use App\Models\Subscription;
 use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
@@ -21,6 +22,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentOrder;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
@@ -110,9 +112,20 @@ final class PostController extends Controller
 
         $approved = Comment::approvedForPost((int) $post['id']);
         $commentsMode = Settings::value('comments.mode') === 'flat' ? 'flat' : 'threaded';
+        $commentsSort = CommentOrder::normalize((string) ($this->request()->get('comments')?->asString() ?? ''));
         $authService = new AuthService();
         $canReply = $authService->check();
         $viewerId = $authService->id();
+
+        $rootIds = Comment::rootIdsFor($approved);
+        $subscribedRoots = [];
+        if ($commentsMode !== 'flat' && $viewerId !== null && $approved !== []) {
+            $subscribedRoots = Subscription::subscribedTargets(
+                $viewerId,
+                Subscription::COMMENT_THREAD,
+                array_values(array_unique(array_values($rootIds)))
+            );
+        }
 
         // Режим реакций у постов и комментариев настраивается отдельно.
         $reactionMode = ReactionSettings::mode('post');
@@ -131,25 +144,40 @@ final class PostController extends Controller
         $viewer = $authService->check() ? $authService->user() : null;
         $policy = new CommentPolicy($viewer);
         foreach ($approved as &$commentRow) {
+            $commentId = (int) $commentRow['id'];
+            $rootId = $rootIds[$commentId] ?? $commentId;
+
             $commentRow['can_edit'] = $policy->canEdit($commentRow);
             $commentRow['can_delete'] = $policy->canDelete($commentRow)
                 && !$policy->authorDeleteBlockedByReplies($commentRow, $approved);
             $commentRow['can_moderate'] = $policy->canModerate();
             $commentRow['is_author'] = $policy->isAuthor($commentRow);
+            $commentRow['thread_root_id'] = $rootId;
+            $commentRow['can_subscribe'] = $commentsMode !== 'flat' && $viewerId !== null;
+            $commentRow['viewer_subscribed'] = isset($subscribedRoots[$rootId]);
         }
         unset($commentRow);
 
         $commentsReactions = ReactionSettings::enabled('comment');
-        if ($commentsReactions && $approved !== []) {
+        if (($commentsReactions || $commentsSort === CommentOrder::BEST) && $approved !== []) {
             $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
             $counts = Reaction::countsForTargets('comment', $commentIds);
-            $mine = Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId));
+            $mine = $commentsReactions
+                ? Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId))
+                : [];
             foreach ($approved as &$c) {
-                $c['reaction_counts'] = $counts[(int) $c['id']] ?? [];
-                $c['reaction_actor'] = $mine[(int) $c['id']] ?? null;
+                $id = (int) $c['id'];
+                $c['score'] = array_sum($counts[$id] ?? []);
+                if ($commentsReactions) {
+                    $c['reaction_counts'] = $counts[$id] ?? [];
+                    $c['reaction_actor'] = $mine[$id] ?? null;
+                }
             }
             unset($c);
         }
+
+        $commentTree = $commentsMode === 'flat' ? $approved : Comment::tree($approved);
+        $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
 
         return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
                     'title' => (string) ($post['seo_title'] ?: $postTitle),
@@ -171,8 +199,9 @@ final class PostController extends Controller
                     'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
                     'tags' => Taxonomy::forPost((int) $post['id']),
                     'mentions' => \App\Models\Settings::flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
-                    'comments' => $commentsMode === 'flat' ? $approved : Comment::tree($approved),
+                    'comments' => $orderedComments,
                     'comments_flat' => $commentsMode === 'flat',
+                    'comments_sort' => $commentsSort,
                     'comments_can_reply' => $canReply,
                     'comments_max_depth' => Settings::number('comments.max_depth', 1, 5),
                     'comments_count' => count($approved),
@@ -258,6 +287,7 @@ final class PostController extends Controller
             'preview_mode' => true,
             'comments' => [],
             'comments_flat' => false,
+            'comments_sort' => CommentOrder::NEWEST,
             'comments_can_reply' => false,
             'comments_max_depth' => 1,
             'comments_count' => 0,

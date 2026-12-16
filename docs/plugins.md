@@ -154,6 +154,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `plugin.deactivated` | плагин выключен | `$slug`, `$manifest` |
 | `post.saved` | после сохранения записи | `$id`, `$data`, `$isNew` |
 | `comment.created` | после создания комментария | `$postId`, `$content` |
+| `reaction.toggled` | реакция на запись или комментарий переключена | `$type` (`post`/`comment`), `$targetId`, `$kind`, `$active`, `$userId` (или `null` для гостя), `$actorKey`, `$action` (`added`/`removed`/`changed`), `$previousKind` (или `null`) |
 | `admin.head` | конец `<head>` админки | — |
 | `admin.footer` | перед скриптами админки | — |
 | `admin.post_edit.toolbar` | страница редактора записи | `$post` или `null` |
@@ -167,6 +168,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `listing.header.before` | перед шапкой страницы-списка | `$context`: `type` (`home`, `category`, `tag`, `archive`, `search`, `categories`, `author`) и данные страницы (`title`, `category`, `tag`, `query`, `author`, `total`, …) |
 | `listing.header.after` | после шапки страницы-списка | `$context` |
 | `author.profile.before` | страница автора, перед карточкой | `$author` |
+| `author.profile.card` | в карточке автора рядом с аватаркой | `$author` |
 | `author.profile.after` | страница автора, после списка записей | `$author` |
 | `post.deleted` | запись удалена в админке | `$id` |
 | `user.registered` | регистрация читателя | `$id`, `$email`, `$username` |
@@ -226,6 +228,11 @@ public function register(): void
     });
 }
 ```
+
+`reaction.toggled` срабатывает после успешного переключения реакции и до
+инвалидации кэша страницы поста. При смене вида реакции приходит `$action = 'changed'`
+и `$previousKind` — прежний вид; при снятии `$active = false`. Собственный пример
+использования — плагин `plugins/karma` (начисление баллов авторам за реакции).
 
 `listing.header.before`/`after` получают контекст списка: тип страницы (`type`) и её
 данные — например, для категории `title` и `category`, для поиска `query`, для автора

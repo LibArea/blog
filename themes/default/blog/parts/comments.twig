@@ -19,6 +19,23 @@
                     data-reply-to="{{ c.id }}"
                     data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __('comment.reply') }}</button>
         {% endif %}
+        {% if c.can_subscribe|default(false) %}
+            <form method="post" action="/comment/{{ c.id }}/subscribe" class="comment-follow-form">
+                <input type="hidden" name="csrf" value="" data-csrf="cookie">
+                <button type="submit" class="comment-follow{{ c.viewer_subscribed|default(false) ? ' is-active' : '' }}"
+                        aria-pressed="{{ c.viewer_subscribed|default(false) ? 'true' : 'false' }}"
+                        title="{{ __('comment.follow_title') }}">{{ c.viewer_subscribed|default(false) ? __('comment.unfollow') : __('comment.follow') }}</button>
+            </form>
+        {% endif %}
+        {% if c.children is not empty %}
+            <button type="button" class="comment-collapse" data-comment-collapse="{{ c.id }}"
+                    aria-expanded="true" aria-controls="comment-children-{{ c.id }}"
+                    data-label-collapse="{{ __('comment.collapse') }}"
+                    data-label-expand="{{ __('comment.expand') }}">
+                <span class="comment-collapse__icon" aria-hidden="true">▾</span>
+                <span data-comment-collapse-label>{{ __('comment.collapse') }}</span>
+            </button>
+        {% endif %}
     </div>
     <div class="m-comment-body">{{ c.content|e('html') }}</div>
     {% if reactions.enabled or c.can_edit|default(false) or c.can_delete|default(false) %}
@@ -38,7 +55,7 @@
     {% endif %}
     {% include 'blog/parts/comment-edit.twig' with {'c': c} only %}
     {% if c.children is not empty %}
-        <ul class="{{ level >= 3 ? 'm-comment-children m-comment-children-flat' : 'm-comment-children' }}">
+        <ul id="comment-children-{{ c.id }}" class="{{ level >= 3 ? 'm-comment-children m-comment-children-flat' : 'm-comment-children' }}">
             {% for child in c.children %}{{ _self.comment(child, can_reply, reactions, level + 1) }}{% endfor %}
         </ul>
     {% endif %}
@@ -47,7 +64,17 @@
 
 {% if not (preview_mode is defined and preview_mode) %}
 <section id="comments" class="m-comments">
-    <h2 class="m-comments-title">{{ __('comment.title') }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
+    <div class="comments-head">
+        <h2 class="m-comments-title">{{ __('comment.title') }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
+        {% if comments_count > 1 %}
+            <nav class="comments-sort" aria-label="{{ __('comment.sort_label') }}">
+                <a class="comments-sort__link{{ comments_sort|default('new') == 'new' ? ' is-active' : '' }}"
+                   href="?comments=new#comments"{% if comments_sort|default('new') == 'new' %} aria-current="page"{% endif %}>{{ __('comment.sort_new') }}</a>
+                <a class="comments-sort__link{{ comments_sort|default('new') == 'best' ? ' is-active' : '' }}"
+                   href="?comments=best#comments"{% if comments_sort|default('new') == 'best' %} aria-current="page"{% endif %}>{{ __('comment.sort_best') }}</a>
+            </nav>
+        {% endif %}
+    </div>
 
     {% if get_flash('comment_success') %}
         <div class="m-alert m-alert-ok">{{ get_flash('comment_success')|e('html') }}</div>

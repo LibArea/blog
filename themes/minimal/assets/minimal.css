@@ -603,6 +603,12 @@ hr {
     margin: 0.5rem 0 0;
 }
 
+.author-card__aside {
+    margin-left: auto;
+    flex-shrink: 0;
+    text-align: right;
+}
+
 /* ── Подвал ────────────────────────────────────────────────────────────── */
 
 .site-footer {

@@ -39,7 +39,7 @@ final class PageCache
      * (utm_*, fbclid, preview, произвольный мусор) — не кэшируются вовсе:
      * без этого ключ принимал бесконечное число вариантов.
      */
-    private const CACHEABLE_QUERY = ['page', 'q', 'sort'];
+    private const CACHEABLE_QUERY = ['page', 'q', 'sort', 'comments'];
 
     /**
      * Метка одноразового CSP-nonce в сохранённом HTML.

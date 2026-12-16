@@ -58,6 +58,7 @@ final class PublicHooksTemplateTest extends TestCase
             $html = (string) file_get_contents($root . '/' . $theme . '/blog/author.twig');
             $this->assertStringContainsString("do_action('listing.header.before',", $html, $theme . '/blog/author.twig');
             $this->assertStringContainsString("do_action('listing.header.after',", $html, $theme . '/blog/author.twig');
+            $this->assertStringContainsString("do_action('author.profile.card',", $html, $theme . '/blog/author.twig');
         }
     }
 }

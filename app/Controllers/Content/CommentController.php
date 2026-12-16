@@ -6,6 +6,7 @@ namespace App\Controllers\Content;
 
 use App\Models\Comment;
 use App\Models\Post;
+use App\Models\Subscription;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Models\User;
@@ -101,6 +102,52 @@ final class CommentController extends Controller
     public function deleteComment(int $id): void
     {
         $this->applyCommentAction($id, 'delete');
+    }
+
+    /** Подписаться на ветку комментария или отписаться (POST). */
+    public function toggleSubscription(int $id): void
+    {
+        $auth = new AuthService();
+        $user = $auth->check() ? $auth->user() : null;
+
+        if ($user === null) {
+            Redirect::to('/login');
+
+            return;
+        }
+
+        $comment = Comment::find($id);
+        if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
+            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
+            Redirect::to('/');
+
+            return;
+        }
+
+        $back = $this->commentBackUrl($comment);
+
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            Session::setFlash('comment_error', $this->t('error.session_expired'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $rootId = Comment::rootId($id);
+        if ($rootId < 1) {
+            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $subscribed = Subscription::toggle((int) $user['id'], Subscription::COMMENT_THREAD, $rootId);
+        Session::setFlash(
+            'comment_success',
+            $this->t($subscribed ? 'comment.follow_ok' : 'comment.unfollow_ok')
+        );
+
+        Redirect::to($back);
     }
 
     /**

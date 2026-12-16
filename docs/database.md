@@ -221,6 +221,20 @@
   сохраняются и поднимаются на уровень выше.
 - Удаление записи каскадно удаляет комментарии и их ответы.
 
+## subscriptions
+
+Полиморфные подписки пользователей: `user_id` — подписчик, `target_type` —
+тип цели (`comment_thread`, `author`, `category`, `tag`), `target_id` — id цели
+(для ветки — корневой комментарий). Уникальный ключ
+`(user_id, target_type, target_id)` и индекс `(target_type, target_id)`.
+`user_id` связан с `users` через `ON DELETE CASCADE`; внешнего ключа на
+полиморфный `target_id` нет, поэтому удаление целей код чистит отдельно.
+
+При новом ответе внутри ветки подписчики с `comment_thread` получают уведомление
+`comment.thread_reply` (кроме автора ответа и тех, кому уже отправлено уведомление
+об этом ответе). Код — `App\Models\Subscription`,
+`App\Services\Notifications\Notify`.
+
 ## reactions
 
 Полиморфная таблица: `target_type` (`post` или `comment`) + `target_id`.

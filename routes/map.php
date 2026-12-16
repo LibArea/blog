@@ -98,6 +98,7 @@ Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag');
 Route::post('/comment', null)->controller(PublicCommentController::class, 'storeComment')->name('comment.store');
 Route::post('/comment/{id}/edit', null)->controller(PublicCommentController::class, 'updateComment')->name('comment.edit');
 Route::post('/comment/{id}/delete', null)->controller(PublicCommentController::class, 'deleteComment')->name('comment.delete');
+Route::post('/comment/{id}/subscribe', null)->controller(PublicCommentController::class, 'toggleSubscription')->name('comment.subscribe');
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle');
 
 // Загрузка изображений для редакторов плагинов (право проверяется в контроллере).

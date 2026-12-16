@@ -6,10 +6,10 @@
     {% if avatar_path %}
         <img class="author-avatar" src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" loading="lazy" decoding="async">
     {% else %}
-        <span class="author-avatar author-avatar-fallback" aria-hidden="true">{{ author.id|slice(0, 1)|upper }}</span>
+        <span class="author-avatar author-avatar-fallback" aria-hidden="true">{{ author.username|slice(0, 1)|upper }}</span>
     {% endif %}
     <div>
-        <h1 class="author-name">{{ author.id|e('html') }}</h1>
+        <h1 class="author-name">{{ author.username|e('html') }}</h1>
         {% if author.created_at %}
             <p class="author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
         {% endif %}
@@ -28,6 +28,9 @@
     {% endfor %}
 </dl>
 {% endif %}
+    </div>
+    <div class="author-card__aside">
+        {{ do_action('author.profile.card', author) }}
     </div>
 </header>
 {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}

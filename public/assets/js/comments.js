@@ -1,4 +1,4 @@
-// Комментарии: инлайн-правка и точный переход по якорю под закреплённой шапкой.
+// Комментарии: инлайн-правка, свёртывание веток и точный переход по якорю под закреплённой шапкой.
 (function () {
     'use strict';
 
@@ -6,9 +6,78 @@
         return document.querySelector('[data-comment-edit-form="' + id + '"]');
     }
 
+    function setCollapsed(button, collapsed, persist) {
+        var id = button.getAttribute('data-comment-collapse');
+        var children = document.getElementById('comment-children-' + id);
+        var item = document.getElementById('comment-' + id);
+        if (!children) {
+            return;
+        }
+
+        children.hidden = collapsed;
+        if (item) {
+            item.classList.toggle('is-collapsed', collapsed);
+        }
+        button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+
+        var label = button.querySelector('[data-comment-collapse-label]');
+        if (label) {
+            label.textContent = button.getAttribute(collapsed ? 'data-label-expand' : 'data-label-collapse') || '';
+        }
+
+        if (persist) {
+            try {
+                if (collapsed) {
+                    window.localStorage.setItem('comment-collapsed:' + id, '1');
+                } else {
+                    window.localStorage.removeItem('comment-collapsed:' + id);
+                }
+            } catch (e) {
+                // Хранилище недоступно — состояние живёт до перезагрузки.
+            }
+        }
+    }
+
+    function restoreCollapsed() {
+        var buttons = document.querySelectorAll('[data-comment-collapse]');
+        for (var i = 0; i < buttons.length; i++) {
+            var id = buttons[i].getAttribute('data-comment-collapse');
+            try {
+                if (window.localStorage.getItem('comment-collapsed:' + id) === '1') {
+                    setCollapsed(buttons[i], true, false);
+                }
+            } catch (e) {
+                return;
+            }
+        }
+    }
+
+    function expandPathTo(commentId) {
+        var node = document.getElementById('comment-' + commentId);
+        while (node) {
+            var parent = node.parentElement ? node.parentElement.closest('li[id^="comment-"]') : null;
+            if (!parent) {
+                break;
+            }
+            var parentId = parent.id.replace('comment-', '');
+            var button = document.querySelector('[data-comment-collapse="' + parentId + '"]');
+            if (button) {
+                setCollapsed(button, false, false);
+            }
+            node = parent;
+        }
+    }
+
     document.addEventListener('click', function (event) {
         var target = event.target;
         if (!(target instanceof Element)) {
+            return;
+        }
+
+        var collapse = target.closest('[data-comment-collapse]');
+        if (collapse) {
+            var collapsed = collapse.getAttribute('aria-expanded') !== 'false';
+            setCollapsed(collapse, collapsed, true);
             return;
         }
 
@@ -70,6 +139,8 @@
             return;
         }
 
+        expandPathTo(match[1]);
+
         var top = comment.getBoundingClientRect().top + window.pageYOffset - topOverlayHeight() - 12;
         top = top > 0 ? top : 0;
 
@@ -106,6 +177,8 @@
             images[i].addEventListener('error', scrollToHashComment);
         }
     }
+
+    restoreCollapsed();
 
     if (window.location.hash.indexOf('#comment-') === 0) {
         alignHashComment();

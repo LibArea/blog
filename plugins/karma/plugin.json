@@ -1,0 +1,40 @@
+{
+    "manifest": 1,
+    "name": "Карма",
+    "version": "1.0.0",
+    "requires": {"api": ">=1.0 <2.0", "app": ">=0.7.6"},
+    "description": "Начисляет баллы авторам за реакции читателей: значок в карточках записей, блок в профиле автора, счётчик в шапке и лента «По карме» на главной.",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\Karma\\Plugin",
+    "file": "plugin.php",
+    "settings": {
+        "fields": {
+            "show_card": {
+                "type": "bool",
+                "label": "plugin.karma.settings_show_card_label",
+                "default": true,
+                "help": "plugin.karma.settings_show_card_help"
+            },
+            "show_profile": {
+                "type": "bool",
+                "label": "plugin.karma.settings_show_profile_label",
+                "default": true,
+                "help": "plugin.karma.settings_show_profile_help"
+            },
+            "show_header": {
+                "type": "bool",
+                "label": "plugin.karma.settings_show_header_label",
+                "default": true,
+                "help": "plugin.karma.settings_show_header_help"
+            },
+            "weight": {
+                "type": "int",
+                "label": "plugin.karma.settings_weight_label",
+                "default": 1,
+                "min": 1,
+                "max": 100,
+                "help": "plugin.karma.settings_weight_help"
+            }
+        }
+    }
+}

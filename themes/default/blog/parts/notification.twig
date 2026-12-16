@@ -3,6 +3,8 @@
     {% set d = n.data|default({}) %}
     {%- if n.type == 'comment.reply' -%}
         {{ __('notify.reply', {author: d.author|default(__('notify.someone'))}) }}
+    {%- elseif n.type == 'comment.thread_reply' -%}
+        {{ __('notify.thread_reply', {author: d.author|default(__('notify.someone'))}) }}
     {%- elseif n.type == 'post.comment' -%}
         {{ __('notify.post_comment', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
     {%- elseif n.type == 'comment.approved' -%}

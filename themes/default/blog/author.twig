@@ -31,6 +31,9 @@
 {% endif %}
 
             </div>
+            <div class="m-author-card__aside">
+                {{ do_action('author.profile.card', author) }}
+            </div>
         </div>
 
         {% if pager.total > 0 %}

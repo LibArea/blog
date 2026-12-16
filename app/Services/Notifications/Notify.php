@@ -8,6 +8,7 @@ use App\Models\Comment;
 use App\Models\Notification;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Security\Gate;
@@ -73,6 +74,25 @@ final class Notify
                 if ($recipient > 0 && $recipient !== $actorId && !isset($notified[$recipient]) && $this->activityAllowed($recipient)) {
                     Notification::add($recipient, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
                     $notified[$recipient] = true;
+                }
+            }
+
+            // Подписчики ветки: уведомление о любом ответе внутри неё.
+            if ($parentId > 0) {
+                $rootId = Comment::rootId($parentId);
+                foreach (Subscription::subscriberIds(Subscription::COMMENT_THREAD, $rootId) as $recipient) {
+                    if ($recipient > 0 && $recipient !== $actorId && !isset($notified[$recipient])) {
+                        Notification::add(
+                            $recipient,
+                            Notification::THREAD_REPLY,
+                            $url,
+                            $data,
+                            $actorId,
+                            'comment',
+                            $commentId
+                        );
+                        $notified[$recipient] = true;
+                    }
                 }
             }
         });

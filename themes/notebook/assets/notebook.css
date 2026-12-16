@@ -379,6 +379,12 @@ html.t11-dark .t11-moon {
     border-radius: 0;
 }
 
+.t11-author-card {
+    margin-left: auto;
+    flex-shrink: 0;
+    text-align: right;
+}
+
 .t11-cover {
     display: block;
     max-width: 100%;

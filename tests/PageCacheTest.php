@@ -96,6 +96,7 @@ final class PageCacheTest extends TestCase
         $this->assertTrue($this->allowed('/list?page=2'));
         $this->assertTrue($this->allowed('/search?q=php'));
         $this->assertTrue($this->allowed('/list?page=2&q=php'));
+        $this->assertTrue($this->allowed('/post?comments=best'));
 
         $this->assertFalse($this->allowed('/post?utm_source=telegram'));
         $this->assertFalse($this->allowed('/post?preview=1'));

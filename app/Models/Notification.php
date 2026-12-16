@@ -17,6 +17,9 @@ final class Notification
     /** Ответ на ваш комментарий. */
     public const REPLY = 'comment.reply';
 
+    /** Новый ответ в ветке, за которой следит пользователь. */
+    public const THREAD_REPLY = 'comment.thread_reply';
+
     /** Новый комментарий к вашей статье. */
     public const POST_COMMENT = 'post.comment';
 

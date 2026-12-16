@@ -11,6 +11,7 @@ use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
+use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Csrf;
@@ -75,6 +76,18 @@ final class ReactionController extends Controller
         $actorKey = ActorKey::forVisitor($userId);
 
         $result = Reaction::toggle($type, $targetId, $actorKey, $userId, $kind);
+
+        $this->container->hooks()->doAction(
+            Hooks::REACTION_TOGGLED,
+            $type,
+            $targetId,
+            $result['kind'],
+            $result['active'],
+            $userId,
+            $actorKey,
+            $result['action'],
+            $result['previous_kind']
+        );
 
         $this->invalidatePostCache($type, $targetId);
 

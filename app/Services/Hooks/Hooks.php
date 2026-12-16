@@ -50,6 +50,13 @@ final class Hooks
     /** После создания комментария: (int $postId, string $content). */
     public const COMMENT_CREATED = 'comment.created';
 
+    /**
+     * Реакция переключена: (string $type, int $targetId, string $kind, bool $active,
+     * ?int $userId, string $actorKey, string $action, ?string $previousKind).
+     * $action — added, removed или changed; $previousKind — прежний вид при смене.
+     */
+    public const REACTION_TOGGLED = 'reaction.toggled';
+
     /** Конец <head> админки. Аргументов нет. */
     public const ADMIN_HEAD = 'admin.head';
 
@@ -97,6 +104,9 @@ final class Hooks
 
     /** Страница автора, перед карточкой: (array $author). */
     public const AUTHOR_PROFILE_BEFORE = 'author.profile.before';
+
+    /** В карточке автора рядом с аватаркой: (array $author). */
+    public const AUTHOR_PROFILE_CARD = 'author.profile.card';
 
     /** Страница автора, после списка записей: (array $author). */
     public const AUTHOR_PROFILE_AFTER = 'author.profile.after';

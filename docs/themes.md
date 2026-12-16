@@ -261,6 +261,7 @@ Bootstrap не подключают — только `css/public-base.css` с п
 | `related` | Похожие записи (те же поля, что в ленте) |
 | `comments` | Плоский список или дерево — зависит от `comments_flat` |
 | `comments_flat` | `true`, если включён плоский режим |
+| `comments_sort` | Порядок комментариев: `new` (новые сверху) или `best` (по сумме реакций); задаётся `?comments=best` |
 | `comments_can_reply` | Может ли текущий посетитель отвечать |
 | `comments_count` | Число опубликованных комментариев |
 | `comments_enabled`, `comments_closed`, `comments_guests`, `comments_moderation` | Настройки обсуждения |
@@ -382,6 +383,10 @@ Bootstrap не подключают — только `css/public-base.css` с п
 | `can_moderate` | Посетитель — модератор или админ |
 | `is_author` | Посетитель — автор комментария |
 | `reaction_counts`, `reaction_actor` | Реакции, если включены |
+| `score` | Сумма реакций комментария (для сортировки «Лучшие») |
+| `thread_root_id` | Корневой комментарий ветки |
+| `can_subscribe` | Можно ли показать кнопку подписки на ветку (древовидный режим + вход) |
+| `viewer_subscribed` | Текущий посетитель уже следит за веткой |
 
 Права считает `App\Services\Comments\CommentPolicy`, тема только показывает кнопки —
 проверять права в шаблоне не нужно и нельзя: решение всё равно принимает сервер.
@@ -397,12 +402,16 @@ Bootstrap не подключают — только `css/public-base.css` с п
 Адреса действий (нужен CSRF-токен в поле `csrf`):
 
 - `POST /comment/{id}/edit` — поле `content`, статус модерации не меняется;
-- `POST /comment/{id}/delete` — мягкое удаление, строка остаётся в базе.
+- `POST /comment/{id}/delete` — мягкое удаление, строка остаётся в базе;
+- `POST /comment/{id}/subscribe` — подписаться на ветку комментария или отписаться.
 
-Оба адреса возвращают на `/{slug}#comment-{id}` и кладут сообщение в `comment_success`
+Адреса возвращают на `/{slug}#comment-{id}` и кладут сообщение в `comment_success`
 или `comment_error`. Инлайн-форму открывает `public/assets/js/comments.js` по атрибуту
 `data-comment-edit="{id}"`, отменяет — `data-comment-edit-cancel`. Подтверждение удаления
-делает `confirm.js` по атрибуту `data-confirm` на форме.
+делает `confirm.js` по атрибуту `data-confirm` на форме. Тот же `comments.js` обслуживает
+свёртывание веток: кнопка `[data-comment-collapse="{id}"]` сворачивает список
+`#comment-children-{id}` и запоминает состояние в `localStorage`; при переходе по
+якорю к вложенному ответу ветки-предки раскрываются автоматически.
 
 Если тема не подключает `comments.js`, кнопка «Изменить» ничего не сделает, а удаление
 продолжит работать: форма удаления — обычный POST.

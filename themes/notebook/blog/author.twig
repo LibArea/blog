@@ -7,7 +7,7 @@
     {% if avatar_path %}
         {% set avatarSize = image_size(avatar_path, 96) %}<img class="t11-author-avatar" src="{{ image_path(avatar_path, 96) }}" width="64" height="64" alt="" loading="lazy" decoding="async">
     {% endif %}
-    <h1>{{ author.id|e('html') }}</h1>
+    <h1>{{ author.username|e('html') }}</h1>
     {% if author.created_at %}<div class="archive-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</div>{% endif %}
     {% if author.about %}<div class="archive-meta t11-author-about">{{ author.about|e('html') }}</div>{% endif %}
 
@@ -19,6 +19,9 @@
     {% endfor %}
 </dl>
 {% endif %}
+<div class="t11-author-card">
+    {{ do_action('author.profile.card', author) }}
+</div>
 </header>
 {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
 

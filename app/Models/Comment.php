@@ -147,6 +147,73 @@ final class Comment extends Model
         return array_map($build, $roots);
     }
 
+    /** Корневой комментарий ветки, к которой относится комментарий. */
+    public static function rootId(int $id): int
+    {
+        if ($id < 1) {
+            return 0;
+        }
+
+        $current = $id;
+        $last = $id;
+        $seen = [];
+
+        while (!isset($seen[$current])) {
+            $seen[$current] = true;
+            $row = Db::run(
+                "SELECT `id`, `parent_id` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+                [$current]
+            )->fetch();
+
+            if (!is_array($row) || $row === []) {
+                break;
+            }
+
+            $last = $current;
+            $parent = (int) ($row['parent_id'] ?? 0);
+            if ($parent <= 0) {
+                return $current;
+            }
+            $current = $parent;
+        }
+
+        return $last;
+    }
+
+    /**
+     * Корни веток для набора уже загруженных комментариев: id => id корня.
+     *
+     * @param array<int, array<string, mixed>> $comments
+     * @return array<int, int>
+     */
+    public static function rootIdsFor(array $comments): array
+    {
+        $parents = [];
+        foreach ($comments as $comment) {
+            $id = (int) ($comment['id'] ?? 0);
+            if ($id > 0) {
+                $parents[$id] = (int) ($comment['parent_id'] ?? 0);
+            }
+        }
+
+        $roots = [];
+        foreach (array_keys($parents) as $id) {
+            $current = $id;
+            $seen = [];
+            while (!isset($seen[$current])) {
+                $seen[$current] = true;
+                $parent = $parents[$current] ?? 0;
+                if ($parent <= 0 || !isset($parents[$parent])) {
+                    break;
+                }
+                $current = $parent;
+            }
+            $roots[$id] = $current;
+        }
+
+        return $roots;
+    }
+
     /**
      * Найти комментарий по id.
      *
