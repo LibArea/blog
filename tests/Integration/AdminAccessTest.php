@@ -162,6 +162,24 @@ final class AdminAccessTest extends TestCase
         }
     }
 
+    /** Тестовый помощник входа не принимает неуспешный/незавершённый вход за успешный. */
+    public function testLoginHelperRejectsIncompleteLogin(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("DELETE FROM rate_limits WHERE endpoint_action = 'login'");
+
+        try {
+            $client = self::$app->client();
+            $this->assertFalse($client->loginAs(self::$app->email, 'WrongPass-2026!'));
+
+            $account = $client->get('/account');
+            $this->assertStringNotContainsString('action="/account/profile"', $account['body']);
+            $this->assertStringContainsString('action="/login"', $account['body']);
+        } finally {
+            $pdo->exec("DELETE FROM rate_limits WHERE endpoint_action = 'login'");
+        }
+    }
+
     /** SVG со скриптом не принимается как изображение. */
     public function testSvgUploadIsRejected(): void
     {

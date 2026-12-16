@@ -33,9 +33,16 @@ final class PostSlug extends Model
         );
     }
 
-    /** Занят ли адрес в истории прежних slug. */
-    public static function exists(string $slug): bool
+    /** Занят ли адрес в истории прежних slug (с учётом владельца, если он известен). */
+    public static function exists(string $slug, ?int $ownerId = null): bool
     {
+        if ($ownerId !== null) {
+            return Db::run(
+                'SELECT 1 FROM `' . self::TABLE . '` WHERE `slug` = ? AND `post_id` <> ? LIMIT 1',
+                [$slug, $ownerId]
+            )->fetch() !== false;
+        }
+
         return Db::run('SELECT 1 FROM `' . self::TABLE . '` WHERE `slug` = ? LIMIT 1', [$slug])->fetch() !== false;
     }
 

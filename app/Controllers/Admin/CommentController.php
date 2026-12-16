@@ -107,12 +107,25 @@ final class CommentController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
         $status = trim((string) $this->request()->post('status')->asString());
 
+        $existing = $id > 0 ? Comment::find($id) : null;
+        $wasApproved = $existing !== null && (string) ($existing['status'] ?? '') === Comment::STATUS_APPROVED;
+
         if ($id > 0 && Comment::setStatus($id, $status)) {
             Audit::log('comment.status', 'comment', $id, ['status' => $status]);
 
             // Одобрение — сообщаем автору и участникам ветки (на сайте).
             if ($status === Comment::STATUS_APPROVED) {
                 (new \App\Services\Notifications\Notify())->commentApproved($id);
+
+                // Письмо о первом ответе уходит только при фактическом переходе
+                // в approved: у ожидавшего модерации комментария оно не отправлялось.
+                if (!$wasApproved) {
+                    (new \App\Services\Comments\CommentService(
+                        $this->request(),
+                        $this->container->hooks(),
+                        fn (string $key, array $params = []): string => $this->t($key, $params)
+                    ))->notifyApproved($id);
+                }
             }
 
             $this->container->hooks()->doAction(Hooks::COMMENT_STATUS_CHANGED, $id, $status);

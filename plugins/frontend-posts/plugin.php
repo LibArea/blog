@@ -83,7 +83,7 @@ final class Plugin extends AbstractPlugin
     }
 
     /**
-     * Ссылка «Редактировать» в карточке записи для авторов и редакторов.
+     * Иконка «Редактировать» в карточке записи для авторов и редакторов.
      *
      * @param mixed $post
      */
@@ -95,8 +95,11 @@ final class Plugin extends AbstractPlugin
         }
 
         $label = TranslatorService::instance()->t('plugin.frontend-posts.edit');
-        echo '<a class="fp-card-edit" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">'
-            . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
+        echo '<a class="fp-card-edit" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '"'
+            . ' title="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '"'
+            . ' aria-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '">'
+            . '<svg class="icon icon-edit" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M11.9 1.6a2.2 2.2 0 0 1 3.1 3.1L6.5 13.2l-3.1.8 1-3L11.9 1.6zM12.6 2.7L4.9 10.4l-.5 1.6 1.7-.4 7.7-7.7a.7.7 0 0 0-1.2-1.2z"></path></svg>'
+            . '</a>';
     }
 
     /**

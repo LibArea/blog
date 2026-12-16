@@ -266,3 +266,14 @@
 .comment-collapse[aria-expanded="false"] .comment-collapse__icon {
     transform: rotate(-90deg);
 }
+
+.fp-card-edit {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    text-decoration: none;
+    opacity: .72;
+}
+.fp-card-edit:hover {
+    opacity: 1;
+}

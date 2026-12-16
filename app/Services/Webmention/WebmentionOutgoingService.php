@@ -7,6 +7,7 @@ namespace App\Services\Webmention;
 use App\Models\Settings;
 use App\Models\Webmention;
 use App\Models\PostContent;
+use App\Models\PostQuery;
 use App\Services\Http\Url;
 
 /**
@@ -45,6 +46,13 @@ final class WebmentionOutgoingService
 
             $source = (string) $row['source'];
             $target = (string) $row['target'];
+
+            // Запись могли снять с публикации или перенести дату — такую
+            // задачу не отправляем.
+            if (!$this->sourceIsPublished($source)) {
+                Webmention::cancelOutgoing($id);
+                continue;
+            }
             $endpoint = (string) ($row['endpoint'] ?? '');
 
             if ($endpoint === '') {
@@ -80,6 +88,15 @@ final class WebmentionOutgoingService
             return 0;
         }
 
+        // Отложенная публикация ещё не видна читателям — уведомлять о ней рано.
+        $publishedAt = trim((string) ($post['published_at'] ?? ''));
+        if ($publishedAt !== '') {
+            $timestamp = strtotime($publishedAt);
+            if ($timestamp !== false && $timestamp > time()) {
+                return 0;
+            }
+        }
+
         $source = Url::absolute('/' . ltrim((string) ($post['slug'] ?? ''), '/'));
         $html = PostContent::contentHtml($post);
         $targets = $this->externalLinks($html, $source);
@@ -89,6 +106,17 @@ final class WebmentionOutgoingService
         }
 
         return count($targets);
+    }
+
+    /** Опубликована ли запись, которой принадлежит адрес source. */
+    private function sourceIsPublished(string $source): bool
+    {
+        $path = trim((string) parse_url($source, PHP_URL_PATH), '/');
+        if ($path === '' || str_contains($path, '/')) {
+            return false;
+        }
+
+        return PostQuery::findBySlug($path) !== null;
     }
 
     /** Внешние ссылки из HTML (не наш хост, http/https).

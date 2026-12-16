@@ -31,7 +31,9 @@
             <button type="button" class="btn btn-sm btn-primary" id="autosave-apply">{{ __('admin.post_autosave_show') }}</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="autosave-dismiss">{{ __('admin.post_autosave_hide') }}</button>
         </div>
-        <script type="application/json" id="autosave-data">{{ autosave.content_json|default('null')|json_script }}</script>
+        <script type="application/json" id="autosave-data"
+                data-title="{{ autosave.title|default('')|e('html') }}"
+                data-excerpt="{{ autosave.excerpt|default('')|e('html') }}">{{ autosave.content_json|default('null')|json_script }}</script>
     </div>
 {% endif %}
 

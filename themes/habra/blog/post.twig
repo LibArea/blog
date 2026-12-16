@@ -34,6 +34,7 @@
 
 {% block record_after_article %}{% macro comment(c, can_reply, reactions, emojis, level) %}
 {% set level = level|default(1) %}
+{% set children = c.children|default([]) %}
 <li class="h-comment" id="comment-{{ c.id }}">
     <div class="h-comment-head">
         {% set author_name = c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')) %}
@@ -59,7 +60,7 @@
                         title="{{ __('comment.follow_title') }}">{{ c.viewer_subscribed|default(false) ? __('comment.unfollow') : __('comment.follow') }}</button>
             </form>
         {% endif %}
-        {% if c.children is not empty %}
+        {% if children is not empty %}
             <button type="button" class="comment-collapse" data-comment-collapse="{{ c.id }}"
                     aria-expanded="true" aria-controls="comment-children-{{ c.id }}"
                     data-label-collapse="{{ __('comment.collapse') }}"
@@ -86,9 +87,9 @@
         </div>
     {% endif %}
     {% include 'blog/parts/comment-edit.twig' with {'c': c} only %}
-    {% if c.children is not empty %}
+    {% if children is not empty %}
         <ul id="comment-children-{{ c.id }}" class="{{ level >= 3 ? 'h-comment-children h-comment-children-flat' : 'h-comment-children' }}">
-            {% for child in c.children %}{{ _self.comment(child, can_reply, reactions, emojis, level + 1) }}{% endfor %}
+            {% for child in children %}{{ _self.comment(child, can_reply, reactions, emojis, level + 1) }}{% endfor %}
         </ul>
     {% endif %}
 </li>

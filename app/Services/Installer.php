@@ -245,19 +245,15 @@ final class Installer
 
         $path = $this->root . '/.env';
         $existing = [];
-        $lines = [];
+        $rawLines = is_file($path) ? (file($path, FILE_IGNORE_NEW_LINES) ?: []) : [];
 
-        if (is_file($path)) {
-            foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-                $trimmed = trim($line);
-                if ($trimmed !== '' && $trimmed[0] !== '#' && str_contains($trimmed, '=')) {
-                    $key = trim(explode('=', $trimmed, 2)[0]);
+        foreach ($rawLines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed !== '' && $trimmed[0] !== '#' && str_contains($trimmed, '=')) {
+                $key = trim(explode('=', $trimmed, 2)[0]);
+                if (!array_key_exists($key, $existing)) {
                     $existing[$key] = trim((string) substr($trimmed, strlen($key) + 1));
-                    if (array_key_exists($key, $values)) {
-                        continue;
-                    }
                 }
-                $lines[] = $line;
             }
         }
 
@@ -273,6 +269,20 @@ final class Installer
             if ($url !== '') {
                 $values['APP_URL'] = $url;
             }
+        }
+
+        // Все заменяемые ключи вычислены заранее: старые строки (в том числе
+        // шаблонные из .env.example) убираем, чтобы ключ встречался один раз.
+        $lines = [];
+        foreach ($rawLines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed !== '' && $trimmed[0] !== '#' && str_contains($trimmed, '=')) {
+                $key = trim(explode('=', $trimmed, 2)[0]);
+                if (array_key_exists($key, $values)) {
+                    continue;
+                }
+            }
+            $lines[] = $line;
         }
 
         while ($lines !== [] && trim((string) end($lines)) === '') {
@@ -369,16 +379,51 @@ final class Installer
 
             $migration = new \Phphleb\Migration\Src\Migration($pdo, 'migrations', $dir);
             $applied = $migration->run();
+            $pluginApplied = $this->migratePluginMigrations($pdo);
+
+            $output = $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied);
+            if ($pluginApplied !== []) {
+                $output .= ' Плагины: ' . implode(', ', $pluginApplied);
+            }
 
             return [
                 'ok' => true,
-                'output' => $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied),
+                'output' => $output,
             ];
         } catch (Throwable $e) {
             $this->logFailure('migrate', $e);
 
             return ['ok' => false, 'output' => 'Не удалось применить миграции. Подробности — в storage/logs/install.log.'];
         }
+    }
+
+    /**
+     * Применить миграции всех установленных в проекте плагинов.
+     *
+     * Нужно до включения встроенных плагинов при чистой установке и повторно
+     * для уже работающих сайтов: `php console migrate` догонит пропущенные
+     * таблицы, не требуя переактивации плагина.
+     *
+     * @return list<string>
+     */
+    private function migratePluginMigrations(\PDO $pdo): array
+    {
+        $applied = [];
+
+        foreach (glob($this->root . '/plugins/*/migrations', GLOB_ONLYDIR) ?: [] as $dir) {
+            $slug = basename(dirname($dir));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
+                continue;
+            }
+
+            $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+            $migration = new \Phphleb\Migration\Src\Migration($pdo, $table, $dir);
+            foreach ($migration->run() as $name) {
+                $applied[] = $slug . ':' . (string) $name;
+            }
+        }
+
+        return $applied;
     }
 
     /**

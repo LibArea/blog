@@ -16,6 +16,8 @@ use Hleb\Reference\RequestInterface;
  */
 final class AccountRequest
 {
+    use RawValue;
+
     private const USERNAME_MIN = 3;
     private const USERNAME_MAX = 50;
 
@@ -31,11 +33,11 @@ final class AccountRequest
     public static function fromRequest(RequestInterface $request): self
     {
         return new self(
-            trim((string) $request->post('username')->asString()),
-            trim((string) $request->post('email')->asString()),
-            (string) $request->post('current_password')->asString(),
-            (string) $request->post('notify_replies')->asString() === '1',
-            (string) $request->post('notify_activity')->asString() === '1',
+            trim(self::rawString($request->post('username')->value())),
+            trim(self::rawString($request->post('email')->value())),
+            self::rawString($request->post('current_password')->value()),
+            self::rawString($request->post('notify_replies')->value()) === '1',
+            self::rawString($request->post('notify_activity')->value()) === '1',
         );
     }
 

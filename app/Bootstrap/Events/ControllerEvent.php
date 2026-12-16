@@ -210,12 +210,9 @@ final class ControllerEvent extends Event
         header('ETag: ' . $etag);
         header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $cached['mtime']) . ' GMT');
 
-        $noneMatch = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
-        if ($noneMatch !== '' && $noneMatch === $etag) {
-            http_response_code(304);
-            exit;
-        }
-
+        // Всегда отдаём 200 с телом и nonce текущего запроса: при 304 браузер
+        // оставил бы старый HTML со старым nonce, а заголовок CSP пришёл бы
+        // уже с новым — встроенные стили перестали бы применяться.
         echo PageCache::render($cached['html']);
         exit;
     }

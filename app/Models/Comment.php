@@ -161,12 +161,12 @@ final class Comment extends Model
         while (!isset($seen[$current])) {
             $seen[$current] = true;
             $row = Db::run(
-                "SELECT `id`, `parent_id` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+                "SELECT `id`, `parent_id`, `deleted_at` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
                 [$current]
             )->fetch();
 
-            if (!is_array($row) || $row === []) {
-                break;
+            if (!is_array($row) || $row === [] || !empty($row['deleted_at'])) {
+                return $last;
             }
 
             $last = $current;
@@ -373,12 +373,12 @@ final class Comment extends Model
             return false;
         }
 
-        Db::run(
-            "UPDATE `" . self::TABLE . "` SET `status` = ?, `updated_at` = NOW() WHERE `id` = ?",
-            [$status, $id]
+        $statement = Db::run(
+            "UPDATE `" . self::TABLE . "` SET `status` = ?, `updated_at` = NOW() WHERE `id` = ? AND `status` <> ?",
+            [$status, $id, $status]
         );
 
-        return true;
+        return $statement->rowCount() > 0;
     }
 
     /**

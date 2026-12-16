@@ -58,6 +58,12 @@ final class Plugin extends AbstractPlugin
      */
     public function save(int $postId, array $data, bool $isNew): void
     {
+        // Формы без полей серии (например, публикация с фронта) не должны
+        // сбрасывать привязку записи к серии: отсутствие поля — не очистка.
+        if (Request::post('series_title')->value() === null) {
+            return;
+        }
+
         $title = trim((string) Request::post('series_title')->asString(''));
         $slugInput = trim((string) Request::post('series_slug')->asString(''));
         $order = Request::post('series_order')->asInt(0);

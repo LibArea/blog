@@ -160,6 +160,9 @@
 </div>
 <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
 <script src="{{ asset('js/comments.js') }}?v={{ asset_version('js/comments.js') }}"></script>
+{% if reactions_on() %}
+    <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -49,7 +49,12 @@ final class PostViews
                  ON DUPLICATE KEY UPDATE `views` = `views` + 1',
                 [$postId, $today]
             );
-            Db::run('UPDATE `posts` SET `views` = `views` + 1 WHERE `id` = ?', [$postId]);
+            // Просмотр — не редакционное изменение: не даём ON UPDATE
+            // CURRENT_TIMESTAMP сдвинуть дату последней правки записи.
+            Db::run(
+                'UPDATE `posts` SET `views` = `views` + 1, `updated_at` = `updated_at` WHERE `id` = ?',
+                [$postId]
+            );
         } catch (\Throwable) {
             // Таблица ещё не мигрирована или БД недоступна — выдачу не ломаем.
             return false;

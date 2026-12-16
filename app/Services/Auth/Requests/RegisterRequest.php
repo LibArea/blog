@@ -16,6 +16,8 @@ use Hleb\Reference\RequestInterface;
  */
 final class RegisterRequest
 {
+    use RawValue;
+
     private const USERNAME_MIN = 3;
     private const USERNAME_MAX = 50;
 
@@ -31,10 +33,10 @@ final class RegisterRequest
     public static function fromRequest(RequestInterface $request, string $captchaField): self
     {
         return new self(
-            trim((string) $request->post('username')->asString()),
-            trim((string) $request->post('email')->asString()),
-            (string) $request->post('password')->asString(),
-            (string) $request->post('password_confirmation')->asString(),
+            trim(self::rawString($request->post('username')->value())),
+            trim(self::rawString($request->post('email')->value())),
+            self::rawString($request->post('password')->value()),
+            self::rawString($request->post('password_confirmation')->value()),
             (string) $request->post($captchaField)->asString(),
         );
     }

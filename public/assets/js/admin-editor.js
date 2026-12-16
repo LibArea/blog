@@ -577,6 +577,15 @@
                     return;
                 }
 
+                var titleField = document.getElementById('title');
+                var excerptField = document.getElementById('excerpt');
+                if (titleField && data.dataset.title !== undefined) {
+                    titleField.value = data.dataset.title;
+                }
+                if (excerptField && data.dataset.excerpt !== undefined) {
+                    excerptField.value = data.dataset.excerpt;
+                }
+
                 var render = editor.render ? editor.render(parsed) : editor.blocks.render(parsed);
                 Promise.resolve(render).then(function () {
                     banner.remove();

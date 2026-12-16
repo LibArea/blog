@@ -78,7 +78,7 @@ final class KarmaService
             return null;
         }
 
-        Db::transaction(static function () use (
+        $applied = Db::transaction(static function () use (
             $authorId,
             $type,
             $targetId,
@@ -86,27 +86,49 @@ final class KarmaService
             $actorKey,
             $action,
             $delta
-        ): void {
+        ): int {
+            $effective = $delta;
+
+            if ($action === Reaction::ACTION_REMOVED || !in_array($action, [Reaction::ACTION_ADDED, Reaction::ACTION_CHANGED], true)) {
+                // Снимаем ровно ту сумму, которая была начислена при добавлении:
+                // вес настройки мог измениться между нажатиями.
+                $active = (int) Db::run(
+                    "SELECT COALESCE(SUM(`delta`), 0) FROM `karma_log`
+                     WHERE `user_id` = ? AND `target_type` = ? AND `target_id` = ? AND `actor_key` = ?",
+                    [$authorId, $type, $targetId, $actorKey]
+                )->fetchColumn();
+                if ($active <= 0) {
+                    return 0;
+                }
+                $effective = -$active;
+            }
+
             Db::run(
                 "INSERT INTO `karma_log`
                     (`user_id`, `target_type`, `target_id`, `actor_key`, `kind`, `action`, `delta`, `created_at`)
                  VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-                [$authorId, $type, $targetId, $actorKey, $kind, $action, $delta]
+                [$authorId, $type, $targetId, $actorKey, $kind, $action, $effective]
             );
 
             Db::run(
                 "INSERT INTO `user_karma` (`user_id`, `score`, `updated_at`)
                  VALUES (?, ?, NOW())
                  ON DUPLICATE KEY UPDATE `score` = `score` + VALUES(`score`), `updated_at` = NOW()",
-                [$authorId, $delta]
+                [$authorId, $effective]
             );
+
+            return $effective;
         });
 
-        if (array_key_exists($authorId, $this->scores)) {
-            $this->scores[$authorId] += $delta;
+        if ($applied === 0) {
+            return null;
         }
 
-        return ['user_id' => $authorId, 'delta' => $delta];
+        if (array_key_exists($authorId, $this->scores)) {
+            $this->scores[$authorId] += $applied;
+        }
+
+        return ['user_id' => $authorId, 'delta' => $applied];
     }
 
     /** Текущая карма пользователя (0, если записей ещё нет). */

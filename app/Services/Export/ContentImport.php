@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Export;
 
 use App\Models\Db;
+use App\Models\Post;
 use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\UserQuery;
@@ -137,6 +138,18 @@ final class ContentImport
                 $file = $this->root . '/public/' . ltrim($path, '/');
                 if ($path === '' || !is_file($file)) {
                     $skipped++;
+
+                    continue;
+                }
+
+                // Тот же файл уже в медиатеке — переиспользуем запись,
+                // иначе повторный импорт упирается в уникальность пути.
+                $existingMedia = Db::run(
+                    'SELECT `id` FROM `media` WHERE `path` = ? LIMIT 1',
+                    [$path]
+                )->fetchColumn();
+                if ($existingMedia !== false) {
+                    $mediaMap[(int) ($item['id'] ?? 0)] = (int) $existingMedia;
 
                     continue;
                 }
@@ -563,18 +576,10 @@ final class ContentImport
     {
         $slug = trim($slug);
         if ($slug === '') {
-            $slug = 'item-' . bin2hex(random_bytes(3));
+            $slug = trim($title) !== '' ? $title : 'item-' . bin2hex(random_bytes(3));
         }
 
-        $base = $slug;
-        $suffix = 1;
-
-        while (Db::run('SELECT 1 FROM `posts` WHERE `slug` = ? LIMIT 1', [$slug])->fetchColumn() !== false) {
-            $suffix++;
-            $slug = $base . '-' . $suffix;
-        }
-
-        return $slug;
+        return Post::uniqueSlug($slug);
     }
 
     private function uniqueUsername(string $username): string

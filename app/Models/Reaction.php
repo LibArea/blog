@@ -29,50 +29,66 @@ final class Reaction extends Model
     /**
      * Переключить реакцию.
      *
+     * Чтение и запись идут в одной транзакции под блокировкой строки цели:
+     * одновременные нажатия одного посетителя выполняются по очереди, и
+     * событие (добавлено/изменено/снято) всегда отражает реальный переход.
+     *
      * @return array{active:bool,kind:string,counts:array<string,int>,action:string,previous_kind:?string}
      */
     public static function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
     {
-        $existing = Db::run(
-            "SELECT `id`, `kind` FROM `" . self::TABLE . "`
-             WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1",
-            [$type, $targetId, $actorKey]
-        )->fetch();
+        return Db::transaction(static function () use ($type, $targetId, $actorKey, $userId, $kind): array {
+            // Сериализуем переключения для одной цели на уровне её строки.
+            if ($type === 'post') {
+                Db::run('SELECT `id` FROM `posts` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
+            } elseif ($type === 'comment') {
+                Db::run('SELECT `id` FROM `comments` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
+            }
 
-        $previousKind = null;
+            $existing = Db::run(
+                "SELECT `id`, `kind` FROM `" . self::TABLE . "`
+                 WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1 FOR UPDATE",
+                [$type, $targetId, $actorKey]
+            )->fetch();
 
-        if (is_array($existing) && $existing !== []) {
-            $previousKind = (string) $existing['kind'];
+            $previousKind = null;
 
-            if ($previousKind === $kind) {
-                Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
-                $active = false;
-                $action = self::ACTION_REMOVED;
+            if (is_array($existing) && $existing !== []) {
+                $previousKind = (string) $existing['kind'];
+
+                if ($previousKind === $kind) {
+                    Db::run(
+                        "DELETE FROM `" . self::TABLE . "` WHERE `id` = ?",
+                        [(int) $existing['id']]
+                    );
+                    $active = false;
+                    $action = self::ACTION_REMOVED;
+                } else {
+                    Db::run(
+                        "UPDATE `" . self::TABLE . "` SET `kind` = ?, `user_id` = ?, `created_at` = NOW() WHERE `id` = ?",
+                        [$kind, $userId, (int) $existing['id']]
+                    );
+                    $active = true;
+                    $action = self::ACTION_CHANGED;
+                }
             } else {
                 Db::run(
-                    "UPDATE `" . self::TABLE . "` SET `kind` = ?, `user_id` = ?, `created_at` = NOW() WHERE `id` = ?",
-                    [$kind, $userId, (int) $existing['id']]
+                    "INSERT INTO `" . self::TABLE . "` (`target_type`, `target_id`, `user_id`, `actor_key`, `kind`, `created_at`)
+                     VALUES (?, ?, ?, ?, ?, NOW())",
+                    [$type, $targetId, $userId, $actorKey, $kind]
                 );
                 $active = true;
-                $action = self::ACTION_CHANGED;
+                $action = self::ACTION_ADDED;
             }
-        } else {
-            Db::run(
-                "INSERT INTO `" . self::TABLE . "` (`target_type`, `target_id`, `user_id`, `actor_key`, `kind`, `created_at`)
-                 VALUES (?, ?, ?, ?, ?, NOW())",
-                [$type, $targetId, $userId, $actorKey, $kind]
-            );
-            $active = true;
-            $action = self::ACTION_ADDED;
-        }
 
-        return [
-            'active' => $active,
-            'kind' => $kind,
-            'counts' => self::countsForTarget($type, $targetId),
-            'action' => $action,
-            'previous_kind' => $previousKind,
-        ];
+            return [
+                'active' => $active,
+                'kind' => $kind,
+                'counts' => self::countsForTarget($type, $targetId),
+                'action' => $action,
+                'previous_kind' => $previousKind,
+            ];
+        });
     }
 
     /**

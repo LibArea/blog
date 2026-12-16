@@ -16,6 +16,8 @@ use Hleb\Reference\RequestInterface;
  */
 final class PasswordChangeRequest
 {
+    use RawValue;
+
     private function __construct(
         private readonly string $current,
         private readonly string $password,
@@ -26,9 +28,9 @@ final class PasswordChangeRequest
     public static function fromRequest(RequestInterface $request): self
     {
         return new self(
-            (string) $request->post('current_password')->asString(),
-            (string) $request->post('password')->asString(),
-            (string) $request->post('password_confirmation')->asString(),
+            self::rawString($request->post('current_password')->value()),
+            self::rawString($request->post('password')->value()),
+            self::rawString($request->post('password_confirmation')->value()),
         );
     }
 

@@ -35,18 +35,20 @@ final class User extends Model
      *
      * @param array<string, mixed> $user
      */
-    public static function rehashPasswordIfNeeded(array $user, string $password): void
+    public static function rehashPasswordIfNeeded(array $user, string $password): bool
     {
         $hash = (string) ($user['password'] ?? '');
 
         if ($hash === '' || !password_needs_rehash($hash, PASSWORD_DEFAULT)) {
-            return;
+            return false;
         }
 
         Db::run(
             'UPDATE `' . self::TABLE . '` SET `password` = ? WHERE `id` = ?',
             [password_hash($password, PASSWORD_DEFAULT), (int) ($user['id'] ?? 0)]
         );
+
+        return true;
     }
 
     /**

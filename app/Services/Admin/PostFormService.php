@@ -40,6 +40,14 @@ final class PostFormService
         $this->t = $translator;
     }
 
+    /** Значение обычного текстового поля без HTML-преобразования. */
+    private function rawPost(string $field): string
+    {
+        $value = $this->request->post($field)->value();
+
+        return is_scalar($value) ? (string) $value : '';
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -51,14 +59,14 @@ final class PostFormService
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
-        $title = trim((string) $this->request->post('title')->asString());
-        $slug = trim((string) $this->request->post('slug')->asString());
-        $status = (string) $this->request->post('status')->asString();
+        $title = trim($this->rawPost('title'));
+        $slug = trim($this->rawPost('slug'));
+        $status = $this->rawPost('status');
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
             $this->failContent($title, $id, $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
         }
-        $tagsRaw = trim((string) $this->request->post('tags')->asString());
+        $tagsRaw = trim($this->rawPost('tags'));
         $categoryId = $this->request->post('category_id')->asPositiveInt();
         $coverId = $this->request->post('cover_id')->asPositiveInt();
 
@@ -84,14 +92,14 @@ final class PostFormService
             'status' => $status,
             'title' => $title,
             'slug' => $slug,
-            'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
+            'excerpt' => trim($this->rawPost('excerpt')) ?: null,
             'content_json' => $contentJson !== '' ? $contentJson : null,
             'published_at' => $publishedAt,
             'category_id' => $categoryId > 0 ? $categoryId : null,
             'cover_id' => $coverId > 0 ? $coverId : null,
             'tags' => $tags,
-            'seo_title' => trim((string) $this->request->post('seo_title')->asString()) ?: null,
-            'seo_description' => trim((string) $this->request->post('seo_description')->asString()) ?: null,
+            'seo_title' => trim($this->rawPost('seo_title')) ?: null,
+            'seo_description' => trim($this->rawPost('seo_description')) ?: null,
             'is_pinned' => $this->request->post('is_pinned')->asString() === '1' ? 1 : 0,
             'comments_closed' => $this->request->post('comments_closed')->asString() === '1' ? 1 : 0,
         ];
@@ -126,15 +134,12 @@ final class PostFormService
     {
         Db::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$postId]);
 
-        // Категория.
+        // Теги: создать при отсутствии и привязать (без дублей по одному id).
+        $termIds = [];
         if ($categoryId !== null) {
-            Db::run(
-                "INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
-                [$postId, $categoryId]
-            );
+            $termIds[$categoryId] = true;
         }
 
-        // Теги: создать при отсутствии и привязать.
         foreach ($tags as $tagName) {
             if ($tagName === '') {
                 continue;
@@ -145,9 +150,15 @@ final class PostFormService
             } else {
                 $tid = (int) $tag['id'];
             }
+            if ($tid > 0) {
+                $termIds[$tid] = true;
+            }
+        }
+
+        foreach (array_keys($termIds) as $termId) {
             Db::run(
                 "INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
-                [$postId, $tid]
+                [$postId, $termId]
             );
         }
     }
@@ -165,20 +176,20 @@ final class PostFormService
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
-        $title = trim((string) $this->request->post('title')->asString());
+        $title = trim($this->rawPost('title'));
         if ($title === '') {
             Session::setFlash('admin_error', ($this->t)('admin.page_need_title'));
             Redirect::to($id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
         }
 
-        $slugText = trim((string) $this->request->post('slug')->asString());
+        $slugText = trim($this->rawPost('slug'));
         $slug = Post::uniqueSlug($slugText !== '' ? $slugText : $title, $id);
 
-        $status = (string) $this->request->post('status')->asString();
+        $status = $this->rawPost('status');
         $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
 
-        $seoTitle = trim((string) $this->request->post('seo_title')->asString());
-        $seoDescription = trim((string) $this->request->post('seo_description')->asString());
+        $seoTitle = trim($this->rawPost('seo_title'));
+        $seoDescription = trim($this->rawPost('seo_description'));
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
             $this->failContent($title, $id, $id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
@@ -218,15 +229,15 @@ final class PostFormService
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
-        $title = trim((string) $this->request->post('title')->asString());
+        $title = trim($this->rawPost('title'));
         if ($title === '') {
             Session::setFlash('admin_error', ($this->t)('admin.title_required'));
             Redirect::to($back);
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
-        $slugInput = trim((string) $this->request->post('slug')->asString());
-        $status = trim((string) $this->request->post('status')->asString());
+        $slugInput = trim($this->rawPost('slug'));
+        $status = trim($this->rawPost('status'));
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
@@ -238,7 +249,7 @@ final class PostFormService
             'status' => $status,
             'title' => $title,
             'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
-            'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
+            'excerpt' => trim($this->rawPost('excerpt')) ?: null,
             'content_json' => $contentJson,
             'published_at' => $this->publishedAt($status),
         ];
@@ -354,7 +365,7 @@ final class PostFormService
     {
         $raw = $this->request->post('content_json')->value();
         $raw = is_string($raw) ? trim($raw) : '';
-        $excerpt = trim((string) $this->request->post('excerpt')->asString()) ?: null;
+        $excerpt = trim($this->rawPost('excerpt')) ?: null;
 
         if ($postId !== null && $postId > 0 && $raw !== '') {
             PostAutosave::save($postId, [
@@ -386,7 +397,7 @@ final class PostFormService
             return null;
         }
 
-        $input = trim((string) $this->request->post('published_at')->asString());
+        $input = trim($this->rawPost('published_at'));
         if ($input === '') {
             // Дату поставит база (NOW()) — по тем же часам, по которым
             // проверяется публикация.

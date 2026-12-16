@@ -8,6 +8,7 @@ use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Settings;
 use App\Models\User;
+use App\Services\Auth\Requests\RawValue;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\QrCodeSvg;
@@ -23,6 +24,7 @@ final class TwoFactorController extends Controller
 {
     use AccountHelpers;
     use Translates;
+    use RawValue;
 
     /**
      * Подготовить включение 2FA: сгенерировать секрет и recovery-коды.
@@ -76,7 +78,7 @@ final class TwoFactorController extends Controller
         }
 
         // Смена второго фактора из захваченной сессии невозможна без пароля.
-        if (!User::verifyPassword($user, (string) $this->request()->post('password')->asString())) {
+        if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
             $this->backWithError('form', $this->t('auth.current_password_wrong'), '/account/totp/setup');
         }
 
@@ -120,7 +122,7 @@ final class TwoFactorController extends Controller
         }
 
         // Одного кода мало: отключение из чужой сессии требует и пароля.
-        if (!User::verifyPassword($user, (string) $this->request()->post('password')->asString())) {
+        if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
             $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
         }
 

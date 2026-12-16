@@ -15,6 +15,8 @@ use Hleb\Reference\RequestInterface;
  */
 final class LoginRequest
 {
+    use RawValue;
+
     private function __construct(
         private readonly string $email,
         private readonly string $password,
@@ -26,9 +28,9 @@ final class LoginRequest
     public static function fromRequest(RequestInterface $request, string $captchaField): self
     {
         return new self(
-            trim((string) $request->post('email')->asString()),
-            (string) $request->post('password')->asString(),
-            (string) $request->post('remember')->asString() === '1',
+            trim(self::rawString($request->post('email')->value())),
+            self::rawString($request->post('password')->value()),
+            self::rawString($request->post('remember')->value()) === '1',
             (string) $request->post($captchaField)->asString(),
         );
     }

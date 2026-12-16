@@ -74,13 +74,27 @@ final class TestClient
                 'password' => $password,
             ], false);
 
-            if ($result['status'] === 302) {
-                return true;
+            if ($result['status'] !== 302) {
+                if ($attempt < 2) {
+                    usleep(300000);
+                }
+                continue;
             }
 
-            if ($attempt < 2) {
-                usleep(300000);
+            // Успешный вход ведёт в /account. Ошибка возвращает на /login,
+            // а незавершённый двухфакторный вход — на /login/2fa: это не вход.
+            $location = (string) strtok((string) ($result['location'] ?? ''), '?');
+            if ($location !== '/account') {
+                return false;
             }
+
+            // Дополнительно убеждаемся, что сессия открыла нужный аккаунт.
+            $account = $this->get('/account');
+            $escapedEmail = htmlspecialchars($email, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+            return $account['status'] === 200
+                && str_contains($account['body'], 'action="/account/profile"')
+                && str_contains($account['body'], 'value="' . $escapedEmail . '"');
         }
 
         return false;

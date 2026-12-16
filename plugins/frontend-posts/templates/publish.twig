@@ -1,6 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block head %}
+    <link rel="stylesheet" href="{{ asset('css/editor-tools.css') }}?v={{ asset_version('css/editor-tools.css') }}">
     <link rel="stylesheet" href="{{ plugin_asset('frontend-posts', 'publish.css') }}">
 {% endblock %}
 

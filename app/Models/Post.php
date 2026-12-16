@@ -21,10 +21,57 @@ final class Post extends Model
      */
     private const RESERVED_SLUGS = [
         'admin', 'login', 'logout', 'register', 'account', 'forgot', 'reset',
-        'search', 'archive', 'categories', 'category', 'tag', 'comment',
-        'feed', 'robots', 'sitemap', 'maintenance', 'lang', 'preview',
-        'install', 'assets', 'uploads', 'hlresource', 'index',
+        'search', 'archive', 'categories', 'category', 'tag', 'author', 'comment',
+        'reactions', 'contact', 'subscribe', 'questions', 'notifications',
+        'verify-email', 'feed', 'robots', 'sitemap', 'maintenance', 'lang',
+        'preview', 'install', 'assets', 'uploads', 'hlresource', 'index',
+        'healthz', 'webmention', 'cron', 'theme-asset', 'theme', 'media', 'api',
+        'plugin', 'publish', 'series',
     ];
+
+    /**
+     * Занятые корневые адреса: статические пути ядра и префиксы маршрутов
+     * установленных плагинов (их читаем из манифестов, чтобы новый плагин
+     * не оставил статью недоступной).
+     *
+     * @return list<string>
+     */
+    private static function reservedSlugs(): array
+    {
+        $reserved = self::RESERVED_SLUGS;
+        $root = dirname(__DIR__, 2);
+
+        foreach (glob($root . '/plugins/*/plugin.json') ?: [] as $manifestFile) {
+            $raw = (string) @file_get_contents($manifestFile);
+            if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+                $raw = substr($raw, 3);
+            }
+            $data = json_decode($raw, true);
+            if (!is_array($data) || !isset($data['routes'])) {
+                continue;
+            }
+
+            $routes = $data['routes'];
+            if (is_array($routes) && !array_is_list($routes)) {
+                $routes = [$routes];
+            }
+            if (!is_array($routes)) {
+                continue;
+            }
+
+            foreach ($routes as $route) {
+                if (!is_array($route)) {
+                    continue;
+                }
+                $prefix = trim((string) ($route['prefix'] ?? ''), '/');
+                if ($prefix !== '' && !str_contains($prefix, '/')) {
+                    $reserved[] = strtolower($prefix);
+                }
+            }
+        }
+
+        return array_values(array_unique($reserved));
+    }
 
     /**
      * Массовая смена статуса. Возвращает число изменённых записей.
@@ -128,7 +175,8 @@ final class Post extends Model
         }
 
         // Старый адрес другой записи тоже не занимаем: по нему стоит 301.
-        return PostSlug::exists($slug);
+        // Свой прежний адрес владелец может вернуть.
+        return PostSlug::exists($slug, $excludeId);
     }
 
     /**
@@ -141,7 +189,7 @@ final class Post extends Model
     {
         $base = self::makeSlug($source);
 
-        if (in_array($base, self::RESERVED_SLUGS, true)) {
+        if (in_array(strtolower($base), self::reservedSlugs(), true)) {
             $base .= '-1';
         }
 

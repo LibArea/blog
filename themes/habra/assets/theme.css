@@ -202,7 +202,6 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
 .h-logo {
     color: var(--hlogo);
     font-size: 21px;
-    font-weight: bold;
     letter-spacing: 1px;
     text-shadow: 0 1px 0 var(--htextshadow);
     text-decoration: none;

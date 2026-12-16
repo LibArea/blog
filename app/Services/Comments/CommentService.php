@@ -170,7 +170,11 @@ final class CommentService
         if ($status !== Comment::STATUS_SPAM) {
             $this->hooks->doAction(Hooks::COMMENT_CREATED, (int) $post['id'], $content);
 
-            $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
+            // Письмо автору родителя — только после фактической публикации:
+            // ожидающий модерации ответ не должен уходить читателю заранее.
+            if ($status === Comment::STATUS_APPROVED) {
+                $this->notifyReply($commentId, $post, $parentId, $authorName, $content, isset($user['id']) ? (int) $user['id'] : null);
+            }
 
             $this->notifyAdmin($post, $authorName, $content, $authorEmail, isset($user['id']) ? (int) $user['id'] : null);
 
@@ -201,6 +205,35 @@ final class CommentService
             'slug' => $slug,
             'moderation' => $moderation,
         ];
+    }
+
+    /**
+     * Письмо автору родителя после одобрения ранее ожидавшего комментария.
+     */
+    public function notifyApproved(int $commentId): void
+    {
+        $comment = Comment::find($commentId);
+        if ($comment === null
+            || !empty($comment['deleted_at'])
+            || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
+            || (int) ($comment['parent_id'] ?? 0) <= 0
+        ) {
+            return;
+        }
+
+        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        if ($post === null) {
+            return;
+        }
+
+        $this->notifyReply(
+            $commentId,
+            $post,
+            (int) $comment['parent_id'],
+            trim((string) ($comment['author_name'] ?? '')),
+            (string) ($comment['content'] ?? ''),
+            (int) ($comment['user_id'] ?? 0) > 0 ? (int) $comment['user_id'] : null
+        );
     }
 
     /**

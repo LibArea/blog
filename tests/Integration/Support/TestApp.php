@@ -165,6 +165,7 @@ final class TestApp
             '--username=itadmin',
             '--password=' . $this->password,
             '--site-name=Integration test',
+            '--site-description=Integration test',
         ];
 
         $output = $this->run($command);
@@ -243,6 +244,28 @@ final class TestApp
         $skipFiles = ['.env', 'phpunit.xml', 'phpstan.neon', 'phpstan-baseline.neon', 'composer.phar'];
 
         @mkdir($to, 0775, true);
+
+        // На Windows копирование тысяч файлов силами PHP заметно медленнее
+        // robocopy; если утилита доступна, используем её.
+        if (DIRECTORY_SEPARATOR === '\\' && function_exists('proc_open')) {
+            $process = @proc_open(
+                ['robocopy', $from, $to, '/E', '/MT:16', '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
+                    '/XD', ...$skip, '/XF', ...$skipFiles],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                $from
+            );
+            if (is_resource($process)) {
+                stream_get_contents($pipes[1]);
+                stream_get_contents($pipes[2]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                $code = proc_close($process);
+                if ($code >= 0 && $code < 8) {
+                    return;
+                }
+            }
+        }
 
         $items = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS),

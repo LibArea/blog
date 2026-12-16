@@ -345,7 +345,7 @@ CSP-домены и маркер `#analytics`. Идентификаторы хр
 ## Проверка
 
 ```bash
-php vendor/bin/phpunit            # 517 тестов, 4 skip
+php vendor/bin/phpunit            # 659 тестов, 4 skip
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/build-release.php         # архив для установки

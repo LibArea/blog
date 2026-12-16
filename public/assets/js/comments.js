@@ -104,6 +104,55 @@
         }
     });
 
+    // Ответ на комментарий: подставляем parent_id и показываем плашку.
+    // Обработчик общий для всех тем, включая minimal и notebook без theme.js.
+    function bindReply() {
+        var parent = document.getElementById('comment-parent');
+        var note = document.getElementById('comment-reply-note');
+        var author = document.getElementById('comment-reply-author');
+        var cancel = document.getElementById('comment-reply-cancel');
+
+        if (!parent || !note) {
+            return;
+        }
+
+        document.addEventListener('click', function (event) {
+            var target = event.target;
+            if (!(target instanceof Element)) {
+                return;
+            }
+            var button = target.closest('[data-reply-to]');
+            if (!button) {
+                return;
+            }
+            event.preventDefault();
+
+            parent.value = button.getAttribute('data-reply-to') || '';
+            if (author) {
+                author.textContent = button.getAttribute('data-reply-author') || '';
+            }
+            note.classList.remove('d-none');
+            note.classList.add('d-flex');
+
+            var form = parent.closest('form');
+            if (form) {
+                form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                var field = form.querySelector('textarea[name="content"]');
+                if (field) {
+                    field.focus();
+                }
+            }
+        });
+
+        if (cancel) {
+            cancel.addEventListener('click', function () {
+                parent.value = '';
+                note.classList.add('d-none');
+                note.classList.remove('d-flex');
+            });
+        }
+    }
+
     // Высота закреплённых сверху панелей: sticky/fixed элементы, которые
     // перекрывают верх окна в момент перехода по якорю.
     function topOverlayHeight() {
@@ -178,6 +227,7 @@
         }
     }
 
+    bindReply();
     restoreCollapsed();
 
     if (window.location.hash.indexOf('#comment-') === 0) {

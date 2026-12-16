@@ -27,16 +27,22 @@ final class PostRevision extends Model
     public static function snapshot(int $postId, array $post, ?int $userId, string $reason = 'save'): void
     {
         $last = Db::run(
-            'SELECT `title`, `content_json` FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1',
+            'SELECT `title`, `excerpt`, `content_json`, `seo_title`, `seo_description`
+             FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1',
             [$postId]
         )->fetch();
 
         $title = (string) ($post['title'] ?? '');
         $content = (string) ($post['content_json'] ?? '');
 
-        if (is_array($last)
+        $same = is_array($last)
             && (string) $last['title'] === $title
-            && (string) $last['content_json'] === $content) {
+            && (string) ($last['excerpt'] ?? '') === (string) ($post['excerpt'] ?? '')
+            && (string) $last['content_json'] === $content
+            && (string) ($last['seo_title'] ?? '') === (string) ($post['seo_title'] ?? '')
+            && (string) ($last['seo_description'] ?? '') === (string) ($post['seo_description'] ?? '');
+
+        if ($same) {
             return;
         }
 

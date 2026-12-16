@@ -207,11 +207,23 @@ final class AuthService extends Container
         }
 
         if (!User::verifyPassword($user, $password)) {
-            return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
+            // Совместимость с аккаунтами, созданными старыми HTML-формами:
+            // раньше asString() превращал & " < > в сущности до хеширования.
+            $legacy = htmlspecialchars($password, ENT_QUOTES, 'UTF-8');
+            if ($legacy === $password || !User::verifyPassword($user, $legacy)) {
+                return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
+            }
+
+            User::setPassword((int) $user['id'], $password);
+            $user = UserQuery::findById((int) $user['id']) ?? $user;
         }
 
         // Алгоритм или стоимость хеша могли устареть — переносим на актуальные.
-        User::rehashPasswordIfNeeded($user, $password);
+        // Если хеш обновился, перечитываем пользователя: вход сохраняет отпечаток
+        // пароля в сессии, и со старым хешем он не совпадёт со следующим запросом.
+        if (User::rehashPasswordIfNeeded($user, $password)) {
+            $user = UserQuery::findById((int) $user['id']) ?? $user;
+        }
 
         if (!User::isActive($user)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_not_active')];

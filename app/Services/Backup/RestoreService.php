@@ -100,10 +100,26 @@ final class RestoreService
             }
         }
 
+        // Конфигурацию готовим заранее: если файла нет в архиве или заменить
+        // его нельзя, откажемся до изменения базы и не оставим полусостояние.
+        $configPlan = [];
+        if ($withEnv) {
+            try {
+                $configPlan = $this->stageConfigFiles($working);
+            } catch (Throwable $e) {
+                unset($archive);
+                @unlink($working);
+
+                return ['ok' => false, 'error' => 'Конфигурация не подготовлена, восстановление отменено: ' . $e->getMessage()];
+            }
+        }
+
         // Страховочная копия не подчищается лимитом: восстановление не должно
-        // удалять чьи-то старые копии ради своей.
-        $safety = (new BackupService($this->root))->create(9999);
+        // удалять чьи-то старые копии ради своей. С конфигурацией — обязательно
+        // с .env и installed.lock, иначе откат не вернёт прежние настройки.
+        $safety = (new BackupService($this->root))->create(9999, $withEnv);
         if (!$safety['ok']) {
+            $this->cleanupStagedConfig($configPlan);
             unset($archive);
             @unlink($working);
 
@@ -114,12 +130,14 @@ final class RestoreService
         // сработает — лучше остановиться до первой операции с таблицами.
         $safetySize = $this->archiveDumpSize((string) $safety['path']);
         if ($safetySize === null || $safetySize <= 0) {
+            $this->cleanupStagedConfig($configPlan);
             unset($archive);
             @unlink($working);
 
             return ['ok' => false, 'error' => 'Страховочная копия не читается, восстановление отменено.'];
         }
         if ($rollback && $safetySize > self::MAX_DUMP_BYTES) {
+            $this->cleanupStagedConfig($configPlan);
             unset($archive);
             @unlink($working);
 
@@ -133,6 +151,7 @@ final class RestoreService
         try {
             $statements = $this->importDatabase((string) $archive['db.sql']->getContent());
         } catch (Throwable $e) {
+            $this->cleanupStagedConfig($configPlan);
             @unlink($working);
 
             $rolledBack = false;
@@ -155,35 +174,32 @@ final class RestoreService
             }
 
             if ($withEnv) {
-                $this->extractArchiveFile($working, '.env', $this->root . '/.env');
-
-                // В архиве отметка лежит в корне (installed.lock), а на диске
-                // должна оказаться в storage/installed.lock; старые архивы
-                // могли положить её сразу с путём storage/installed.lock.
-                $lockDest = $this->root . '/storage/installed.lock';
-                if (is_file('phar://' . $working . '/installed.lock')) {
-                    $this->copyArchiveFile($working, 'installed.lock', $lockDest);
-                } elseif (is_file('phar://' . $working . '/storage/installed.lock')) {
-                    $this->copyArchiveFile($working, 'storage/installed.lock', $lockDest);
-                }
-                if (!is_file($lockDest)) {
-                    throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
-                }
+                $this->applyConfigPlan($configPlan);
             }
         } catch (Throwable $e) {
             CacheCleaner::clear(true);
+            $this->cleanupStagedConfig($configPlan);
             unset($archive);
             @unlink($working);
+
+            $rolledBack = false;
+            if ($rollback) {
+                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false);
+                $rolledBack = !empty($rollbackResult['ok']);
+            }
 
             return [
                 'ok' => false,
                 'error' => 'База восстановлена, но файлы восстановлены не полностью: ' . $e->getMessage()
-                    . ' Повторите восстановление из архива ' . basename($source) . '.',
+                    . ($rolledBack
+                        ? ' Состояние возвращено из страховочной копии.'
+                        : ' Повторите восстановление из архива ' . basename($source) . '.'),
             ];
         }
 
         // Кэш страниц и шаблонов описывает прежние данные — после подмены базы он неверен.
         CacheCleaner::clear(true);
+        $this->cleanupStagedConfig($configPlan);
         unset($archive);
         @unlink($working);
 
@@ -598,24 +614,104 @@ final class RestoreService
         return $restored;
     }
 
-    private function extractArchiveFile(string $archivePath, string $name, string $destination): void
+    /**
+     * Подготовить временные файлы конфигурации рядом с целевыми.
+     *
+     * @return list<array{name:string,tmp:string,dest:string}>
+     */
+    private function stageConfigFiles(string $archivePath): array
     {
-        if (!is_file('phar://' . $archivePath . '/' . $name)) {
-            return;
+        $prefix = 'phar://' . $archivePath . '/';
+        $plan = [];
+
+        try {
+            $envDest = $this->root . '/.env';
+            if (is_file($prefix . '.env')) {
+                $tmp = $envDest . '.restore-' . bin2hex(random_bytes(6));
+                $mode = is_file($envDest) ? (fileperms($envDest) & 0777) : 0600;
+                $this->copyArchiveEntry($prefix . '.env', $tmp, $mode, '.env');
+                $plan[] = ['name' => '.env', 'tmp' => $tmp, 'dest' => $envDest];
+            }
+
+            $lockName = null;
+            if (is_file($prefix . 'installed.lock')) {
+                $lockName = 'installed.lock';
+            } elseif (is_file($prefix . 'storage/installed.lock')) {
+                $lockName = 'storage/installed.lock';
+            }
+            if ($lockName === null) {
+                throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
+            }
+
+            $lockDest = $this->root . '/storage/installed.lock';
+            $dir = dirname($lockDest);
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('не удалось создать каталог ' . $dir);
+            }
+            $tmp = $dir . '/.restore-' . bin2hex(random_bytes(6)) . '.installed.lock';
+            $this->copyArchiveEntry($prefix . $lockName, $tmp, 0444, 'installed.lock');
+            $plan[] = ['name' => 'installed.lock', 'tmp' => $tmp, 'dest' => $lockDest];
+        } catch (Throwable $e) {
+            $this->cleanupStagedConfig($plan);
+            throw $e;
         }
 
-        $this->copyArchiveFile($archivePath, $name, $destination);
+        // Замена через rename идёт в пределах каталога: ему нужна запись.
+        foreach ($plan as $item) {
+            $dir = dirname($item['dest']);
+            if (!is_dir($dir) || !is_writable($dir)) {
+                $this->cleanupStagedConfig($plan);
+                throw new RuntimeException('нет прав на запись в ' . $dir);
+            }
+        }
+
+        return $plan;
     }
 
-    private function copyArchiveFile(string $archivePath, string $name, string $destination): void
+    private function copyArchiveEntry(string $source, string $destination, int $mode, string $name): void
     {
-        $dir = dirname($destination);
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('не удалось создать каталог ' . $dir);
-        }
-
-        if (!@copy('phar://' . $archivePath . '/' . $name, $destination)) {
+        if (!@copy($source, $destination)) {
             throw new RuntimeException('не удалось восстановить ' . $name);
+        }
+        @chmod($destination, $mode);
+    }
+
+    /** @param list<array{name:string,tmp:string,dest:string}> $plan */
+    private function applyConfigPlan(array $plan): void
+    {
+        foreach ($plan as $item) {
+            $tmp = $item['tmp'];
+            $dest = $item['dest'];
+            if (!is_file($tmp)) {
+                throw new RuntimeException('не удалось восстановить ' . $item['name']);
+            }
+
+            // rename атомарно заменяет файл в том же каталоге, даже если
+            // целевой файл доступен только для чтения (installed.lock 0444).
+            if (@rename($tmp, $dest)) {
+                continue;
+            }
+
+            // Windows не всегда переименовывает поверх существующего файла.
+            if (is_file($dest)) {
+                @chmod($dest, 0666);
+                if (!@unlink($dest)) {
+                    throw new RuntimeException('не удалось восстановить ' . $item['name']);
+                }
+            }
+            if (!@rename($tmp, $dest)) {
+                throw new RuntimeException('не удалось восстановить ' . $item['name']);
+            }
+        }
+    }
+
+    /** @param list<array{name:string,tmp:string,dest:string}> $plan */
+    private function cleanupStagedConfig(array $plan): void
+    {
+        foreach ($plan as $item) {
+            if (is_file($item['tmp'])) {
+                @unlink($item['tmp']);
+            }
         }
     }
 }

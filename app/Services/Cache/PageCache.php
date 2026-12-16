@@ -156,7 +156,19 @@ final class PageCache
             $version = trim((string) @file_get_contents($versionFile));
         }
 
-        return sha1($locale . '|' . $host . '|' . $theme . '|' . $version . '|' . $uri);
+        // Активная реакция гостя зависит от посетителя (IP+UA): при включённых
+        // реакциях такой HTML нельзя делить между разными гостями.
+        $actor = '';
+        try {
+            if (\App\Services\Reactions\ReactionSettings::enabled('post')
+                || \App\Services\Reactions\ReactionSettings::enabled('comment')) {
+                $actor = \App\Services\Reactions\ActorKey::forVisitor(null);
+            }
+        } catch (\Throwable) {
+            // Вне запроса/БД ключ остаётся общим.
+        }
+
+        return sha1($locale . '|' . $host . '|' . $theme . '|' . $version . '|' . $actor . '|' . $uri);
     }
 
     /** Заменить nonce текущего запроса меткой — так HTML сохраняется в кэш. */

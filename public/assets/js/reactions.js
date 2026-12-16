@@ -19,10 +19,11 @@
             if (count && data.counts && typeof data.counts[kind] !== 'undefined') {
                 count.textContent = String(data.counts[kind]);
             }
-            if (kind === data.kind) {
-                button.classList.toggle('is-active', !!data.active);
-                button.setAttribute('aria-pressed', data.active ? 'true' : 'false');
-            }
+            // Активна только одна реакция посетителя: при смене эмодзи
+            // прежняя кнопка обязательно сбрасывается.
+            var active = !!data.active && kind === data.kind;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
     }
 

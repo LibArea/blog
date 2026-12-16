@@ -9,6 +9,7 @@ use App\Controllers\Concerns\Translates;
 use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
+use App\Services\Auth\Requests\RawValue;
 use App\Services\Http\Url;
 use App\Services\Mail\Mailer;
 use App\Services\Security\Csrf;
@@ -26,6 +27,7 @@ final class PasswordResetController extends Controller
 {
     use AccountHelpers;
     use Translates;
+    use RawValue;
 
     /**
      * Форма «забыли пароль».
@@ -132,8 +134,8 @@ final class PasswordResetController extends Controller
             $this->backWithError('form', $this->t('auth.reset_invalid_link'), '/forgot');
         }
 
-        $password = (string) $this->request()->post('password')->asString();
-        $confirm = (string) $this->request()->post('password_confirmation')->asString();
+        $password = self::rawString($this->request()->post('password')->value());
+        $confirm = self::rawString($this->request()->post('password_confirmation')->value());
 
         $problem = PasswordPolicy::check($password, (string) $email);
         if ($problem !== null) {

@@ -207,6 +207,17 @@ final class Webmention extends Model
         return (array) $rows;
     }
 
+    /** Снять исходящую задачу с отправки (источник больше не опубликован). */
+    public static function cancelOutgoing(int $id): void
+    {
+        Db::run(
+            "UPDATE `" . self::OUTBOX . "`
+             SET `status` = 'cancelled', `locked_at` = NULL, `updated_at` = NOW()
+             WHERE `id` = ?",
+            [$id]
+        );
+    }
+
     /** Взять задачу в работу. false — её уже забрал другой обработчик. */
     public static function lockOutgoing(int $id): bool
     {

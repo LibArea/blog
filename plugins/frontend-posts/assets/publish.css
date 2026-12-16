@@ -219,6 +219,11 @@ textarea.fp-input {
     color: var(--fp-text);
 }
 
+.fp-editor .image-tool__image-picture {
+    max-width: 100%;
+    height: auto;
+}
+
 .fp-btn {
     display: inline-flex;
     align-items: center;

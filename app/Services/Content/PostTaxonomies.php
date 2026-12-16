@@ -18,11 +18,9 @@ final class PostTaxonomies
     {
         Db::run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
 
+        $termIds = [];
         if ($categoryId !== null) {
-            Db::run(
-                'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
-                [$postId, $categoryId]
-            );
+            $termIds[$categoryId] = true;
         }
 
         foreach ($tags as $tagName) {
@@ -31,9 +29,15 @@ final class PostTaxonomies
                 ? (int) $tag['id']
                 : Taxonomy::createTaxonomy(Taxonomy::TAG, $tagName);
 
+            if ($tid > 0) {
+                $termIds[$tid] = true;
+            }
+        }
+
+        foreach (array_keys($termIds) as $termId) {
             Db::run(
                 'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
-                [$postId, $tid]
+                [$postId, $termId]
             );
         }
     }

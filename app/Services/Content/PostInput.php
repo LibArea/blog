@@ -161,6 +161,7 @@ final class PostInput
     {
         $items = is_array($raw) ? $raw : explode(',', (string) $raw);
         $tags = [];
+        $seen = [];
 
         foreach ($items as $item) {
             if (!is_scalar($item)) {
@@ -168,10 +169,12 @@ final class PostInput
             }
 
             $tag = mb_substr(trim((string) $item), 0, self::MAX_TAG_LENGTH);
-            if ($tag === '' || in_array($tag, $tags, true)) {
+            $slug = $tag !== '' ? Post::makeSlug($tag) : '';
+            if ($tag === '' || $slug === '' || isset($seen[$slug])) {
                 continue;
             }
 
+            $seen[$slug] = true;
             $tags[] = $tag;
             if (count($tags) >= self::MAX_TAGS) {
                 break;

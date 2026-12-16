@@ -284,12 +284,17 @@ final class PublishController extends PluginController
         $state = $this->formState($input);
         $version = $this->request()->post('version')->asPositiveInt();
         $expectedVersion = $version > 0 ? $version : null;
+        // Версия, которую видел редактор при открытии формы. При ошибке
+        // возвращаем именно её, а не свежую из БД: иначе повторная отправка
+        // исправленной формы молча затрёт чужую сохранённую версию.
+        $formVersion = $expectedVersion ?? (int) ($post['version'] ?? 1);
         $userId = (int) ($user['id'] ?? 0);
 
         $result = $this->executeSave(
             static fn (): array => (new PostUpdater())->update($id, $input, $userId, $expectedVersion),
             fn (array $messages): string => $this->renderPage($this->editPageParams($post, $user, $labels, array_merge($state, [
                 'errors' => $messages,
+                'post_version' => $formVersion,
             ]))),
             $labels['errors'],
             'frontend-posts.update'
@@ -685,19 +690,25 @@ final class PublishController extends PluginController
     {
         $request = $this->request();
         $rawContent = $request->post('content_json')->value();
+        $raw = static function (string $field) use ($request): string {
+            $value = $request->post($field)->value();
+
+            return is_scalar($value) ? (string) $value : '';
+        };
 
         return [
-            'title' => trim((string) $request->post('title')->asString()),
-            'slug' => trim((string) $request->post('slug')->asString()),
-            'excerpt' => trim((string) $request->post('excerpt')->asString()),
-            'status' => $request->post('status')->asString() === 'published' ? 'published' : 'draft',
+            // Обычный текст читаем без HTML-преобразования: экранирует шаблон.
+            'title' => trim($raw('title')),
+            'slug' => trim($raw('slug')),
+            'excerpt' => trim($raw('excerpt')),
+            'status' => $raw('status') === 'published' ? 'published' : 'draft',
             'category_id' => $request->post('category_id')->asPositiveInt(),
-            'tags' => trim((string) $request->post('tags')->asString()),
+            'tags' => trim($raw('tags')),
             'content_json' => is_string($rawContent) ? trim($rawContent) : '',
             'cover_id' => $request->post('cover_id')->asPositiveInt(),
-            'seo_title' => trim((string) $request->post('seo_title')->asString()),
-            'seo_description' => trim((string) $request->post('seo_description')->asString()),
-            'published_at' => trim((string) $request->post('published_at')->asString()),
+            'seo_title' => trim($raw('seo_title')),
+            'seo_description' => trim($raw('seo_description')),
+            'published_at' => trim($raw('published_at')),
         ];
     }
 
