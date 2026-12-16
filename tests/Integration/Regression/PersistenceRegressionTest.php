@@ -6,7 +6,6 @@ require_once __DIR__ . '/ReviewTestCase.php';
 
 final class PersistenceRegressionTest extends ReviewTestCase
 {
-
     public function testKarmaFeedWorksAfterFreshInstall(): void
     {
         $db = $this->app->pdo();

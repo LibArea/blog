@@ -53,8 +53,11 @@ final class ContentRegressionTest extends ReviewTestCase
             'title' => 'Corrected title',
         ] + $this->fields());
         self::assertContains($retry['status'], [200, 409]);
-        self::assertSame($saved, $this->db->query("SELECT content_json FROM posts WHERE id = $id")->fetchColumn(),
-            'Исправление заголовка затёрло текст другого редактора.');
+        self::assertSame(
+            $saved,
+            $this->db->query("SELECT content_json FROM posts WHERE id = $id")->fetchColumn(),
+            'Исправление заголовка затёрло текст другого редактора.'
+        );
     }
 
     public function testFrontEndEditPreservesSeriesMetadata(): void
@@ -96,8 +99,10 @@ final class ContentRegressionTest extends ReviewTestCase
     public function testContactSlugProducesReachableArticle(): void
     {
         $id = $this->publish(['slug' => 'contact']);
-        self::assertTrue(str_contains($this->publicPage($id), '<h1 class="m-title">Review article</h1>'),
-            'Сохранённая ссылка должна вести к статье, даже если исходный адрес занят формой контактов.');
+        self::assertTrue(
+            str_contains($this->publicPage($id), '<h1 class="m-title">Review article</h1>'),
+            'Сохранённая ссылка должна вести к статье, даже если исходный адрес занят формой контактов.'
+        );
     }
 
     public function testLatestRevisionIncludesChangesToExcerptAndSeoOnly(): void
@@ -132,8 +137,10 @@ final class ContentRegressionTest extends ReviewTestCase
         self::assertSame(1, json_decode($r['body'], true)['ok'] ?? null);
         $html = $this->admin->get("/admin/posts/$id/edit")['body'];
         self::assertStringContainsString('MyDraftBody', $html);
-        self::assertTrue(str_contains($html, 'MyDraftHeading') && str_contains($html, 'MyDraftLead'),
-            'Форма восстановления не получила заголовок и анонс из автосохранения.');
+        self::assertTrue(
+            str_contains($html, 'MyDraftHeading') && str_contains($html, 'MyDraftLead'),
+            'Форма восстановления не получила заголовок и анонс из автосохранения.'
+        );
     }
 
     public function testScheduledArticleHasNoImmediatelyDispatchableWebmentions(): void
