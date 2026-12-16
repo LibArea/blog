@@ -7,6 +7,7 @@ namespace App\Bootstrap\Events;
 use App\Services\Hooks\Hooks;
 use App\Services\Analytics\Analytics;
 use App\Services\Analytics\PostViews;
+use App\Services\Consent\Consent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
@@ -47,6 +48,11 @@ final class ControllerEvent extends Event
 
         $this->container->plugins()->boot();
 
+        // Баннер согласия идёт раньше аналитики: consent.js должен успеть
+        // определить настройки до загрузки счётчиков.
+        $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
+            echo Consent::head();
+        });
         // Аналитика выводится в стандартную точку head.end, которую вызывают темы.
         $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
             echo Analytics::head();

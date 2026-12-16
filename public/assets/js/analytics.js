@@ -17,6 +17,18 @@
         return;
     }
 
+    var loaded = false;
+    var blocked = false;
+
+    function consentAllowed() {
+        // Без баннера согласия (настройка выключена) счётчики грузятся как раньше.
+        if (!document.getElementById('consent-config')) {
+            return true;
+        }
+        return !!(window.MtsConsent && typeof window.MtsConsent.has === 'function'
+            && window.MtsConsent.has('analytics'));
+    }
+
     function load(src, callback) {
         var script = document.createElement('script');
         script.async = true;
@@ -53,15 +65,55 @@
         load(item.src);
     }
 
-    items.forEach(function (item) {
-        if (!item || !item.provider || !item.id || !item.src) {
+    function initAll() {
+        if (loaded || blocked) {
             return;
         }
+        loaded = true;
 
-        if (item.provider === 'metrika') {
-            initMetrika(item);
-        } else if (item.provider === 'google') {
-            initGoogle(item);
+        items.forEach(function (item) {
+            if (!item || !item.provider || !item.id || !item.src) {
+                return;
+            }
+
+            if (item.provider === 'metrika') {
+                initMetrika(item);
+            } else if (item.provider === 'google') {
+                initGoogle(item);
+            }
+        });
+    }
+
+    function disableGoogle() {
+        items.forEach(function (item) {
+            if (item && item.provider === 'google' && item.id) {
+                window['ga-disable-' + item.id] = true;
+            }
+        });
+    }
+
+    window.addEventListener('consent:change', function (event) {
+        var analytics = !!(event && event.detail && event.detail.analytics);
+        if (analytics) {
+            blocked = false;
+            initAll();
+        } else {
+            blocked = true;
+            disableGoogle();
         }
     });
+
+    function start() {
+        if (consentAllowed()) {
+            initAll();
+        } else {
+            disableGoogle();
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
 })();

@@ -159,6 +159,7 @@
             <a href="/lang/ru" class="{{ current_locale == 'ru' ? 'h-lang-active' : '' }}">RU</a>
             <a href="/lang/en" class="{{ current_locale == 'en' ? 'h-lang-active' : '' }}">EN</a>
             {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
+            {% if consent_needed() %}<a href="{{ privacy_link ? '/' ~ privacy_link.slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             <a href="/feed">RSS</a>
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>

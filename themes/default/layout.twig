@@ -138,6 +138,7 @@
                 <span class="m-user">{{ auth.user().username|default(__('nav.user'))|e('html') }}</span>
             {% endif %}
             {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
+            {% if consent_needed() %}<a href="{{ privacy_link ? '/' ~ privacy_link.slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             <a href="/feed">RSS</a>
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>

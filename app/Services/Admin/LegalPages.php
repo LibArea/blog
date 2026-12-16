@@ -6,9 +6,10 @@ namespace App\Services\Admin;
 
 use App\Models\PostQuery;
 use App\Models\Settings;
+use App\Services\Security\Captcha;
 
 /**
- * Связь аналитики с опубликованной страницей политики.
+ * Связь аналитики, капчи и согласий с опубликованной страницей политики.
  *
  * Страницу создаёт и публикует пользователь; сервис только проверяет,
  * что выбранная страница существует и доступна публично.
@@ -29,9 +30,29 @@ final class LegalPages
             || trim((string) Settings::get('analytics.google_id', '')) !== '';
     }
 
-    public static function needsPolicy(): bool
+    public static function captchaEnabled(): bool
+    {
+        return Captcha::enabled();
+    }
+
+    public static function analyticsNeedsPolicy(): bool
     {
         return self::analyticsEnabled() && self::privacyPage() === null;
+    }
+
+    public static function captchaNeedsPolicy(): bool
+    {
+        return self::captchaEnabled() && self::privacyPage() === null;
+    }
+
+    /** Нужна ли страница политики при включённых сторонних сервисах. */
+    public static function needsPolicy(): bool
+    {
+        if (self::privacyPage() !== null) {
+            return false;
+        }
+
+        return self::analyticsEnabled() || self::captchaEnabled();
     }
 
     /** @return array<int, array{id:int, title:string, slug:string}> */

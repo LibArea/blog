@@ -62,6 +62,16 @@ final class SettingsService
         return mb_substr($url, 0, 500);
     }
 
+    /** Версия текста согласия: короткий безопасный идентификатор. */
+    private function consentVersion(): string
+    {
+        $raw = trim((string) $this->request->post('consent_version')->value());
+        $clean = preg_replace('/[^0-9A-Za-z._-]/', '', $raw) ?? '';
+        $clean = trim($clean, '.-_');
+
+        return $clean !== '' ? mb_substr($clean, 0, 20) : '1';
+    }
+
     /** Разрешённый список ролей из чекбоксов. */
     private function roleList(string $field, string $default): string
     {
@@ -175,6 +185,8 @@ final class SettingsService
             'analytics' => [
                 'analytics.metrika_id' => mb_substr(trim((string) $this->request->post('analytics_metrika_id')->asString()), 0, 32),
                 'analytics.google_id' => mb_substr(trim((string) $this->request->post('analytics_google_id')->asString()), 0, 32),
+                'consent.enabled' => $flag('consent_enabled'),
+                'consent.version' => $this->consentVersion(),
                 'legal.privacy_page' => (string) max(0, $this->request->post('legal_privacy_page')->asPositiveInt()),
             ],
             'service' => [

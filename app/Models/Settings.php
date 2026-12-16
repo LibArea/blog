@@ -22,6 +22,8 @@ final class Settings extends Model
         'site.logo' => '',
         'analytics.metrika_id' => '',
         'analytics.google_id' => '',
+        'consent.enabled' => '1',
+        'consent.version' => '1',
         'legal.privacy_page' => '',
         'site.description' => '',
         'site.posts_per_page' => '10',

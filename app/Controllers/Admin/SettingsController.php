@@ -10,6 +10,7 @@ use App\Models\Reaction;
 use App\Models\Settings;
 use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
+use App\Services\Admin\SettingsTabs;
 use App\Services\Cache\PageCache;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -38,6 +39,8 @@ final class SettingsController extends Controller
             Redirect::to('/admin/themes#design');
         }
 
+        $tab = SettingsTabs::normalize((string) ($this->request()->get('tab')?->asString() ?: ''));
+
         return $this->adminRender('admin/settings/index', [
             'title' => $this->t('settings.title'),
             'active' => 'settings',
@@ -47,11 +50,15 @@ final class SettingsController extends Controller
                 'ru' => $this->t('nav.lang_ru'),
                 'en' => $this->t('nav.lang_en'),
             ],
-            'tab' => (string) ($this->request()->get('tab')?->asString() ?: 'site'),
+            'tab' => $tab,
+            'tabLabel' => $this->t(SettingsTabs::labelKey($tab)),
+            'settingsGroups' => $this->settingsGroups(),
             'reactionKinds' => Reaction::KINDS,
             'publishedPages' => LegalPages::publishedPages(),
             'privacyPage' => LegalPages::privacyPage(),
-            'analyticsNeedsPolicy' => LegalPages::needsPolicy(),
+            'legalNeedsPolicy' => LegalPages::needsPolicy(),
+            'analyticsNeedsPolicy' => LegalPages::analyticsNeedsPolicy(),
+            'captchaNeedsPolicy' => LegalPages::captchaNeedsPolicy(),
             'authRoles' => [
                 ['key' => 'admin', 'name' => $this->t('role.admin')],
                 ['key' => 'moderator', 'name' => $this->t('role.moderator')],
@@ -66,16 +73,43 @@ final class SettingsController extends Controller
 
 
 
+    /**
+     * Группы вкладок с переведёнными подписями для бокового меню настроек.
+     *
+     * @return list<array{key:string, label:string, tabs:list<array{key:string, label:string}>}>
+     */
+    private function settingsGroups(): array
+    {
+        $groups = [];
+
+        foreach (SettingsTabs::grouped() as $group) {
+            $tabs = [];
+            foreach ($group['tabs'] as $tab) {
+                $tabs[] = ['key' => $tab['key'], 'label' => $this->t($tab['label'])];
+            }
+            $groups[] = [
+                'key' => $group['key'],
+                'label' => $this->t($group['label']),
+                'tabs' => $tabs,
+            ];
+        }
+
+        return $groups;
+    }
+
     /** Сохранить настройки выбранного раздела (POST). */
     /** Допустимый раздел настроек (для возврата на ту же вкладку). */
     private static function isTab(string $tab): bool
     {
-        return in_array($tab, ['site', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'auth', 'analytics', 'plugins'], true);
+        return SettingsTabs::has($tab);
     }
 
     public function saveSettings(): void
     {
         $requestedTab = trim((string) $this->request()->post('section')->asString());
+        if ($requestedTab === 'captcha') {
+            $requestedTab = 'antispam';
+        }
         $initialBack = '/admin/settings' . (self::isTab($requestedTab) ? '?tab=' . $requestedTab : '');
 
         if (!Csrf::validate($this->request()->post('csrf')->asString())) {

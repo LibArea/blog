@@ -4,26 +4,38 @@
 <h1 class="h4 mb-3">{{ __('settings.title') }}</h1>
 
 {% set tab = tab|default('site') %}
-{% set tab = tab in ['site', 'design', 'comments', 'questions', 'antispam', 'reactions', 'media', 'seo', 'mail', 'service', 'webmention', 'plugins', 'auth', 'analytics'] ? tab : 'site' %}
 
-<ul class="nav nav-pills flex-wrap gap-1 mb-3">
-    <li class="nav-item"><a class="nav-link {{ tab == 'site' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=site">{{ __('settings.tab_site') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'comments' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=comments">{{ __('settings.tab_comments') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'questions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=questions">{{ __('settings.tab_questions') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'antispam' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=antispam">{{ __('settings.tab_antispam') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'reactions' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=reactions">{{ __('settings.tab_reactions') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'media' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=media">{{ __('settings.tab_media') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'seo' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=seo">{{ __('settings.tab_seo') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'analytics' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=analytics">{{ __('settings.tab_analytics') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'mail' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=mail">{{ __('settings.tab_mail') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'service' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=service">{{ __('settings.tab_service') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'webmention' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=webmention">{{ __('settings.tab_webmention') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'plugins' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=plugins">{{ __('settings.tab_plugins') }}</a></li>
-    <li class="nav-item"><a class="nav-link {{ tab == 'auth' ? 'active' : 'bg-body-secondary' }}" href="/admin/settings?tab=auth">{{ __('settings.tab_auth') }}</a></li>
-</ul>
-
-<div class="card">
-    <div class="card-body">
+<div class="row g-3">
+    <div class="col-12 col-lg-3">
+        <div class="card settings-nav-card">
+            <div class="card-body p-2">
+                <details class="d-lg-none mb-2 settings-nav-mobile">
+                    <summary class="btn btn-outline-secondary btn-sm w-100 text-start">{{ tabLabel|default(__('settings.nav_label'))|e('html') }}</summary>
+                    <div class="settings-nav-mobile__body mt-2">
+                        {% for group in settingsGroups %}
+                            <div class="settings-nav__title">{{ group.label|e('html') }}</div>
+                            {% for item in group.tabs %}
+                                <a class="nav-link {{ tab == item.key ? 'active' : '' }}" href="/admin/settings?tab={{ item.key|e('html') }}"{% if tab == item.key %} aria-current="page"{% endif %}>{{ item.label|e('html') }}</a>
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+                </details>
+                <nav class="nav nav-pills flex-column settings-nav d-none d-lg-flex" aria-label="{{ __('settings.nav_label')|e('html') }}">
+                    {% for group in settingsGroups %}
+                        <div class="settings-nav__group">
+                            <div class="settings-nav__title">{{ group.label|e('html') }}</div>
+                            {% for item in group.tabs %}
+                                <a class="nav-link {{ tab == item.key ? 'active' : '' }}" href="/admin/settings?tab={{ item.key|e('html') }}"{% if tab == item.key %} aria-current="page"{% endif %}>{{ item.label|e('html') }}</a>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </nav>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-9">
+        <div class="card">
+            <div class="card-body">
         <form method="post" action="/admin/settings">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <input type="hidden" name="section" value="{{ tab }}">
@@ -133,7 +145,7 @@
             {% elseif tab == 'analytics' %}
                 <p class="text-secondary small">{{ __('settings.analytics_hint') }}</p>
 
-                {% if analyticsNeedsPolicy %}
+                {% if legalNeedsPolicy %}
                     <div class="alert alert-warning">
                         <div class="fw-semibold mb-1">{{ __('settings.analytics_policy_warning_title') }}</div>
                         <div class="small mb-2">{{ __('settings.analytics_policy_warning') }}</div>
@@ -165,6 +177,21 @@
                         </a>
                     {% endif %}
                 </div>
+
+                <h3 class="h6 mt-4">{{ __('settings.consent_heading') }}</h3>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="consent_enabled" name="consent_enabled"
+                           value="1" {{ values['consent.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="consent_enabled">{{ __('settings.consent_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.consent_enabled_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="consent_version">{{ __('settings.consent_version') }}</label>
+                    <input type="text" id="consent_version" name="consent_version" class="form-control"
+                           maxlength="20" value="{{ values['consent.version']|e('html') }}">
+                    <div class="form-text">{{ __('settings.consent_version_hint') }}</div>
+                </div>
+
                 <div class="mb-3">
                     <label class="form-label" for="analytics_metrika_id">{{ __('settings.analytics_metrika') }}</label>
                     <input type="text" id="analytics_metrika_id" name="analytics_metrika_id" class="form-control"
@@ -177,6 +204,9 @@
                     <input type="text" id="analytics_google_id" name="analytics_google_id" class="form-control"
                            maxlength="32" value="{{ values['analytics.google_id']|e('html') }}" placeholder="G-XXXXXXXXXX">
                     <div class="form-text">{{ __('settings.analytics_google_hint') }}</div>
+                    {% if values['analytics.google_id'] is not empty %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.analytics_google_warning') }}</div>
+                    {% endif %}
                 </div>
 
             {% elseif tab == 'seo' %}
@@ -266,6 +296,12 @@
                         <option value="smartcaptcha" {{ values['captcha.provider'] == 'smartcaptcha' ? 'selected' : '' }}>{{ __('settings.captcha_smartcaptcha') }}</option>
                     </select>
                     <div class="form-text">{{ __('settings.captcha_provider_hint') }}</div>
+                    {% if values['captcha.provider'] == 'recaptcha' %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.captcha_recaptcha_warning') }}</div>
+                    {% endif %}
+                    {% if captchaNeedsPolicy %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.captcha_policy_warning') }}</div>
+                    {% endif %}
                 </div>
 
                 <fieldset class="border rounded p-3 mb-3">
@@ -566,6 +602,8 @@
             </form>
             <div class="form-text">{{ __('settings.mail_test_hint') }}</div>
         {% endif %}
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

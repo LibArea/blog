@@ -143,6 +143,7 @@
             <a href="/subscribe">{{ __('nav.subscribe') }}</a>
             <a href="/contact">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
+            {% if consent_needed() %}<a href="{{ privacy_page() ? '/' ~ privacy_page().slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             {{ do_action('footer.links') }}
         </span>
     </div>

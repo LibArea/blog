@@ -36,7 +36,7 @@ final class DashboardController extends Controller
             'recent_messages' => $service->recentMessages(4),
             'scheduled' => $service->scheduled(7, 4),
             'system' => $service->system(),
-            'analyticsNeedsPolicy' => LegalPages::needsPolicy(),
+            'legalNeedsPolicy' => LegalPages::needsPolicy(),
             'privacyPage' => LegalPages::privacyPage(),
         ]);
     }

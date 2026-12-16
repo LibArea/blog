@@ -16,6 +16,7 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\System\CacheCleaner;
 use App\Services\System\SchemaStatus;
+use App\Services\System\Updater;
 use App\Services\System\Version;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
@@ -231,6 +232,71 @@ final class SystemController extends Controller
             Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'])]));
         } else {
             Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
+        }
+
+        Redirect::to('/admin/status');
+    }
+
+    /** Обновить движок из загруженного ZIP-архива (POST). */
+    public function updatePackage(): void
+    {
+        if (!$this->validCsrf('/admin/status')) {
+            return;
+        }
+
+        $file = $_FILES['package'] ?? null;
+
+        if (!is_array($file)
+            || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+            || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
+            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
+            Redirect::to('/admin/status');
+
+            return;
+        }
+
+        if (strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION)) !== 'zip') {
+            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
+            Redirect::to('/admin/status');
+
+            return;
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'mts-update-');
+        if ($tmp === false || !move_uploaded_file((string) $file['tmp_name'], $tmp)) {
+            if (is_string($tmp)) {
+                @unlink($tmp);
+            }
+            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
+            Redirect::to('/admin/status');
+
+            return;
+        }
+
+        try {
+            $result = (new Updater(dirname(__DIR__, 3)))->update($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+
+        Audit::log('system.update', 'settings', null, [
+            'ok' => $result['ok'],
+            'from' => $result['from'],
+            'to' => $result['to'],
+            'files' => $result['files'],
+            'rolled_back' => $result['rolled_back'],
+        ]);
+
+        if ($result['ok']) {
+            Session::setFlash('admin', $this->t('status.update_done', [
+                'from' => $result['from'],
+                'to' => $result['to'],
+                'files' => (string) $result['files'],
+                'backup' => $result['backup'],
+                'migrations' => $result['migrations'] !== '' ? $result['migrations'] : '—',
+            ]));
+        } else {
+            Session::setFlash('admin_error', $this->t('status.update_failed', ['error' => $result['error']]));
         }
 
         Redirect::to('/admin/status');
