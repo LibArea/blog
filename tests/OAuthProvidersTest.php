@@ -36,7 +36,7 @@ final class OAuthProvidersTest extends TestCase
 
     public function testPluginCanRegisterProvider(): void
     {
-        $provider = new class implements OAuthProvider {
+        $provider = new class () implements OAuthProvider {
             public function id(): string
             {
                 return 'custom';
