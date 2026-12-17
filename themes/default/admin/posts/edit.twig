@@ -68,11 +68,15 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="editor-insert-gallery">
                         <i class="bi bi-collection me-1"></i>{{ __('admin.editor_insert_gallery') }}
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="editor-spellcheck">
+                        <i class="bi bi-spellcheck me-1"></i>{{ __('admin.spellcheck') }}
+                    </button>
                 </div>
                 <div class="card-body p-0">
                     <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}"></div>
                 </div>
             </div>
+            <div id="spellcheck-result" class="alert alert-info small d-none" role="status"></div>
 
             <div class="mb-4">
                 <label class="form-label" for="excerpt">{{ __('post.excerpt') }}</label>
@@ -88,8 +92,38 @@
                     <label class="form-label" for="status">{{ __('post.status') }}</label>
                     <select id="status" name="status" class="form-select mb-3">
                         <option value="draft" {{ post is null or post.status|default('draft') == 'draft' ? 'selected' : '' }}>{{ __('post.draft') }}</option>
-                        <option value="published" {{ post is not null and post.status|default('') == 'published' ? 'selected' : '' }}>{{ __('post.published') }}</option>
+<option value="published" {{ post is not null and post.status|default('') == 'published' ? 'selected' : '' }}>{{ __('post.published') }}</option>
                     </select>
+
+                    <label class="form-label" for="visibility">{{ __('post.visibility') }}</label>
+                    <select id="visibility" name="visibility" class="form-select mb-1" data-visibility-select>
+                        {% set postVisibility = post is not null ? post.visibility|default('public') : 'public' %}
+                        <option value="public" {{ postVisibility == 'public' ? 'selected' : '' }}>{{ __('post.visibility_public') }}</option>
+                        <option value="unlisted" {{ postVisibility == 'unlisted' ? 'selected' : '' }}>{{ __('post.visibility_unlisted') }}</option>
+                        <option value="members" {{ postVisibility == 'members' ? 'selected' : '' }}>{{ __('post.visibility_members') }}</option>
+                        <option value="private" {{ postVisibility == 'private' ? 'selected' : '' }}>{{ __('post.visibility_private') }}</option>
+                        <option value="password" {{ postVisibility == 'password' ? 'selected' : '' }}>{{ __('post.visibility_password') }}</option>
+                    </select>
+                    <div class="form-text mb-3">{{ __('admin.post_visibility_hint') }}</div>
+
+                    <div class="mb-3" data-password-field {{ postVisibility == 'password' ? '' : 'hidden' }}>
+                        <label class="form-label" for="password">{{ __('post.password') }}</label>
+                        <div class="input-group">
+                            <input type="password" id="password" name="password" class="form-control"
+                                   autocomplete="new-password" placeholder="{{ post.password_hash|default('') ? __('admin.post_password_keep') : __('admin.post_password_new') }}">
+                            <button type="button" class="btn btn-input" data-password-toggle
+                                    aria-label="{{ __('auth.show_password') }}">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if post.password_hash|default('') %}
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="remove_password" name="remove_password" value="1">
+                                <label class="form-check-label" for="remove_password">{{ __('admin.post_password_remove') }}</label>
+                            </div>
+                            <div class="form-text">{{ __('admin.post_password_on_hint') }}</div>
+                        {% endif %}
+                    </div>
 
                     <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
                     <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-3"
@@ -304,5 +338,15 @@
     <script src="{{ asset('js/media-picker.js') }}?v={{ asset_version('js/media-picker.js') }}"></script>
     <script src="{{ asset('js/admin-cover.js') }}?v={{ asset_version('js/admin-cover.js') }}"></script>
     <script src="{{ asset('js/admin-revisions.js') }}?v={{ asset_version('js/admin-revisions.js') }}"></script>
-    <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
+<script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
+    <script>
+        (function () {
+            const select = document.querySelector('[data-visibility-select]');
+            const field = document.querySelector('[data-password-field]');
+            if (!select || !field) return;
+            const toggle = () => { field.hidden = select.value !== 'password'; };
+            select.addEventListener('change', toggle);
+            toggle();
+        })();
+    </script>
 {% endblock %}

@@ -40,6 +40,7 @@ final class PostSearch
         $typePlaceholders = implode(', ', array_fill(0, count($types), '?'));
 
         $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL";
         $params = $types;

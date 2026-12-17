@@ -11,6 +11,7 @@ use App\Models\PostAutosave;
 use App\Models\Taxonomy;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
+use App\Services\Content\PostAccess;
 use App\Services\Security\Csrf;
 use Hleb\Reference\RequestInterface;
 use Hleb\Static\Redirect;
@@ -80,6 +81,10 @@ final class PostFormService
 
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
         $publishedAt = $this->publishedAt($status);
+        $visibility = $this->visibilityFields(
+            $id,
+            $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit'
+        );
 
         // Список тегов: строки через запятую.
         $tags = $tagsRaw === '' ? [] : array_values(array_filter(array_map(
@@ -90,6 +95,8 @@ final class PostFormService
         return [
             'type' => 'post',
             'status' => $status,
+            'visibility' => $visibility['visibility'],
+            'password_hash' => $visibility['password_hash'],
             'title' => $title,
             'slug' => $slug,
             'excerpt' => trim($this->rawPost('excerpt')) ?: null,
@@ -103,6 +110,48 @@ final class PostFormService
             'is_pinned' => $this->request->post('is_pinned')->asString() === '1' ? 1 : 0,
             'comments_closed' => $this->request->post('comments_closed')->asString() === '1' ? 1 : 0,
         ];
+    }
+
+    /**
+     * Видимость и хеш пароля из формы записи/страницы.
+     *
+     * @return array{visibility:string,password_hash:?string}
+     */
+    private function visibilityFields(?int $id, string $back): array
+    {
+        $visibility = PostAccess::normalizeVisibility($this->rawPost('visibility'));
+
+        if ($visibility !== PostAccess::PASSWORD) {
+            return ['visibility' => $visibility, 'password_hash' => null];
+        }
+
+        $existing = '';
+        if ($id !== null && $id > 0) {
+            try {
+                $row = Db::run('SELECT `password_hash` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+                $existing = is_array($row) ? (string) ($row['password_hash'] ?? '') : '';
+            } catch (\Throwable) {
+                $existing = '';
+            }
+        }
+
+        $new = $this->rawPost('password');
+        $remove = $this->rawPost('remove_password') === '1';
+        $hash = null;
+
+        if (!$remove && $new !== '') {
+            $hash = password_hash($new, PASSWORD_DEFAULT);
+        } elseif (!$remove && $existing !== '') {
+            $hash = $existing;
+        }
+
+        if ($hash === null) {
+            Session::setFlash('admin_error', ($this->t)('admin.post_password_required'));
+            Redirect::to($back);
+            throw new \RuntimeException('Редирект не выполнен.');
+        }
+
+        return ['visibility' => $visibility, 'password_hash' => $hash];
     }
 
 
@@ -187,6 +236,10 @@ final class PostFormService
 
         $status = $this->rawPost('status');
         $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
+        $visibility = $this->visibilityFields(
+            $id,
+            $id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit'
+        );
 
         $seoTitle = trim($this->rawPost('seo_title'));
         $seoDescription = trim($this->rawPost('seo_description'));
@@ -205,6 +258,8 @@ final class PostFormService
             'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
             'in_sitemap' => $this->request->post('in_sitemap')->asString() === '1' ? 1 : 0,
             'status' => $status,
+            'visibility' => $visibility['visibility'],
+            'password_hash' => $visibility['password_hash'],
             'published_at' => $this->publishedAt($status),
         ];
     }

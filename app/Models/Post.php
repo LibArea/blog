@@ -221,12 +221,14 @@ final class Post extends Model
 
         Db::run(
             "INSERT INTO `posts`
-             (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+             (`type`, `status`, `visibility`, `password_hash`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
                 $status,
+                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
+                $data['password_hash'] ?? null,
                 $title,
                 $data['slug'] ?? '',
                 $data['excerpt'] ?? null,
@@ -261,7 +263,9 @@ final class Post extends Model
         $status = (string) ($data['status'] ?? 'draft');
 
         $sql = "UPDATE `posts` SET
-                `type` = ?, `status` = ?, `title` = ?, `slug` = ?, `excerpt` = ?,
+                `type` = ?, `status` = ?, `visibility` = COALESCE(?, `visibility`),
+                `password_hash` = IF(?, ?, `password_hash`),
+                `title` = ?, `slug` = ?, `excerpt` = ?,
                 `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
                 `published_at` = COALESCE(?, IF(? = 'published', COALESCE(`published_at`, NOW()), NULL)), `updated_at` = NOW(),
                 `version` = `version` + 1
@@ -270,6 +274,9 @@ final class Post extends Model
         $params = [
             $data['type'] ?? 'post',
             $status,
+            isset($data['visibility']) ? \App\Services\Content\PostAccess::normalizeVisibility((string) $data['visibility']) : null,
+            array_key_exists('password_hash', $data) ? 1 : 0,
+            $data['password_hash'] ?? null,
             $title,
             $data['slug'] ?? '',
             $data['excerpt'] ?? null,

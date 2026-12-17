@@ -76,6 +76,7 @@ final class PostArchive
             "SELECT `type`, `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` IN (" . $placeholders . ")
                AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `in_sitemap` = 1 AND `deleted_at` IS NULL
              ORDER BY `published_at` DESC, `id` DESC",

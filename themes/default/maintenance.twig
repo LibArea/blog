@@ -1,13 +1,11 @@
 {% extends 'auth/layout.twig' %}
 
 {% block content %}
-<div class="row justify-content-center py-5">
-    <div class="col-lg-7 text-center">
-        <h1 class="h2 mb-3">{{ __('maintenance.title') }}</h1>
-        <p class="lead text-body-secondary mb-4">{{ __('maintenance.text') }}</p>
-        {% if auth.check() and auth.isAdmin() %}
-            <a href="/admin" class="btn btn-primary">{{ __('maintenance.admin') }}</a>
-        {% endif %}
-    </div>
+<div class="auth-center">
+    <h1 class="h2 mb-3">{{ __('maintenance.title') }}</h1>
+    <p class="lead text-body-secondary mb-4">{{ __('maintenance.text') }}</p>
+    {% if auth.check() and auth.isAdmin() %}
+        <a href="/admin" class="btn btn-primary">{{ __('maintenance.admin') }}</a>
+    {% endif %}
 </div>
 {% endblock %}

@@ -27,6 +27,7 @@ use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
 use App\Services\Content\PostTypes;
+use App\Services\Content\PostAccess;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
@@ -63,9 +64,17 @@ final class PostController extends Controller
                 continue;
             }
 
-            $post = PostQuery::findPublishedByType($type, $slug);
+            $post = PostQuery::findPublishedAnyVisibility($type, $slug);
             if ($post === null) {
                 continue;
+            }
+
+            $viewer = $this->viewer();
+            if (PostAccess::needsPassword($post) && !PostAccess::canView($post, $viewer)) {
+                return $this->passwordForm($post);
+            }
+            if (!PostAccess::canView($post, $viewer)) {
+                throw new Http404NotFoundException($this->t('error.404.title'));
             }
 
             return $type === 'page' ? $this->renderPage($post) : $this->renderPost($post);
@@ -90,6 +99,8 @@ final class PostController extends Controller
      */
     private function renderPost(array $post): string
     {
+        $this->applyVisibilityHeaders($post);
+
         // Учёт просмотров: отметка для кэша и инкремент для текущей выдачи.
         // При отдаче из кэша просмотр засчитывается в ControllerEvent::before().
         $postId = (int) $post['id'];
@@ -190,7 +201,7 @@ final class PostController extends Controller
                         // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
                         'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
                         // Снятая галочка «в sitemap» убирает запись и из индекса.
-                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
+                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 && PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC ? null : 'noindex, follow',
                     ],
                     'post' => $post,
                     'post_title' => $postTitle,
@@ -226,6 +237,8 @@ final class PostController extends Controller
      */
     private function renderPage(array $page): string
     {
+        $this->applyVisibilityHeaders($page);
+
         $page['co_authors'] = \App\Models\PostAuthor::forPost((int) ($page['id'] ?? 0));
 
         return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
@@ -237,7 +250,7 @@ final class PostController extends Controller
                     'page' => $page,
                 ]),
                 // Снятая галочка «в sitemap» убирает страницу и из индекса.
-                'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 ? null : 'noindex, follow',
+                'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 && PostAccess::normalizeVisibility((string) ($page['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC ? null : 'noindex, follow',
             ],
             'page' => $page,
             'content_html' => (new Shortcodes($this->container->hooks()))->expand(
@@ -245,6 +258,117 @@ final class PostController extends Controller
                 $page
             ),
         ]);
+    }
+
+    /**
+     * Текущий пользователь или null (гость).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function viewer(): ?array
+    {
+        $auth = new AuthService();
+
+        return $auth->check() ? $auth->user() : null;
+    }
+
+    /**
+     * Непубличная запись не кэшируется и не индексируется.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function applyVisibilityHeaders(array $post): void
+    {
+        if (PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC) {
+            return;
+        }
+
+        PageCache::disable();
+        $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->response()->setHeader('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * Форма ввода пароля для записи с visibility=password.
+     *
+     * Страница не кэшируется и не индексируется: содержимое записи не
+     * раскрывается до проверки пароля.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function passwordForm(array $post): string
+    {
+        PageCache::disable();
+        $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->response()->setHeader('Cache-Control', 'private, no-store');
+
+        $slug = (string) ($post['slug'] ?? '');
+        $type = (string) ($post['type'] ?? 'post');
+
+        return $this->container->viewFinder()->render('blog/password', [
+            'hide_sidebar' => true,
+            'title' => $this->t('post.password_title'),
+            'seo' => [
+                'title' => $this->t('post.password_title'),
+                'description' => '',
+                'robots' => 'noindex, nofollow',
+            ],
+            'post' => $post,
+            'action' => PostTypes::url($type, $slug) . '/unlock',
+            'error' => Session::getFlash('post_password_error'),
+        ]);
+    }
+
+    /**
+     * Проверка пароля записи (POST /{slug}/unlock).
+     */
+    public function unlock(string $slug): void
+    {
+        $target = null;
+        foreach (PostTypes::routable() as $type => $config) {
+            if (($config['route'] ?? '') !== '/{slug}') {
+                continue;
+            }
+            $found = PostQuery::findPublishedAnyVisibility($type, $slug);
+            if ($found !== null) {
+                $target = $found;
+                break;
+            }
+        }
+
+        if ($target === null || !PostAccess::needsPassword($target)) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $url = PostTypes::url((string) ($target['type'] ?? 'post'), (string) ($target['slug'] ?? $slug));
+        $password = (string) ($this->request()->post('password')->asString() ?? '');
+
+        if (!PostAccess::verifyPassword($target, $password)) {
+            Session::setFlash('post_password_error', $this->t('post.password_wrong'));
+            Redirect::to($url);
+        }
+
+        PostAccess::unlock($target);
+        Redirect::to($url);
+    }
+
+    /**
+     * Сбросить разблокировку записи (POST /{slug}/lock).
+     */
+    public function lock(string $slug): void
+    {
+        foreach (PostTypes::routable() as $type => $config) {
+            if (($config['route'] ?? '') !== '/{slug}') {
+                continue;
+            }
+            $found = PostQuery::findPublishedAnyVisibility($type, $slug);
+            if ($found !== null) {
+                PostAccess::lock((int) ($found['id'] ?? 0));
+                Redirect::to(PostTypes::url($type, (string) ($found['slug'] ?? $slug)));
+            }
+        }
+
+        throw new Http404NotFoundException($this->t('error.404.title'));
     }
 
     /**

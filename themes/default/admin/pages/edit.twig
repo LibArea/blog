@@ -46,6 +46,36 @@
                         <option value="draft" {{ page is not null and page.status == 'draft' ? 'selected' : '' }}>{{ __('admin.status_draft') }}</option>
                     </select>
 
+                    <label class="form-label" for="visibility">{{ __('post.visibility') }}</label>
+                    <select id="visibility" name="visibility" class="form-select mb-1" data-visibility-select>
+                        {% set pageVisibility = page is not null ? page.visibility|default('public') : 'public' %}
+                        <option value="public" {{ pageVisibility == 'public' ? 'selected' : '' }}>{{ __('post.visibility_public') }}</option>
+                        <option value="unlisted" {{ pageVisibility == 'unlisted' ? 'selected' : '' }}>{{ __('post.visibility_unlisted') }}</option>
+                        <option value="members" {{ pageVisibility == 'members' ? 'selected' : '' }}>{{ __('post.visibility_members') }}</option>
+                        <option value="private" {{ pageVisibility == 'private' ? 'selected' : '' }}>{{ __('post.visibility_private') }}</option>
+                        <option value="password" {{ pageVisibility == 'password' ? 'selected' : '' }}>{{ __('post.visibility_password') }}</option>
+                    </select>
+                    <div class="form-text mb-3">{{ __('admin.post_visibility_hint') }}</div>
+
+                    <div class="mb-3" data-password-field {{ pageVisibility == 'password' ? '' : 'hidden' }}>
+                        <label class="form-label" for="password">{{ __('post.password') }}</label>
+                        <div class="input-group">
+                            <input type="password" id="password" name="password" class="form-control"
+                                   autocomplete="new-password" placeholder="{{ page.password_hash|default('') ? __('admin.post_password_keep') : __('admin.post_password_new') }}">
+                            <button type="button" class="btn btn-input" data-password-toggle
+                                    aria-label="{{ __('auth.show_password') }}">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {% if page.password_hash|default('') %}
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="remove_password" name="remove_password" value="1">
+                                <label class="form-check-label" for="remove_password">{{ __('admin.post_password_remove') }}</label>
+                            </div>
+                            <div class="form-text">{{ __('admin.post_password_on_hint') }}</div>
+                        {% endif %}
+                    </div>
+
                     <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
                     <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-1"
                            value="{{ page is not null and page.published_at ? page.published_at|date('Y-m-d\TH:i') : '' }}">
@@ -127,4 +157,14 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
+    <script>
+        (function () {
+            const select = document.querySelector('[data-visibility-select]');
+            const field = document.querySelector('[data-password-field]');
+            if (!select || !field) return;
+            const toggle = () => { field.hidden = select.value !== 'password'; };
+            select.addEventListener('change', toggle);
+            toggle();
+        })();
+    </script>
 {% endblock %}

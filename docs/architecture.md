@@ -1,7 +1,7 @@
 # Архитектура
 
 Карта движка: какие слои есть, кто за что отвечает, где лежат проверки прав
-и что ещё не доделано. Документ описывает состояние **v0.6.6** и задуман как
+и что ещё не доделано. Документ описывает состояние **v0.7.9** и задуман как
 точка правды при рефакторинге.
 
 Смежные документы: `docs/post-types.md` (типы и поля), `docs/plugins.md`
@@ -230,6 +230,91 @@ CSP-домены и маркер `#analytics`. Идентификаторы хр
 `analytics.metrika_id` и `analytics.google_id`, вкладка «Аналитика» — в
 настройках сайта. Домены попадают в `script-src` и `connect-src` только для
 включённых счётчиков; `public/index.php` оставляет строгий CSP по умолчанию.
+
+Согласие на cookies ведёт `Services\Consent\Consent`: настройки `consent.enabled`
+и `consent.version`, cookie `mts_consent` и first-party `consent.js`/`consent.css`.
+Баннер и `analytics.js` работают на клиенте, поэтому HTML страницы одинаков для
+всех и совместим с `PageCache`; до согласия сторонние счётчики не загружаются.
+Капча относится к необходимым сервисам, её предупреждения и рекомендация
+SmartCaptcha выводятся в админке, а страница политики общая для аналитики и капчи.
+
+## SEO и индексация
+
+`Services\Seo\IndexNow` хранит ключ `seo.indexnow_key`, пишет файл
+`public/{key}.txt` и отправляет изменённые URL в `api.indexnow.org`. Хуки
+`post.saved` и `post.deleted`, зарегистрированные в `ControllerEvent`,
+уведомляют поисковики об опубликованных и удалённых записях; отложенные и
+черновики пропускаются. Ошибки сети пишутся в `storage/logs/indexnow.log` и не
+ломают сохранение записи. Ручной пинг доступен в SEO-вкладке настроек.
+
+`Services\Seo\YandexWebmaster` работает с API Вебмастера v4 по OAuth-токену
+`seo.webmaster_token`: определяет `user_id` и `host_id` (или берёт
+`seo.webmaster_host_id`), проверяет подключение, отправляет sitemap в
+`user-added-sitemaps`, читает `diagnostics` и ставит URL в `recrawl/queue`.
+Действия вызываются из SEO-вкладки (`POST /admin/settings/indexing`).
+
+`Services\Seo\YandexSpeller` проксирует проверку орфографии через
+`speller.yandex.net`; `SpellerController` принимает текст из редактора
+(`POST /admin/posts/spellcheck`), а кнопка в шаблоне записи показывает список
+ошибок и вариантов.
+
+## Приватность записей и доступ к сайту
+
+Видимость записи хранится в `posts.visibility` (`public`, `unlisted`, `members`,
+`private`, `password`), пароль — в `posts.password_hash`. Правила проверки собраны
+в `Services\Content\PostAccess`: `canView()` (public/unlisted доступны всем,
+members — авторизованным, private — автору/соавтору/носителю права типа,
+password — после разблокировки или владельцу), `needsPassword()`,
+`verifyPassword()`, `unlock()`/`lock()` (сессионный флаг `post_unlock_{id}`).
+Формы записи и страницы (`PostFormService`) сохраняют видимость и хеш пароля;
+непубличные записи исключены из ленты, категорий, тегов, поиска, архива, RSS/JSON,
+sitemap, API, IndexNow, Webmention и сайдбара комментариев. Публичный контроллер
+`Content\PostController` находит запись через `findPublishedAnyVisibility()` и
+показывает форму пароля (`blog/password.twig`, `POST /{slug}/unlock`), а для
+непубличных страниц отключает `PageCache` и ставит `X-Robots-Tag: noindex, nofollow`.
+
+Закрытие сайта — `Services\Access\SiteAccess`: режим `site.access_mode`
+(`open`, `members`, `password`), пароль `site.access_password_hash`, версия
+`site.access_version` для сброса сессий, флаг `site.noindex`. Гейт
+`ControllerEvent::before()` пропускает админку, вход/выход, `/access`, статику,
+служебные адреса и `/preview`, для лент/API/sitemap отвечает 403, остальным —
+редирект на `/access` или `/login`. Страница входа — `AccessController` и
+`auth/access.twig`, попытки ограничены `Throttle`. Закрытый режим и
+`site.noindex` добавляют `X-Robots-Tag: noindex, nofollow` и meta robots.
+
+## Внешний вход (OAuth)
+
+Вход через Яндекс ID и VK ID устроен как реестр провайдеров: интерфейс
+`Services\OAuth\OAuthProvider`, встроенные `YandexOAuthProvider` и
+`VkOAuthProvider`, регистрация — `OAuthRegistry::register()` (плагин может
+добавить своего провайдера в `register()`). `Services\OAuth\OAuthService`
+хранит в сессии `state` и PKCE `code_verifier`, собирает callback
+`/oauth/{provider}/callback` и через `OAuthProvider::fetchUser()` получает
+`id`, `email`, `name`, `email_verified`. Привязки лежат в таблице
+`oauth_identities` (уникальны по паре провайдер и внешний id, одна привязка
+провайдера на пользователя). Автосвязывание с существующим аккаунтом по email
+разрешено только при `email_verified = true` (Яндекс ID); иначе вход паролем
+привязывает внешний аккаунт из `oauth_pending_link`. Новый пользователь
+создаётся через `User::create` с `registered_via` провайдера (и
+`email_verified_at` при подтверждённой почте), если регистрация включена.
+Маршруты — `GET /oauth/{provider}` и `/oauth/{provider}/callback`
+(`Auth\OAuthController`), настройки — вкладка «Вход через ID»
+(`oauth.yandex_*`, `oauth.vk_*`), формы входа/регистрации показывают кнопки
+через Twig-функцию `oauth_providers()`, в кабинете — привязка и отвязка.
+
+## Обновление движка
+
+`Services\System\Updater` принимает ZIP-архив релиза (архив с корневой папкой или
+файлами в корне), проверяет пути и размеры, сверяет `VERSION` с установленной
+версией и распаковывает архив в staging `storage/updates/stage-*`. Перед заменой
+создаётся страховочная копия базы и uploads (`BackupService`). Файлы накладываются
+поверх текущих с сохранением копий изменённых в `rollback-*`; `.env`, `storage/`,
+`public/uploads/`, `.git/` и пользовательские плагины/темы не затрагиваются.
+Затем выполняются миграции ядра и плагинов (`Installer::migrate()`); при ошибке
+файлы возвращаются из rollback-каталога, а база — из страховочной копии, кэш и
+OPcache сбрасываются. Доступно в админке («Состояние» → «Обновление движка из ZIP»)
+и командой `php console update path/to/release.zip`.
+
 ## Кэш
 
 - `PageCache`: полный HTML страницы, ключ — `sha1(локаль | хост | тема | версия | URI)`.
@@ -309,8 +394,8 @@ CSP-домены и маркер `#analytics`. Идентификаторы хр
 - Аналитика через `Services\Analytics\*`: Метрика и GA4, вкладка «Аналитика»,
   внешний `analytics.js` и динамический CSP без inline-кода. В настройках
   выбирается опубликованная страница политики; ссылка выводится в подвале,
-  а при включённой аналитике без страницы админка показывает предупреждение
-  на дашборде и во вкладке «Аналитика». Счётчики при этом не блокируются.
+  а при включённых сторонних сервисах без страницы админка показывает предупреждение
+  на дашборде и во вкладке «Аналитика». Счётчики загружаются после согласия в баннере.
 - Логотипы: настройка `site.logo` для шапки и `taxonomies.logo_path` для
   категорий; вывод в `default`, `habra` и `notebook`, загрузка и удаление в админке.
 - Пользовательские роли: `RoleRegistry`, `roles.custom`, создание и выдача прав
@@ -335,17 +420,13 @@ CSP-домены и маркер `#analytics`. Идентификаторы хр
 
 1. **Ревизии для вопросов** (0,5–1 день): флаг типа, общий механизм
    `PostRevision`.
-2. **ZIP-апдейтер** со staging и откатом; проверка схемы уже есть.
-3. **Согласие на аналитические cookies**: баннер и фиксация выбора. Сейчас
-   есть выбор страницы политики, предупреждения и ссылка в подвале, но
-   счётчики включаются сразу после заполнения ID.
-4. **Универсальная форма типов**: категории, обложка, SEO и ревизии в
+2. **Универсальная форма типов**: категории, обложка, SEO и ревизии в
    `/admin/type/{type}` — сейчас сохраняются только базовые поля.
 
 ## Проверка
 
 ```bash
-php vendor/bin/phpunit            # 659 тестов, 4 skip
+php vendor/bin/phpunit            # 688 тестов, 4 skip
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/build-release.php         # архив для установки

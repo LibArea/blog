@@ -6,8 +6,12 @@ namespace App\Services\Admin;
 
 use App\Models\PostQuery;
 use App\Models\Reaction;
+use App\Models\Settings;
 use App\Services\I18n\TranslatorService;
+use App\Services\Access\SiteAccess;
 use App\Services\Analytics\AnalyticsRegistry;
+use App\Services\OAuth\OAuthRegistry;
+use App\Services\Seo\IndexNow;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
@@ -181,6 +185,10 @@ final class SettingsService
                 'seo.description_default' => mb_substr(trim((string) $this->request->post('seo_description_default')->asString()), 0, 255),
                 'seo.og_image' => mb_substr(trim((string) $this->request->post('seo_og_image')->asString()), 0, 255),
                 'seo.tags_min_posts' => (string) max(0, min(50, $this->request->post('seo_tags_min_posts')->asPositiveInt())),
+                'seo.indexnow_enabled' => $flag('seo_indexnow_enabled'),
+                'seo.indexnow_key' => IndexNow::normalizeKey((string) $this->request->post('seo_indexnow_key')->value()),
+                'seo.webmaster_token' => mb_substr(trim((string) $this->request->post('seo_webmaster_token')->asString()), 0, 500),
+                'seo.webmaster_host_id' => mb_substr(trim((string) $this->request->post('seo_webmaster_host_id')->asString()), 0, 150),
             ],
             'analytics' => [
                 'analytics.metrika_id' => mb_substr(trim((string) $this->request->post('analytics_metrika_id')->asString()), 0, 32),
@@ -193,6 +201,11 @@ final class SettingsService
                 'service.maintenance' => $flag('maintenance'),
                 'service.demo' => $flag('demo'),
             ],
+            'access' => [
+                'site.access_mode' => SiteAccess::normalizedMode((string) $this->request->post('site_access_mode')->asString()),
+                'site.noindex' => $flag('site_noindex'),
+            ],
+            'oauth' => $this->oauthValues(),
             'antispam' => [
                 'antispam.mode' => in_array($spamMode = trim((string) $this->request->post('antispam_mode')->asString()), SpamChecker::MODES, true) ? $spamMode : 'soft',
                 'antispam.honeypot' => $flag('antispam_honeypot'),
@@ -286,6 +299,33 @@ final class SettingsService
             }
         }
 
+        if ($section === 'access') {
+            $mode = (string) ($values['site.access_mode'] ?? SiteAccess::MODE_OPEN);
+            $newPassword = trim((string) $this->request->post('site_access_password')->value());
+            $remove = trim((string) $this->request->post('site_access_password_remove')->asString()) === '1';
+            $currentHash = (string) Settings::get('site.access_password_hash', '');
+            $currentVersion = max(1, (int) Settings::get('site.access_version', '1'));
+
+            $hash = $currentHash;
+            if ($remove) {
+                $hash = '';
+            } elseif ($newPassword !== '') {
+                $hash = password_hash($newPassword, PASSWORD_DEFAULT) ?: '';
+            }
+
+            if ($mode === SiteAccess::MODE_PASSWORD && $hash === '') {
+                return [
+                    'status' => 'error',
+                    'error' => ($this->t)('admin.site_access_password_required'),
+                    'section' => $section,
+                    'values' => [],
+                ];
+            }
+
+            $values['site.access_password_hash'] = $hash;
+            $values['site.access_version'] = (string) ($hash !== $currentHash ? $currentVersion + 1 : $currentVersion);
+        }
+
         if ($section === 'site' && ($values['site.name'] ?? '') === '') {
             return [
                 'status' => 'error',
@@ -296,5 +336,40 @@ final class SettingsService
         }
 
         return ['status' => 'ok', 'error' => null, 'section' => $section, 'values' => $values];
+    }
+
+    /**
+     * Значения вкладки «Вход через ID»: поля всех зарегистрированных провайдеров.
+     *
+     * Сохраняются только ключи из settings() провайдеров — посторонние поля формы
+     * игнорируются.
+     *
+     * @return array<string, string>
+     */
+    private function oauthValues(): array
+    {
+        $raw = $this->request->post('oauth')->value();
+        $input = is_array($raw) ? $raw : [];
+
+        $values = [];
+        foreach (OAuthRegistry::all() as $provider) {
+            $providerId = $provider->id();
+            $submitted = $input[$providerId] ?? [];
+            $submitted = is_array($submitted) ? $submitted : [];
+
+            foreach ($provider->settings() as $name => $field) {
+                $key = $field['key'];
+                if ($key === '') {
+                    continue;
+                }
+                if ($field['type'] === 'bool') {
+                    $values[$key] = (string) ($submitted[$name] ?? '') === '1' ? '1' : '0';
+                } else {
+                    $values[$key] = mb_substr(trim((string) ($submitted[$name] ?? '')), 0, 255);
+                }
+            }
+        }
+
+        return $values;
     }
 }

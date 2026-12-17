@@ -70,6 +70,7 @@ class HomeController extends Controller
     public function maintenance(): string
     {
         return $this->container->viewFinder()->render('maintenance', [
+            'hide_sidebar' => true,
             'title' => $this->t('home.maintenance_title'),
         ]);
     }

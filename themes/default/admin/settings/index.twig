@@ -235,6 +235,39 @@
                     <div class="form-text">{{ __('settings.seo_tags_min_posts_hint') }}</div>
                 </div>
 
+                <hr>
+                <h3 class="h6">{{ __('settings.seo_indexnow_heading') }}</h3>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="seo_indexnow_enabled" name="seo_indexnow_enabled"
+                           value="1" {{ values['seo.indexnow_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="seo_indexnow_enabled">{{ __('settings.seo_indexnow_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.seo_indexnow_enabled_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_indexnow_key">{{ __('settings.seo_indexnow_key') }}</label>
+                    <input type="text" id="seo_indexnow_key" name="seo_indexnow_key" class="form-control"
+                           maxlength="128" autocomplete="off" value="{{ values['seo.indexnow_key']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_indexnow_key_hint') }}</div>
+                    {% if indexnowKeyUrl %}
+                        <div class="form-text">{{ __('settings.seo_indexnow_key_url') }} <code>{{ indexnowKeyUrl|e('html') }}</code></div>
+                    {% endif %}
+                </div>
+
+                <hr>
+                <h3 class="h6">{{ __('settings.seo_webmaster_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_webmaster_token">{{ __('settings.seo_webmaster_token') }}</label>
+                    <input type="text" id="seo_webmaster_token" name="seo_webmaster_token" class="form-control"
+                           maxlength="500" autocomplete="off" value="{{ values['seo.webmaster_token']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_webmaster_token_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_webmaster_host_id">{{ __('settings.seo_webmaster_host_id') }}</label>
+                    <input type="text" id="seo_webmaster_host_id" name="seo_webmaster_host_id" class="form-control"
+                           maxlength="150" autocomplete="off" value="{{ values['seo.webmaster_host_id']|e('html') }}" placeholder="https:example.com:443">
+                    <div class="form-text">{{ __('settings.seo_webmaster_host_id_hint') }}</div>
+                </div>
+
             {% elseif tab == 'antispam' %}
                 <h3 class="h6">{{ __('settings.antispam_heading') }}</h3>
                 <div class="mb-3">
@@ -559,6 +592,72 @@
                            {{ values['plugins.require_signature']|default('0') == '1' ? 'checked' : '' }}>
                     <label class="form-check-label" for="plugin_require_signature">{{ __('settings.plugin_require_signature') }}</label>
                 </div>
+            {% elseif tab == 'access' %}
+                <p class="text-secondary small">{{ __('settings.access_mode_hint') }}</p>
+
+                <div class="mb-3">
+                    <label class="form-label" for="site_access_mode">{{ __('settings.access_mode') }}</label>
+                    <select id="site_access_mode" name="site_access_mode" class="form-select">
+                        <option value="open" {{ values['site.access_mode'] == 'open' ? 'selected' : '' }}>{{ __('settings.access_mode_open') }}</option>
+                        <option value="members" {{ values['site.access_mode'] == 'members' ? 'selected' : '' }}>{{ __('settings.access_mode_members') }}</option>
+                        <option value="password" {{ values['site.access_mode'] == 'password' ? 'selected' : '' }}>{{ __('settings.access_mode_password') }}</option>
+                    </select>
+                </div>
+
+                <div class="mb-3" data-site-password-field {{ values['site.access_mode'] == 'password' ? '' : 'hidden' }}>
+                    <label class="form-label" for="site_access_password">{{ __('settings.access_password') }}</label>
+                    <div class="input-group">
+                        <input type="password" id="site_access_password" name="site_access_password" class="form-control"
+                               autocomplete="new-password" placeholder="{{ hashIsSet ? __('settings.access_password_keep') : __('settings.access_password_new') }}">
+                        <button type="button" class="btn btn-input" data-password-toggle
+                                aria-label="{{ __('auth.show_password') }}">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    {% if hashIsSet %}
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="site_access_password_remove" name="site_access_password_remove" value="1">
+                            <label class="form-check-label" for="site_access_password_remove">{{ __('settings.access_password_remove') }}</label>
+                        </div>
+                        <div class="form-text">{{ __('settings.access_password_on_hint') }}</div>
+                    {% endif %}
+                    <div class="form-text">{{ __('settings.access_password_hint') }}</div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="site_noindex" name="site_noindex"
+                           value="1" {{ values['site.noindex'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="site_noindex">{{ __('settings.access_noindex') }}</label>
+                    <div class="form-text">{{ __('settings.access_noindex_hint') }}</div>
+                </div>
+
+            {% elseif tab == 'oauth' %}
+                <p class="text-secondary small">{{ __('settings.oauth_intro') }}</p>
+                {% for provider in oauthProviders %}
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">{{ provider.label|e('html') }}</div>
+                        <div class="card-body">
+                            <div class="small text-secondary mb-3">
+                                {{ __('settings.oauth_callback_hint') }} <code>{{ provider.callback|e('html') }}</code>
+                            </div>
+                            {% for field in provider.fields %}
+                                {% if field.type == 'bool' %}
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" id="oauth_{{ provider.id }}_{{ field.name }}" name="oauth[{{ provider.id }}][{{ field.name }}]" value="1" {{ field.value == '1' ? 'checked' : '' }}>
+                                        <label class="form-check-label" for="oauth_{{ provider.id }}_{{ field.name }}">{{ field.label|e('html') }}</label>
+                                        {% if field.help %}<div class="form-text">{{ field.help|e('html') }}</div>{% endif %}
+                                    </div>
+                                {% else %}
+                                    <div class="mb-3">
+                                        <label class="form-label" for="oauth_{{ provider.id }}_{{ field.name }}">{{ field.label|e('html') }}</label>
+                                        <input type="text" id="oauth_{{ provider.id }}_{{ field.name }}" name="oauth[{{ provider.id }}][{{ field.name }}]" class="form-control" value="{{ field.value|e('html') }}" placeholder="{{ field.placeholder|e('html') }}" autocomplete="off">
+                                        {% if field.help %}<div class="form-text">{{ field.help|e('html') }}</div>{% endif %}
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}
             {% elseif tab == 'auth' %}
                 <p class="text-secondary small">{{ __('settings.totp_hint') }}</p>
                 <div class="mb-3">
@@ -602,8 +701,45 @@
             </form>
             <div class="form-text">{{ __('settings.mail_test_hint') }}</div>
         {% endif %}
+
+        {% if tab == 'seo' %}
+            <hr class="my-4">
+            <h2 class="h6 mb-2">{{ __('settings.seo_actions_heading') }}</h2>
+            <p class="small text-secondary">{{ __('settings.seo_actions_hint') }}</p>
+            <form method="post" action="/admin/settings/indexing" class="d-flex flex-wrap gap-2 mb-3">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <button type="submit" name="action" value="webmaster_check" class="btn btn-outline-primary btn-sm">{{ __('settings.seo_action_check') }}</button>
+                <button type="submit" name="action" value="webmaster_sitemap" class="btn btn-outline-primary btn-sm">{{ __('settings.seo_action_sitemap') }}</button>
+                <button type="submit" name="action" value="webmaster_diagnostics" class="btn btn-outline-secondary btn-sm">{{ __('settings.seo_action_diagnostics') }}</button>
+                <button type="submit" name="action" value="indexnow_ping" class="btn btn-outline-secondary btn-sm">{{ __('settings.seo_action_indexnow') }}</button>
+            </form>
+            <form method="post" action="/admin/settings/indexing" class="row g-2 align-items-end">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <input type="hidden" name="action" value="webmaster_recrawl">
+                <div class="col-sm-8">
+                    <label class="form-label" for="recrawl_url">{{ __('settings.seo_action_recrawl_url') }}</label>
+                    <input type="url" id="recrawl_url" name="url" class="form-control" placeholder="https://example.com/post">
+                </div>
+                <div class="col-sm-4">
+                    <button type="submit" class="btn btn-outline-secondary w-100">{{ __('settings.seo_action_recrawl') }}</button>
+                </div>
+            </form>
+        {% endif %}
             </div>
         </div>
-    </div>
 </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        (function () {
+            const select = document.querySelector('select[name="site_access_mode"]');
+            const field = document.querySelector('[data-site-password-field]');
+            if (!select || !field) return;
+            const toggle = () => { field.hidden = select.value !== 'password'; };
+            select.addEventListener('change', toggle);
+            toggle();
+        })();
+    </script>
 {% endblock %}

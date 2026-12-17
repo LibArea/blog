@@ -8,7 +8,9 @@ use App\Services\Hooks\Hooks;
 use App\Services\Analytics\Analytics;
 use App\Services\Analytics\PostViews;
 use App\Services\Consent\Consent;
+use App\Services\Seo\IndexNow;
 use App\Services\Auth\AuthService;
+use App\Services\Access\SiteAccess;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
 use App\Services\Security\Csp;
@@ -48,6 +50,14 @@ final class ControllerEvent extends Event
 
         $this->container->plugins()->boot();
 
+        // IndexNow: уведомляем Яндекс и Bing при изменении опубликованных записей.
+        $this->container->hooks()->addAction(Hooks::POST_SAVED, static function (int $id, array $data = [], bool $isNew = false): void {
+            IndexNow::notifyPostSaved($id);
+        });
+        $this->container->hooks()->addAction(Hooks::POST_DELETED, static function (int $id): void {
+            IndexNow::notifyPostDeleted($id);
+        });
+
         // Баннер согласия идёт раньше аналитики: consent.js должен успеть
         // определить настройки до загрузки счётчиков.
         $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
@@ -60,6 +70,10 @@ final class ControllerEvent extends Event
 
         if ($this->maintenanceBlocked()) {
             \Hleb\Static\Redirect::to('/maintenance');
+        }
+
+        if ($this->enforceSiteAccess()) {
+            return false;
         }
 
         if (PageCache::allowed()) {
@@ -259,6 +273,50 @@ final class ControllerEvent extends Event
     }
 
     /**
+     * Режим доступа к публичной части (open / members / password).
+     *
+     * Возвращает true, если запрос уже обработан: для лент/API/sitemap — 403,
+     * иначе редирект на страницу входа (/access или /login).
+     */
+    private function enforceSiteAccess(): bool
+    {
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+
+        // Открытый режим, исключённые пути и уже разблокированный паролем
+        // сайт не требуют проверки пользователя.
+        if (!SiteAccess::blocks($path, false)) {
+            return false;
+        }
+
+        $authenticated = false;
+
+        try {
+            $auth = new AuthService();
+            $authenticated = $auth->check();
+        } catch (\Throwable) {
+            $authenticated = false;
+        }
+
+        if (!SiteAccess::blocks($path, $authenticated)) {
+            return false;
+        }
+
+        if (SiteAccess::isMachinePath($path)) {
+            Response::setHeader('Content-Type', 'application/json; charset=utf-8');
+            Response::set(
+                (string) json_encode(['error' => 'Forbidden'], JSON_UNESCAPED_UNICODE),
+                403
+            );
+
+            return true;
+        }
+
+        Redirect::to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? '/access' : '/login');
+
+        return true;
+    }
+
+    /**
      * Режим обслуживания: закрываем публичную часть, кроме заглушки, статики и админки.
      * Администратор видит сайт как обычно.
      */
@@ -274,7 +332,7 @@ final class ControllerEvent extends Event
 
         $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
 
-        foreach (['/maintenance', '/admin', '/login', '/register', '/logout', '/assets', '/uploads', '/install.php'] as $prefix) {
+        foreach (['/maintenance', '/admin', '/login', '/register', '/logout', '/oauth', '/assets', '/theme.css', '/theme-asset', '/uploads', '/install.php'] as $prefix) {
             if (str_starts_with($path, $prefix)) {
                 return false;
             }
@@ -349,6 +407,15 @@ final class ControllerEvent extends Event
         // Демо-стенд не должен попадать в поиск.
         try {
             if (\App\Models\Settings::flag('service.demo')) {
+                header('X-Robots-Tag: noindex, nofollow');
+            }
+        } catch (\Throwable) {
+            // Настройки недоступны — заголовок просто не ставим.
+        }
+
+        // Запрет индексации: явный флаг site.noindex или любой закрытый режим.
+        try {
+            if (SiteAccess::noindex()) {
                 header('X-Robots-Tag: noindex, nofollow');
             }
         } catch (\Throwable) {

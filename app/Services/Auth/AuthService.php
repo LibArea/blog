@@ -413,6 +413,13 @@ final class AuthService extends Container
         self::$avatarLoaded = false;
         self::$avatar = null;
 
+        // Если перед входом паролем начинался OAuth-вход, привязываем внешний аккаунт.
+        try {
+            \App\Services\OAuth\OAuthService::attachPending($user);
+        } catch (\Throwable) {
+            // Привязка не должна мешать входу.
+        }
+
         // Плагины узнают о входе: и после пароля, и после второго шага 2FA.
         BaseContainer::instance()->hooks()->doAction(Hooks::USER_LOGIN, $user);
     }

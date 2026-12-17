@@ -8,12 +8,14 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Media;
+use App\Models\OAuthIdentity;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\Requests\AccountRequest;
 use App\Services\Auth\Requests\PasswordChangeRequest;
 use App\Services\Images\ImageProcessor;
+use App\Services\OAuth\OAuthRegistry;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -52,7 +54,66 @@ final class ProfileController extends Controller
             'show_author_page' => User::showAuthorPage($user),
             'about' => User::about($user),
             'profile_fields' => ProfileFields::formFields((int) $user['id']),
+            'oauth_linked' => $this->oauthLinked((int) $user['id']),
+            'oauth_available' => $this->oauthAvailable((int) $user['id']),
         ]);
+    }
+
+    /** @return list<array{provider:string, label:string, email:string, created_at:mixed, last_login_at:mixed}> */
+    private function oauthLinked(int $userId): array
+    {
+        $items = [];
+        foreach (OAuthIdentity::allForUser($userId) as $row) {
+            $providerId = (string) ($row['provider'] ?? '');
+            $provider = OAuthRegistry::get($providerId);
+            $items[] = [
+                'provider' => $providerId,
+                'label' => $provider !== null ? $this->t($provider->label()) : $providerId,
+                'email' => (string) ($row['email'] ?? ''),
+                'created_at' => $row['created_at'] ?? null,
+                'last_login_at' => $row['last_login_at'] ?? null,
+            ];
+        }
+
+        return $items;
+    }
+
+    /** @return list<array{id:string, label:string}> */
+    private function oauthAvailable(int $userId): array
+    {
+        $linked = [];
+        foreach (OAuthIdentity::allForUser($userId) as $row) {
+            $linked[(string) ($row['provider'] ?? '')] = true;
+        }
+
+        $items = [];
+        foreach (OAuthRegistry::enabled() as $provider) {
+            if (isset($linked[$provider->id()])) {
+                continue;
+            }
+            $items[] = ['id' => $provider->id(), 'label' => $this->t($provider->label())];
+        }
+
+        return $items;
+    }
+
+    /** Отвязать внешний аккаунт от текущего пользователя (POST). */
+    public function oauthUnlink(string $provider): void
+    {
+        $user = $this->requireUser();
+        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
+            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
+        }
+
+        $removed = OAuthIdentity::unlink((int) $user['id'], $provider);
+        if ($removed > 0) {
+            Audit::log('auth.oauth_unlink', 'user', (int) $user['id'], ['provider' => $provider]);
+            Session::setFlash('account_success', $this->t('oauth.unlinked'));
+        } else {
+            Session::setFlash('account_error', $this->t('oauth.error_not_linked'));
+        }
+
+        Redirect::to('/account');
     }
 
     /**

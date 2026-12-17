@@ -187,6 +187,38 @@
     </details>
 
     <details class="account-section">
+        <summary>{{ __('auth.oauth_account_title') }}</summary>
+        <div class="account-section__body">
+            <p class="text-secondary small">{{ __('auth.oauth_account_intro') }}</p>
+            {% if oauth_linked is not empty %}
+                <ul class="list-unstyled mb-3">
+                    {% for link in oauth_linked %}
+                        <li class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div>
+                                <div class="fw-semibold">{{ link.label|e('html') }}</div>
+                                {% if link.email %}<div class="small text-secondary">{{ link.email|e('html') }}</div>{% endif %}
+                            </div>
+                            <form method="post" action="/account/oauth/{{ link.provider|e('html') }}/unlink" class="mb-0">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('auth.oauth_unlink') }}</button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if oauth_available is not empty %}
+                <div class="d-flex flex-wrap gap-2">
+                    {% for provider in oauth_available %}
+                        <a class="btn btn-sm btn-outline-secondary" href="/oauth/{{ provider.id|e('html') }}">{{ __('auth.oauth_link_button', {provider: provider.label}) }}</a>
+                    {% endfor %}
+                </div>
+            {% elseif oauth_linked is empty %}
+                <p class="text-secondary small mb-0">{{ __('auth.oauth_no_providers') }}</p>
+            {% endif %}
+        </div>
+    </details>
+
+    <details class="account-section">
         <summary>{{ __('auth.account_section') }}</summary>
         <div class="account-section__body">
             <dl class="row mb-3">

@@ -76,6 +76,8 @@ final class PostInput
             'data' => [
                 'type' => 'post',
                 'status' => $status,
+                'visibility' => PostAccess::normalizeVisibility((string) ($input['visibility'] ?? PostAccess::PUBLIC)),
+                'password_hash' => null,
                 'title' => $title,
                 'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId),
                 'excerpt' => $excerpt !== '' ? $excerpt : null,

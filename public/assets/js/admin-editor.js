@@ -351,6 +351,105 @@
             }).catch(function () { /* ignore */ });
         }
 
+        function collectSpellText(value, out) {
+            if (typeof value === 'string') {
+                if (value.trim() !== '') {
+                    out.push(value);
+                }
+                return;
+            }
+            if (Array.isArray(value)) {
+                value.forEach(function (item) {
+                    collectSpellText(item, out);
+                });
+                return;
+            }
+            if (value && typeof value === 'object') {
+                Object.keys(value).forEach(function (key) {
+                    if (key !== 'url' && key !== 'src' && key !== 'href' && key !== 'link') {
+                        collectSpellText(value[key], out);
+                    }
+                });
+            }
+        }
+
+        var spellButton = document.getElementById('editor-spellcheck');
+        var spellResult = document.getElementById('spellcheck-result');
+
+        function showSpellMessage(text, isError) {
+            if (!spellResult) {
+                return;
+            }
+            spellResult.className = 'alert ' + (isError ? 'alert-danger' : 'alert-info') + ' small';
+            spellResult.textContent = text;
+        }
+
+        function renderSpellResult(data) {
+            if (!data || !data.ok) {
+                showSpellMessage((data && data.error) || uiText('Не удалось проверить орфографию.', 'Spell check failed.'), true);
+                return;
+            }
+            var errors = Array.isArray(data.errors) ? data.errors : [];
+            if (!errors.length) {
+                showSpellMessage(uiText('Орфографических ошибок не найдено.', 'No spelling errors found.'), false);
+                return;
+            }
+            spellResult.className = 'alert alert-warning small';
+            spellResult.textContent = '';
+            var title = document.createElement('div');
+            title.className = 'fw-semibold mb-1';
+            title.textContent = uiText('Найдено ошибок: ', 'Errors found: ') + errors.length;
+            spellResult.appendChild(title);
+            var list = document.createElement('ul');
+            list.className = 'mb-0 ps-3';
+            errors.forEach(function (err) {
+                var li = document.createElement('li');
+                var word = document.createElement('strong');
+                word.textContent = err && err.word ? err.word : '';
+                li.appendChild(word);
+                var suggestions = err && Array.isArray(err.suggestions) && err.suggestions.length
+                    ? ' — ' + err.suggestions.join(', ')
+                    : '';
+                li.appendChild(document.createTextNode(suggestions));
+                list.appendChild(li);
+            });
+            spellResult.appendChild(list);
+        }
+
+        if (spellButton && spellResult) {
+            spellButton.addEventListener('click', function () {
+                spellButton.disabled = true;
+                editor.save().then(function (saved) {
+                    var parts = [];
+                    (saved.blocks || []).forEach(function (block) {
+                        collectSpellText(block && block.data, parts);
+                    });
+                    var text = parts.join('\n').trim();
+                    if (text === '') {
+                        showSpellMessage(uiText('Текст пуст — добавьте содержимое для проверки.', 'Nothing to check.'), false);
+                        return null;
+                    }
+                    return fetch('/admin/posts/spellcheck', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-Token': token,
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8'
+                        },
+                        body: 'text=' + encodeURIComponent(text),
+                        credentials: 'same-origin'
+                    }).then(function (response) {
+                        return response.json();
+                    }).then(function (data) {
+                        renderSpellResult(data);
+                    });
+                }).catch(function () {
+                    showSpellMessage(uiText('Не удалось проверить орфографию.', 'Spell check failed.'), true);
+                }).then(function () {
+                    spellButton.disabled = false;
+                });
+            });
+        }
+
         var form = document.getElementById('post-form');
         var submitting = false;
 

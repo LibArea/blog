@@ -44,6 +44,7 @@ final class Taxonomy extends Model
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
                 AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`visibility` = 'public'
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?
@@ -87,6 +88,7 @@ final class Taxonomy extends Model
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE t.`taxonomy` = ? AND t.`slug` = ?
                AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
@@ -118,6 +120,7 @@ final class Taxonomy extends Model
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE t.`taxonomy` = ? AND t.`slug` = ?
                AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
@@ -144,6 +147,7 @@ final class Taxonomy extends Model
                  JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
                  WHERE t.`taxonomy` = ? AND t.`slug` = ?
                    AND p.`type` = 'post' AND p.`status` = 'published'
+                   AND p.`visibility` = 'public'
                    AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                    AND p.`deleted_at` IS NULL",
                 [$taxonomy, $slug]
@@ -228,6 +232,7 @@ final class Taxonomy extends Model
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
                 AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`visibility` = 'public'
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?
@@ -254,6 +259,7 @@ final class Taxonomy extends Model
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
                 AND p.`type` = 'post' AND p.`status` = 'published'
+                AND p.`visibility` = 'public'
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
              WHERE t.`taxonomy` = ?

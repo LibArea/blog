@@ -42,6 +42,16 @@
                     <button type="submit" class="btn btn-primary w-100">{{ __('auth.login_submit') }}</button>
                 </form>
 
+                {% set oauthProviders = oauth_providers() %}
+                {% if oauthProviders is not empty %}
+                    <div class="text-center text-secondary small my-3">{{ __('auth.oauth_or') }}</div>
+                    <div class="d-grid gap-2 mb-3">
+                        {% for provider in oauthProviders %}
+                            <a class="btn btn-outline-secondary" href="/oauth/{{ provider.id|e('html') }}">{{ __('auth.oauth_login_button', {provider: provider.label}) }}</a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
                 <p class="text-secondary small mt-3 mb-0">
                     <a href="/forgot">{{ __('auth.forgot') }}</a>
                 </p>

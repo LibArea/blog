@@ -293,6 +293,77 @@ AnalyticsRegistry::register(new MatomoProvider());
 front-end-скрипт: прочитайте `data-analytics` и загрузите код сами, соблюдая CSP.
 Идентификатор хранится в настройке из `settingKey()`; для нестандартных полей
 добавьте свою вкладку в админке или используйте существующую настройку.
+## Внешний вход (OAuth)
+
+Встроенные провайдеры — Яндекс ID и VK ID. Плагин может добавить свой
+провайдер в `register()`: он появится на страницах входа/регистрации и во
+вкладке «Настройки → Вход через ID», если `isEnabled()` вернёт `true`.
+
+```php
+use App\Services\OAuth\OAuthProvider;
+use App\Services\OAuth\OAuthRegistry;
+
+final class MyOAuthProvider implements OAuthProvider
+{
+    public function id(): string { return 'myid'; }
+    public function label(): string { return 'plugin.my-oauth.provider'; }
+
+    public function settings(): array
+    {
+        return [
+            'enabled' => [
+                'key' => 'oauth.myid_enabled', 'type' => 'bool',
+                'label' => 'plugin.my-oauth.enabled', 'help' => '',
+                'placeholder' => '', 'default' => '0',
+            ],
+            'client_id' => [
+                'key' => 'oauth.myid_client_id', 'type' => 'string',
+                'label' => 'plugin.my-oauth.client_id', 'help' => '',
+                'placeholder' => '', 'default' => '',
+            ],
+        ];
+    }
+
+    public function isEnabled(): bool
+    {
+        return \App\Models\Settings::flag('oauth.myid_enabled')
+            && trim((string) \App\Models\Settings::get('oauth.myid_client_id', '')) !== '';
+    }
+
+    public function authorizationUrl(string $state, string $redirectUri, string $codeVerifier): string
+    {
+        return 'https://provider.example/authorize?' . http_build_query([
+            'response_type' => 'code',
+            'client_id' => (string) \App\Models\Settings::get('oauth.myid_client_id', ''),
+            'redirect_uri' => $redirectUri,
+            'state' => $state,
+            // PKCE: code_challenge = base64url(sha256(code_verifier))
+        ]);
+    }
+
+    public function fetchUser(string $code, string $redirectUri, string $codeVerifier, array $params = []): ?array
+    {
+        // Обмен кода на токен и запрос профиля через OAuthHttp::postForm()/getJson().
+        // Вернуть ['id' => string, 'email' => ?string, 'name' => ?string,
+        //         'email_verified' => bool] или null при ошибке.
+        return null;
+    }
+}
+
+// В Plugin::register():
+OAuthRegistry::register(new MyOAuthProvider());
+```
+
+Ядро само ведёт `state` и PKCE (`code_verifier`/`code_challenge`), принимает
+callback по адресу `/oauth/{id}/callback`, ищет привязку в `oauth_identities` и
+создаёт пользователя при первом входе, если регистрация разрешена. Провайдер
+только описывает поля настроек, собирает адрес авторизации и возвращает
+профиль; `email_verified = true` разрешает автоматически привязать внешний
+аккаунт к существующему пользователю с тем же email. При `false` ядро просит
+войти паролем и привязывает аккаунт после входа. Адрес callback для кабинета
+провайдера: `https://ваш-сайт/oauth/{id}/callback`. События входа и регистрации
+доступны через хуки `user.login` и `user.registered`.
+
 ## Блоки редактора
 
 Свой блок в контенте записи делается тремя шагами: инструмент в редакторе,

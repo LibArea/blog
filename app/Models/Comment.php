@@ -67,6 +67,7 @@ final class Comment extends Model
                AND p.`deleted_at` IS NULL
                AND p.`type` = 'post'
                AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ?",

@@ -21,9 +21,11 @@ use App\Controllers\Admin\MessageController;
 use App\Controllers\Account\ProfileController;
 use App\Controllers\Account\TwoFactorController;
 use App\Controllers\Auth\LoginController;
+use App\Controllers\Auth\OAuthController;
 use App\Controllers\Auth\PasswordResetController;
 use App\Controllers\Auth\RegisterController;
 use App\Controllers\Account\CommentsController;
+use App\Controllers\AccessController;
 use App\Controllers\Content\ListingController;
 use App\Controllers\Content\PostController as PublicPostController;
 use App\Controllers\Content\CommentController as PublicCommentController;
@@ -105,12 +107,17 @@ Route::post('/reactions/toggle', null)->controller(ReactionController::class, 't
 Route::post('/media/upload', null)->controller(\App\Controllers\MediaController::class, 'upload');
 
 // Аутентификация.
+Route::get('/access', null)->controller(AccessController::class, 'form')->name('site.access');
+Route::post('/access', null)->controller(AccessController::class, 'submit');
 Route::get('/login', null)->controller(LoginController::class, 'loginForm')->name('login');
 Route::post('/login', null)->controller(LoginController::class, 'login');
 Route::post('/logout', null)->controller(LoginController::class, 'logout');
+Route::get('/oauth/{provider}', null)->controller(OAuthController::class, 'start')->name('oauth.start');
+Route::get('/oauth/{provider}/callback', null)->controller(OAuthController::class, 'callback')->name('oauth.callback');
 Route::get('/register', null)->controller(RegisterController::class, 'registerForm')->name('register');
 Route::post('/register', null)->controller(RegisterController::class, 'register');
 Route::get('/account', null)->controller(ProfileController::class, 'account');
+Route::post('/account/oauth/{provider}/unlink', null)->controller(ProfileController::class, 'oauthUnlink');
 Route::get('/notifications', null)->controller(NotificationsController::class, 'index');
 Route::get('/notifications/open/{id}', null)->controller(NotificationsController::class, 'open');
 Route::post('/notifications/read', null)->controller(NotificationsController::class, 'read');
@@ -141,6 +148,7 @@ Route::get('/', null)->controller(DashboardController::class, 'index');
 Route::get('/posts', null)->controller(PostController::class, 'index');
 Route::get('/posts/create', null)->controller(PostController::class, 'create');
 Route::post('/posts', null)->controller(PostController::class, 'store');
+Route::post('/posts/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check');
 Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit');
 Route::post('/posts/bulk', null)->controller(PostController::class, 'bulk');
 Route::post('/posts/{id}', null)->controller(PostController::class, 'update');
@@ -200,6 +208,7 @@ Route::post('/import/export', null)->controller(ImportController::class, 'import
 
 Route::get('/settings', null)->controller(SettingsController::class, 'settingsPage');
 Route::post('/settings', null)->controller(SettingsController::class, 'saveSettings');
+Route::post('/settings/indexing', null)->controller(SettingsController::class, 'indexingAction');
 
 Route::get('/menu', null)->controller(MenuController::class, 'menu');
 Route::post('/menu', null)->controller(MenuController::class, 'menuStore');
@@ -250,6 +259,7 @@ Route::post('/status/backup', null)->controller(SystemController::class, 'backup
 Route::post('/status/cache', null)->controller(SystemController::class, 'clearCache');
 Route::get('/status/schema', null)->controller(SystemController::class, 'schema');
 Route::post('/status/schema/migrate', null)->controller(SystemController::class, 'migrateSchema');
+Route::post('/status/update', null)->controller(SystemController::class, 'updatePackage');
 Route::post('/status/cron', null)->controller(SystemController::class, 'cronTest');
 
 Route::get('/status/backup/{file}', null)->controller(SystemController::class, 'downloadBackup');
@@ -284,6 +294,8 @@ Route::get('/api/taxonomies', null)->controller(ApiController::class, 'taxonomie
 // Отдельный пост — корневой путь /{slug}. Должен быть последним,
 // чтобы фиксированные маршруты обрабатывались с приоритетом.
 Route::get('/{slug}', null)->controller(PublicPostController::class, 'post')->name('post');
+Route::post('/{slug}/unlock', null)->controller(PublicPostController::class, 'unlock')->name('post.unlock');
+Route::post('/{slug}/lock', null)->controller(PublicPostController::class, 'lock')->name('post.lock');
 
 // Несовпавшие адреса: статика плагинов с любой вложенностью или 404.
 Route::fallback()->controller(PluginAssetController::class, 'fallback');

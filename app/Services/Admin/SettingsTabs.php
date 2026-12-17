@@ -52,7 +52,9 @@ final class SettingsTabs
         'system' => [
             'label' => 'settings.group_system',
             'tabs' => [
+                'access' => 'settings.tab_access',
                 'auth' => 'settings.tab_auth',
+                'oauth' => 'settings.tab_oauth',
                 'service' => 'settings.tab_service',
             ],
         ],

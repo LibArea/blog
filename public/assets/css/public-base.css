@@ -277,3 +277,18 @@
 .fp-card-edit:hover {
     opacity: 1;
 }
+
+/* Страницы обслуживания и входа по паролю: одна колонка по центру. */
+.auth-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 55vh;
+    padding: 2.5rem 1rem;
+    text-align: center;
+}
+.auth-center .auth-card {
+    width: 100%;
+    text-align: left;
+}

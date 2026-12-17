@@ -148,6 +148,18 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('config', static fn (string $key, mixed $default = null) => HlebSettings::main($key) ?? $default),
             new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог')),
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
+            // Доступные провайдеры внешнего входа: id и переведённое название.
+            new TwigFunction('oauth_providers', static function (): array {
+                $items = [];
+                foreach (\App\Services\OAuth\OAuthRegistry::enabled() as $provider) {
+                    $items[] = [
+                        'id' => $provider->id(),
+                        'label' => self::translator()->t($provider->label()),
+                    ];
+                }
+
+                return $items;
+            }),
             new TwigFunction('asset', static fn (string $path) => '/assets/' . ltrim($path, '/')),
             // Право типа записи: шаблоны админки проверяют auth.can(type_capability('post')).
             new TwigFunction('privacy_page', static fn (): ?array => \App\Services\Admin\LegalPages::privacyPage()),

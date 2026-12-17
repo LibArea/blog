@@ -17,11 +17,13 @@ final class PostQuery
 
     /** Условие «запись опубликована» с алиасом p. */
     public const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL";
 
     /** То же без алиаса — для запросов без JOIN. */
     public const PUBLIC_WHERE_PLAIN = "`type` = 'post' AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL";
 
@@ -48,6 +50,30 @@ final class PostQuery
     }
 
     /**
+     * Опубликованная запись типа по slug независимо от видимости.
+     *
+     * Нужна маршрутизации: гостю парольная/приватная запись либо показывается
+     * после проверки (форма пароля), либо отдаётся 404 — решение принимает
+     * контроллер через PostAccess::canView(), а не сама выборка.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedAnyVisibility(string $type, string $slug): ?array
+    {
+        $row = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`type` = ? AND p.`slug` = ?
+               AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$type, $slug]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
      * Страница записей одного типа.
      *
      * @return array<int, array<string, mixed>>
@@ -58,6 +84,7 @@ final class PostQuery
             self::PUBLIC_SELECT . "
              WHERE p.`type` = ?
                AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL
              ORDER BY p.`published_at` DESC, p.`id` DESC
@@ -74,6 +101,7 @@ final class PostQuery
         return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
              WHERE `type` = ? AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL",
             [$type]
@@ -248,6 +276,7 @@ final class PostQuery
         $rows = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL
              ORDER BY `title` ASC, `id` ASC"
@@ -275,6 +304,7 @@ final class PostQuery
         $row = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE `id` = ? AND `type` = 'page' AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL
              LIMIT 1",
@@ -298,6 +328,7 @@ final class PostQuery
         $row = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE `type` = 'page' AND `status` = 'published'
+               AND `visibility` = 'public'
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `deleted_at` IS NULL
              ORDER BY `created_at` ASC, `id` ASC

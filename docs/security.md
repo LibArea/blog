@@ -108,6 +108,33 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 потому что панель отладки фреймворка вставляет скрипты в разметку. На боевом сервере
 этого быть не должно, проверка — в чек-листе ниже.
 
+## Cookies и согласие
+
+- Обязательные cookie (сессия, CSRF-токен, `mts_consent` с выбором посетителя) нужны
+  для работы сайта. Аналитика (Яндекс.Метрика, GA4) загружается только после согласия:
+  при включённом `consent.enabled` `consent.js` показывает баннер и сохраняет выбор в
+  cookie `mts_consent` (`v`, `analytics`, `ts`, срок 180 дней, `SameSite=Lax`, `Secure`
+  на HTTPS), а `analytics.js` ждёт `MtsConsent.has('analytics')`.
+- Сервер не читает cookie согласия при рендере: HTML одинаков для всех, поэтому
+  `PageCache` не смешивает состояния посетителей. При отзыве согласия новые счётчики
+  не загружаются, для GA выставляется `ga-disable-{id}`.
+- Капча (Яндекс SmartCaptcha, Google reCAPTCHA) — необходимый антибот-сервис; её
+  скрипт грузится только на формах с включённой капчей. Для сайтов в РФ рекомендуется
+  SmartCaptcha; reCAPTCHA и GA4 передают данные в Google и должны быть отражены в
+  политике и оценены с юристом.
+- Текст политики создаётся в админке (пресет `privacy` содержит разделы о cookie,
+  согласии и отзыве). Ссылки на политику и «Настройки cookies» выводятся в подвале тем.
+
+## Обновление движка
+
+ZIP-апдейтер (`Services\System\Updater`) проверяет пути в архиве (без `..`, абсолютных
+путей и букв дисков), ограничивает число и размер файлов до распаковки и после неё,
+требует корректный `VERSION` и не принимает версию старше установленной. Архив
+распаковывается в staging `storage/updates/stage-*`; `.env`, `storage/`, `.git/` и
+`public/uploads/` из архива не копируются. Перед заменой создаётся страховочная
+копия базы и uploads, изменённые файлы сохраняются для отката, а после замены
+запускаются миграции. Одновременно допускается только один процесс (lock-файл).
+
 ## Ключевые механизмы защиты
 
 | Угроза | Защита | Место |
@@ -127,6 +154,9 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 | Раскрытие информации | Строгие заголовки (X-Frame-Options, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS) и CSP — см. раздел выше | `public/index.php`, `app/Bootstrap/Events/ControllerEvent.php` |
 | Секреты в бэкапах | По умолчанию в архив идут только дамп БД и `public/uploads`; `.env` и `storage/installed.lock` включаются лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
 | Host header injection в письмах | Ссылки в письмах строятся из `APP_URL`, Host запроса игнорируется | `Url::absoluteFromApp()` в `app/Services/Http/Url.php` |
+| Доступ к непубличным записям | Видимость проверяется на сервере (`PostAccess::canView`), пароль — `password_verify` + сессионный флаг; закрытые страницы не кэшируются и отдают `noindex`; непубличные записи исключены из лент/поиска/API/sitemap | `app/Services/Content/PostAccess.php`, `app/Controllers/Content/PostController.php`, `app/Controllers/AccessController.php` |
+| Закрытие сайта | Режим `site.access_mode` и пароль (`password_hash`) проверяются в `ControllerEvent::before()` до контроллера; вход по паролю ограничен `Throttle`; смена пароля инвалидирует сессии через `site.access_version` | `app/Services/Access/SiteAccess.php`, `app/Bootstrap/Events/ControllerEvent.php` |
+| Вход через OAuth | `state` и PKCE `code_verifier` хранятся в сессии и проверяются за один раз; привязка внешнего аккаунта по email — только при `email_verified = true`, иначе после входа паролем; внешний аккаунт нельзя перепривязать к другому пользователю; редирект только на адреса провайдеров из кода | `app/Services/OAuth/OAuthService.php`, `app/Controllers/Auth/OAuthController.php`, `oauth_identities` |
 
 ## Веб-сервер: Apache и Nginx
 

@@ -206,14 +206,16 @@ final class User extends Model
     {
         Db::run(
             "INSERT INTO `" . self::TABLE . "`
-             (`username`, `email`, `password`, `role`, `is_active`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
+             (`username`, `email`, `password`, `role`, `is_active`, `registered_via`, `email_verified_at`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, IF(? = 1, NOW(), NULL), NOW(), NOW())",
             [
                 $data['username'],
                 $data['email'],
                 $data['password'],
                 $data['role'] ?? 'user',
                 isset($data['is_active']) ? (int) $data['is_active'] : 0,
+                $data['registered_via'] ?? null,
+                !empty($data['email_verified']) ? 1 : 0,
             ]
         );
 

@@ -304,6 +304,8 @@ Bootstrap не подключают — только `css/public-base.css` с п
 | `csrf_token()` | Текущий CSRF-токен |
 | `get_flash(key)` | Сообщение после редиректа (`comment_success`, `comment_error`) |
 | `captcha_enabled(form)`, `captcha_widget(form)` | Капча для формы |
+| `privacy_page()` | Опубликованная страница политики или `null` |
+| `consent_needed()` | Нужен ли баннер согласия на cookies (для ссылки «Настройки cookies» в подвале) |
 | `absolute_url(path)`, `current_url()` | Абсолютные адреса |
 | `do_action('hook', ...)` | Точка расширения плагинов |
 | фильтр `highlight` | Подсветка поискового запроса |
