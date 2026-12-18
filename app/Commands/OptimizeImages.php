@@ -31,7 +31,7 @@ class OptimizeImages extends Task
         $failed = 0;
 
         foreach ($rows as $row) {
-            $path = (string) ($row['path'] ?? '');
+            $path = $row['path'];
             if ($path === '') {
                 continue;
             }

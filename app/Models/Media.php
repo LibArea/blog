@@ -126,7 +126,7 @@ final class Media
         return is_array($row) && $row !== [] ? (int) $row['id'] : null;
     }
 
-/**
+    /**
      * Все медиа (id и путь) в исходном порядке — для конвертации в WebP.
      *
      * @return array<int, array{id:int, path:string}>
@@ -141,7 +141,11 @@ final class Media
         return $rows;
     }
 
-    /** Перезаписать поля файла после конвертации (путь и размеры). */
+    /**
+     * Перезаписать поля файла после конвертации (путь и размеры).
+     *
+     * @param array{path:string,width:int,height:int,bytes:int,mime:string} $image
+     */
     public static function updateOptimized(int $id, array $image): void
     {
         Db::run(
