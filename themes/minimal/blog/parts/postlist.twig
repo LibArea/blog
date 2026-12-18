@@ -15,7 +15,7 @@
                     <span class="postlist-date">—</span>
                 {% endif %}
                 <span class="postlist-body">
-                    <a class="postlist-link" href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query) }}</a>
+                    <a class="postlist-link" href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
                     {% if post.tags is defined and post.tags is not empty %}
                         <a class="post-tag" href="/tag/{{ post.tags|first.slug|e('html') }}">{{ post.tags|first.name|e('html') }}</a>
                     {% endif %}

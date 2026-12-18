@@ -27,7 +27,9 @@ use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
+use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
+use App\Services\Feed\FeedVisibility;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Seo\ListingSchema;
@@ -43,6 +45,7 @@ use Hleb\Static\Session;
  */
 final class ListingController extends Controller
 {
+    use ListingPrivacy;
     use Translates;
 
     /**
@@ -74,23 +77,27 @@ final class ListingController extends Controller
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $viewer = FeedVisibility::viewer();
+        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_CATEGORY);
 
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset)
+            static fn (int $limit, int $offset): array
+                => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset, $condition)
         );
 
-        $posts = PostContent::decorate($posts);
+        $posts = PostContent::decorate($posts, $viewer);
         $page = $pager->page();
         $total = $pager->total();
+        $this->protectListing($posts, $viewer);
 
         $seo = ListingSeo::category($category, $total, $page);
 
         return $this->container->viewFinder()->render('blog/category', [
             'title' => (string) $category['name'],
             'seo' => $seo,
-            'listing' => ListingSchema::category($category, $seo, $posts, $page),
+            'listing' => ListingSchema::category($category, $seo, $this->publicPosts($posts), $page),
             'category' => $category,
             'posts' => $posts,
             'pager' => $pager->toArray(),
@@ -110,23 +117,27 @@ final class ListingController extends Controller
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $viewer = FeedVisibility::viewer();
+        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TAG);
 
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset)
+            static fn (int $limit, int $offset): array
+                => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset, $condition)
         );
 
-        $posts = PostContent::decorate($posts);
+        $posts = PostContent::decorate($posts, $viewer);
         $page = $pager->page();
         $total = $pager->total();
+        $this->protectListing($posts, $viewer);
 
         $seo = ListingSeo::tag($tag, $total, $page);
 
         return $this->container->viewFinder()->render('blog/tag', [
             'title' => (string) $tag['name'],
             'seo' => $seo,
-            'listing' => ListingSchema::tag($tag, $seo, $posts, $page),
+            'listing' => ListingSchema::tag($tag, $seo, $this->publicPosts($posts), $page),
             'tag' => $tag,
             'posts' => $posts,
             'pager' => $pager->toArray(),
@@ -206,9 +217,11 @@ final class ListingController extends Controller
             $total = $postsCount;
         }
 
-        $posts = PostContent::decorate($posts);
+        $viewer = FeedVisibility::viewer();
+        $posts = PostContent::decorate($posts, $viewer);
         $page = $pager->page();
         $total = $pager->total();
+        $this->protectListing($posts, $viewer);
 
         $avatarPath = UserQuery::avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
@@ -217,7 +230,7 @@ final class ListingController extends Controller
             'hide_sidebar' => true,
             'title' => (string) ($author['username'] ?? ''),
             'seo' => $seo,
-            'listing' => ListingSchema::author($seo, $posts, $author, $page, $avatarPath),
+            'listing' => ListingSchema::author($seo, $this->publicPosts($posts), $author, $page, $avatarPath),
             'author' => $author,
             'author_fields' => ProfileFields::publicFields($authorId),
             'posts' => $posts,
@@ -244,12 +257,16 @@ final class ListingController extends Controller
         $pager = Paginator::forTotal($page, $perPage, 0);
 
         if ($query !== '') {
+            $viewer = FeedVisibility::viewer();
+            $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_SEARCH);
             [$pager, $results] = Paginator::load(
                 $page,
                 $perPage,
-                static fn (int $limit, int $offset): array => PostQuery::searchPage($query, $limit, $offset)
+                static fn (int $limit, int $offset): array
+                    => PostQuery::searchPage($query, $limit, $offset, $condition)
             );
-            $results = PostContent::decorate($results);
+            $results = PostContent::decorate($results, $viewer);
+            $this->protectListing($results, $viewer);
         }
 
         return $this->container->viewFinder()->render('blog/search', [
@@ -265,8 +282,12 @@ final class ListingController extends Controller
      */
     public function archive(?int $year = null, ?int $month = null): string
     {
+        $viewer = FeedVisibility::viewer();
+        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
+
         if ($year !== null && $month !== null) {
-            $posts = PostContent::decorate(PostQuery::byYearMonth($year, $month));
+            $posts = PostContent::decorate(PostQuery::byYearMonth($year, $month, $condition), $viewer);
+            $this->protectListing($posts, $viewer);
             $seo = ListingSeo::archiveMonth($year, $month, count($posts));
 
             return $this->container->viewFinder()->render('blog/archive', [
@@ -275,15 +296,15 @@ final class ListingController extends Controller
                     'month' => \str_pad((string) $month, 2, '0', STR_PAD_LEFT),
                 ]),
                 'seo' => $seo,
-                'listing' => ListingSchema::archiveMonth($seo, $posts, $year, $month),
+                'listing' => ListingSchema::archiveMonth($seo, $this->publicPosts($posts), $year, $month),
                 'posts' => $posts,
                 'year' => $year,
                 'month' => $month,
-                'months' => PostQuery::archiveMonths(),
+                'months' => PostQuery::archiveMonths($condition),
             ]);
         }
 
-        $seo = ListingSeo::archive(PostQuery::countPublished());
+        $seo = ListingSeo::archive(PostQuery::countVisible($condition));
 
         return $this->container->viewFinder()->render('blog/archive', [
             'title' => $this->t('archive.title'),
@@ -292,7 +313,7 @@ final class ListingController extends Controller
             'posts' => [],
             'year' => null,
             'month' => null,
-            'months' => PostQuery::archiveMonths(),
+            'months' => PostQuery::archiveMonths($condition),
         ]);
     }
 }

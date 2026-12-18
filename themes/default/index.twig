@@ -25,13 +25,13 @@
         <article class="m-post-item">
             {{ do_action('post.card.before', post) }}
             <h2 class="m-post-item-title">
-                <a href="{{ post.url|e('html') }}">{{ post.title|e('html') }}</a>{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
+                <a href="{{ post.url|e('html') }}">{{ post.title|e('html') }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
             </h2>
             <div class="m-meta">
                 {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short') }}</time>{% endif %}
                 {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
                 <span> · {{ __('post.reading', {count: post.reading}) }}</span>
-                {% if post.comments_count %}<a class="m-post-item-comments" href="{{ post.url|e('html') }}#comments"> · {% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ post.comments_count }}</a>{% endif %}
+                {% if post.comments_count %}<a class="m-post-item-comments" href="{{ post.url|e('html') }}#comments"> · {% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ post.comments_count }}</a>{% endif %}
             </div>
             {% if post.cover_image %}
                 <a class="m-post-item-cover" href="{{ post.url|e('html') }}">

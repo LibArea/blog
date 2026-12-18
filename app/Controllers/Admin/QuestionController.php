@@ -81,16 +81,18 @@ final class QuestionController extends Controller
             }
             $id = (int) ($row['id'] ?? 0);
             $fields = TypeFields::values('question', $id);
+            $registeredName = trim((string) ($row['author_name'] ?? ''));
+            $guestName = trim((string) PostMeta::get($id, 'question_name', ''));
+            $row['author_name'] = $registeredName !== '' ? $registeredName : $guestName;
 
-            $questions[] = $row + [
-                'author_name' => (string) PostMeta::get($id, 'question_name', ''),
+            $questions[] = array_merge($row, [
                 'fields' => $fields,
                 'has_answer' => (string) ($fields['question_answer'] ?? '') !== '',
                 // Текст вопроса виден модератору сразу: публичная страница для
                 // pending/закрытого режима недоступна.
                 'question_html' => PostContent::contentHtml($row),
                 'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
-            ];
+            ]);
         }
 
         $coAuthorIds = [];

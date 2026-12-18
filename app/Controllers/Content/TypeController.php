@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Services\Hooks\Hooks;
+use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
+use App\Services\Feed\FeedVisibility;
 use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\PostQuery;
@@ -17,27 +19,28 @@ use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
 /**
- * РџСѓР±Р»РёС‡РЅС‹Рµ СЃС‚СЂР°РЅРёС†С‹ С‚РёРїР° Р·Р°РїРёСЃРё, РѕР±СЉСЏРІР»РµРЅРЅРѕРіРѕ РїР»Р°РіРёРЅРѕРј.
+ * Публичные страницы типа записи, объявленного плагином.
  *
- * РџР»Р°РіРёРЅСѓ РЅРµ РЅСѓР¶РЅРѕ РїРёСЃР°С‚СЊ СЃРІРѕР№ СЂРµРЅРґРµСЂ: РєРѕРЅС‚СЂРѕР»Р»РµСЂ Р±РµСЂС‘С‚ Р°РґСЂРµСЃ, С€Р°Р±Р»РѕРЅ Рё С„Р»Р°РіРё
- * РёР· СЂРµРµСЃС‚СЂР° `PostTypes`. Р”РѕСЃС‚Р°С‚РѕС‡РЅРѕ РґРІСѓС… РјР°СЂС€СЂСѓС‚РѕРІ Рё РЅР°СЃР»РµРґРЅРёРєР° СЃ РёРјРµРЅРµРј С‚РёРїР°:
+ * Плагину не нужно писать свой рендер: контроллер берёт адрес, шаблон и флаги
+ * из реестра `PostTypes`. Достаточно двух маршрутов и наследника с именем типа:
  *
  *   final class ReviewController extends TypeController
  *   {
  *       protected function type(): string { return 'review'; }
  *   }
  *
- * РЁР°Р±Р»РѕРЅ РїРѕР»СѓС‡Р°РµС‚ `post` (РёР»Рё `posts` РІ СЃРїРёСЃРєРµ), `content_html`, `fields`
- * (РІСЃРµ РјРµС‚Р°РґР°РЅРЅС‹Рµ Р·Р°РїРёСЃРё) Рё `seo`; РІ СЃРїРёСЃРєРµ РµС‰С‘ `pager`.
+ * Шаблон получает `post` (или `posts` в списке), `content_html`, `fields`
+ * (все метаданные записи) и `seo`; в списке ещё `pager`.
  */
 abstract class TypeController extends Controller
 {
+    use ListingPrivacy;
     use Translates;
 
-    /** РРјСЏ С‚РёРїР° РёР· РєРѕРЅС„РёРіР° РїР»Р°РіРёРЅР°. */
+    /** Имя типа из конфига плагина. */
     abstract protected function type(): string;
 
-    /** РЎРїРёСЃРѕРє РѕРїСѓР±Р»РёРєРѕРІР°РЅРЅС‹С… Р·Р°РїРёСЃРµР№ С‚РёРїР°. */
+    /** Список опубликованных записей типа. */
     public function index(): string
     {
         $type = $this->type();
@@ -45,28 +48,32 @@ abstract class TypeController extends Controller
 
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $viewer = FeedVisibility::viewer();
+        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TYPE);
 
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
             static fn (int $limit, int $offset): array => [
-                PostQuery::publishedByTypePage($type, $limit, $offset),
-                PostQuery::countPublishedByType($type),
+                PostQuery::publishedByTypePage($type, $limit, $offset, $condition),
+                PostQuery::countPublishedByType($type, $condition),
             ]
         );
 
+        $posts = PostContent::decorate($posts, $viewer);
+        $this->protectListing($posts, $viewer);
         $title = $this->label($type);
 
         return $this->container->viewFinder()->render($template, [
             'title' => $title,
             'seo' => ['title' => $title],
             'type' => $type,
-            'posts' => PostContent::decorate($posts),
+            'posts' => $posts,
             'pager' => $pager->toArray(),
         ]);
     }
 
-    /** РЎС‚СЂР°РЅРёС†Р° РѕРґРЅРѕР№ Р·Р°РїРёСЃРё С‚РёРїР°. */
+    /** Страница одной записи типа. */
     public function show(string $slug): string
     {
         $type = $this->type();
@@ -100,7 +107,7 @@ abstract class TypeController extends Controller
         ]);
     }
 
-    /** РўРёРї РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕР±СЉСЏРІР»РµРЅ Рё РІРёРґРµРЅ С‡РёС‚Р°С‚РµР»СЏРј. */
+    /** Тип должен быть объявлен и виден читателям. */
     private function guard(string $type): void
     {
         if (!PostTypes::exists($type) || !PostTypes::isPublic($type)) {
@@ -130,7 +137,7 @@ abstract class TypeController extends Controller
         return $template;
     }
 
-    /** РќР°Р·РІР°РЅРёРµ С‚РёРїР°: РєР»СЋС‡ РїРµСЂРµРІРѕРґР° РёР»Рё РіРѕС‚РѕРІС‹Р№ С‚РµРєСЃС‚. */
+    /** Название типа: ключ перевода или готовый текст. */
     private function label(string $type): string
     {
         $label = (string) (PostTypes::get($type)['label'] ?? $type);

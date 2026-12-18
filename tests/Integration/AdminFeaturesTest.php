@@ -501,7 +501,7 @@ final class AdminFeaturesTest extends TestCase
         $this->assertSame(202, $result['status'], $result['body']);
 
         // Упоминание появилось на модерации.
-        $row = $pdo->query("SELECT * FROM webmentions WHERE source = '$source'")->fetch(PDO::FETCH_ASSOC);
+        $row = $pdo->query("SELECT id, post_id, source, status FROM webmentions WHERE source = '$source'")->fetch(PDO::FETCH_ASSOC);
         $this->assertNotFalse($row);
         $this->assertSame('pending', $row['status']);
         $this->assertSame($postId, (int) $row['post_id']);
@@ -613,105 +613,145 @@ final class Plugin extends AbstractPlugin
     {
         $pdo = self::$app->pdo();
         $adminId = (int) $pdo->query("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetchColumn();
+        $snapshot = $this->snapshotTwoFactor($adminId);
 
-        // Включаем 2FA для админа напрямую в БД (модель в тест-процессе без HLEB не работает).
-        $secret = \App\Services\Security\Totp::generateSecret();
-        $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
-        $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
-        $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
-            ->execute([
-                \App\Services\Security\Totp::encrypt($secret),
-                (string) json_encode($hashes),
-                $adminId,
-            ]);
+        try {
+            // Включаем 2FA для админа напрямую в БД (модель в тест-процессе без HLEB не работает).
+            $secret = \App\Services\Security\Totp::generateSecret();
+            $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
+            $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
+            $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
+                ->execute([
+                    \App\Services\Security\Totp::encrypt($secret),
+                    (string) json_encode($hashes),
+                    $adminId,
+                ]);
 
-        // Политика: требовать и разрешать 2FA для админа.
-        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
-            ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
-            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+            // Политика: требовать и разрешать 2FA для админа.
+            $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+                ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
+                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
 
-        $client = self::$app->client();
-        $loginPage = $client->get('/login')['body'];
-        $token = $client->csrf($loginPage);
+            $client = self::$app->client();
+            $loginPage = $client->get('/login')['body'];
+            $token = $client->csrf($loginPage);
 
-        $afterPass = $client->request('/login', [
-            'csrf' => $token,
-            'email' => self::$app->email,
-            'password' => self::$app->password,
-        ], false);
-        $this->assertSame(302, $afterPass['status']);
-        $this->assertStringContainsString('/login/2fa', $afterPass['location']);
+            $afterPass = $client->request('/login', [
+                'csrf' => $token,
+                'email' => self::$app->email,
+                'password' => self::$app->password,
+            ], false);
+            $this->assertSame(302, $afterPass['status']);
+            $this->assertStringContainsString('/login/2fa', $afterPass['location']);
 
-        // Без кода вход не завершён: /account ведёт на /login.
-        $accountRedirect = $client->request('/account', null, false);
-        $this->assertSame(302, $accountRedirect['status']);
-        $this->assertStringContainsString('/login', $accountRedirect['location']);
+            // Без кода вход не завершён: /account ведёт на /login.
+            $accountRedirect = $client->request('/account', null, false);
+            $this->assertSame(302, $accountRedirect['status']);
+            $this->assertStringContainsString('/login', $accountRedirect['location']);
 
-        $twoFaPage = $client->get('/login/2fa')['body'];
-        $twoFaToken = $client->csrf($twoFaPage);
-        $bad = $client->request('/login/2fa', [
-            'csrf' => $twoFaToken,
-            'code' => '000000',
-        ], false);
-        // Неверный код → возврат на форму (редирект), вход не выполнен.
-        $this->assertSame(302, $bad['status']);
-        $this->assertStringContainsString('/login/2fa', $bad['location']);
+            $twoFaPage = $client->get('/login/2fa')['body'];
+            $twoFaToken = $client->csrf($twoFaPage);
+            $bad = $client->request('/login/2fa', [
+                'csrf' => $twoFaToken,
+                'code' => '000000',
+            ], false);
+            // Неверный код → возврат на форму (редирект), вход не выполнен.
+            $this->assertSame(302, $bad['status']);
+            $this->assertStringContainsString('/login/2fa', $bad['location']);
 
-        $code = \App\Services\Security\Totp::code($secret, time());
-        $good = $client->request('/login/2fa', [
-            'csrf' => $twoFaToken,
-            'code' => $code,
-        ], false);
-        $this->assertSame(302, $good['status']);
-        $this->assertStringContainsString('/account', $good['location']);
-
-        // Сбросить 2FA и требование роли, чтобы не ломать вход админа дальше.
-        $pdo->prepare("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=?")
-            ->execute([$adminId]);
-        $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='auth.totp_required_roles'");
+            $code = \App\Services\Security\Totp::code($secret, time());
+            $good = $client->request('/login/2fa', [
+                'csrf' => $twoFaToken,
+                'code' => $code,
+            ], false);
+            $this->assertSame(302, $good['status']);
+            $this->assertStringContainsString('/account', $good['location']);
+        } finally {
+            $this->restoreTwoFactor($adminId, $snapshot);
+        }
     }
 
     public function testTwoFactorRecoveryCodeAllowsLogin(): void
     {
         $pdo = self::$app->pdo();
         $adminId = (int) $pdo->query("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")->fetchColumn();
-        $secret = \App\Services\Security\Totp::generateSecret();
-        $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
-        $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
-        $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
+        $snapshot = $this->snapshotTwoFactor($adminId);
+
+        try {
+            $secret = \App\Services\Security\Totp::generateSecret();
+            $recovery = \App\Services\Security\Totp::generateRecoveryCodes();
+            $hashes = array_map(static fn (array $c) => $c['hash'], $recovery);
+            $pdo->prepare("UPDATE users SET totp_enabled=1, totp_secret=?, totp_recovery=? WHERE id=?")
+                ->execute([
+                    \App\Services\Security\Totp::encrypt($secret),
+                    (string) json_encode($hashes),
+                    $adminId,
+                ]);
+            $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+                ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
+                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+
+            $client = self::$app->client();
+            $token = $client->csrf($client->get('/login')['body']);
+            $client->request('/login', [
+                'csrf' => $token, 'email' => self::$app->email, 'password' => self::$app->password,
+            ], false);
+
+            $twoFaPage = $client->get('/login/2fa')['body'];
+            $twoFaToken = $client->csrf($twoFaPage);
+
+            $ok = $client->request('/login/2fa', [
+                'csrf' => $twoFaToken,
+                'code' => $recovery[0]['plain'],
+            ], false);
+
+            $this->assertSame(302, $ok['status']);
+            $this->assertStringContainsString('/account', $ok['location']);
+
+            $stored = $pdo->query('SELECT totp_recovery FROM users WHERE id = ' . $adminId)->fetchColumn();
+            $this->assertSame(9, count(json_decode((string) $stored, true)));
+        } finally {
+            $this->restoreTwoFactor($adminId, $snapshot);
+        }
+    }
+
+    /** @return array{user:array<string,mixed>,settings:array<string,string>} */
+    private function snapshotTwoFactor(int $adminId): array
+    {
+        $pdo = self::$app->pdo();
+        $user = $pdo->query(
+            'SELECT totp_enabled, totp_secret, totp_recovery FROM users WHERE id = ' . $adminId
+        )->fetch(PDO::FETCH_ASSOC);
+        $settings = [];
+        $rows = $pdo->query(
+            "SELECT setting_key, setting_value FROM settings
+             WHERE setting_key IN ('auth.totp_required_roles', 'auth.totp_allowed_roles')"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $settings[(string) $row['setting_key']] = (string) $row['setting_value'];
+        }
+
+        return ['user' => is_array($user) ? $user : [], 'settings' => $settings];
+    }
+
+    /** @param array{user:array<string,mixed>,settings:array<string,string>} $snapshot */
+    private function restoreTwoFactor(int $adminId, array $snapshot): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->prepare('UPDATE users SET totp_enabled=?, totp_secret=?, totp_recovery=? WHERE id=?')
             ->execute([
-                \App\Services\Security\Totp::encrypt($secret),
-                (string) json_encode($hashes),
+                (int) ($snapshot['user']['totp_enabled'] ?? 0),
+                $snapshot['user']['totp_secret'] ?? null,
+                $snapshot['user']['totp_recovery'] ?? null,
                 $adminId,
             ]);
-        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
-            ('auth.totp_required_roles','admin'),('auth.totp_allowed_roles','admin')
-            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
-
-        $client = self::$app->client();
-        $token = $client->csrf($client->get('/login')['body']);
-        $client->request('/login', [
-            'csrf' => $token, 'email' => self::$app->email, 'password' => self::$app->password,
-        ], false);
-
-        $twoFaPage = $client->get('/login/2fa')['body'];
-        $twoFaToken = $client->csrf($twoFaPage);
-
-        $ok = $client->request('/login/2fa', [
-            'csrf' => $twoFaToken,
-            'code' => $recovery[0]['plain'],
-        ], false);
-
-        $this->assertSame(302, $ok['status']);
-        $this->assertStringContainsString('/account', $ok['location']);
-
-        $stored = $pdo->query('SELECT totp_recovery FROM users WHERE id = ' . $adminId)->fetchColumn();
-        $this->assertSame(9, count(json_decode((string) $stored, true)));
-
-        // Сбросить 2FA и требование роли, чтобы не ломать вход админа дальше.
-        $pdo->prepare("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=?")
-            ->execute([$adminId]);
-        $pdo->exec("UPDATE settings SET setting_value='' WHERE setting_key='auth.totp_required_roles'");
+        foreach (['auth.totp_required_roles', 'auth.totp_allowed_roles'] as $key) {
+            $pdo->prepare('DELETE FROM settings WHERE setting_key = ?')->execute([$key]);
+            if (array_key_exists($key, $snapshot['settings'])) {
+                $pdo->prepare('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)')
+                    ->execute([$key, $snapshot['settings'][$key]]);
+            }
+        }
     }
 
     public function testAuthorPageShowsAuthoredPostsAndHidesWhenDisabled(): void
@@ -1589,6 +1629,84 @@ final class Plugin extends AbstractPlugin
         $pdo->exec("DELETE FROM menu_items WHERE url = '/imported-menu-item'");
     }
 
+    /** Импорт переносит видимость, а парольные и неизвестные режимы оставляет черновиками. */
+    public function testImportPreservesVisibilityAndDraftsProtectedPosts(): void
+    {
+        $pdo = self::$app->pdo();
+        $slugs = [
+            'import-vis-public', 'import-vis-private', 'import-vis-members', 'import-vis-unlisted',
+            'import-vis-password', 'import-vis-unknown', 'import-vis-legacy',
+        ];
+        $in = implode(', ', array_map(static fn (string $slug): string => "'" . $slug . "'", $slugs));
+        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+
+        $base = [
+            'type' => 'post',
+            'status' => 'published',
+            'title' => 'Импорт видимости',
+            'excerpt' => '',
+            'content_json' => null,
+            'created_at' => '2026-01-01 10:00:00',
+            'updated_at' => '2026-01-01 10:00:00',
+        ];
+        $export = [
+            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 2],
+            'posts' => [
+                ['id' => 1, 'slug' => 'import-vis-public', 'visibility' => 'public'] + $base,
+                ['id' => 2, 'slug' => 'import-vis-private', 'visibility' => 'private'] + $base,
+                ['id' => 3, 'slug' => 'import-vis-members', 'visibility' => 'members'] + $base,
+                ['id' => 4, 'slug' => 'import-vis-unlisted', 'visibility' => 'unlisted'] + $base,
+                [
+                    'id' => 5,
+                    'slug' => 'import-vis-password',
+                    'visibility' => 'password',
+                    'password_hash' => '$2y$10$abcdefghijklmnopqrstuuuuuuuuuuuuuuuuuuuuuuuuuuuuu',
+                ] + $base,
+                ['id' => 6, 'slug' => 'import-vis-unknown', 'visibility' => 'secret'] + $base,
+                ['id' => 7, 'slug' => 'import-vis-legacy'] + $base,
+            ],
+        ];
+
+        $page = $this->client->get('/admin/import');
+        $this->assertSame(200, $page['status']);
+
+        $result = $this->client->postMultipart('/admin/import/export', [
+            'csrf' => $this->client->csrf($page['body']),
+        ], [
+            'export_file' => [
+                'name' => 'export.json',
+                'type' => 'application/json',
+                'content' => (string) json_encode($export, JSON_UNESCAPED_UNICODE),
+            ],
+        ]);
+        $this->assertSame(302, $result['status'], $result['body']);
+
+        $expected = [
+            'import-vis-public' => ['public', 'published'],
+            'import-vis-private' => ['private', 'published'],
+            'import-vis-members' => ['members', 'published'],
+            'import-vis-unlisted' => ['unlisted', 'published'],
+            'import-vis-password' => ['password', 'draft'],
+            'import-vis-unknown' => ['private', 'draft'],
+            'import-vis-legacy' => ['public', 'published'],
+        ];
+        foreach ($expected as $slug => [$visibility, $status]) {
+            $row = $pdo->query(
+                "SELECT status, visibility, password_hash FROM posts WHERE slug = '" . $slug . "'"
+            )->fetch();
+            $this->assertNotFalse($row, $slug);
+            $this->assertSame($status, $row['status'], $slug);
+            $this->assertSame($visibility, $row['visibility'], $slug);
+            $this->assertNull($row['password_hash'], $slug);
+        }
+
+        $notice = $this->client->get('/admin/import');
+        $this->assertSame(200, $notice['status']);
+        $this->assertStringContainsString('черновиками', $notice['body']);
+
+        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+    }
+
     /** Смена пароля завершает сессии, открытые под прежним паролем. */
     public function testPasswordChangeRevokesOtherSessions(): void
     {
@@ -1765,6 +1883,79 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(2, (int) $row['version']);
 
         $pdo->exec("DELETE FROM posts WHERE slug = 'version-test-post'");
+    }
+
+    /** Пустое поле редактора не меняет запись, а явная очистка сохраняет пустое тело. */
+    public function testEditorEmptyResponseAndExplicitClear(): void
+    {
+        $pdo = self::$app->pdo();
+        $admin = $pdo->query("SELECT id FROM users WHERE email = '" . self::$app->email . "'")->fetchColumn();
+        $slug = 'editor-clear-' . bin2hex(random_bytes(3));
+        $original = '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Исходный текст"}}]}';
+        $pdo->prepare(
+            "INSERT INTO posts (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
+             VALUES ('post', 'draft', 'Исходный заголовок', ?, ?, ?, NOW(), NOW(), 1)"
+        )->execute([$slug, $original, $admin]);
+        $postId = (int) $pdo->lastInsertId();
+
+        try {
+            $page = $this->client->get('/admin/posts/' . $postId . '/edit');
+            $this->assertSame(200, $page['status']);
+            $csrf = $this->client->csrf($page['body']);
+
+            // Поле присутствует, но пустое — сбой сериализации, а не очистка.
+            $blank = $this->client->post('/admin/posts/' . $postId, [
+                'csrf' => $csrf,
+                'version' => 1,
+                'title' => 'Новый заголовок при сбое',
+                'slug' => $slug,
+                'status' => 'draft',
+                'excerpt' => '',
+                'content_json' => '',
+            ]);
+            $this->assertSame(200, $blank['status']);
+            $this->assertStringContainsString('Не удалось получить содержимое редактора', $blank['body']);
+            $row = $pdo->query('SELECT title, status, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $this->assertSame('Исходный заголовок', (string) $row['title']);
+            $this->assertSame('draft', (string) $row['status']);
+            $this->assertSame($original, (string) $row['content_json']);
+            $this->assertSame(1, (int) $row['version']);
+
+            // Поле отсутствует — прежнее тело сохраняется, как в старой форме.
+            $absent = $this->client->post('/admin/posts/' . $postId, [
+                'csrf' => $csrf,
+                'version' => 1,
+                'title' => 'Заголовок без поля',
+                'slug' => $slug,
+                'status' => 'draft',
+                'excerpt' => '',
+            ]);
+            $this->assertSame(200, $absent['status']);
+            $row = $pdo->query('SELECT title, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $this->assertSame('Заголовок без поля', (string) $row['title']);
+            $this->assertSame($original, (string) $row['content_json']);
+            $this->assertSame(2, (int) $row['version']);
+
+            // Корректный пустой список блоков — осознанная очистка.
+            $cleared = $this->client->post('/admin/posts/' . $postId, [
+                'csrf' => $csrf,
+                'version' => 2,
+                'title' => 'Заголовок после очистки',
+                'slug' => $slug,
+                'status' => 'draft',
+                'excerpt' => '',
+                'content_json' => '{"time":1,"blocks":[]}',
+            ]);
+            $this->assertSame(200, $cleared['status']);
+            $this->assertStringContainsString('Содержимое очищено', $cleared['body']);
+            $this->assertStringNotContainsString('Исходный текст', $cleared['body']);
+            $row = $pdo->query('SELECT title, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $this->assertSame('Заголовок после очистки', (string) $row['title']);
+            $this->assertNull($row['content_json']);
+            $this->assertSame(3, (int) $row['version']);
+        } finally {
+            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        }
     }
 
     /** Создание записи фиксирует начальную ревизию. */
@@ -2191,6 +2382,315 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $preview['body']);
 
         $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+    }
+
+    /** В очереди вопросов видно имя гостя из метаданных вопроса. */
+    public function testGuestQuestionNameShownInAdminQueue(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost([
+            'type' => 'question',
+            'status' => 'pending',
+            'title' => 'Вопрос гостя',
+            'slug' => 'guest-question-' . bin2hex(random_bytes(3)),
+            'author_id' => null,
+            'published_at' => null,
+        ]);
+        $pdo->prepare("INSERT INTO post_meta (post_id, meta_key, meta_value) VALUES (?, 'question_name', ?)")
+            ->execute([$postId, json_encode('Гость Иван', JSON_UNESCAPED_UNICODE)]);
+
+        $page = $this->client->get('/admin/questions?status=pending');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('Гость Иван', $page['body']);
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+    }
+
+    /** Профиль автора и счётчик не показывают комментарии к черновикам и корзине. */
+    public function testAuthorProfileHidesCommentsOnUnpublishedPosts(): void
+    {
+        $pdo = self::$app->pdo();
+        $visibleSlug = 'author-comments-visible-' . bin2hex(random_bytes(3));
+        $hiddenSlug = 'author-comments-hidden-' . bin2hex(random_bytes(3));
+        $visiblePost = $this->createPost([
+            'title' => 'Опубликованная статья',
+            'slug' => $visibleSlug,
+            'author_id' => 1,
+        ]);
+        $hiddenPost = $this->createPost([
+            'title' => 'Черновик статьи',
+            'slug' => $hiddenSlug,
+            'author_id' => 1,
+            'status' => 'draft',
+            'published_at' => null,
+        ]);
+        $visibleText = 'Видимый комментарий автора ' . bin2hex(random_bytes(2));
+        $hiddenText = 'Скрытый комментарий автора ' . bin2hex(random_bytes(2));
+        $insert = $pdo->prepare(
+            "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+             VALUES (?, 1, 'itadmin', ?, 'approved', NOW(), NOW())"
+        );
+        $insert->execute([$visiblePost, $visibleText]);
+        $insert->execute([$hiddenPost, $hiddenText]);
+
+        try {
+            $page = $this->client->get('/author/1?tab=comments');
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString($visibleText, $page['body']);
+            $this->assertStringNotContainsString($hiddenText, $page['body']);
+
+            $pdo->exec('UPDATE posts SET deleted_at = NOW() WHERE id = ' . $visiblePost);
+            $deleted = $this->client->get('/author/1?tab=comments');
+            $this->assertStringNotContainsString($visibleText, $deleted['body']);
+
+            $pdo->exec('UPDATE posts SET deleted_at = NULL WHERE id = ' . $visiblePost);
+            $restored = $this->client->get('/author/1?tab=comments');
+            $this->assertStringContainsString($visibleText, $restored['body']);
+        } finally {
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $visiblePost . ', ' . $hiddenPost . ')');
+        }
+    }
+
+    /** Комментарии и реакции работают для unlisted и members, но не для закрытых записей. */
+    public function testNonPublicPostActionsFollowViewAccess(): void
+    {
+        $pdo = self::$app->pdo();
+        $originalReactions = (string) $pdo->query(
+            "SELECT setting_value FROM settings WHERE setting_key = 'reactions.posts_mode'"
+        )->fetchColumn();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('reactions.posts_mode','likes')
+            ON DUPLICATE KEY UPDATE setting_value = 'likes'");
+
+        $unlistedSlug = 'unlisted-actions-' . bin2hex(random_bytes(3));
+        $membersSlug = 'members-actions-' . bin2hex(random_bytes(3));
+        $unlisted = $this->createPost([
+            'title' => 'По ссылке',
+            'slug' => $unlistedSlug,
+            'visibility' => 'unlisted',
+        ]);
+        $members = $this->createPost([
+            'title' => 'Только участникам',
+            'slug' => $membersSlug,
+            'visibility' => 'members',
+        ]);
+
+        try {
+            $guest = new TestClient(self::$app);
+            $page = $guest->get('/' . $unlistedSlug);
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('action="/comment"', $page['body']);
+            $this->assertStringContainsString('data-reaction-type="post"', $page['body']);
+
+            $guest->request('/comment', [
+                'slug' => $unlistedSlug,
+                'content' => 'Комментарий к записи по ссылке',
+                'author_name' => 'Гость',
+                'author_email' => 'guest@example.com',
+                'comment_started' => (string) (time() - 30),
+                'website' => '',
+                'csrf' => $guest->csrfCookie(),
+            ], false);
+            $this->assertSame(1, (int) $pdo->query(
+                "SELECT COUNT(*) FROM comments WHERE post_id = " . $unlisted . " AND content = 'Комментарий к записи по ссылке'"
+            )->fetchColumn());
+
+            $reaction = $guest->request('/reactions/toggle', [
+                'type' => 'post', 'target_id' => (string) $unlisted, 'kind' => 'like',
+                'csrf' => $guest->csrfCookie(),
+            ], false);
+            $this->assertSame(200, $reaction['status'], $reaction['body']);
+            $decoded = json_decode($reaction['body'], true);
+            $this->assertTrue((bool) ($decoded['ok'] ?? false));
+
+            // Гость не видит members-запись и не может оставить действие напрямую.
+            $this->assertSame(404, $guest->get('/' . $membersSlug)['status']);
+            $denied = $guest->request('/comment', [
+                'slug' => $membersSlug,
+                'content' => 'Обход доступа',
+                'author_name' => 'Гость',
+                'author_email' => 'guest@example.com',
+                'comment_started' => (string) (time() - 30),
+                'website' => '',
+                'csrf' => $guest->csrfCookie(),
+            ], false);
+            $this->assertSame(404, $denied['status']);
+            $deniedReaction = $guest->request('/reactions/toggle', [
+                'type' => 'post', 'target_id' => (string) $members, 'kind' => 'like',
+                'csrf' => $guest->csrfCookie(),
+            ], false);
+            $this->assertSame(404, $deniedReaction['status']);
+
+            // Вошедший участник видит members-запись, форму и может поставить реакцию.
+            $membersPage = $this->client->get('/' . $membersSlug);
+            $this->assertSame(200, $membersPage['status']);
+            $this->assertStringContainsString('action="/comment"', $membersPage['body']);
+            $membersReaction = $this->client->request('/reactions/toggle', [
+                'type' => 'post', 'target_id' => (string) $members, 'kind' => 'like',
+                'csrf' => $this->client->csrfCookie(),
+            ], false);
+            $this->assertSame(200, $membersReaction['status'], $membersReaction['body']);
+            $decoded = json_decode($membersReaction['body'], true);
+            $this->assertTrue((bool) ($decoded['ok'] ?? false));
+        } finally {
+            if ($originalReactions === '') {
+                $pdo->exec("DELETE FROM settings WHERE setting_key = 'reactions.posts_mode'");
+            } else {
+                $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_key = 'reactions.posts_mode'")
+                    ->execute([$originalReactions]);
+            }
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $unlisted . ', ' . $members . ')');
+        }
+    }
+
+    /** Ответ не дублируется автору-родителю, а явная подписка сильнее общего уведомления. */
+    public function testCommentReplyNotificationPriority(): void
+    {
+        $pdo = self::$app->pdo();
+        $post1 = $this->createPost(['title' => 'Пост для ответов 1', 'slug' => 'reply-priority-1-' . bin2hex(random_bytes(3))]);
+        $post2 = $this->createPost(['title' => 'Пост для ответов 2', 'slug' => 'reply-priority-2-' . bin2hex(random_bytes(3))]);
+        $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES ('replyuser', 'reply-user@example.com', ?, 'user', 1, NOW(), NOW(), NOW())"
+        )->execute([password_hash('ReplyPass-2026!', PASSWORD_DEFAULT)]);
+        $userId = (int) $pdo->lastInsertId();
+
+        try {
+            // 1. Автор статьи — автор родительского комментария: одно личное уведомление.
+            $pdo->prepare(
+                "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+                 VALUES (?, 1, 'itadmin', 'Корневой комментарий автора', 'approved', NOW(), NOW())"
+            )->execute([$post1]);
+            $root1 = (int) $pdo->lastInsertId();
+            $pdo->prepare(
+                "INSERT INTO comments (post_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
+                 VALUES (?, ?, ?, 'replyuser', 'Ответ на комментарий автора', 'pending', NOW(), NOW())"
+            )->execute([$post1, $root1, $userId]);
+            $reply1 = (int) $pdo->lastInsertId();
+            $beforeId = (int) $pdo->query("SELECT COALESCE(MAX(id), 0) FROM notifications WHERE user_id = 1")->fetchColumn();
+
+            $csrf = $this->client->csrf($this->client->get('/admin/comments')['body']);
+            $this->client->request('/admin/comments/status', [
+                'csrf' => $csrf, 'id' => (string) $reply1, 'status' => 'approved',
+            ], false);
+
+            $new = $pdo->query(
+                "SELECT type FROM notifications WHERE user_id = 1 AND id > " . $beforeId . " ORDER BY id ASC"
+            )->fetchAll(PDO::FETCH_COLUMN);
+            $this->assertSame(['comment.reply'], $new);
+
+            // 2. Автор отключил общие уведомления и подписался на чужую ветку.
+            $pdo->exec('UPDATE users SET notify_activity = 0 WHERE id = 1');
+            $pdo->prepare(
+                "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+                 VALUES (?, ?, 'replyuser', 'Корневой комментарий участника', 'approved', NOW(), NOW())"
+            )->execute([$post2, $userId]);
+            $root2 = (int) $pdo->lastInsertId();
+            $pdo->prepare(
+                "INSERT IGNORE INTO subscriptions (user_id, target_type, target_id, created_at)
+                 VALUES (1, 'comment_thread', ?, NOW())"
+            )->execute([$root2]);
+            $pdo->prepare(
+                "INSERT INTO comments (post_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
+                 VALUES (?, ?, NULL, 'Гость', 'Ответ гостя в ветке', 'pending', NOW(), NOW())"
+            )->execute([$post2, $root2]);
+            $reply2 = (int) $pdo->lastInsertId();
+            $beforeId = (int) $pdo->query("SELECT COALESCE(MAX(id), 0) FROM notifications WHERE user_id = 1")->fetchColumn();
+            $csrf = $this->client->csrf($this->client->get('/admin/comments')['body']);
+            $this->client->request('/admin/comments/status', [
+                'csrf' => $csrf, 'id' => (string) $reply2, 'status' => 'approved',
+            ], false);
+
+            $new2 = $pdo->query(
+                "SELECT type FROM notifications WHERE user_id = 1 AND id > " . $beforeId . " ORDER BY id ASC"
+            )->fetchAll(PDO::FETCH_COLUMN);
+            $this->assertSame(['comment.thread_reply'], $new2);
+        } finally {
+            $pdo->exec('UPDATE users SET notify_activity = 1 WHERE id = 1');
+            $pdo->exec('DELETE FROM subscriptions WHERE user_id = 1 AND target_type = \'comment_thread\' AND target_id IN (SELECT id FROM comments WHERE post_id IN (' . $post1 . ', ' . $post2 . '))');
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $post1 . ', ' . $post2 . ')');
+            $pdo->exec('DELETE FROM users WHERE id = ' . $userId);
+        }
+    }
+
+    /** Уведомление webmention ведёт на блок упоминаний, а для удалённой статьи — в список. */
+    public function testWebmentionNotificationLinksToPostAndHandlesMissingPost(): void
+    {
+        $pdo = self::$app->pdo();
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES
+            ('webmention.enabled','1'),('webmention.moderation','0'),('webmention.verify_source','0')
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+        $slug = 'webmention-link-' . bin2hex(random_bytes(3));
+        $postId = $this->createPost(['title' => 'Пост про ссылку', 'slug' => $slug]);
+        $source = 'https://external.example/mention-' . bin2hex(random_bytes(2));
+        $result = $this->client->request(self::$app->url('/webmention'), [
+            'source' => $source,
+            'target' => self::$app->url('/' . $slug),
+        ], false);
+        $this->assertSame(202, $result['status'], $result['body']);
+
+        $row = $pdo->query(
+            "SELECT id, url, data_json FROM notifications WHERE user_id = 1 AND type = 'webmention.received' ORDER BY id DESC LIMIT 1"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($row);
+        $this->assertSame('/' . $slug . '#mentions', $row['url']);
+        $data = json_decode((string) $row['data_json'], true);
+        $this->assertSame($source, $data['source'] ?? null);
+
+        $public = $this->client->get('/' . $slug)['body'];
+        $this->assertStringContainsString('id="mentions"', $public);
+
+        $opened = $this->client->request('/notifications/open/' . $row['id'], null, false);
+        $this->assertSame(302, $opened['status']);
+        $this->assertStringContainsString('/' . $slug . '#mentions', $opened['location']);
+
+        // После удаления статьи уведомление возвращает в список с сообщением.
+        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->prepare("INSERT INTO notifications (user_id, type, url, target_type, target_id, data_json, created_at)
+            VALUES (1, 'webmention.received', ?, 'post', ?, '{}', NOW())")
+            ->execute(['/' . $slug . '#mentions', $postId]);
+        $missingId = (int) $pdo->lastInsertId();
+        $missing = $this->client->request('/notifications/open/' . $missingId, null, false);
+        $this->assertSame(302, $missing['status']);
+        $this->assertStringContainsString('/notifications', $missing['location']);
+        $flash = $this->client->get('/notifications')['body'];
+        $this->assertStringContainsString('уже недоступна', $flash);
+    }
+
+    /** Автосохранение черновика не сбрасывает кэш публичных страниц. */
+    public function testAutosaveKeepsPageCache(): void
+    {
+        $pdo = self::$app->pdo();
+        $postId = $this->createPost([
+            'title' => 'Пост для автосохранения',
+            'slug' => 'autosave-cache-' . bin2hex(random_bytes(3)),
+        ]);
+        $cacheDir = self::$app->dir . '/storage/cache';
+        if (!is_dir($cacheDir)) {
+            mkdir($cacheDir, 0775, true);
+        }
+        $control = $cacheDir . '/control.html';
+        file_put_contents($control, '<html>cache control</html>');
+        $controlMeta = $cacheDir . '/control.meta';
+        file_put_contents($controlMeta, '{}');
+
+        try {
+            $edit = $this->client->get('/admin/posts/' . $postId . '/edit');
+            $csrf = $this->client->csrf($edit['body']);
+            $saved = $this->client->post('/admin/posts/' . $postId . '/autosave', [
+                'csrf' => $csrf,
+                'title' => 'Черновик',
+                'excerpt' => '',
+                'content_json' => '{"time":1,"blocks":[{"type":"paragraph","data":{"text":"Автосохранение"}}]}',
+            ]);
+            $this->assertSame(200, $saved['status']);
+            $data = json_decode($saved['body'], true);
+            $this->assertSame(1, (int) ($data['ok'] ?? 0));
+            $this->assertFileExists($control, 'кэш публичных страниц должен сохраниться');
+            $this->assertFileExists($controlMeta);
+        } finally {
+            @unlink($control);
+            @unlink($controlMeta);
+            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        }
     }
 
     private function makePng(): string

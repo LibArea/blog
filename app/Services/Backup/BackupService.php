@@ -34,7 +34,7 @@ final class BackupService
      *                         По умолчанию выключено: `.env` содержит секреты и не
      *                         должен попадать в бэкап. Включайте только для переноса
      *                         на другой сервер.
-     * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int,s3_uploaded:?string,s3_removed:int}
+     * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int,s3_attempted:bool,s3_ok:bool,s3_uploaded:?string,s3_removed:int,s3_error:?string}
      */
     public function create(int $keep = 7, bool $includeEnv = false): array
     {
@@ -111,15 +111,17 @@ final class BackupService
         $removed = $this->prune($dir, max(1, $keep), $gzPath);
 
         // Внешняя копия в S3-совместимое хранилище, если оно настроено.
+        // Сбой отправки не должен удалять проверенный локальный архив:
+        // оператор увидит ошибку и сможет повторить отправку без нового дампа.
         $s3 = null;
+        $s3Attempted = false;
         if (S3Storage::configured() && is_file($gzPath)) {
+            $s3Attempted = true;
             $s3 = (new S3Storage())->store($gzPath);
-            if (!$s3['ok'] && !empty($s3['error'])) {
-                @unlink($gzPath);
-
-                return ['ok' => false, 'error' => $s3['error']];
-            }
         }
+
+        $s3Ok = !$s3Attempted || (is_array($s3) && $s3['ok']);
+        $s3Error = is_array($s3) && ($s3['error'] ?? '') !== '' ? (string) $s3['error'] : null;
 
         return [
             'ok' => true,
@@ -129,9 +131,32 @@ final class BackupService
             'rows' => $rows,
             'files' => count($files),
             'removed' => $removed,
-            's3_uploaded' => is_array($s3) && ($s3['uploaded'] ?? null) !== null ? $s3['uploaded'] : null,
-            's3_removed' => is_array($s3) ? (int) $s3['removed'] : 0,
+            's3_attempted' => $s3Attempted,
+            's3_ok' => $s3Ok,
+            's3_uploaded' => is_array($s3) && $s3['ok'] && ($s3['uploaded'] ?? null) !== null ? $s3['uploaded'] : null,
+            's3_removed' => is_array($s3) && $s3['ok'] ? (int) $s3['removed'] : 0,
+            's3_error' => $s3Error,
         ];
+    }
+
+    /**
+     * Повторно отправить уже созданный локальный архив в S3 без нового дампа.
+     *
+     * @return array{ok:bool,uploaded:?string,removed:int,error?:string}
+     */
+    public function uploadToS3(string $file): array
+    {
+        $name = basename($file);
+        if (preg_match('/^backup-[A-Za-z0-9._-]+\.tar\.gz$/', $name) !== 1) {
+            return ['ok' => false, 'uploaded' => null, 'removed' => 0, 'error' => 'Некорректное имя архива.'];
+        }
+
+        $path = $this->root . '/storage/backups/' . $name;
+        if (!is_file($path)) {
+            return ['ok' => false, 'uploaded' => null, 'removed' => 0, 'error' => 'Локальный архив не найден: ' . $name];
+        }
+
+        return (new S3Storage())->store($path);
     }
 
     /** Проверить, что архив записался на диск и содержит непустой дамп. */
@@ -238,8 +263,24 @@ final class BackupService
                 }
                 self::write($fh, 'DROP TABLE IF EXISTS ' . $quoted . ";\n" . $createRow[1] . ";\n\n");
 
+                $columnStatement = $pdo->query('SHOW COLUMNS FROM ' . $quoted);
+                if ($columnStatement === false) {
+                    throw new RuntimeException('Не удалось прочитать колонки таблицы ' . $name . '.');
+                }
+                $columnNames = [];
+                foreach ($columnStatement->fetchAll(PDO::FETCH_ASSOC) as $column) {
+                    $field = (string) ($column['Field'] ?? '');
+                    if ($field !== '') {
+                        $columnNames[] = '`' . str_replace('`', '``', $field) . '`';
+                    }
+                }
+                if ($columnNames === []) {
+                    throw new RuntimeException('Пустой список колонок таблицы ' . $name . '.');
+                }
+                $columnList = implode(', ', $columnNames);
+
                 $buffer = [];
-                $statement = $pdo->query('SELECT * FROM ' . $quoted);
+                $statement = $pdo->query('SELECT ' . $columnList . ' FROM ' . $quoted);
                 if ($statement === false) {
                     throw new RuntimeException('Не удалось прочитать таблицу ' . $name . '.');
                 }
@@ -260,13 +301,13 @@ final class BackupService
                     $rows++;
 
                     if (count($buffer) >= 100) {
-                        self::write($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+                        self::write($fh, 'INSERT INTO ' . $quoted . ' (' . $columnList . ') VALUES ' . implode(',', $buffer) . ";\n");
                         $buffer = [];
                     }
                 }
 
                 if ($buffer !== []) {
-                    self::write($fh, 'INSERT INTO ' . $quoted . ' VALUES ' . implode(',', $buffer) . ";\n");
+                    self::write($fh, 'INSERT INTO ' . $quoted . ' (' . $columnList . ') VALUES ' . implode(',', $buffer) . ";\n");
                 }
 
                 self::write($fh, "\n");

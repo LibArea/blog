@@ -11,12 +11,14 @@ final class UserQuery
 {
     private const TABLE = 'users';
 
+    private const COLUMNS = '`id`, `username`, `email`, `about`, `password`, `role`, `is_active`, `notify_replies`, `notify_activity`, `show_author_page`, `avatar_id`, `email_verified_at`, `email_verify_hash`, `created_at`, `updated_at`, `last_login_at`, `last_login_ip`, `registered_via`, `deleted_at`, `totp_enabled`, `totp_secret`, `totp_recovery`, `totp_last_step`';
+
     /** Найти активного пользователя по email.
      * @return array<string, mixed>|null */
     public static function findByEmail(string $email): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `email` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$email]
         )->fetch();
@@ -29,7 +31,7 @@ final class UserQuery
     public static function findById(int $id): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
@@ -42,7 +44,7 @@ final class UserQuery
     public static function findByUsername(string $username): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$username]
         )->fetch();
@@ -170,7 +172,8 @@ final class UserQuery
                     COUNT(*) OVER () AS `total`
              FROM `" . self::TABLE . "` u
              LEFT JOIN (
-                 SELECT b1.*
+                 SELECT b1.`id`, b1.`user_id`, b1.`banned_by`, b1.`reason`,
+                        b1.`created_at`, b1.`expires_at`, b1.`unbanned_at`, b1.`unbanned_by`
                  FROM `user_bans` b1
                  JOIN (
                      SELECT `user_id`, MAX(`id`) AS `mid`

@@ -250,7 +250,13 @@ final class ControllerEvent extends Event
     {
         $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
 
-        return $path === '/reactions/toggle' || str_starts_with($path, '/comment');
+        if ($path === '/reactions/toggle' || str_starts_with($path, '/comment')) {
+            return true;
+        }
+
+        // Личный черновик редактора не меняет публичные страницы: полный сброс
+        // кэша нужен только при сохранении/публикации самой записи.
+        return preg_match('~^/admin/(?:posts|type/[a-z0-9._-]+)/\d+/autosave$~i', $path) === 1;
     }
 
     /**

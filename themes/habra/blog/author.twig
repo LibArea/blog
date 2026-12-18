@@ -38,14 +38,14 @@
         {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
         {% include 'blog/parts/list.twig' with {posts: posts} %}
     {% else %}
-        {#- Р’РєР»Р°РґРѕРє РЅРµС‚ РІРѕРІСЃРµ: РЅРё РїСѓР±Р»РёРєР°С†РёР№, РЅРё РєРѕРјРјРµРЅС‚Р°СЂРёРµРІ. РЎС‡С‘С‚С‡РёРєРё СѓР¶Рµ РІ
-            РІРєР»Р°РґРєР°С…, Р·Р°РіРѕР»РѕРІРѕРє РЅРµ РґСѓР±Р»РёСЂСѓРµРј. -#}
+        {#- Вкладок нет вовсе: ни публикаций, ни комментариев. Счётчики уже в
+            вкладках, заголовок не дублируем. -#}
         <p class="h-empty">{{ __('author.no_content') }}</p>
     {% endif %}
 
     {% if pager.last_page > 1 %}
         <nav class="h-pager">
-            {% set tab_qs = author_tab|default('posts') == 'comments' ? 'tab=comments&amp;' : '' %}
+            {% set tab_qs = author_tab|default('posts') == 'comments' ? 'tab=comments&' : '' %}
             {% if pager.page > 1 %}<a href="/author/{{ author.id }}?{{ tab_qs }}page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
             {% if pager.page < pager.last_page %}<a href="/author/{{ author.id }}?{{ tab_qs }}page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}

@@ -21,6 +21,7 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use App\Contracts\Request;
 use App\Services\Content\ContentNotFoundException;
+use App\Services\Content\PostAccess;
 
 /**
  * Приём комментариев: проверки, анти-спам, выбор родителя, сохранение
@@ -88,8 +89,8 @@ final class CommentService
         }
         $content = mb_substr($content, 0, Comment::MAX_LENGTH);
 
-        $post = PostQuery::findBySlug($slug);
-        if ($post === null) {
+        $post = PostQuery::findPublishedAnyVisibility('post', $slug);
+        if ($post === null || !PostAccess::canView($post, $user)) {
             throw new ContentNotFoundException(($this->t)('error.404.title'));
         }
 
@@ -221,7 +222,7 @@ final class CommentService
             return;
         }
 
-        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        $post = PostQuery::findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
         if ($post === null) {
             return;
         }

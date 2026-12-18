@@ -88,7 +88,7 @@ final class ImportController extends Controller
             'comments' => $result['comments'],
         ]);
 
-        Session::setFlash('admin', $this->t('admin.import_export_report', [
+        $report = $this->t('admin.import_export_report', [
             'posts' => $result['posts'],
             'pages' => $result['pages'],
             'comments' => $result['comments'],
@@ -97,7 +97,17 @@ final class ImportController extends Controller
             'media' => $result['media'],
             'menu' => $result['menu'],
             'skipped' => $result['skipped'],
-        ]));
+        ]);
+
+        $warnings = array_values(array_unique(array_map(
+            fn (string $key): string => $this->t($key),
+            $result['warnings']
+        )));
+        if ($warnings !== []) {
+            $report .= ' ' . implode(' ', $warnings);
+        }
+
+        Session::setFlash('admin', $report);
 
         Redirect::to('/admin/import');
     }

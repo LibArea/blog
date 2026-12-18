@@ -2,7 +2,7 @@
     {{ do_action('post.card.before', post) }}
     <header class="entry-header">
         <h1 class="entry-title">
-            <a href="{{ post.url|e('html') }}" rel="bookmark">{{ post.title|highlight(highlight_query|default('')) }}</a>
+            <a href="{{ post.url|e('html') }}" rel="bookmark">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
         </h1>
         <div class="entry-meta">
             {% if post.published_at %}

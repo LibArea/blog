@@ -60,13 +60,15 @@
         "db-layer": "@php bin/check-db-in-services.php --check",
         "framework-layer": "@php bin/check-framework-in-services.php --check",
         "controller-layer": "@php bin/check-controller-request.php --check",
+        "sql-columns": "@php bin/check-sql-columns.php --check",
         "check": [
             "@lint",
             "@stan",
             "@test",
             "@db-layer",
             "@framework-layer",
-            "@controller-layer"
+            "@controller-layer",
+            "@sql-columns"
         ]
     },
     "require-dev": {

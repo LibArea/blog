@@ -23,7 +23,9 @@ final class LatestFeed implements FeedProvider
 
     public function page(int $limit, int $offset): array
     {
-        return PostQuery::latestPublishedPage($limit, $offset);
+        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+
+        return PostQuery::visibleFeedPage($condition, $limit, $offset);
     }
 
     public function priority(): int

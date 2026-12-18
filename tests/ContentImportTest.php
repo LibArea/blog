@@ -112,6 +112,45 @@ final class ContentImportTest extends TestCase
         $this->assertSame('export.import_empty', $right['error']);
     }
 
+    public function testImportedVisibilityPreservesKnownModes(): void
+    {
+        foreach (['public', 'unlisted', 'members', 'private'] as $mode) {
+            $resolved = ContentImport::importedVisibility(['visibility' => $mode]);
+
+            $this->assertSame($mode, $resolved['visibility']);
+            $this->assertNull($resolved['warning']);
+        }
+    }
+
+    public function testImportedVisibilityDefaultsToPublicForOldExports(): void
+    {
+        $resolved = ContentImport::importedVisibility([]);
+
+        $this->assertSame('public', $resolved['visibility']);
+        $this->assertNull($resolved['warning']);
+    }
+
+    public function testPasswordVisibilityRequiresNewPasswordAndDraft(): void
+    {
+        $resolved = ContentImport::importedVisibility([
+            'visibility' => 'password',
+            'password_hash' => '$2y$10$abcdefghijklmnopqrstuuuuuuuuuuuuuuuuuuuuuuuuuuuuu',
+        ]);
+
+        $this->assertSame('password', $resolved['visibility']);
+        $this->assertSame('export.import_password_draft', $resolved['warning']);
+    }
+
+    public function testUnknownVisibilityBecomesPrivateAndRequiresReview(): void
+    {
+        foreach (['secret', '', null, ['members']] as $raw) {
+            $resolved = ContentImport::importedVisibility(['visibility' => $raw]);
+
+            $this->assertSame('private', $resolved['visibility']);
+            $this->assertSame('export.import_unknown_visibility', $resolved['warning']);
+        }
+    }
+
     private function write(string $name, string $content): string
     {
         $path = $this->base . '/' . $name;

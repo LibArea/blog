@@ -70,6 +70,22 @@ final class NotificationsController extends Controller
 
         Notification::markRead($userId, $id);
 
+        if (($notification['target_type'] ?? '') === 'post') {
+            $targetId = (int) ($notification['target_id'] ?? 0);
+            $post = $targetId > 0 ? \App\Models\PostAdminQuery::findById($targetId) : null;
+            $publishedAt = $post !== null ? strtotime((string) ($post['published_at'] ?? '')) : false;
+            $available = $post !== null
+                && ($post['status'] ?? '') === 'published'
+                && ($publishedAt === false || $publishedAt <= time());
+
+            if (!$available) {
+                Session::setFlash('account_error', $this->t('notify.target_missing'));
+                Redirect::to('/notifications');
+
+                return;
+            }
+        }
+
         Redirect::to(Notification::safeUrl((string) ($notification['url'] ?? '')));
     }
 

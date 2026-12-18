@@ -16,6 +16,10 @@ final class Comment
 {
     private const TABLE = 'comments';
 
+    private const COLUMNS = '`id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `deleted_at`, `edited_at`';
+
+    private const COLUMNS_C = 'c.`id`, c.`post_id`, c.`parent_id`, c.`user_id`, c.`author_name`, c.`author_email`, c.`content`, c.`status`, c.`ip_address`, c.`user_agent`, c.`created_at`, c.`updated_at`, c.`deleted_at`, c.`edited_at`';
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_SPAM = 'spam';
@@ -33,7 +37,7 @@ final class Comment
     public static function approvedForPost(int $postId): array
     {
         $rows = Db::run(
-            "SELECT c.*, u.username AS user_name, av.`path` AS avatar_path
+            "SELECT " . self::COLUMNS_C . ", u.username AS user_name, av.`path` AS avatar_path
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
@@ -44,6 +48,13 @@ final class Comment
 
         return (array) $rows;
     }
+
+    /** Условия публичной опубликованной статьи для списков комментариев. */
+    private const APPROVED_POST_SQL = "p.`deleted_at` IS NULL
+               AND p.`type` = 'post'
+               AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()";
 
     /**
      * Последние одобренные комментарии с данными поста и автора — для сайдбара.
@@ -63,11 +74,7 @@ final class Comment
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`status` = ?
                AND c.`deleted_at` IS NULL
-               AND p.`deleted_at` IS NULL
-               AND p.`type` = 'post'
-               AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND " . self::APPROVED_POST_SQL . "
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ?",
             [self::STATUS_APPROVED, $limit]
@@ -222,7 +229,7 @@ final class Comment
     public static function find(int $id): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
 
@@ -316,7 +323,7 @@ final class Comment
     {
         $limit = Paginator::clampLimit($limit, 50);
 
-        $sql = "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+        $sql = "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                        u.`username` AS user_name
                 FROM `" . self::TABLE . "` c
                 LEFT JOIN `posts` p ON p.`id` = c.`post_id`
@@ -449,7 +456,7 @@ final class Comment
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
-            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+            "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
@@ -484,12 +491,13 @@ final class Comment
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
-            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+            "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
+               AND " . self::APPROVED_POST_SQL . "
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ? OFFSET ?",
             [$userId, self::STATUS_APPROVED, $limit, $offset]
@@ -502,8 +510,10 @@ final class Comment
     public static function countApprovedForUser(int $userId): int
     {
         return (int) Db::run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "`
-             WHERE `user_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` c
+             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
+               AND " . self::APPROVED_POST_SQL,
             [$userId, self::STATUS_APPROVED]
         )->fetchColumn();
     }
@@ -548,7 +558,7 @@ final class Comment
         $limit = Paginator::clampLimit($limit, 50);
 
         $rows = Db::run(
-            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+            "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     u.`username` AS user_name
              FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
@@ -597,7 +607,7 @@ final class Comment
     public static function findOwned(int $id, int $userId): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? AND `deleted_at` IS NULL LIMIT 1",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id, $userId]
         )->fetch();
 

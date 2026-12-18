@@ -11,6 +11,8 @@ final class Media
 {
     private const TABLE = 'media';
 
+    private const COLUMNS = '`id`, `disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`';
+
     /** @param array<string, mixed> $data */
     public static function create(array $data): int
     {
@@ -42,7 +44,7 @@ final class Media
     public static function all(int $limit = 60, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
 
@@ -65,7 +67,7 @@ final class Media
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`" . $where . " ORDER BY `id` DESC LIMIT ? OFFSET ?",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`" . $where . " ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [...$params, $limit, $offset]
         )->fetchAll();
 
@@ -100,7 +102,7 @@ final class Media
     /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -113,7 +115,7 @@ final class Media
     public static function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT * FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }

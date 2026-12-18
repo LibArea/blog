@@ -28,8 +28,11 @@ final class PostFormService
     /** @var \Closure(string, array<string, mixed>=): string */
     private \Closure $t;
 
-    /** Причина отказа разбора контента: too_big | too_many_blocks | invalid | no_blocks. */
+    /** Причина отказа разбора контента: empty | too_big | too_many_blocks | invalid | no_blocks. */
     private ?string $contentError = null;
+
+    /** Состояние тела из формы: absent | empty | invalid | clear | present. */
+    private string $contentState = 'absent';
 
     /**
      * @param \Closure(string, array<string, mixed>=): string $translator
@@ -396,15 +399,34 @@ final class PostFormService
     public function contentJson(): ?string
     {
         $this->contentError = null;
+        $this->contentState = 'absent';
         $raw = $this->request->post('content_json')->value();
-        $value = trim(is_string($raw) ? $raw : '');
 
+        // Поле не передано — форма без редактора: содержимое не трогаем.
+        if ($raw === null) {
+            return null;
+        }
+
+        if (!is_string($raw)) {
+            $this->contentState = 'invalid';
+            $this->contentError = 'invalid';
+
+            return null;
+        }
+
+        $value = trim($raw);
         if ($value === '') {
+            // Поле есть, но пустое: сериализация не удалась или форму отправили
+            // до заполнения скрытого поля. Это сбой, а не очистка тела.
+            $this->contentState = 'empty';
+            $this->contentError = 'empty';
+
             return null;
         }
 
         $decoded = json_decode($value, true);
         if (!is_array($decoded) || !isset($decoded['blocks']) || !is_array($decoded['blocks'])) {
+            $this->contentState = 'invalid';
             $this->contentError = 'invalid';
 
             return null;
@@ -413,11 +435,21 @@ final class PostFormService
         // Нормализуем блоки до сохранения: неизвестные типы, опасные ссылки
         // и служебные поля в базу не попадают.
         $checked = (new EditorJsSanitizer())->sanitizeChecked($value);
-        if ($checked['json'] === null && $checked['error'] !== null) {
-            $this->contentError = $checked['error'];
+        if ($checked['json'] === null) {
+            if ($checked['error'] !== null) {
+                $this->contentState = 'invalid';
+                $this->contentError = $checked['error'];
+
+                return null;
+            }
+
+            // Корректный пустой список блоков — осознанная очистка тела.
+            $this->contentState = 'clear';
 
             return null;
         }
+
+        $this->contentState = 'present';
 
         return $checked['json'];
     }
@@ -426,6 +458,12 @@ final class PostFormService
     public function contentError(): ?string
     {
         return $this->contentError;
+    }
+
+    /** Состояние поля content_json: absent | empty | invalid | clear | present. */
+    public function contentState(): string
+    {
+        return $this->contentState;
     }
 
     /**
@@ -461,6 +499,7 @@ final class PostFormService
                 'too_big' => 'admin.content_too_big',
                 'too_many_blocks' => 'admin.content_too_many_blocks',
                 'invalid', 'no_blocks' => 'admin.content_invalid',
+                'empty' => 'admin.autosave_empty',
                 default => 'admin.autosave_empty',
             };
 
@@ -495,6 +534,7 @@ final class PostFormService
         }
 
         $key = match ($this->contentError) {
+            'empty' => 'admin.content_empty',
             'too_big' => 'admin.content_too_big',
             'too_many_blocks' => 'admin.content_too_many_blocks',
             default => 'admin.content_invalid',
@@ -512,7 +552,7 @@ final class PostFormService
      */
     public function publishedAt(string $status): ?string
     {
-        if ($status !== 'published') {
+        if (!in_array($status, ['published', 'pending'], true)) {
             return null;
         }
 

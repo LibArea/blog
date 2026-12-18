@@ -272,6 +272,7 @@ Route::post('/pages/{id}/delete', null)->controller(PageController::class, 'page
 Route::get('/content', null)->controller(SystemController::class, 'content');
 Route::get('/status', null)->controller(SystemController::class, 'status');
 Route::post('/status/backup', null)->controller(BackupController::class, 'backupNow');
+Route::post('/status/backup/s3', null)->controller(BackupController::class, 'sendBackupS3');
 Route::post('/status/cache', null)->controller(SystemController::class, 'clearCache');
 Route::get('/status/schema', null)->controller(SystemController::class, 'schema');
 Route::post('/status/schema/migrate', null)->controller(SystemController::class, 'migrateSchema');

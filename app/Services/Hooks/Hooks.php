@@ -194,6 +194,16 @@ final class Hooks
     /** Выборка записей на странице автора: (callable $fetch, array $author). */
     public const FILTER_AUTHOR_POSTS = 'author.posts';
 
+    /**
+     * Условие выборки записей в публичных лентах и списках:
+     * (array $condition, ?array $viewer, array $context).
+     *
+     * $condition — ['sql' => string, 'params' => array<int, mixed>] с алиасом `p`;
+     * $context['scope'] — feed|category|tag|author|search|archive|type.
+     * Плагин может расширить условие, например добавить записи из подписок.
+     */
+    public const FILTER_FEED_VISIBILITY = 'feed.visibility';
+
     /** Данные блока редактора до санитайза: ($data, string $type, array $blockData). */
     public const FILTER_EDITOR_BLOCK_DATA = 'editor.block.data';
 

@@ -166,12 +166,12 @@ final class ModerationPolicyTest extends TestCase
     }
 
     /** @return array{0:int, 1:string} id записи и её slug */
-    private function createPendingViaAuthor(TestClient $author, string $title): array
+    private function createPendingViaAuthor(TestClient $author, string $title, ?string $publishedAt = null): array
     {
         $form = $author->get('/admin/type/review/create');
         $this->assertSame(200, $form['status'], 'форма создания типа review');
 
-        $result = $author->request('/admin/type/review', [
+        $payload = [
             'csrf' => $author->csrf($form['body']),
             'title' => $title,
             'slug' => '',
@@ -180,7 +180,11 @@ final class ModerationPolicyTest extends TestCase
                 'time' => 1,
                 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст отзыва']]],
             ], JSON_UNESCAPED_UNICODE),
-        ], false);
+        ];
+        if ($publishedAt !== null && $publishedAt !== '') {
+            $payload['published_at'] = $publishedAt;
+        }
+        $result = $author->request('/admin/type/review', $payload, false);
 
         $this->assertSame(302, $result['status'], 'сохранение записи автором: ' . $result['body']);
         $this->assertMatchesRegularExpression('#/admin/type/review/\d+/edit#', $result['location']);
@@ -285,6 +289,52 @@ final class ModerationPolicyTest extends TestCase
         )->fetchColumn());
     }
 
+    /** Повреждённая настройка модераторов остаётся, а пропуски считаются явно. */
+    public function testLegacyModeratorsMalformedSettingIsKept(): void
+    {
+        $pdo = self::$app->pdo();
+        $broken = '{"1": [2, 3';
+        $set = $pdo->prepare(
+            "INSERT INTO settings (setting_key, setting_value) VALUES ('moderation.section_moderators', ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+        );
+        $set->execute([$broken]);
+
+        $result = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
+        $this->assertTrue($result['moderators_kept']);
+        $this->assertSame(0, $result['moderators_imported']);
+        $this->assertSame($broken, (string) $pdo->query(
+            "SELECT setting_value FROM settings WHERE setting_key = 'moderation.section_moderators'"
+        )->fetchColumn());
+
+        $categoryId = $this->createCategory('Раздел для переноса');
+        $userId = $this->createUser('legacyvalid', 'user');
+        $valid = json_encode([
+            (string) $userId => [$categoryId, 99999999],
+        ]);
+        $set->execute([(string) $valid]);
+
+        $result = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
+        $this->assertFalse($result['moderators_kept']);
+        $this->assertSame(1, $result['moderators_imported']);
+        $this->assertSame(1, $result['moderators_skipped']);
+        $this->assertSame(1, (int) $pdo->query(
+            'SELECT COUNT(*) FROM section_moderators WHERE user_id = ' . $userId . ' AND category_id = ' . $categoryId
+        )->fetchColumn());
+        $this->assertFalse($pdo->query(
+            "SELECT setting_value FROM settings WHERE setting_key = 'moderation.section_moderators'"
+        )->fetchColumn());
+
+        // Повторный запуск с тем же исправленным значением не создаёт дублей пар.
+        $set->execute([(string) $valid]);
+        $again = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
+        $this->assertSame(0, $again['moderators_imported']);
+        $this->assertSame(1, $again['moderators_skipped']);
+        $this->assertSame(1, (int) $pdo->query(
+            'SELECT COUNT(*) FROM section_moderators WHERE user_id = ' . $userId . ' AND category_id = ' . $categoryId
+        )->fetchColumn());
+    }
+
     /**
      * Повторный запуск миграций песочницы в отдельном процессе: как при обновлении.
      *
@@ -359,27 +409,36 @@ final class ModerationPolicyTest extends TestCase
         $this->assertSame(200, $queue['status']);
         $this->assertStringContainsString('Отзыв на проверке 1', $queue['body']);
         $this->assertStringContainsString('/admin/type/review/' . $id1 . '/approve', $queue['body']);
+        $this->assertStringContainsString('name="version"', $queue['body']);
 
+        $version1 = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id1)->fetchColumn();
         $approve = $admin->request('/admin/type/review/' . $id1 . '/approve', [
             'csrf' => $admin->csrf($queue['body']),
+            'version' => (string) $version1,
         ], false);
         $this->assertSame(302, $approve['status']);
         $this->assertSame('published', (string) $pdo->query('SELECT status FROM posts WHERE id = ' . $id1)->fetchColumn());
+        $this->assertSame($version1 + 1, (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id1)->fetchColumn());
 
         [$id2] = $this->createPendingViaAuthor($author, 'Отзыв на проверке 2');
         $queue2 = $admin->get('/admin/type/review?status=pending');
+        $version2 = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id2)->fetchColumn();
         $reject = $admin->request('/admin/type/review/' . $id2 . '/reject', [
             'csrf' => $admin->csrf($queue2['body']),
+            'version' => (string) $version2,
         ], false);
         $this->assertSame(302, $reject['status']);
         $this->assertSame('draft', (string) $pdo->query('SELECT status FROM posts WHERE id = ' . $id2)->fetchColumn());
+        $this->assertSame($version2 + 1, (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id2)->fetchColumn());
 
         // Автор с content.create не может одобрить собственную очередь.
         [$id3] = $this->createPendingViaAuthor($author, 'Отзыв на проверке 3');
         $authorQueue = $author->get('/admin/type/review?status=pending');
         $this->assertSame(200, $authorQueue['status']);
+        $version3 = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id3)->fetchColumn();
         $selfApprove = $author->request('/admin/type/review/' . $id3 . '/approve', [
             'csrf' => $author->csrf($authorQueue['body']),
+            'version' => (string) $version3,
         ], false);
         $this->assertSame(403, $selfApprove['status']);
         $this->assertSame('pending', (string) $pdo->query('SELECT status FROM posts WHERE id = ' . $id3)->fetchColumn());
@@ -399,10 +458,127 @@ final class ModerationPolicyTest extends TestCase
         $this->assertStringContainsString('Отзыв на проверке 3', $modQueue['body']);
         $modApprove = $moderator->request('/admin/type/review/' . $id3 . '/approve', [
             'csrf' => $moderator->csrf($modQueue['body']),
+            'version' => (string) $version3,
         ], false);
         $this->assertSame(302, $modApprove['status']);
         $this->assertSame('published', (string) $pdo->query('SELECT status FROM posts WHERE id = ' . $id3)->fetchColumn());
+        $this->assertSame($version3 + 1, (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id3)->fetchColumn());
 
         $this->assertNotSame('', $slug1);
+    }
+
+    /** Устаревшее одобрение не публикует уже изменённый черновик. */
+    public function testStaleModerationRequestDoesNotChangeRecord(): void
+    {
+        $pdo = self::$app->pdo();
+        $authorId = $this->createUser('staleauthor', 'author');
+        $authorEmail = (string) $pdo->query('SELECT email FROM users WHERE id = ' . $authorId)->fetchColumn();
+        $author = $this->client($authorEmail);
+
+        [$id] = $this->createPendingViaAuthor($author, 'Отзыв для гонки');
+        $version = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id)->fetchColumn();
+
+        $admin = $this->client(self::$app->email, self::$app->password);
+        $queue = $admin->get('/admin/type/review?status=pending');
+        $csrf = $admin->csrf($queue['body']);
+
+        // Вторая сессия сохранила правку: версия выросла, запись стала черновиком.
+        $pdo->prepare("UPDATE posts SET title = ?, status = 'draft', version = version + 1 WHERE id = ?")
+            ->execute(['Изменённый черновик', $id]);
+        $auditSql = "SELECT COUNT(*) FROM audit_logs WHERE action = 'post.approve' AND description LIKE '%#" . $id . "'";
+        $beforeAudit = (int) $pdo->query($auditSql)->fetchColumn();
+
+        $stale = $admin->request('/admin/type/review/' . $id . '/approve', [
+            'csrf' => $csrf,
+            'version' => (string) $version,
+        ], false);
+        $this->assertSame(302, $stale['status']);
+
+        $row = $pdo->query('SELECT title, status, version FROM posts WHERE id = ' . $id)->fetch();
+        $this->assertSame('Изменённый черновик', (string) $row['title']);
+        $this->assertSame('draft', (string) $row['status']);
+        $this->assertSame($version + 1, (int) $row['version']);
+        $afterAudit = (int) $pdo->query($auditSql)->fetchColumn();
+        $this->assertSame($beforeAudit, $afterAudit);
+
+        $page = $admin->get('/admin/type/review?status=pending');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('больше не находится на модерации', $page['body']);
+
+        // Повторное устаревшее отклонение тоже ничего не меняет.
+        $reject = $admin->request('/admin/type/review/' . $id . '/reject', [
+            'csrf' => $csrf,
+            'version' => (string) $version,
+        ], false);
+        $this->assertSame(302, $reject['status']);
+        $row = $pdo->query('SELECT status, version FROM posts WHERE id = ' . $id)->fetch();
+        $this->assertSame('draft', (string) $row['status']);
+        $this->assertSame($version + 1, (int) $row['version']);
+
+        // Без версии формы действие также отклоняется.
+        [$id2] = $this->createPendingViaAuthor($author, 'Отзыв без версии');
+        $queue2 = $admin->get('/admin/type/review?status=pending');
+        $noVersion = $admin->request('/admin/type/review/' . $id2 . '/approve', [
+            'csrf' => $admin->csrf($queue2['body']),
+        ], false);
+        $this->assertSame(302, $noVersion['status']);
+        $this->assertSame('pending', (string) $pdo->query('SELECT status FROM posts WHERE id = ' . $id2)->fetchColumn());
+    }
+
+    /** Отложенная дата сохраняется в очереди и используется при одобрении. */
+    public function testScheduledDateSurvivesModeration(): void
+    {
+        $pdo = self::$app->pdo();
+        $authorId = $this->createUser('schedauthor', 'author');
+        $authorEmail = (string) $pdo->query('SELECT email FROM users WHERE id = ' . $authorId)->fetchColumn();
+        $author = $this->client($authorEmail);
+        $admin = $this->client(self::$app->email, self::$app->password);
+
+        $futureInput = '2031-12-25T10:30';
+        $future = '2031-12-25 10:30:00';
+        [$id] = $this->createPendingViaAuthor($author, 'Отзыв с отложенной датой', $futureInput);
+        $row = $pdo->query('SELECT status, published_at, version FROM posts WHERE id = ' . $id)->fetch();
+        $this->assertSame('pending', (string) $row['status']);
+        $this->assertSame($future, (string) $row['published_at']);
+        $version = (int) $row['version'];
+
+        $queue = $admin->get('/admin/type/review?status=pending');
+        $approve = $admin->request('/admin/type/review/' . $id . '/approve', [
+            'csrf' => $admin->csrf($queue['body']),
+            'version' => (string) $version,
+        ], false);
+        $this->assertSame(302, $approve['status']);
+        $row = $pdo->query('SELECT status, published_at FROM posts WHERE id = ' . $id)->fetch();
+        $this->assertSame('published', (string) $row['status']);
+        $this->assertSame($future, (string) $row['published_at']);
+
+        // Пустое поле: при одобрении дата ставится моментом решения.
+        [$id2] = $this->createPendingViaAuthor($author, 'Отзыв без даты');
+        $row2 = $pdo->query('SELECT status, published_at, version FROM posts WHERE id = ' . $id2)->fetch();
+        $this->assertSame('pending', (string) $row2['status']);
+        $this->assertNull($row2['published_at']);
+        $queue2 = $admin->get('/admin/type/review?status=pending');
+        $approve2 = $admin->request('/admin/type/review/' . $id2 . '/approve', [
+            'csrf' => $admin->csrf($queue2['body']),
+            'version' => (string) $row2['version'],
+        ], false);
+        $this->assertSame(302, $approve2['status']);
+        $publishedAt2 = $pdo->query('SELECT published_at FROM posts WHERE id = ' . $id2)->fetchColumn();
+        $this->assertNotFalse($publishedAt2);
+        $this->assertNotNull($publishedAt2);
+
+        // Срок уже наступил: запись после одобрения доступна и дата не теряется.
+        [$id3] = $this->createPendingViaAuthor($author, 'Отзыв с прошедшей датой', '2020-01-01T09:00');
+        $row3 = $pdo->query('SELECT published_at, version FROM posts WHERE id = ' . $id3)->fetch();
+        $this->assertSame('2020-01-01 09:00:00', (string) $row3['published_at']);
+        $queue3 = $admin->get('/admin/type/review?status=pending');
+        $approve3 = $admin->request('/admin/type/review/' . $id3 . '/approve', [
+            'csrf' => $admin->csrf($queue3['body']),
+            'version' => (string) $row3['version'],
+        ], false);
+        $this->assertSame(302, $approve3['status']);
+        $row3 = $pdo->query('SELECT status, published_at FROM posts WHERE id = ' . $id3)->fetch();
+        $this->assertSame('published', (string) $row3['status']);
+        $this->assertSame('2020-01-01 09:00:00', (string) $row3['published_at']);
     }
 }

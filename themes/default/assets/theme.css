@@ -1095,6 +1095,25 @@ a.m-user:hover { color: var(--m-accent); }
 
 .m-pinned .icon { vertical-align: 0; }
 
+/* Метка непубличной записи: по паролю, для подписчиков, приватная. */
+.m-visibility {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border: 1px solid var(--m-border);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    vertical-align: middle;
+    color: var(--m-muted);
+    white-space: nowrap;
+}
+
+.m-visibility .icon { width: 1em; height: 1em; vertical-align: -0.1em; }
+
 /* ---- Действия с комментарием: реакции, правка, удаление ---- */
 /* Реакции и кнопки — одной строкой под текстом. */
 .m-comment-foot {

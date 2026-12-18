@@ -117,7 +117,6 @@ final class PostFormServiceTest extends TestCase
             'slug' => '',
             'status' => 'published',
             'published_at' => '2030-01-02 10:30',
-            'content_json' => '',
             'excerpt' => '  Коротко  ',
             'category_id' => '7',
             'cover_id' => '12',
@@ -176,6 +175,37 @@ final class PostFormServiceTest extends TestCase
 
         $this->assertSame('pending', $data['status']);
         $this->assertNull($data['published_at']);
+    }
+
+    public function testContentStateDistinguishesAbsentFailureAndClear(): void
+    {
+        $absent = $this->service(['title' => 'Без поля']);
+        $this->assertNull($absent->contentJson());
+        $this->assertSame('absent', $absent->contentState());
+        $this->assertNull($absent->contentError());
+
+        $blank = $this->service(['content_json' => '   ']);
+        $this->assertNull($blank->contentJson());
+        $this->assertSame('empty', $blank->contentState());
+        $this->assertSame('empty', $blank->contentError());
+
+        $clear = $this->service(['content_json' => '{"time":1,"blocks":[]}']);
+        $this->assertNull($clear->contentJson());
+        $this->assertSame('clear', $clear->contentState());
+        $this->assertNull($clear->contentError());
+
+        $valid = $this->service(['content_json' => '{"time":1,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}]}']);
+        $this->assertNotNull($valid->contentJson());
+        $this->assertSame('present', $valid->contentState());
+    }
+
+    public function testPublishedAtKeepsFutureDateForPendingQueue(): void
+    {
+        $service = $this->service(['published_at' => '2030-01-02T10:30']);
+
+        $this->assertSame('2030-01-02 10:30:00', $service->publishedAt('pending'));
+        $this->assertSame('2030-01-02 10:30:00', $service->publishedAt('published'));
+        $this->assertNull($service->publishedAt('draft'));
     }
 
     public function testAutosaveRejectsEmptyContent(): void

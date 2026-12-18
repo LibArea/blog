@@ -37,7 +37,7 @@
     {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
     {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id} only %}
 {% else %}
-    {#- Р’РєР»Р°РґРѕРє РЅРµС‚ РІРѕРІСЃРµ: РЅРё РїСѓР±Р»РёРєР°С†РёР№, РЅРё РєРѕРјРјРµРЅС‚Р°СЂРёРµРІ. -#}
+    {#- Вкладок нет вовсе: ни публикаций, ни комментариев. -#}
     <p class="empty">{{ __('author.no_content') }}</p>
 {% endif %}
 {% endblock %}

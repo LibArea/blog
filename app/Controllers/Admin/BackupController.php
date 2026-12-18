@@ -29,9 +29,39 @@ final class BackupController extends Controller
         $result = (new BackupService(dirname(__DIR__, 3)))->create(7, $includeEnv);
 
         if ($result['ok']) {
-            Session::setFlash('admin', $this->t('status.backup_created', ['name' => basename($result['path'])]));
+            $name = basename($result['path']);
+            if (($result['s3_error'] ?? null) !== null) {
+                Session::setFlash('admin_error', $this->t('status.backup_s3_partial', [
+                    'name' => $name,
+                    'error' => $result['s3_error'],
+                ]));
+            } else {
+                Session::setFlash('admin', $this->t('status.backup_created', ['name' => $name]));
+            }
         } else {
             Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
+        }
+
+        Redirect::to('/admin/status');
+    }
+
+    /** Повторно отправить уже созданный локальный архив в S3 (POST). */
+    public function sendBackupS3(): void
+    {
+        $file = (string) $this->request()->post('file')->value();
+
+        $result = (new BackupService(dirname(__DIR__, 3)))->uploadToS3($file);
+
+        if ($result['ok']) {
+            $message = $this->t('status.backup_s3_sent', ['name' => basename($file)]);
+            if (($result['error'] ?? '') !== '') {
+                $message .= ' ' . $result['error'];
+            }
+            Session::setFlash('admin', $message);
+        } else {
+            Session::setFlash('admin_error', $this->t('status.backup_s3_send_failed', [
+                'error' => (string) ($result['error'] ?? ''),
+            ]));
         }
 
         Redirect::to('/admin/status');

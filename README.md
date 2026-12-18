@@ -446,10 +446,11 @@ php console import storage/exports/export-0.6.3-20261211-044635.zip
 ```
 
 In the admin panel: “Import” → “Import your own export”. Posts, pages, categories and tags,
-comments with threads, users, media and menu are transferred. Passwords and settings are
-not: users are created with an unusable password and must reset it via “Forgot password”.
-Images are imported only when the files exist in `public/uploads` — a backup brings them.
-The import runs in a transaction.
+comments with threads, users, media and menu are transferred together with post visibility.
+Passwords and settings are not: users are created with an unusable password and must reset it
+via “Forgot password”, and password-protected posts are imported as drafts — a new password
+has to be set. Images are imported only when the files exist in `public/uploads` — a backup
+brings them. The import runs in a transaction.
 
 **Content export** is not a backup but a way to take the data out of the engine:
 
@@ -473,6 +474,7 @@ composer lint             # php-cs-fixer, dry run
 composer db-layer         # no SQL in app/Services
 composer framework-layer  # Hleb only in adapters
 composer controller-layer # controllers read the request via $this->request(), no duplicate CSRF checks
+composer sql-columns      # no SELECT * or SELECT alias.* in SQL
 composer check            # lint, stan, test and layer checks at once
 php bin/lang-scan.php --check  # used translation keys are translated, ru/en key sets match
 ```

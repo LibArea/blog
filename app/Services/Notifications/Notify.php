@@ -47,53 +47,55 @@ final class Notify
                 'excerpt' => $this->excerpt((string) ($comment['content'] ?? '')),
             ];
 
-            $notified = [];
+            // Собираем получателей по приоритету: личный ответ выше явной
+            // подписки на ветку, она выше общего уведомления о комментарии.
+            /** @var array<int, array{type:string,target_type:string,target_id:int}> $recipients */
+            $recipients = [];
 
-            // Ответ на комментарий — автору родителя.
             $parentId = (int) ($comment['parent_id'] ?? 0);
             if ($parentId > 0) {
                 $parent = Comment::find($parentId);
                 $recipient = (int) ($parent['user_id'] ?? 0);
                 if ($recipient > 0 && $recipient !== $actorId) {
-                    Notification::add($recipient, Notification::REPLY, $url, $data, $actorId, 'comment', $commentId);
-                    $notified[$recipient] = true;
+                    $recipients[$recipient] = ['type' => Notification::REPLY, 'target_type' => 'comment', 'target_id' => $commentId];
                 }
             }
 
-            // Новый комментарий к статье — её автору и соавторам.
-            $postAuthor = (int) ($post['author_id'] ?? 0);
-            if ($postAuthor > 0 && $postAuthor !== $actorId) {
-                $notified[$postAuthor] = true;
-                if ($this->activityAllowed($postAuthor)) {
-                    Notification::add($postAuthor, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
+            if ($parentId > 0) {
+                $rootId = Comment::rootId($parentId);
+                foreach (Subscription::subscriberIds(Subscription::COMMENT_THREAD, $rootId) as $recipient) {
+                    if ($recipient > 0 && $recipient !== $actorId && !isset($recipients[$recipient])) {
+                        $recipients[$recipient] = [
+                            'type' => Notification::THREAD_REPLY,
+                            'target_type' => 'comment',
+                            'target_id' => $commentId,
+                        ];
+                    }
                 }
+            }
+
+            $postAuthor = (int) ($post['author_id'] ?? 0);
+            if ($postAuthor > 0 && $postAuthor !== $actorId && !isset($recipients[$postAuthor]) && $this->activityAllowed($postAuthor)) {
+                $recipients[$postAuthor] = ['type' => Notification::POST_COMMENT, 'target_type' => 'post', 'target_id' => $postId];
             }
 
             foreach (PostAuthor::forPost($postId) as $coauthor) {
                 $recipient = (int) $coauthor['id'];
-                if ($recipient > 0 && $recipient !== $actorId && !isset($notified[$recipient]) && $this->activityAllowed($recipient)) {
-                    Notification::add($recipient, Notification::POST_COMMENT, $url, $data, $actorId, 'post', $postId);
-                    $notified[$recipient] = true;
+                if ($recipient > 0 && $recipient !== $actorId && !isset($recipients[$recipient]) && $this->activityAllowed($recipient)) {
+                    $recipients[$recipient] = ['type' => Notification::POST_COMMENT, 'target_type' => 'post', 'target_id' => $postId];
                 }
             }
 
-            // Подписчики ветки: уведомление о любом ответе внутри неё.
-            if ($parentId > 0) {
-                $rootId = Comment::rootId($parentId);
-                foreach (Subscription::subscriberIds(Subscription::COMMENT_THREAD, $rootId) as $recipient) {
-                    if ($recipient > 0 && $recipient !== $actorId && !isset($notified[$recipient])) {
-                        Notification::add(
-                            $recipient,
-                            Notification::THREAD_REPLY,
-                            $url,
-                            $data,
-                            $actorId,
-                            'comment',
-                            $commentId
-                        );
-                        $notified[$recipient] = true;
-                    }
-                }
+            foreach ($recipients as $recipient => $spec) {
+                Notification::add(
+                    $recipient,
+                    $spec['type'],
+                    $url,
+                    $data,
+                    $actorId,
+                    $spec['target_type'],
+                    $spec['target_id']
+                );
             }
         });
     }
@@ -186,15 +188,18 @@ final class Notify
             }
 
             $name = $authorName !== null && $authorName !== '' ? $authorName : $source;
+            $slug = trim((string) ($post['slug'] ?? ''), '/');
+            $url = $slug !== '' ? '/' . $slug . '#mentions' : '/notifications';
 
             Notification::add(
                 $authorId,
                 Notification::WEBMENTION,
-                (string) $source,
+                $url,
                 [
                     'title' => (string) ($post['title'] ?? ''),
                     'author' => mb_substr($name, 0, 150),
                     'kind' => $type,
+                    'source' => $source,
                 ],
                 null,
                 'post',

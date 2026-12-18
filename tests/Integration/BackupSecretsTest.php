@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Models\Db;
+use App\Models\Settings;
 use App\Services\Backup\BackupService;
 use App\Services\Backup\RestoreService;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/TestApp.php';
+require_once __DIR__ . '/../Support/FakeStatement.php';
+require_once __DIR__ . '/../Support/MockDatabase.php';
 
 /**
  * Секреты не должны попадать в архив бэкапа: .env и installed.lock
@@ -126,6 +130,70 @@ final class BackupSecretsTest extends TestCase
         }
 
         self::cleanup($root, $result['path']);
+    }
+
+    /**
+     * Сбой S3 не должен приводить к потере только что созданного локального
+     * архива: второй бэкап при keep=1 остаётся на диске и доступен для повтора.
+     */
+    public function testLocalBackupSurvivesS3FailureAndCanBeResent(): void
+    {
+        $root = $this->prepareRoot();
+        $app = self::$app;
+        \assert($app !== null);
+        $settings = [];
+        foreach ($app->pdo()->query('SELECT setting_key, setting_value FROM settings')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $settings[(string) $row['setting_key']] = (string) $row['setting_value'];
+        }
+        $settings = array_merge($settings, [
+            'backup.s3_enabled' => '1',
+            'backup.s3_endpoint' => 'http://127.0.0.1:1',
+            'backup.s3_region' => 'us-east-1',
+            'backup.s3_bucket' => 'test-bucket',
+            'backup.s3_prefix' => '',
+            'backup.s3_access_key' => 'test-access',
+            'backup.s3_secret_key' => 'test-secret',
+            'backup.s3_keep' => '1',
+        ]);
+        $rows = [];
+        foreach ($settings as $key => $value) {
+            $rows[] = ['setting_key' => $key, 'setting_value' => $value];
+        }
+        Db::setAdapter(new MockDatabase(['SELECT `setting_key`' => $rows]));
+        Settings::clearCache();
+
+        $first = null;
+        $second = null;
+        try {
+            $service = new BackupService($root);
+            $first = $service->create(keep: 1);
+            $this->assertTrue($first['ok'], $first['error'] ?? '');
+            $this->assertTrue($first['s3_attempted'] ?? false);
+            $this->assertFalse($first['s3_ok'] ?? true);
+            $this->assertNotEmpty($first['s3_error'] ?? '');
+
+            $second = $service->create(keep: 1);
+            $this->assertTrue($second['ok'], $second['error'] ?? '');
+            $this->assertTrue($second['s3_attempted'] ?? false);
+            $this->assertFalse($second['s3_ok'] ?? true);
+            $this->assertNull($second['s3_uploaded'] ?? null);
+            $this->assertNotEmpty($second['s3_error'] ?? '');
+            $this->assertFileExists($second['path'], 'Новый локальный архив не должен удаляться при сбое S3.');
+
+            $local = glob($root . '/storage/backups/backup-*.tar.gz') ?: [];
+            $this->assertCount(1, $local);
+            $this->assertSame(basename($second['path']), basename($local[0]));
+
+            $retry = $service->uploadToS3(basename($second['path']));
+            $this->assertFalse($retry['ok']);
+            $this->assertNotEmpty($retry['error'] ?? '');
+            $this->assertFileExists($second['path']);
+        } finally {
+            Db::setAdapter(null);
+            Settings::clearCache();
+
+            self::cleanup($root, (string) ($second['path'] ?? $first['path'] ?? ''));
+        }
     }
 
     /**

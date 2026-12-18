@@ -204,7 +204,12 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('archive_months', static function (): array {
                 static $cache = null;
 
-                return $cache ??= \App\Models\PostQuery::archiveMonths();
+                return $cache ??= \App\Models\PostQuery::archiveMonths(
+                    \App\Services\Feed\FeedVisibility::condition(
+                        \App\Services\Feed\FeedVisibility::viewer(),
+                        \App\Services\Feed\FeedVisibility::SCOPE_ARCHIVE
+                    )
+                );
             }),
             new TwigFunction('latest_comments', static function (int $limit = 10): array {
                 static $cache = null;

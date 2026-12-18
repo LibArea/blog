@@ -156,6 +156,19 @@ final class Updater
             }
             $backupName = basename($backup['path']);
 
+            // Откат обязан уметь прочитать страховочную копию: если дамп
+            // слишком большой для RestoreService, файлы менять нельзя.
+            $preflight = (new RestoreService($this->root))->preflight($backupName);
+            if ($preflight !== null) {
+                return $this->result(
+                    false,
+                    'Страховочная копия не может быть восстановлена автоматически, обновление отменено: ' . $preflight,
+                    $current,
+                    $next,
+                    $backupName
+                );
+            }
+
             $applied = $this->applyFiles($source, $files, $rollbackDir);
             if (!$applied['ok']) {
                 $filesBack = $this->rollbackFiles($rollbackDir);

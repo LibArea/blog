@@ -100,9 +100,10 @@ final class S3Storage
             return ['ok' => false, 'uploaded' => null, 'removed' => 0, 'error' => 'Загрузка в S3 не удалась: ' . $e->getMessage()];
         }
 
-        // Ротация в хранилище ведётся отдельно от локальной.
+        // Ротация в хранилище ведётся отдельно от локальной. Свежий объект
+        // исключаем из кандидатов на удаление и оставляем до keep − 1 старых.
         try {
-            $removed = $this->prune($client, (int) Settings::number('backup.s3_keep', 1, 365));
+            $removed = $this->prune($client, (int) Settings::number('backup.s3_keep', 1, 365), $uploaded);
         } catch (Throwable $e) {
             return [
                 'ok' => true,
@@ -139,18 +140,58 @@ final class S3Storage
      *
      * @return int число удалённых объектов
      */
-    private function prune(S3Client $client, int $keep): int
+    private function prune(S3Client $client, int $keep, string $currentKey): int
     {
-        $objects = $client->list();
-        uasort($objects, static fn (array $a, array $b): int => $b['lastModified'] <=> $a['lastModified']);
-
         $removed = 0;
-        foreach (array_slice(array_values($objects), max(0, $keep - 1)) as $object) {
-            $name = basename($object['key']);
-            $client->delete($name);
+        foreach (self::excessKeys($client->list(), $currentKey, $keep) as $key) {
+            $client->delete(basename($key));
             $removed++;
         }
 
         return $removed;
+    }
+
+    /**
+     * Ключи старых копий, которые нужно удалить в S3.
+     *
+     * Свежий ключ $currentKey не попадает в кандидаты: он уже занимает одно
+     * место из $keep, поэтому удаляются только более старые копии сверх keep − 1.
+     * При одинаковом lastModified порядок задаёт номер копии и полный ключ.
+     *
+     * @param array<int, array{key:string,lastModified:int,size:int}> $objects
+     * @return list<string>
+     */
+    public static function excessKeys(array $objects, string $currentKey, int $keep): array
+    {
+        $keep = max(1, $keep);
+        $previous = [];
+        foreach ($objects as $object) {
+            if ($object['key'] === $currentKey) {
+                continue;
+            }
+            $previous[] = $object;
+        }
+
+        $suffix = static function (string $key): int {
+            return preg_match('/-(\d+)\.tar\.gz$/', basename($key), $m) === 1 ? (int) $m[1] : 0;
+        };
+
+        usort($previous, static function (array $a, array $b) use ($suffix): int {
+            $byTime = $b['lastModified'] <=> $a['lastModified'];
+            if ($byTime !== 0) {
+                return $byTime;
+            }
+            $bySuffix = $suffix($b['key']) <=> $suffix($a['key']);
+            if ($bySuffix !== 0) {
+                return $bySuffix;
+            }
+
+            return strcmp($b['key'], $a['key']);
+        });
+
+        return array_values(array_map(
+            static fn (array $object): string => (string) $object['key'],
+            array_slice($previous, max(0, $keep - 1))
+        ));
     }
 }

@@ -15,12 +15,14 @@ final class PostSearch
     /**
      * Поиск записей вместе с общим числом совпадений — одним запросом.
      *
-     * Список и total берутся из одного результата (COUNT(*) OVER ()),
+     * Список и total берутся из одного результата (`COUNT(*) OVER ()`),
      * поэтому не могут разойтись. Поддерживает и FULLTEXT, и LIKE-ветки.
      *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости;
+     *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function page(string $query, int $limit, int $offset = 0): array
+    public static function page(string $query, int $limit, int $offset = 0, ?array $condition = null): array
     {
         $select = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
@@ -39,11 +41,16 @@ final class PostSearch
 
         $typePlaceholders = implode(', ', array_fill(0, count($types), '?'));
 
-        $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
+        if ($condition !== null) {
+            $where = "p.`type` IN (" . $typePlaceholders . ") AND " . $condition['sql'];
+            $params = [...$types, ...$condition['params']];
+        } else {
+            $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
                AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                AND p.`deleted_at` IS NULL";
-        $params = $types;
+            $params = $types;
+        }
 
         if (self::useFulltext($query)) {
             $where .= " AND MATCH(p.`search_text`) AGAINST (?)";

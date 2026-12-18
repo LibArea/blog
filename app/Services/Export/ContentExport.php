@@ -64,8 +64,6 @@ final class ContentExport
 
         [$settings, $omitted] = $this->settings();
 
-        [$settings, $omitted] = $this->settings();
-
         $taxonomyById = [];
         foreach ($terms as $term) {
             $taxonomyById[(int) $term['id']] = $term;

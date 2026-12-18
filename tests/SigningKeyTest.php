@@ -13,17 +13,24 @@ final class SigningKeyTest extends TestCase
 {
     private string $dir = '';
 
+    private string|false $originalKey = false;
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/signing-key-' . bin2hex(random_bytes(4));
         mkdir($this->dir, 0775, true);
+        $this->originalKey = getenv('APP_KEY');
         putenv('APP_KEY');
         SigningKey::useFile($this->dir . '/keys/app.key');
     }
 
     protected function tearDown(): void
     {
-        putenv('APP_KEY');
+        if ($this->originalKey === false) {
+            putenv('APP_KEY');
+        } else {
+            putenv('APP_KEY=' . $this->originalKey);
+        }
         SigningKey::useFile(null);
 
         foreach (glob($this->dir . '/keys/*') ?: [] as $file) {

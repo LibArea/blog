@@ -10,30 +10,53 @@ namespace App\Models;
 final class PostArchive
 {
     /** Список годов и месяцев публикаций для архива.
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function months(): array
+    public static function months(?array $condition = null): array
     {
+        if ($condition === null) {
+            $rows = Db::run(
+                "SELECT YEAR(published_at) AS `year`, MONTH(published_at) AS `month`, COUNT(*) AS `cnt`
+                 FROM `posts`
+                 WHERE " . PostQuery::PUBLIC_WHERE_PLAIN . "
+                 GROUP BY YEAR(published_at), MONTH(published_at)
+                 ORDER BY `year` DESC, `month` DESC"
+            )->fetchAll();
+
+            return (array) $rows;
+        }
+
         $rows = Db::run(
-            "SELECT YEAR(published_at) AS `year`, MONTH(published_at) AS `month`, COUNT(*) AS `cnt`
-             FROM `posts`
-             WHERE " . PostQuery::PUBLIC_WHERE_PLAIN . "
-             GROUP BY YEAR(published_at), MONTH(published_at)
-             ORDER BY `year` DESC, `month` DESC"
+            "SELECT YEAR(p.`published_at`) AS `year`, MONTH(p.`published_at`) AS `month`, COUNT(*) AS `cnt`
+             FROM `posts` p
+             WHERE p.`type` = 'post' AND " . $condition['sql'] . "
+             GROUP BY YEAR(p.`published_at`), MONTH(p.`published_at`)
+             ORDER BY `year` DESC, `month` DESC",
+            $condition['params']
         )->fetchAll();
 
         return (array) $rows;
     }
 
     /** Посты за конкретный месяц.
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function byYearMonth(int $year, int $month): array
+    public static function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
+        if ($condition === null) {
+            $where = PostQuery::PUBLIC_WHERE;
+            $params = [];
+        } else {
+            $where = "p.`type` = 'post' AND " . $condition['sql'];
+            $params = $condition['params'];
+        }
+
         $rows = Db::run(
             PostQuery::PUBLIC_SELECT . "
-             WHERE " . PostQuery::PUBLIC_WHERE . "
+             WHERE " . $where . "
                AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC",
-            [$year, $month]
+            [...$params, $year, $month]
         )->fetchAll();
 
         return (array) $rows;

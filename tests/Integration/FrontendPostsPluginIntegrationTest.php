@@ -265,7 +265,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Запись опубликована', $result['body']);
         $this->assertStringContainsString('href="/' . $slug . '"', $result['body']);
 
-        $stmt = $pdo->prepare('SELECT * FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, type, status, author_id, title, excerpt, content_json FROM posts WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $post = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -561,7 +561,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(200, $result['status']);
         $this->assertStringContainsString('Запись запланирована.', $result['body']);
 
-        $stmt = $pdo->prepare('SELECT * FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, status, cover_id, seo_title, seo_description, published_at FROM posts WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);

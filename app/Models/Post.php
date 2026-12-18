@@ -99,6 +99,29 @@ final class Post
     }
 
     /**
+     * Одобрить или отклонить одну запись из очереди модерации.
+     *
+     * Изменение атомарное: строка должна всё ещё быть в статусе pending и
+     * иметь ожидаемую версию, иначе запись уже изменилась в другой вкладке.
+     */
+    public static function moderate(int $id, string $status, int $expectedVersion): bool
+    {
+        if ($id <= 0 || $expectedVersion <= 0 || !in_array($status, ['draft', 'published'], true)) {
+            return false;
+        }
+
+        $statement = Db::run(
+            "UPDATE `posts`
+             SET `status` = ?, `updated_at` = NOW(), `version` = `version` + 1,
+                 `published_at` = IF(? = 'published', IFNULL(`published_at`, NOW()), `published_at`)
+             WHERE `id` = ? AND `status` = 'pending' AND `version` = ? AND `deleted_at` IS NULL",
+            [$status, $status, $id, $expectedVersion]
+        );
+
+        return $statement->rowCount() === 1;
+    }
+
+    /**
      * Применить поля из истории версий (без слаг/категорий/обложки).
      *
      * @param array<string, mixed> $revision
@@ -342,6 +365,16 @@ final class Post
     }
 
     /**
+     * Явный список полей записи для экспорта контента.
+     *
+     * Пароль записи (password_hash) и производный search_text не выгружаются:
+     * хеш пароля — секрет, а поисковый текст пересчитывается при импорте.
+     */
+    public const EXPORT_COLUMNS = '`id`, `type`, `status`, `visibility`, `title`, `slug`, `excerpt`, `content_json`,
+        `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`,
+        `published_at`, `created_at`, `updated_at`, `deleted_at`, `reading_minutes`, `views`, `version`';
+
+    /**
      * Все записи и страницы в исходном порядке — для экспорта контента.
      *
      * @return array<int, array<string, mixed>>
@@ -349,13 +382,13 @@ final class Post
     public static function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run('SELECT * FROM `posts` ORDER BY `id` ASC')->fetchAll();
+        $rows = Db::run('SELECT ' . self::EXPORT_COLUMNS . ' FROM `posts` ORDER BY `id` ASC')->fetchAll();
 
         return $rows;
     }
 
     /**
-     * Создать запись при импорте (даты и deleted_at из архива). Возвращает id.
+     * Создать запись при импорте (даты, видимость и deleted_at из архива). Возвращает id.
      *
      * @param array<string, mixed> $data
      */
@@ -363,13 +396,14 @@ final class Post
     {
         Db::run(
             "INSERT INTO `posts`
-             (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+             (`type`, `status`, `visibility`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`,
               `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $data['type'] ?? 'post',
                 $data['status'] ?? 'draft',
+                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
                 $data['title'],
                 $data['slug'],
                 $data['excerpt'] ?? '',

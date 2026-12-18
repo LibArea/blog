@@ -13,6 +13,8 @@ final class AuditLog
 {
     private const TABLE = 'audit_logs';
 
+    private const COLUMNS = '`id`, `user_id`, `username`, `role`, `ip_address`, `action`, `description`, `category`, `payload`, `created_at`';
+
     /**
      * Добавить запись в журнал.
      *
@@ -48,7 +50,7 @@ final class AuditLog
     public static function latest(int $limit = 100, int $offset = 0): array
     {
         $rows = Db::run(
-            'SELECT * FROM `' . self::TABLE . '` ORDER BY `id` DESC LIMIT ? OFFSET ?',
+            'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` ORDER BY `id` DESC LIMIT ? OFFSET ?',
             [$limit, $offset]
         )->fetchAll();
 

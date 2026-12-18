@@ -14,6 +14,8 @@ final class Notification
 {
     private const TABLE = 'notifications';
 
+    private const COLUMNS = '`id`, `user_id`, `type`, `actor_id`, `target_type`, `target_id`, `url`, `data_json`, `read_at`, `created_at`';
+
     /** Ответ на ваш комментарий. */
     public const REPLY = 'comment.reply';
 
@@ -118,7 +120,7 @@ final class Notification
     public static function latest(int $userId, int $limit = 30, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `user_id` = ?
              ORDER BY `created_at` DESC, `id` DESC
              LIMIT ? OFFSET ?",
@@ -171,7 +173,7 @@ final class Notification
     public static function findForUser(int $userId, int $id): ?array
     {
         $row = Db::run(
-            "SELECT `id`, `url` FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
+            "SELECT `id`, `url`, `target_type`, `target_id` FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
             [$id, $userId]
         )->fetch();
 

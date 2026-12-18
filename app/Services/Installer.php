@@ -379,12 +379,17 @@ final class Installer
 
             $migration = new \Phphleb\Migration\Src\Migration($pdo, 'migrations', $dir);
             $applied = $migration->run();
-            (new \App\Services\System\LegacyDataMigrator($pdo))->run();
+            $legacyResult = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
             $pluginApplied = $this->migratePluginMigrations($pdo);
 
             $output = $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied);
             if ($pluginApplied !== []) {
                 $output .= ' Плагины: ' . implode(', ', $pluginApplied);
+            }
+            if ($legacyResult['moderators_kept']) {
+                $output .= ' Настройка moderation.section_moderators повреждена и оставлена без изменений.';
+            } elseif ($legacyResult['moderators_skipped'] > 0) {
+                $output .= ' Пропущено ссылок при переносе модераторов: ' . $legacyResult['moderators_skipped'] . '.';
             }
 
             return [

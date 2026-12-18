@@ -15,6 +15,12 @@ final class Webmention
     private const TABLE = 'webmentions';
     private const OUTBOX = 'webmentions_outbox';
 
+    private const COLUMNS = '`id`, `post_id`, `source`, `target`, `type`, `author_name`, `author_url`, `content_text`, `status`, `ip_address`, `created_at`';
+
+    private const COLUMNS_W = 'w.`id`, w.`post_id`, w.`source`, w.`target`, w.`type`, w.`author_name`, w.`author_url`, w.`content_text`, w.`status`, w.`ip_address`, w.`created_at`';
+
+    private const OUTBOX_COLUMNS = '`id`, `source`, `target`, `endpoint`, `status`, `attempts`, `last_error`, `created_at`, `updated_at`, `locked_at`';
+
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_SPAM = 'spam';
@@ -78,7 +84,7 @@ final class Webmention
     public static function approvedForPost(int $postId): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `post_id` = ? AND `status` = ?
              ORDER BY `created_at` ASC, `id` ASC",
             [$postId, self::STATUS_APPROVED]
@@ -93,7 +99,7 @@ final class Webmention
      */
     public static function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
     {
-        $sql = "SELECT w.*, p.`title` AS post_title, p.`slug` AS post_slug
+        $sql = "SELECT " . self::COLUMNS_W . ", p.`title` AS post_title, p.`slug` AS post_slug
                 FROM `" . self::TABLE . "` w
                 LEFT JOIN `posts` p ON p.`id` = w.`post_id`";
         $params = [];
@@ -161,7 +167,7 @@ final class Webmention
      */
     public static function find(int $id): ?array
     {
-        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -194,7 +200,7 @@ final class Webmention
     public static function outgoingPending(int $limit = 10): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::OUTBOX . "`
+            "SELECT " . self::OUTBOX_COLUMNS . " FROM `" . self::OUTBOX . "`
              WHERE `status` = 'pending' AND `attempts` < 5
                AND (`locked_at` IS NULL OR `locked_at` < DATE_SUB(NOW(), INTERVAL ? MINUTE))
              ORDER BY `created_at` ASC

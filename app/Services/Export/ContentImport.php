@@ -15,6 +15,7 @@ use App\Models\PostMeta;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
+use App\Services\Content\PostAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
@@ -232,6 +233,14 @@ final class ContentImport
                         ? (string) $post['status']
                         : 'draft';
 
+                    $visibility = self::importedVisibility($post);
+                    if ($visibility['warning'] !== null) {
+                        $warnings[] = $visibility['warning'];
+                        if ($status !== 'trash') {
+                            $status = 'draft';
+                        }
+                    }
+
                     $title = (string) ($post['title'] ?? '');
                     $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title);
                     $contentJson = $post['content_json'] ?? null;
@@ -239,6 +248,7 @@ final class ContentImport
                     $postMap[$oldId] = Post::importCreate([
                         'type' => $type,
                         'status' => $status,
+                        'visibility' => $visibility['visibility'],
                         'title' => $title,
                         'slug' => $slug,
                         'excerpt' => (string) ($post['excerpt'] ?? ''),
@@ -416,6 +426,39 @@ final class ContentImport
             'skipped' => $result['skipped'],
             'warnings' => $warnings,
         ];
+    }
+
+    /**
+     * Режим видимости записи из экспорта и предупреждение, если запись нельзя
+     * публиковать без ручной проверки.
+     *
+     * Хеш пароля вырезан из экспорта, поэтому парольная запись переносится с
+     * видимостью password, но без пароля: её нужно сохранить черновиком и задать
+     * новый пароль. Неизвестный режим не угадываем — запись становится приватной
+     * и остаётся черновиком до проверки. Старый архив без поля visibility считается
+     * публичным (до появления режимов видимости записи были только публичными).
+     *
+     * @param array<string, mixed> $post
+     * @return array{visibility: string, warning: string|null}
+     */
+    public static function importedVisibility(array $post): array
+    {
+        if (!array_key_exists('visibility', $post)) {
+            return ['visibility' => PostAccess::PUBLIC, 'warning' => null];
+        }
+
+        $raw = $post['visibility'];
+        $visibility = is_string($raw) ? strtolower(trim($raw)) : '';
+
+        if (!in_array($visibility, PostAccess::VISIBILITIES, true)) {
+            return ['visibility' => PostAccess::PRIVATE, 'warning' => 'export.import_unknown_visibility'];
+        }
+
+        if ($visibility === PostAccess::PASSWORD) {
+            return ['visibility' => PostAccess::PASSWORD, 'warning' => 'export.import_password_draft'];
+        }
+
+        return ['visibility' => $visibility, 'warning' => null];
     }
 
     /**

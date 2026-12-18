@@ -11,6 +11,7 @@ use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
+use App\Services\Content\PostAccess;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
@@ -42,7 +43,11 @@ final class ReactionController extends Controller
             $this->fail('reaction.disabled', 403, $headers);
         }
 
-        if (!$this->targetExists($type, $targetId)) {
+        $auth = new AuthService();
+        $userId = $auth->check() ? $auth->id() : null;
+        $viewer = $auth->check() ? $auth->user() : null;
+
+        if (!$this->targetExists($type, $targetId, $viewer)) {
             $this->fail('reaction.not_found', 404, $headers);
         }
 
@@ -55,9 +60,6 @@ final class ReactionController extends Controller
         if (!in_array($kind, $allowed, true)) {
             $kind = $allowed[0] ?? 'like';
         }
-
-        $auth = new AuthService();
-        $userId = $auth->check() ? $auth->id() : null;
 
         if ($userId === null) {
             if (!Settings::flag('reactions.guests')) {
@@ -126,20 +128,31 @@ final class ReactionController extends Controller
             $postId = (int) ($comment['post_id'] ?? 0);
         }
 
-        $post = $postId > 0 ? PostQuery::findPublishedById($postId) : null;
+        $post = $postId > 0 ? PostQuery::findPublishedAnyVisibilityById($postId) : null;
 
         PageCache::forget(CacheInvalidator::forReaction((string) ($post['slug'] ?? '')));
     }
 
-    private function targetExists(string $type, int $targetId): bool
+    /** @param array<string, mixed>|null $viewer */
+    private function targetExists(string $type, int $targetId, ?array $viewer): bool
     {
         if ($type === 'post') {
-            return PostQuery::findPublishedById($targetId) !== null;
+            $post = PostQuery::findPublishedAnyVisibilityById($targetId);
+
+            return $post !== null && PostAccess::canView($post, $viewer);
         }
 
         $comment = Comment::find($targetId);
+        if ($comment === null
+            || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
+            || !empty($comment['deleted_at'])
+        ) {
+            return false;
+        }
 
-        return $comment !== null && (string) ($comment['status'] ?? '') === Comment::STATUS_APPROVED;
+        $post = PostQuery::findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
+
+        return $post !== null && PostAccess::canView($post, $viewer);
     }
 
     /**

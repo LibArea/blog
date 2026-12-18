@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Post;
 use App\Services\Export\ContentExport;
 use App\Services\System\Version;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +29,17 @@ final class ContentExportTest extends TestCase
         $this->assertFalse(ContentExport::isSecretSetting('design.accent'));
         $this->assertFalse(ContentExport::isSecretSetting('seo.title_template'));
         $this->assertFalse(ContentExport::isSecretSetting('comments.mode'));
+    }
+
+    public function testPostExportColumnsAreExplicitAndSkipPasswordHash(): void
+    {
+        $columns = Post::EXPORT_COLUMNS;
+
+        $this->assertStringContainsString('`visibility`', $columns);
+        $this->assertStringContainsString('`status`', $columns);
+        $this->assertStringNotContainsString('password_hash', $columns);
+        $this->assertStringNotContainsString('`search_text`', $columns);
+        $this->assertStringNotContainsString('*', $columns);
     }
 
     public function testEngineVersionComesFromVersionFile(): void

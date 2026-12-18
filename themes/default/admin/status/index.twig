@@ -164,6 +164,16 @@
                                title="{{ __('status.backup_download') }}">
                                 <i class="bi bi-download"></i>
                             </a>
+                            {% if backup_s3 is defined and backup_s3 %}
+                                <form method="post" action="/admin/status/backup/s3">
+                                    <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                    <input type="hidden" name="file" value="{{ b.name|e('html') }}">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm"
+                                            title="{{ __('status.backup_s3_send') }}">
+                                        <i class="bi bi-cloud-arrow-up"></i>
+                                    </button>
+                                </form>
+                            {% endif %}
                             <form method="post" action="/admin/status/restore"
                                   data-confirm="{{ __('status.restore_confirm')|e('html') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">

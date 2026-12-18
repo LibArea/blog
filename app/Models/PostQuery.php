@@ -76,10 +76,24 @@ final class PostQuery
     /**
      * Страница записей одного типа.
      *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости;
+     *        null — только публичные записи
      * @return array<int, array<string, mixed>>
      */
-    public static function publishedByTypePage(string $type, int $limit, int $offset = 0): array
+    public static function publishedByTypePage(string $type, int $limit, int $offset = 0, ?array $condition = null): array
     {
+        if ($condition !== null) {
+            $rows = Db::run(
+                self::PUBLIC_SELECT . "
+                 WHERE p.`type` = ? AND " . $condition['sql'] . "
+                 ORDER BY p.`published_at` DESC, p.`id` DESC
+                 LIMIT ? OFFSET ?",
+                [$type, ...$condition['params'], $limit, $offset]
+            )->fetchAll();
+
+            return (array) $rows;
+        }
+
         $rows = Db::run(
             self::PUBLIC_SELECT . "
              WHERE p.`type` = ?
@@ -95,9 +109,19 @@ final class PostQuery
         return (array) $rows;
     }
 
-    /** Сколько опубликованных записей типа. */
-    public static function countPublishedByType(string $type): int
+    /** Сколько опубликованных записей типа.
+     *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
+     */
+    public static function countPublishedByType(string $type, ?array $condition = null): int
     {
+        if ($condition !== null) {
+            return (int) Db::run(
+                "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = ? AND " . $condition['sql'],
+                [$type, ...$condition['params']]
+            )->fetchColumn();
+        }
+
         return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
              WHERE `type` = ? AND `status` = 'published'
@@ -132,6 +156,19 @@ final class PostQuery
     }
 
     /**
+     * Число записей, видимых зрителю по условию ленты.
+     *
+     * @param array{sql: string, params: array<int, mixed>} $condition
+     */
+    public static function countVisible(array $condition): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = 'post' AND " . $condition['sql'],
+            $condition['params']
+        )->fetchColumn();
+    }
+
+    /**
      * Лента опубликованных записей вместе с общим числом — одним запросом.
      *
      * Список и total берутся из одного результата (`COUNT(*) OVER ()`),
@@ -161,28 +198,67 @@ final class PostQuery
     }
 
     /**
-     * Публикации автора вместе с общим числом — одним запросом.
+     * Лента записей с учётом видимости для зрителя вместе с общим числом.
      *
+     * Условие строит FeedVisibility::condition() (его можно расширить хуком
+     * feed.visibility), а метод отвечает за поля, сортировку и пагинацию.
+     *
+     * @param array{sql: string, params: array<int, mixed>} $condition
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function latestByAuthorPage(int $authorId, int $limit, int $offset = 0): array
+    public static function visibleFeedPage(array $condition, int $limit, int $offset = 0): array
     {
+        $where = "p.`type` = 'post' AND " . $condition['sql'];
+
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
-             WHERE " . self::PUBLIC_WHERE . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))
+             WHERE " . $where . "
+             ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
+             LIMIT ? OFFSET ?",
+            [...$condition['params'], $limit, $offset]
+        )->fetchAll();
+
+        [$posts, $total] = PageRows::split((array) $rows);
+
+        if ($posts === [] && $offset > 0) {
+            $total = self::countPage($where, $condition['params']);
+        }
+
+        return [$posts, $total];
+    }
+
+    /**
+     * Публикации автора вместе с общим числом — одним запросом.
+     *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости;
+     *        null — только публичные записи
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function latestByAuthorPage(int $authorId, int $limit, int $offset = 0, ?array $condition = null): array
+    {
+        $where = $condition !== null
+            ? "p.`type` = 'post' AND " . $condition['sql']
+            : self::PUBLIC_WHERE;
+        $conditionParams = $condition !== null ? $condition['params'] : [];
+
+        $rows = Db::run(
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
+                    COUNT(*) OVER () AS `total` "
+             . PostSelect::JOINS_AUTHOR_COVER . "
+             WHERE " . $where . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))
              ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$authorId, $authorId, $limit, $offset]
+            [...$conditionParams, $authorId, $authorId, $limit, $offset]
         )->fetchAll();
 
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
             $total = self::countPage(
-                self::PUBLIC_WHERE . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))",
-                [$authorId, $authorId]
+                $where . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))",
+                [...$conditionParams, $authorId, $authorId]
             );
         }
 
@@ -341,25 +417,29 @@ final class PostQuery
     /**
      * Поиск записей вместе с общим числом совпадений — одним запросом.
      *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости;
+     *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function searchPage(string $query, int $limit, int $offset = 0): array
+    public static function searchPage(string $query, int $limit, int $offset = 0, ?array $condition = null): array
     {
-        return PostSearch::page($query, $limit, $offset);
+        return PostSearch::page($query, $limit, $offset, $condition);
     }
 
     /** Список годов и месяцев публикаций для архива.
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function archiveMonths(): array
+    public static function archiveMonths(?array $condition = null): array
     {
-        return PostArchive::months();
+        return PostArchive::months($condition);
     }
 
     /** Посты за конкретный месяц.
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function byYearMonth(int $year, int $month): array
+    public static function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
-        return PostArchive::byYearMonth($year, $month);
+        return PostArchive::byYearMonth($year, $month, $condition);
     }
 
     /**
@@ -411,6 +491,27 @@ final class PostQuery
         )->fetchAll();
 
         return array_merge($related, $extra);
+    }
+
+    /**
+     * Опубликованная запись по id независимо от видимости.
+     * Право просмотра проверяет вызывающий код через PostAccess::canView().
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedAnyVisibilityById(int $id, string $type = 'post'): ?array
+    {
+        $row = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`id` = ? AND p.`type` = ?
+               AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$id, $type]
+        )->fetch();
+
+        return $row === false ? null : $row;
     }
 
     /**

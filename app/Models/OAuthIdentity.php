@@ -11,11 +11,13 @@ final class OAuthIdentity
 {
     private const TABLE = 'oauth_identities';
 
+    private const COLUMNS = '`id`, `user_id`, `provider`, `provider_user_id`, `email`, `created_at`, `last_login_at`';
+
     /** @return array<string, mixed>|null */
     public static function findByProvider(string $provider, string $providerUserId): ?array
     {
         $row = Db::run(
-            'SELECT * FROM `' . self::TABLE . '` WHERE `provider` = ? AND `provider_user_id` = ? LIMIT 1',
+            'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `provider` = ? AND `provider_user_id` = ? LIMIT 1',
             [$provider, $providerUserId]
         )->fetch();
 
@@ -26,7 +28,7 @@ final class OAuthIdentity
     public static function findForUser(int $userId, string $provider): ?array
     {
         $row = Db::run(
-            'SELECT * FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `provider` = ? LIMIT 1',
+            'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `provider` = ? LIMIT 1',
             [$userId, $provider]
         )->fetch();
 
@@ -37,7 +39,7 @@ final class OAuthIdentity
     public static function allForUser(int $userId): array
     {
         $rows = Db::run(
-            'SELECT * FROM `' . self::TABLE . '` WHERE `user_id` = ? ORDER BY `provider` ASC, `id` ASC',
+            'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `user_id` = ? ORDER BY `provider` ASC, `id` ASC',
             [$userId]
         )->fetchAll();
 

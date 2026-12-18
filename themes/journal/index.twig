@@ -19,12 +19,12 @@
 
     <article class="j-lead">
         {{ do_action('post.card.before', lead) }}
-        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}</h2>
+        <h2 class="j-lead-title"><a href="/{{ lead.slug }}">{{ lead.title|e('html') }}</a>{% include 'blog/parts/visibility.twig' with {post: lead} only %}{% if lead.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}</h2>
         <div class="j-card-meta">
             {% if lead.published_at %}<time datetime="{{ lead.published_at|date('c') }}">{{ lead.published_at|date_locale('short') }}</time>{% endif %}
             {% if lead.category_name %} · <a class="m-cat{% if lead.category_color %} m-cat-{{ lead.category_color }}{% endif %}" href="/category/{{ lead.category_slug }}">{{ lead.category_name|e('html') }}</a>{% endif %}
             {% if lead.reading %} · {{ __('post.reading', {count: lead.reading}) }}{% endif %}
-            {% if lead.comments_count %} · <a href="/{{ lead.slug }}#comments">{% include 'blog/parts/icon.twig' with {name: 'chat'} only %} {{ lead.comments_count }}</a>{% endif %}
+            {% if lead.comments_count %} · <a href="/{{ lead.slug }}#comments">{% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ lead.comments_count }}</a>{% endif %}
         </div>
         {% if lead.cover_image %}
             <a class="j-lead-cover" href="/{{ lead.slug }}" tabindex="-1" aria-hidden="true">

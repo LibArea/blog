@@ -12,6 +12,8 @@ final class PostAutosave
 {
     private const TABLE = 'post_autosaves';
 
+    private const COLUMNS = '`post_id`, `user_id`, `title`, `excerpt`, `content_json`, `updated_at`';
+
     /** @param array<string, mixed> $data */
     public static function save(int $postId, array $data, ?int $userId): void
     {
@@ -42,12 +44,12 @@ final class PostAutosave
     {
         if ($userId !== null) {
             $row = Db::run(
-                'SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ? LIMIT 1',
+                'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ? LIMIT 1',
                 [$postId, $userId]
             )->fetch();
         } else {
             $row = Db::run(
-                'SELECT * FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `updated_at` DESC, `user_id` ASC LIMIT 1',
+                'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `updated_at` DESC, `user_id` ASC LIMIT 1',
                 [$postId]
             )->fetch();
         }

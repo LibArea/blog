@@ -63,7 +63,16 @@ final class TypeActionsController extends Controller
         $post = $this->find($type, $id);
         $this->authorizeModeration($post);
 
-        Post::setStatusMany([$id], $status);
+        $expectedVersion = $this->request()->post('version')->asPositiveInt();
+        $changed = Post::moderate($id, $status, $expectedVersion);
+
+        if (!$changed) {
+            Session::setFlash('admin_error', $this->t('admin.moderation_conflict'));
+            Redirect::to($back);
+
+            return;
+        }
+
         Audit::log($status === 'published' ? 'post.approve' : 'post.reject', 'post', $id);
         Session::setFlash('admin', $this->t($messageKey));
         Redirect::to($back);

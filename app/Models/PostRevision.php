@@ -11,6 +11,8 @@ final class PostRevision
 {
     private const TABLE = 'post_revisions';
 
+    private const COLUMNS = '`id`, `post_id`, `title`, `excerpt`, `content_json`, `seo_title`, `seo_description`, `created_by`, `reason`, `created_at`';
+
     /** Сколько версий хранить на пост. */
     public const KEEP = 20;
 
@@ -99,7 +101,7 @@ final class PostRevision
     /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = Db::run('SELECT * FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        $row = Db::run('SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }

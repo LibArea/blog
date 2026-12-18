@@ -36,6 +36,50 @@ final class RestoreService
     }
 
     /**
+     * Проверить, что архив можно прочитать и восстановить автоматическим
+     * откатом: файл есть в storage/backups, архиву доступен db.sql, его
+     * размер укладывается в лимит памяти. Возвращает текст ошибки или null.
+     */
+    public function preflight(string $file): ?string
+    {
+        $source = $this->resolveArchive($file);
+        if ($source === null) {
+            return 'архив не найден в storage/backups: ' . basename($file);
+        }
+
+        if (!class_exists(PharData::class)) {
+            return 'расширение Phar недоступно — архив не прочитать';
+        }
+
+        $working = $this->copyToTemp($source);
+        if ($working === null) {
+            return 'не удалось подготовить архив к восстановлению';
+        }
+
+        try {
+            $archive = new PharData($working);
+            if (!isset($archive['db.sql'])) {
+                return 'в архиве нет db.sql';
+            }
+
+            $size = (int) $archive['db.sql']->getSize();
+            if ($size <= 0) {
+                return 'db.sql в архиве пуст или недоступен';
+            }
+            if ($size > self::MAX_DUMP_BYTES) {
+                return 'дамп больше 32 МБ — автоматическое восстановление невозможно';
+            }
+
+            return null;
+        } catch (Throwable $e) {
+            return 'архив повреждён: ' . $e->getMessage();
+        } finally {
+            unset($archive);
+            @unlink($working);
+        }
+    }
+
+    /**
      * @param bool $withEnv вернуть ещё .env и installed.lock (по умолчанию нет:
      *                      на другом хостинге они сломают подключение к базе)
      * @param bool $uploads распаковывать файлы из архива

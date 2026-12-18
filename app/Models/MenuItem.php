@@ -14,6 +14,8 @@ final class MenuItem
 {
     private const TABLE = 'menu_items';
 
+    private const COLUMNS = '`id`, `menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`';
+
     public const MENU = 'main';
 
     /**
@@ -24,7 +26,7 @@ final class MenuItem
     public static function all(): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `menu` = ?
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `menu` = ?
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
@@ -40,7 +42,7 @@ final class MenuItem
     public static function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT * FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }
@@ -70,7 +72,7 @@ final class MenuItem
     public static function findByUrl(string $url): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `menu` = ? AND `url` = ? LIMIT 1",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `menu` = ? AND `url` = ? LIMIT 1",
             [self::MENU, $url]
         )->fetch();
 
@@ -79,7 +81,7 @@ final class MenuItem
     /** @return array<string, mixed>|null */
     public static function find(int $id): ?array
     {
-        $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }

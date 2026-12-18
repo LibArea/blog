@@ -14,6 +14,8 @@ final class ContactMessage
 {
     private const TABLE = 'contact_messages';
 
+    private const COLUMNS = '`id`, `user_id`, `name`, `email`, `subject`, `message`, `ip_address`, `user_agent`, `is_read`, `created_at`';
+
     /** Предельная длина сообщения. */
     public const MAX_LENGTH = 5000;
 
@@ -53,7 +55,7 @@ final class ContactMessage
     public static function latest(int $limit = 50, int $offset = 0): array
     {
         $rows = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
 
@@ -64,7 +66,7 @@ final class ContactMessage
     public static function find(int $id): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
 

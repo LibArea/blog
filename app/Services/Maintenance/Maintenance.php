@@ -67,7 +67,7 @@ final class Maintenance
      *
      * @param int $webmentionBudget ограничение времени на очередь webmention
      *                              (0 — без ограничения, режим крона)
-     * @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int,backup:array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int}|null,webmentions:array{sent:int,errors:int}}
+     * @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int,backup:array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int,s3_attempted:bool,s3_ok:bool,s3_uploaded:?string,s3_removed:int,s3_error:?string}|null,webmentions:array{sent:int,errors:int}}
      */
     public function run(bool $withBackup = true, int $keepBackups = 7, int $webmentionBudget = 0): array
     {
@@ -82,6 +82,8 @@ final class Maintenance
 
             if (!$result['ok']) {
                 (new Notify())->backupFailed($result['error']);
+            } elseif (($result['s3_error'] ?? null) !== null) {
+                (new Notify())->backupFailed('S3: ' . $result['s3_error']);
             }
         }
 

@@ -164,17 +164,19 @@ final class PostController extends Controller
 
         $this->authorizePost($post);
 
-        $data = $this->forms()->validatePostData($id);
+        $forms = $this->forms();
+        $data = $forms->validatePostData($id);
 
-        // Пустое или повреждённое тело из формы не должно затирать сохранённый контент.
-        if ($data['content_json'] === null && (string) ($post['content_json'] ?? '') !== '') {
+        // Если поле редактора вообще не передано, сохраняем прежнее тело.
+        // Пустой ответ и явную очистку разбирает PostFormService.
+        if ($forms->contentState() === 'absent' && (string) ($post['content_json'] ?? '') !== '') {
             $data['content_json'] = $post['content_json'];
         }
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) (new AuthService())->id();
-        $service = new PostAdminService($this->forms());
+        $service = new PostAdminService($forms);
 
         $updated = $service->update($id, $post, $data, $expectedVersion, $userId);
 
@@ -199,8 +201,12 @@ final class PostController extends Controller
 
         Audit::log('post.update', 'post', $id);
 
-        Session::setFlash('admin', $this->t('admin.post_saved'));
-        $this->forms()->flashSchedule($data);
+        $savedMessage = $this->t('admin.post_saved');
+        if ($forms->contentState() === 'clear') {
+            $savedMessage .= ' ' . $this->t('admin.content_cleared');
+        }
+        Session::setFlash('admin', $savedMessage);
+        $forms->flashSchedule($data);
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
 

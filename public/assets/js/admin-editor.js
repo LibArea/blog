@@ -342,13 +342,63 @@
 
         var editor = new EditorJS(editorConfig);
 
+        function serializeEditor() {
+            return Promise.resolve().then(function () {
+                return editor.save();
+            }).then(function (saved) {
+                if (!saved || typeof saved !== 'object' || !Array.isArray(saved.blocks)) {
+                    throw new Error('Editor content is not serializable');
+                }
+                return JSON.stringify(saved);
+            });
+        }
+
+        function editorErrorMessage() {
+            return uiText(
+                'Не удалось сериализовать содержимое редактора. Запись не отправлена — сохраните текст и попробуйте снова.',
+                'Could not serialize the editor content. The post was not submitted — keep your text and try again.'
+            );
+        }
+
+        function showEditorError(message) {
+            var box = document.getElementById('editor-error');
+            var targetForm = document.getElementById('post-form');
+            if (!box && targetForm) {
+                box = document.createElement('div');
+                box.id = 'editor-error';
+                box.className = 'alert alert-danger';
+                box.setAttribute('role', 'alert');
+                targetForm.parentNode.insertBefore(box, targetForm);
+            }
+            if (!box) {
+                return;
+            }
+            box.textContent = message;
+            box.classList.remove('d-none');
+            if (typeof box.scrollIntoView === 'function') {
+                box.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function clearEditorError() {
+            var box = document.getElementById('editor-error');
+            if (box) {
+                box.classList.add('d-none');
+                box.textContent = '';
+            }
+        }
+
         function save() {
             if (!jsonField) {
                 return;
             }
-            editor.save().then(function (saved) {
-                jsonField.value = JSON.stringify(saved);
-            }).catch(function () { /* ignore */ });
+            serializeEditor().then(function (json) {
+                jsonField.value = json;
+                clearEditorError();
+            }).catch(function () {
+                jsonField.value = '';
+                showEditorError(editorErrorMessage());
+            });
         }
 
         function collectSpellText(value, out) {
@@ -455,7 +505,8 @@
 
         if (form) {
             // editor.save() асинхронный: без preventDefault форма уходила
-            // раньше, чем скрытое поле получало тело поста.
+            // раньше, чем скрытое поле получало тело поста. При сбое
+            // сериализации форму не отправляем, чтобы не записать устаревший JSON.
             form.addEventListener('submit', function (event) {
                 if (submitting || !jsonField) {
                     return;
@@ -463,13 +514,14 @@
 
                 event.preventDefault();
 
-                editor.save().then(function (saved) {
-                    jsonField.value = JSON.stringify(saved);
-                }).catch(function () {
-                    /* ignore */
-                }).then(function () {
+                serializeEditor().then(function (json) {
+                    jsonField.value = json;
+                    clearEditorError();
                     submitting = true;
                     form.submit();
+                }).catch(function () {
+                    jsonField.value = '';
+                    showEditorError(editorErrorMessage());
                 });
             });
         }
@@ -543,11 +595,23 @@
         }
 
         function payloadOf(saved, title, excerpt) {
-            // Editor.js добавляет новое время при каждом save(): его не сравниваем,
-            // иначе автосохранение уходило бы на каждого срабатывании таймера.
+            // Editor.js добавляет новое время и id блоков при каждом save():
+            // их не сравниваем, иначе автосохранение уходило бы без правок.
             var blocks = saved && Array.isArray(saved.blocks) ? saved.blocks : [];
+            var normalized = blocks.map(function (block) {
+                if (!block || typeof block !== 'object') {
+                    return block;
+                }
+                var copy = {};
+                Object.keys(block).forEach(function (key) {
+                    if (key !== 'id') {
+                        copy[key] = block[key];
+                    }
+                });
+                return copy;
+            });
             var version = saved && saved.version ? saved.version : '';
-            return title + "\n" + excerpt + "\n" + JSON.stringify({ blocks: blocks, version: version });
+            return title + "\n" + excerpt + "\n" + JSON.stringify({ blocks: normalized, version: version });
         }
 
         function initialInputs() {
@@ -583,6 +647,9 @@
 
         function collect() {
             return editor.save().then(function (saved) {
+                if (!saved || typeof saved !== 'object' || !Array.isArray(saved.blocks)) {
+                    throw new Error('Editor content is not serializable');
+                }
                 if (jsonField) {
                     jsonField.value = JSON.stringify(saved);
                 }

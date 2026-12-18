@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Services\Feed\FeedVisibility;
 use App\Services\Hooks\Hooks;
 use App\Models\PostQuery;
 use App\Services\Hooks\HookManager;
@@ -24,8 +25,10 @@ final class AuthorPosts
      */
     public static function fetch(HookManager $hooks, array $author): callable
     {
+        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_AUTHOR, $hooks);
+
         $default = static fn (int $limit, int $offset): array
-            => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset);
+            => PostQuery::latestByAuthorPage((int) $author['id'], $limit, $offset, $condition);
 
         $filtered = $hooks->applyFilters(Hooks::FILTER_AUTHOR_POSTS, $default, $author);
 

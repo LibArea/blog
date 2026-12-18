@@ -7,7 +7,9 @@ namespace App\Models;
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
 use App\Services\Content\InlineHtml;
+use App\Services\Content\PostAccess;
 use App\Services\EditorJsRenderer;
+use App\Services\Feed\FeedVisibility;
 use App\Services\Hooks\HookManager;
 
 /**
@@ -275,14 +277,20 @@ final class PostContent
     /**
      * Дополнить список постов вычисляемыми полями: reading, category_name, category_slug, category_color.
      *
+     * Также выставляет пометку видимости: парольная запись попадает в ленту
+     * всех посетителей, но без анонса и обложки, пока её не открыли (is_locked).
+     *
      * @param array<int, array<string, mixed>> $posts
+     * @param array<string, mixed>|null $viewer null — текущий посетитель
      * @return array<int, array<string, mixed>>
      */
-    public static function decorate(array $posts): array
+    public static function decorate(array $posts, ?array $viewer = null): array
     {
         if ($posts === []) {
             return $posts;
         }
+
+        $viewer ??= FeedVisibility::viewer();
 
         $ids = array_map(static fn (array $p): int => (int) $p['id'], $posts);
         $categories = Taxonomy::categoryForPosts($ids);
@@ -307,13 +315,33 @@ final class PostContent
             $post['category_name'] = $category['name'] ?? null;
             $post['category_slug'] = $category['slug'] ?? null;
             $post['category_color'] = $category['color'] ?? null;
-            $post['cover_image'] = !empty($post['cover_path'])
-                ? $post['cover_path']
-                : self::firstContentImage($post['content_json'] ?? null);
-            // Короткий анонс для карточек не затирает настоящий excerpt,
-            // который выводится лидом на странице записи.
-            $post['card_excerpt'] = self::cardExcerpt($post);
-            $post['card_excerpt_html'] = self::cardExcerptHtml($post);
+
+            $visibility = PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC));
+            $locked = !self::canViewForFeed($post, $visibility, $viewer);
+            $post['visibility'] = $visibility;
+            $post['is_locked'] = $locked;
+            $post['visibility_marker'] = in_array(
+                $visibility,
+                [PostAccess::PASSWORD, PostAccess::MEMBERS, PostAccess::PRIVATE],
+                true
+            ) ? $visibility : '';
+            $post['visibility_label_key'] = 'post.visibility_' . $visibility;
+
+            if ($locked) {
+                // Текст и обложка закрытой записи не должны светиться в ленте.
+                $post['excerpt'] = '';
+                $post['cover_image'] = null;
+                $post['card_excerpt'] = '';
+                $post['card_excerpt_html'] = '';
+            } else {
+                $post['cover_image'] = !empty($post['cover_path'])
+                    ? $post['cover_path']
+                    : self::firstContentImage($post['content_json'] ?? null);
+                // Короткий анонс для карточек не затирает настоящий excerpt,
+                // который выводится лидом на странице записи.
+                $post['card_excerpt'] = self::cardExcerpt($post);
+                $post['card_excerpt_html'] = self::cardExcerptHtml($post);
+            }
             $post['tags'] = $tags[(int) $post['id']] ?? [];
             $post['comments_count'] = $comments[(int) $post['id']] ?? 0;
             $post['reactions_count'] = array_sum($reactions[(int) $post['id']] ?? []);
@@ -321,5 +349,24 @@ final class PostContent
         unset($post);
 
         return $posts;
+    }
+
+    /**
+     * Можно ли раскрывать содержимое записи этому зрителю.
+     *
+     * @param array<string, mixed> $post
+     * @param array<string, mixed>|null $viewer
+     */
+    private static function canViewForFeed(array $post, string $visibility, ?array $viewer): bool
+    {
+        if ($visibility === PostAccess::PUBLIC || $visibility === PostAccess::UNLISTED) {
+            return true;
+        }
+
+        try {
+            return PostAccess::canView($post, $viewer);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

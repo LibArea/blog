@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\I18n\TranslatorService;
+use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
@@ -15,10 +16,12 @@ use Hleb\Static\Request;
 use App\Models\PostQuery;
 use App\Models\PostContent;
 use App\Services\Feed\FeedRegistry;
+use App\Services\Feed\FeedVisibility;
 use App\Services\Pagination\Paginator;
 
 class HomeController extends Controller
 {
+    use ListingPrivacy;
     use Translates;
 
     /**
@@ -28,6 +31,7 @@ class HomeController extends Controller
     {
         $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $viewer = FeedVisibility::viewer();
 
         // Ленту выбирает провайдер; неизвестный id — встроенная «свежая».
         $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
@@ -45,14 +49,16 @@ class HomeController extends Controller
             $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
         }
 
-        $posts = PostContent::decorate($posts);
+        $posts = PostContent::decorate($posts, $viewer);
 
         // Темам с полными записями в ленте нужен готовый HTML — считаем его
-        // один раз здесь, а не в шаблоне.
+        // один раз здесь, а не в шаблоне. У закрытых записей текста нет.
         foreach ($posts as &$post) {
-            $post['content_html'] = PostContent::contentHtml($post);
+            $post['content_html'] = empty($post['is_locked']) ? PostContent::contentHtml($post) : '';
         }
         unset($post);
+
+        $this->protectListing($posts, $viewer);
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),

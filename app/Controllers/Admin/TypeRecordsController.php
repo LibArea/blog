@@ -161,8 +161,9 @@ final class TypeRecordsController extends Controller
         $data = $forms->validateTypedData($type, $id);
         $data = $this->applyModeration($type, $data);
 
-        // Пустое или повреждённое тело из формы не должно затирать сохранённый контент.
-        if ($data['content_json'] === null && (string) ($post['content_json'] ?? '') !== '') {
+        // Если поле редактора вообще не передано, сохраняем прежнее тело.
+        // Пустой ответ и явную очистку разбирает PostFormService.
+        if ($forms->contentState() === 'absent' && (string) ($post['content_json'] ?? '') !== '') {
             $data['content_json'] = $post['content_json'];
         }
 
@@ -200,7 +201,11 @@ final class TypeRecordsController extends Controller
         PostAutosave::clear($id, $userId);
 
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
-        Session::setFlash('admin', $this->t('admin.type_saved'));
+        $savedMessage = $this->t('admin.type_saved');
+        if ($forms->contentState() === 'clear') {
+            $savedMessage .= ' ' . $this->t('admin.content_cleared');
+        }
+        Session::setFlash('admin', $savedMessage);
         $forms->flashSchedule($data);
         Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
     }
@@ -237,8 +242,9 @@ final class TypeRecordsController extends Controller
 
         $categoryId = is_int($data['category_id'] ?? null) ? $data['category_id'] : null;
         if (!ContentPolicy::canPublishType($type, $categoryId, (int) (new AuthService())->id())) {
+            // Будущая дата остаётся в очереди: при одобрении запись выйдет
+            // в назначенный час, а не в момент решения модератора.
             $data['status'] = 'pending';
-            $data['published_at'] = null;
         }
 
         return $data;

@@ -13,6 +13,8 @@ final class Taxonomy
 {
     private const TAXONOMY = 'taxonomies';
 
+    private const COLUMNS = '`id`, `taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`, `logo_path`, `created_at`';
+
     public const CATEGORY = 'category';
     public const TAG = 'tag';
 
@@ -63,7 +65,7 @@ final class Taxonomy
     public static function findBySlug(string $taxonomy, string $slug): ?array
     {
         $row = Db::run(
-            "SELECT * FROM `" . self::TAXONOMY . "`
+            "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
              WHERE `taxonomy` = ? AND `slug` = ? LIMIT 1",
             [$taxonomy, $slug]
         )->fetch();
@@ -105,10 +107,23 @@ final class Taxonomy
      * совпадает с COUNT(p.id), потому что пост связан с категорией/тегом
      * ровно одной записью term_relationships (dup-строк не бывает).
      *
+     * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости;
+     *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0): array
+    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null): array
     {
+        if ($condition !== null) {
+            $visibilityWhere = "p.`type` = 'post' AND " . $condition['sql'];
+            $conditionParams = $condition['params'];
+        } else {
+            $visibilityWhere = "p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL";
+            $conditionParams = [];
+        }
+
         $rows = Db::run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total`
@@ -118,13 +133,10 @@ final class Taxonomy
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE t.`taxonomy` = ? AND t.`slug` = ?
-               AND p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+               AND " . $visibilityWhere . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$taxonomy, $slug, $limit, $offset]
+            [$taxonomy, $slug, ...$conditionParams, $limit, $offset]
         )->fetchAll();
 
         $total = 0;
@@ -145,11 +157,8 @@ final class Taxonomy
                  JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
                  JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
                  WHERE t.`taxonomy` = ? AND t.`slug` = ?
-                   AND p.`type` = 'post' AND p.`status` = 'published'
-                   AND p.`visibility` = 'public'
-                   AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                   AND p.`deleted_at` IS NULL",
-                [$taxonomy, $slug]
+                   AND " . $visibilityWhere,
+                [$taxonomy, $slug, ...$conditionParams]
             )->fetchColumn();
         }
 
@@ -319,7 +328,7 @@ final class Taxonomy
      */
     public static function find(int $id): ?array
     {
-        $row = Db::run("SELECT * FROM `" . self::TAXONOMY . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -511,7 +520,7 @@ final class Taxonomy
     public static function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT * FROM `" . self::TAXONOMY . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }

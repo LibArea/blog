@@ -1,5 +1,5 @@
 {% if mentions is defined and mentions is not empty %}
-    <section class="m-mentions" aria-label="{{ __('post.mentions') }}">
+    <section class="m-mentions" id="mentions" aria-label="{{ __('post.mentions') }}">
         <h2 class="m-mentions-title">{{ __('post.mentions') }}</h2>
         <ul class="m-mentions-list">
             {% for m in mentions %}

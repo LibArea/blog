@@ -124,7 +124,10 @@ final class PostController extends Controller
         $commentsMode = Settings::value('comments.mode') === 'flat' ? 'flat' : 'threaded';
         $commentsSort = CommentOrder::normalize((string) ($this->request()->get('comments')?->asString() ?? ''));
         $authService = new AuthService();
-        $canReply = $authService->check();
+        $commentsEnabled = Settings::flag('comments.enabled');
+        $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
+        $commentsGuests = Settings::flag('comments.guests_allowed');
+        $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
         $viewerId = $authService->id();
 
         $rootIds = Comment::rootIdsFor($approved);
@@ -138,9 +141,10 @@ final class PostController extends Controller
         }
 
         // Режим реакций у постов и комментариев настраивается отдельно.
+        $canReact = $viewerId !== null || Settings::flag('reactions.guests');
         $reactionMode = ReactionSettings::mode('post');
         $reactionKinds = ReactionSettings::kinds('post');
-        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF;
+        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF && $canReact;
         $commentReactionKinds = ReactionSettings::kinds('comment');
         $reactionCounts = [];
         $reactionActor = null;
@@ -168,7 +172,7 @@ final class PostController extends Controller
         }
         unset($commentRow);
 
-        $commentsReactions = ReactionSettings::enabled('comment');
+        $commentsReactions = ReactionSettings::enabled('comment') && $canReact;
         if (($commentsReactions || $commentsSort === CommentOrder::BEST) && $approved !== []) {
             $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
             $counts = Reaction::countsForTargets('comment', $commentIds);
@@ -215,9 +219,9 @@ final class PostController extends Controller
                     'comments_can_reply' => $canReply,
                     'comments_max_depth' => Settings::number('comments.max_depth', 1, 5),
                     'comments_count' => count($approved),
-                    'comments_enabled' => Settings::flag('comments.enabled'),
-                    'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
-                    'comments_guests' => Settings::flag('comments.guests_allowed'),
+                    'comments_enabled' => $commentsEnabled,
+                    'comments_closed' => $commentsClosed,
+                    'comments_guests' => $commentsGuests,
                     'comments_moderation' => Settings::flag('comments.moderation'),
                     'reactions_enabled' => $reactionsEnabled,
                     'reaction_mode' => $reactionMode,

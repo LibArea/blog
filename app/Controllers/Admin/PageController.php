@@ -157,22 +157,25 @@ final class PageController extends Controller
 
         $this->authorizePost($page);
 
-        $data = $this->forms()->validatePageData($id);
+        $forms = $this->forms();
+        $data = $forms->validatePageData($id);
 
-        if ($data['content_json'] === null && (string) ($page['content_json'] ?? '') !== '') {
+        // Если поле редактора вообще не передано, сохраняем прежнее тело.
+        // Пустой ответ и явную очистку разбирает PostFormService.
+        if ($forms->contentState() === 'absent' && (string) ($page['content_json'] ?? '') !== '') {
             $data['content_json'] = $page['content_json'];
         }
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
 
-        $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion): bool {
+        $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion, $forms): bool {
             $oldSlug = (string) $page['slug'];
             if (!Post::updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
             }
             PostSlug::remember($id, $oldSlug, (string) $data['slug']);
-            $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
+            $forms->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
             PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
 
             return true;
@@ -186,7 +189,11 @@ final class PageController extends Controller
         }
 
         Audit::log('page.update', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.page_saved'));
+        $savedMessage = $this->t('admin.page_saved');
+        if ($forms->contentState() === 'clear') {
+            $savedMessage .= ' ' . $this->t('admin.content_cleared');
+        }
+        Session::setFlash('admin', $savedMessage);
         Redirect::to('/admin/pages/' . $id . '/edit');
     }
 

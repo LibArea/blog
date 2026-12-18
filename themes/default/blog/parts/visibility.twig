@@ -1,0 +1,3 @@
+{% if post.visibility_marker is defined and post.visibility_marker %}
+<span class="m-visibility m-visibility-{{ post.visibility_marker }}" title="{{ __(post.visibility_label_key) }}">{% include 'blog/parts/icon.twig' with {name: 'lock'} only %}<span class="m-visibility-text">{{ __(post.visibility_label_key) }}</span></span>
+{% endif %}
