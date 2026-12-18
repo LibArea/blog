@@ -51,7 +51,7 @@
 |---|---|
 | `id` | первичный ключ |
 | `type` | тип записи: `post`, `page`, `question` или тип из `config/post_types.php` / плагина |
-| `status` | `draft` или `published` |
+| `status` | `draft`, `published` или `pending` (очередь модерации; `pending` также у вопросов) |
 | `visibility` | видимость: `public`, `unlisted`, `members`, `private`, `password` |
 | `password_hash` | хеш пароля записи при `visibility = password` |
 | `title` | заголовок, до 255 символов |
@@ -286,6 +286,8 @@ required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
   Доступ: `Settings::value()`, `Settings::flag()`, `Settings::number()`,
   `Settings::setMany()`. Ключи точечные: `site.name`, `comments.enabled`,
   `reactions.guests`; значения по умолчанию — в `Settings::DEFAULTS`.
+  Модераторы разделов хранятся в `moderation.section_moderators` (JSON
+  `{"userId": [categoryId, ...]}`, см. `SectionModerators`).
 - `post_revisions` — снимки записи, `reason`: `create`, `save`, `restore`, `autosave`.
 - `post_views_daily` — просмотры по дням, первичный ключ `(post_id, day)`, `views` — счётчик
   за день; `post_id` — внешний ключ на `posts.id` с `ON DELETE CASCADE`. Учёт ведёт

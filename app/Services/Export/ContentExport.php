@@ -52,7 +52,7 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-$posts = Post::allForExport();
+        $posts = Post::allForExport();
         $terms = Taxonomy::allForExport();
         $links = Taxonomy::relationshipsForExport();
         $comments = Comment::allForExport();
@@ -178,7 +178,7 @@ $posts = Post::allForExport();
      *
      * @return array{0: array<string, string>, 1: list<string>}
      */
-private function settings(): array
+    private function settings(): array
     {
         $rows = Settings::all();
 
@@ -202,7 +202,7 @@ private function settings(): array
     {
         return preg_match(self::SECRET_SETTING, $key) === 1;
     }
-private function safeVersion(): string
+    private function safeVersion(): string
     {
         $clean = (string) preg_replace('/[^0-9A-Za-z._-]/', '', Version::current());
 

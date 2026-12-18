@@ -2,6 +2,9 @@
 
 ## v0.8.1 — не выпущено
 
+- исправление: стиль кода по замечаниям `php-cs-fixer` в `ContentExport.php`
+  (отступы), `AuditLog.php`, `RateLimit.php`, `Migration.php`, `PostViewDaily.php`,
+  `bin/check-db-in-services.php` (перевод строки в конце файла);
 - исправление: замечания phpstan в `app/Commands/OptimizeImages.php` (лишняя
   проверка `??` у `path`) и `app/Models/Media.php` (тип параметра
   `updateOptimized()`);
