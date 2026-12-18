@@ -79,11 +79,6 @@ final class CommentController extends Controller
             Redirect::to('/admin/comments');
         }
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/comments/deleted');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
 
@@ -99,11 +94,6 @@ final class CommentController extends Controller
     /** Изменить статус комментария (approve/pending/spam). */
     public function commentStatus(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/comments');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         $status = trim((string) $this->request()->post('status')->asString());
@@ -155,11 +145,6 @@ final class CommentController extends Controller
             $back .= '?page=' . $page;
         }
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to($back);
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         $content = trim((string) $this->request()->post('content')->asString());
@@ -187,11 +172,6 @@ final class CommentController extends Controller
     /** Удалить комментарий. */
     public function commentDelete(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/comments');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
 

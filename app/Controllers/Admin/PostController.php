@@ -4,25 +4,20 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
-use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Db;
-use App\Models\HlebRequestAdapter;
 use App\Models\Media;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
-use App\Models\PostSlug;
 use App\Models\Taxonomy;
-use App\Services\Admin\PostFormService;
+use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
-use App\Services\Export\PostMarkdown;
-use App\Services\Http\BinaryResponse;
+use App\Services\Content\PostTypes;
+use App\Services\Hooks\Hooks;
+use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
-use App\Services\Pagination\Paginator;
 use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -30,24 +25,14 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
 /**
- * Админка: записи — список, создание, правка, автосохранение,
- * массовые действия, корзина, экспорт в Markdown.
+ * Админка: записи — список, создание, правка и автосохранение.
+ * Массовые действия, корзина и экспорт — в PostActionsController.
  */
 final class PostController extends Controller
 {
     use AdminHelpers;
 
-    /** Разбор форм записи: валидация, таксономии, контент. */
-    private function forms(): PostFormService
-    {
-        return new PostFormService(
-            new HlebRequestAdapter($this->request()),
-            fn (string $key, array $params = []): string => $this->t($key, $params)
-        );
-    }
-    /**
-     * Список постов (админка).
-     */
+    /** Список постов (админка). */
     public function index(): string
     {
         $limit = 50;
@@ -67,7 +52,7 @@ final class PostController extends Controller
 
         $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
         foreach ($scheduledUpcoming as &$scheduledRow) {
-            $base = \App\Services\Content\PostTypes::adminUrl((string) ($scheduledRow['type'] ?? 'post')) ?? '/admin/posts';
+            $base = PostTypes::adminUrl((string) ($scheduledRow['type'] ?? 'post')) ?? '/admin/posts';
             $scheduledRow['admin_url'] = rtrim($base, '/') . '/' . (int) $scheduledRow['id'] . '/edit';
         }
         unset($scheduledRow);
@@ -88,9 +73,7 @@ final class PostController extends Controller
         ]);
     }
 
-    /**
-     * Форма создания поста.
-     */
+    /** Форма создания поста. */
     public function create(): string
     {
         $this->authorizeCreate('post');
@@ -106,9 +89,7 @@ final class PostController extends Controller
         ]);
     }
 
-    /**
-     * Сохранение нового поста (POST).
-     */
+    /** Сохранение нового поста (POST). */
     public function store(): void
     {
         $this->authorizeCreate('post');
@@ -118,21 +99,9 @@ final class PostController extends Controller
         }
 
         $data = $this->forms()->validatePostData();
+        $authorId = (int) (new AuthService())->id();
 
-        $authorId = (new AuthService())->id();
-        $id = Db::transaction(function () use ($data, $authorId): int {
-            $id = Post::createPost(array_merge($data, ['author_id' => $authorId]));
-            $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
-            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) $authorId);
-
-            // Начальная версия записи сразу попадает в историю.
-            $created = PostAdminQuery::findForEdit($id);
-            if ($created !== null) {
-                PostRevision::snapshot($id, $created, $authorId, 'create');
-            }
-
-            return $id;
-        });
+        $id = (new PostAdminService($this->forms()))->create($data, $authorId);
 
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
 
@@ -145,9 +114,7 @@ final class PostController extends Controller
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
 
-    /**
-     * Форма редактирования поста.
-     */
+    /** Форма редактирования поста. */
     public function edit(int $id): string
     {
         $post = PostAdminQuery::findForEdit($id);
@@ -186,9 +153,7 @@ final class PostController extends Controller
         ]);
     }
 
-    /**
-     * Обновление поста (POST).
-     */
+    /** Обновление поста (POST). */
     public function update(int $id): void
     {
         $post = PostAdminQuery::findForEdit($id);
@@ -209,37 +174,14 @@ final class PostController extends Controller
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) (new AuthService())->id();
+        $service = new PostAdminService($this->forms());
 
-        $updated = Db::transaction(function () use ($id, $data, $post, $expectedVersion, $userId): bool {
-            // Устаревшая версия — запись уже сохранил кто-то другой.
-            if (!Post::updatePost($id, $data, $expectedVersion)) {
-                return false;
-            }
-
-            PostSlug::remember($id, (string) ($post['slug'] ?? ''), (string) ($data['slug'] ?? ''));
-
-            $this->forms()->syncTaxonomies($id, $data['category_id'], $data['tags']);
-            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($post['author_id'] ?? 0));
-
-            // История версий — в той же транзакции, что и само сохранение.
-            $saved = PostAdminQuery::findForEdit($id);
-            if ($saved !== null) {
-                PostRevision::snapshot($id, $saved, $userId, 'save');
-            }
-
-            return true;
-        });
+        $updated = $service->update($id, $post, $data, $expectedVersion, $userId);
 
         if (!$updated) {
             // Присланный вариант сохраняем в автосохранении этого редактора,
             // чтобы его можно было сравнить с новой версией и восстановить.
-            if (is_string($data['content_json'] ?? null) && $data['content_json'] !== '') {
-                PostAutosave::save($id, [
-                    'title' => (string) ($data['title'] ?? ''),
-                    'excerpt' => $data['excerpt'] ?? null,
-                    'content_json' => $data['content_json'],
-                ], $userId);
-            }
+            $service->saveConflictAutosave($id, $data, $userId);
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
             Redirect::to('/admin/posts/' . $id . '/edit');
 
@@ -262,17 +204,10 @@ final class PostController extends Controller
         Redirect::to('/admin/posts/' . $id . '/edit');
     }
 
-    /**
-     * Автосохранение черновика из редактора (JSON).
-     */
+    /** Автосохранение черновика из редактора (JSON). */
     public function autosave(int $id): string
     {
         $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
-
-        $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $this->request()->post('csrf')->asString());
-        if (!Csrf::validate($token)) {
-            return (string) json_encode(['ok' => 0, 'message' => $this->t('error.session_expired')]);
-        }
 
         $autosaveRow = PostAdminQuery::accessRow($id);
         if ($autosaveRow === null) {
@@ -282,140 +217,6 @@ final class PostController extends Controller
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.403.title')]);
         }
 
-        $contentJson = $this->forms()->contentJson();
-
-        // Черновик без тела не сохраняем: иначе он перекрывает осмысленную версию.
-        if ($contentJson === null) {
-            $errorKey = match ($this->forms()->contentError()) {
-                'too_big' => 'admin.content_too_big',
-                'too_many_blocks' => 'admin.content_too_many_blocks',
-                'invalid', 'no_blocks' => 'admin.content_invalid',
-                default => 'admin.autosave_empty',
-            };
-
-            return (string) json_encode(['ok' => 0, 'message' => $this->t($errorKey)]);
-        }
-
-        PostAutosave::save($id, [
-            'title' => (string) $this->request()->post('title')->asString(),
-            'excerpt' => trim((string) $this->request()->post('excerpt')->asString()) ?: null,
-            'content_json' => $contentJson,
-        ], (new AuthService())->id());
-
-        return (string) json_encode(['ok' => 1, 'saved_at' => date('H:i:s')]);
+        return (string) json_encode($this->forms()->autosave($id, (int) (new AuthService())->id()));
     }
-
-    /**
-     * Массовые действия над постами: publish, draft, trash.
-     */
-    public function bulk(): void
-    {
-        $this->authorizeType('post');
-
-        if (!$this->validCsrf('/admin/posts')) {
-            return;
-        }
-
-        $action = trim((string) $this->request()->post('action')->asString());
-        $raw = $_POST['ids'] ?? [];
-        $ids = is_array($raw) ? array_slice(array_map('intval', $raw), 0, 200) : [];
-        $ids = array_values(array_filter($ids, function (int $id): bool {
-            $row = PostAdminQuery::accessRow($id);
-
-            return $row !== null
-                && $row['type'] === 'post'
-                && $this->canManagePost($row);
-        }));
-
-        if ($ids === []) {
-            Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
-            Redirect::to('/admin/posts');
-        }
-
-        $done = 0;
-
-        if (in_array($action, ['publish', 'draft'], true)) {
-            $done = Post::setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
-            Audit::log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
-            Session::setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
-        } elseif ($action === 'trash') {
-            foreach ($ids as $id) {
-                Post::softDelete($id);
-                $done++;
-            }
-            Audit::log('post.bulk_trash', 'post', null, ['ids' => $ids]);
-            Session::setFlash('admin', $this->t('admin.bulk_trashed', ['count' => $done]));
-        } else {
-            Session::setFlash('admin_error', $this->t('admin.unknown_action'));
-        }
-
-        $back = trim((string) $this->request()->post('back')->asString());
-
-        Redirect::to($back !== '' && str_starts_with($back, '/admin') ? $back : '/admin/posts');
-    }
-
-    /**
-     * Восстановить версию поста из истории.
-     */
-
-    /**
-     * Мягкое удаление поста (POST).
-     */
-    public function destroy(int $id): void
-    {
-        $this->authorizeRecordOfType($id, 'post');
-
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin');
-            return;
-        }
-
-        Post::softDelete($id);
-
-        Audit::log('post.delete', 'post', $id);
-        $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
-        Session::setFlash('admin', $this->t('admin.post_moved_trash'));
-        Redirect::to('/admin');
-    }
-
-    /** Восстановить мягко удалённый пост (POST). */
-    public function restorePost(int $id): void
-    {
-        $this->authorizeRecordOfType($id, 'post');
-
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin?status=deleted');
-            return;
-        }
-
-        Post::restore($id);
-        Audit::log('post.restore', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to('/admin?status=deleted');
-    }
-
-
-
-    /** Экспорт записи в Markdown (GET). */
-    public function exportMarkdown(string $id): string
-    {
-        $this->authorizeRecord((int) $id);
-
-        $post = PostAdminQuery::findById((int) $id);
-        if ($post === null) {
-            throw new Http404NotFoundException();
-        }
-
-        $document = (new PostMarkdown())->render($post, Taxonomy::forPostAllTypes((int) $post['id']));
-
-        $slug = (string) $post['slug'] !== '' ? (string) $post['slug'] : 'post-' . $post['id'];
-
-        BinaryResponse::send($document, 'text/markdown; charset=utf-8', [
-            'Content-Disposition' => 'attachment; filename="' . $slug . '.md"',
-            'Cache-Control' => 'no-store',
-        ]);
-    }
-
 }

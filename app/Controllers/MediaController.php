@@ -9,7 +9,6 @@ use App\Services\Content\MediaUploadService;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
 use App\Services\Images\UploadException;
-use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
@@ -30,10 +29,6 @@ final class MediaController extends Controller
         Response::setHeader('Content-Type', 'application/json; charset=utf-8');
 
         $t = TranslatorService::instance();
-        $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $this->request()->post('csrf')->asString());
-        if (!Csrf::validate($token)) {
-            return $this->json(['success' => 0, 'message' => $t->t('error.session_short')], 403);
-        }
 
         $userId = AuthService::currentId();
         if ($userId === null || !Gate::allowsCurrent('media.manage')) {
@@ -44,7 +39,7 @@ final class MediaController extends Controller
             return $this->json(['success' => 0, 'message' => $t->t('error.too_many_requests')], 429);
         }
 
-        $file = $_FILES['file'] ?? null;
+        $file = $this->request()->getFiles('file');
         if (!is_array($file)) {
             return $this->json(['success' => 0, 'message' => $t->t('admin.file_not_uploaded')]);
         }

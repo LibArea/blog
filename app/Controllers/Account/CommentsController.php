@@ -56,9 +56,6 @@ final class CommentsController extends Controller
     public function commentEdit(int $id): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
-        }
 
         $comment = Comment::findOwned($id, (int) $user['id']);
         if ($comment === null) {
@@ -87,9 +84,6 @@ final class CommentsController extends Controller
     public function commentDelete(int $id): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account/comments');
-        }
 
         $comment = Comment::findOwned($id, (int) $user['id']);
         if ($comment === null) {

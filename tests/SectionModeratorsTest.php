@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Db;
+use App\Models\SectionModerator;
 use App\Models\Settings;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Gate;
@@ -13,7 +14,8 @@ require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
- * Модераторы разделов: назначение категорий и контекст `category` в Gate.
+ * Модераторы разделов: назначения в таблице section_moderators и контекст
+ * `category` в Gate.
  */
 final class SectionModeratorsTest extends TestCase
 {
@@ -21,6 +23,7 @@ final class SectionModeratorsTest extends TestCase
     {
         Gate::clearCache();
         Settings::clearCache();
+        SectionModerator::clearCache();
     }
 
     protected function tearDown(): void
@@ -29,16 +32,31 @@ final class SectionModeratorsTest extends TestCase
         PostTypes::forget();
         Db::setAdapter(null);
         Settings::clearCache();
+        SectionModerator::clearCache();
         Gate::clearCache();
     }
 
-    /** @param array<string, mixed> $map */
-    private function withModerators(array $map): void
+    /** @param array<int, array<string, mixed>> $rows */
+    private function withRows(array $rows): void
     {
         Db::setAdapter((new MockDatabase())->rowsForPrefix(
-            'SELECT `setting_key`',
-            [['setting_key' => SectionModerators::KEY, 'setting_value' => (string) json_encode($map)]]
+            'SELECT `user_id`, `category_id` FROM `section_moderators`',
+            $rows
         ));
+        SectionModerator::clearCache();
+    }
+
+    /** @param array<int, list<int>> $map userId => categoryIds */
+    private function withModerators(array $map): void
+    {
+        $rows = [];
+        foreach ($map as $userId => $categoryIds) {
+            foreach ($categoryIds as $categoryId) {
+                $rows[] = ['user_id' => (int) $userId, 'category_id' => (int) $categoryId];
+            }
+        }
+
+        $this->withRows($rows);
     }
 
     /** @return array<string, mixed> */
@@ -64,12 +82,27 @@ final class SectionModeratorsTest extends TestCase
         ]);
     }
 
+    /** @return list<array{0:string,1:list<mixed>}> */
+    private function queriesByPrefix(MockDatabase $mock, string $prefix): array
+    {
+        return array_values(array_filter(
+            $mock->queries(),
+            static fn (array $query): bool => str_starts_with($query[0], $prefix)
+        ));
+    }
+
     public function testParsesAssignments(): void
     {
-        $this->withModerators(['42' => [7, '7', 0, -1, '9'], 'bad' => 'x', '0' => [1], '43' => []]);
+        $this->withRows([
+            ['user_id' => 42, 'category_id' => 9],
+            ['user_id' => 42, 'category_id' => 7],
+            ['user_id' => 42, 'category_id' => 7],
+            ['user_id' => 0, 'category_id' => 7],
+            ['user_id' => 43, 'category_id' => 0],
+        ]);
 
-        $this->assertSame([42 => [7, 9]], SectionModerators::all());
-        $this->assertSame([7, 9], SectionModerators::categoriesOf(42));
+        $this->assertSame([42 => [9, 7]], SectionModerators::all());
+        $this->assertSame([9, 7], SectionModerators::categoriesOf(42));
         $this->assertSame([], SectionModerators::categoriesOf(43));
         $this->assertTrue(SectionModerators::isModerator(42, 7));
         $this->assertFalse(SectionModerators::isModerator(42, 8));
@@ -77,7 +110,7 @@ final class SectionModeratorsTest extends TestCase
 
     public function testSectionModeratorGetsTypeCapabilityInOwnCategory(): void
     {
-        $this->withModerators(['900031' => [7]]);
+        $this->withModerators([900031 => [7]]);
         $this->reviewType();
         $editor = $this->user(900031, 'editor');
 
@@ -94,7 +127,7 @@ final class SectionModeratorsTest extends TestCase
 
     public function testSectionModeratorIsLimitedToContentCapabilitiesWithoutType(): void
     {
-        $this->withModerators(['900032' => [7]]);
+        $this->withModerators([900032 => [7]]);
         $editor = $this->user(900032, 'editor');
 
         $this->assertTrue(Gate::allows(900032, 'content.edit', $editor, ['category' => 7]));
@@ -105,7 +138,7 @@ final class SectionModeratorsTest extends TestCase
 
     public function testNonModeratorIsNotGrantedByCategory(): void
     {
-        $this->withModerators(['900033' => [7]]);
+        $this->withModerators([900033 => [7]]);
         $moderator = $this->user(900034, 'moderator');
 
         $this->assertFalse(Gate::allows(900034, 'content.edit', $moderator, ['category' => 7]));
@@ -121,7 +154,7 @@ final class SectionModeratorsTest extends TestCase
 
     public function testCacheSeparatesCategoryAndPlainContext(): void
     {
-        $this->withModerators(['900036' => [7]]);
+        $this->withModerators([900036 => [7]]);
         $this->reviewType();
         $editor = $this->user(900036, 'editor');
 
@@ -133,67 +166,60 @@ final class SectionModeratorsTest extends TestCase
 
     public function testUsersForCategoryAndReplacingModerators(): void
     {
-        $this->withModerators(['10' => [7, 9], '11' => [9], '12' => [7]]);
+        $this->withModerators([10 => [7, 9], 11 => [9], 12 => [7]]);
         $this->assertSame([10, 12], SectionModerators::usersForCategory(7));
         $this->assertSame([10, 11], SectionModerators::usersForCategory(9));
         $this->assertSame([], SectionModerators::usersForCategory(99));
 
         $mock = new MockDatabase();
-        $mock->rowsForPrefix('SELECT `setting_key`', [
-            ['setting_key' => SectionModerators::KEY, 'setting_value' => (string) json_encode(['10' => [7, 9], '11' => [9], '12' => [7]])],
+        $mock->rowsForPrefix('SELECT `user_id`, `category_id` FROM `section_moderators`', [
+            ['user_id' => 10, 'category_id' => 7],
+            ['user_id' => 10, 'category_id' => 9],
+            ['user_id' => 11, 'category_id' => 9],
+            ['user_id' => 12, 'category_id' => 7],
         ]);
         Db::setAdapter($mock);
-        Settings::clearCache();
+        SectionModerator::clearCache();
 
         SectionModerators::setUsersForCategory(7, [11, '11', 0, -2]);
 
-        $inserts = array_values(array_filter(
-            $mock->queries(),
-            static fn (array $query): bool => str_starts_with($query[0], 'INSERT INTO `settings`')
-        ));
+        $deletes = $this->queriesByPrefix($mock, 'DELETE FROM `section_moderators` WHERE `category_id` = ?');
+        $this->assertCount(1, $deletes);
+        $this->assertSame([7], $deletes[0][1]);
+
+        $inserts = $this->queriesByPrefix($mock, 'INSERT IGNORE INTO `section_moderators`');
         $this->assertCount(1, $inserts);
-        $this->assertSame('{"10":[9],"11":[7,9]}', $inserts[0][1][1]);
+        $this->assertSame([11, 7], $inserts[0][1]);
 
         $mockEmpty = new MockDatabase();
-        $mockEmpty->rowsForPrefix('SELECT `setting_key`', [
-            ['setting_key' => SectionModerators::KEY, 'setting_value' => (string) json_encode(['10' => [7, 9]])],
+        $mockEmpty->rowsForPrefix('SELECT `user_id`, `category_id` FROM `section_moderators`', [
+            ['user_id' => 10, 'category_id' => 7],
         ]);
         Db::setAdapter($mockEmpty);
-        Settings::clearCache();
+        SectionModerator::clearCache();
 
         SectionModerators::setUsersForCategory(7, []);
 
-        $inserts = array_values(array_filter(
-            $mockEmpty->queries(),
-            static fn (array $query): bool => str_starts_with($query[0], 'INSERT INTO `settings`')
-        ));
-        $this->assertCount(1, $inserts);
-        $this->assertSame('{"10":[9]}', $inserts[0][1][1]);
+        $this->assertCount(
+            1,
+            $this->queriesByPrefix($mockEmpty, 'DELETE FROM `section_moderators` WHERE `category_id` = ?')
+        );
+        $this->assertCount(0, $this->queriesByPrefix($mockEmpty, 'INSERT IGNORE INTO `section_moderators`'));
     }
 
     public function testSetForUserPersistsNormalizedAssignments(): void
     {
         $mock = new MockDatabase();
         Db::setAdapter($mock);
+        SectionModerator::clearCache();
 
         SectionModerators::setForUser(900037, [7, '7', 0, -3, 9]);
 
-        $inserts = array_values(array_filter(
-            $mock->queries(),
-            static fn (array $query): bool => str_starts_with($query[0], 'INSERT INTO `settings`')
-        ));
-        $this->assertCount(1, $inserts);
-        $this->assertSame('{"900037":[7,9]}', $inserts[0][1][1]);
+        $deletes = $this->queriesByPrefix($mock, 'DELETE FROM `section_moderators` WHERE `user_id` = ?');
+        $this->assertCount(1, $deletes);
+        $this->assertSame([900037], $deletes[0][1]);
 
-        $mockEmpty = new MockDatabase();
-        Db::setAdapter($mockEmpty);
-        SectionModerators::setForUser(900037, []);
-
-        $inserts = array_values(array_filter(
-            $mockEmpty->queries(),
-            static fn (array $query): bool => str_starts_with($query[0], 'INSERT INTO `settings`')
-        ));
-        $this->assertCount(1, $inserts);
-        $this->assertSame('{}', $inserts[0][1][1]);
+        $inserts = $this->queriesByPrefix($mock, 'INSERT IGNORE INTO `section_moderators`');
+        $this->assertSame([[900037, 7], [900037, 9]], array_map(static fn (array $q): array => $q[1], $inserts));
     }
 }

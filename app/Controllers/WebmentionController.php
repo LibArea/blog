@@ -21,7 +21,7 @@ final class WebmentionController extends Controller
 {
     public function endpoint(): string
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if ($this->request()->isMethod('POST')) {
             $this->response()->setHeader('Cache-Control', 'no-store');
 
             return $this->receive();
@@ -40,8 +40,10 @@ final class WebmentionController extends Controller
         PageCache::disable();
 
         $service = new WebmentionService();
-        $source = (string) ($_POST['source'] ?? '');
-        $target = (string) ($_POST['target'] ?? '');
+        $sourceValue = $this->request()->post('source')->value();
+        $targetValue = $this->request()->post('target')->value();
+        $source = is_scalar($sourceValue) ? (string) $sourceValue : '';
+        $target = is_scalar($targetValue) ? (string) $targetValue : '';
 
         $result = $service->handle($source, $target);
 

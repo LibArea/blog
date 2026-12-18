@@ -30,7 +30,6 @@ use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
-use App\Services\Security\Csrf;
 use App\Services\Seo\ListingSchema;
 use App\Services\Profile\ProfileFields;
 use App\Services\Seo\ListingSeo;

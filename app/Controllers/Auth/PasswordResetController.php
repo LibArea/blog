@@ -50,9 +50,6 @@ final class PasswordResetController extends Controller
      */
     public function forgot(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/forgot');
-        }
 
         if (!Throttle::attempt('forgot:' . Throttle::ip(), 3, 3600)) {
             $this->backWithError('form', $this->t('auth.too_many_forgot'), '/forgot');
@@ -125,9 +122,6 @@ final class PasswordResetController extends Controller
      */
     public function reset(string $token): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/reset/' . $token);
-        }
 
         $email = User::checkPasswordReset($token);
         if ($email === null) {

@@ -140,10 +140,6 @@ final class QuestionsController extends Controller
 
         $request = $this->request();
 
-        if (!Csrf::validate($request->post('csrf')->asString())) {
-            Redirect::to('/questions/ask?error=session');
-            return;
-        }
 
         $honeypot = trim((string) $request->post('website')->asString());
         if ($honeypot !== '') {

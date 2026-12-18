@@ -41,16 +41,15 @@ final class ImportController extends Controller
      */
     public function importExport(): void
     {
-        if (!$this->validCsrf('/admin/import')) {
-            return;
-        }
 
-        $file = $_FILES['export_file'] ?? null;
+        $file = $this->request()->getFiles('export_file');
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))
         ) {
             Session::setFlash('admin_error', $this->t('admin.import_no_file'));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         $name = strtolower((string) ($file['name'] ?? ''));
@@ -58,11 +57,15 @@ final class ImportController extends Controller
         if (!in_array($extension, ['zip', 'json'], true)) {
             Session::setFlash('admin_error', $this->t('admin.import_bad_ext'));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         if ((int) ($file['size'] ?? 0) > ContentImport::MAX_BYTES) {
             Session::setFlash('admin_error', $this->t('admin.import_too_big', ['mb' => 64]));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         $auth = new AuthService();
@@ -101,27 +104,30 @@ final class ImportController extends Controller
     /** Загрузить WXR и выполнить импорт (POST). */
     public function upload(): void
     {
-        if (!$this->validCsrf('/admin/import')) {
-            return;
-        }
 
-        $file = $_FILES['wxr'] ?? null;
+        $file = $this->request()->getFiles('wxr');
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))
         ) {
             Session::setFlash('admin_error', $this->t('admin.import_no_file'));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'xml') {
             Session::setFlash('admin_error', $this->t('admin.import_bad_ext'));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         if ((int) ($file['size'] ?? 0) > WordPressWxr::MAX_BYTES) {
             Session::setFlash('admin_error', $this->t('admin.import_too_big', ['mb' => 64]));
             Redirect::to('/admin/import');
+
+            return;
         }
 
         $auth = new AuthService();

@@ -41,23 +41,22 @@ final class ThemeController extends Controller
     /** Установить тему из ZIP (POST). */
     public function install(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/themes');
-            return;
-        }
 
-        $file = $_FILES['theme_zip'] ?? null;
+        $file = $this->request()->getFiles('theme_zip');
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
             Session::setFlash('admin_error', $this->t('admin.theme_not_uploaded'));
             Redirect::to('/admin/themes');
+
+            return;
         }
 
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
             Session::setFlash('admin_error', $this->t('admin.theme_zip_bad'));
             Redirect::to('/admin/themes');
+
+            return;
         }
 
         $result = (new ThemeInstaller($this->container->themes()))->install((string) $file['tmp_name']);
@@ -74,11 +73,6 @@ final class ThemeController extends Controller
     /** Сохранить настройки вида (POST): акцент, шрифт, ширина, шапка. */
     public function saveDesign(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/themes');
-            return;
-        }
 
         $themes = $this->container->themes();
         $supports = $themes->supportsMap($themes->active());
@@ -143,7 +137,7 @@ final class ThemeController extends Controller
     private function saveSiteLogo(): void
     {
         $current = (string) Settings::get('site.logo', '');
-        $file = $_FILES['site_logo'] ?? null;
+        $file = $this->request()->getFiles('site_logo');
         $remove = trim((string) $this->request()->post('remove_site_logo')->asString()) === '1';
 
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
@@ -171,11 +165,6 @@ final class ThemeController extends Controller
     /** Сбросить оформление к значениям по умолчанию (POST). */
     public function resetDesign(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/themes');
-            return;
-        }
 
         $removed = Settings::removePrefix('design.');
 
@@ -186,11 +175,6 @@ final class ThemeController extends Controller
     /** Включить тему (POST). */
     public function activate(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/themes');
-            return;
-        }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
         $themes = $this->container->themes();
@@ -207,11 +191,6 @@ final class ThemeController extends Controller
     /** Удалить тему (POST). */
     public function delete(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/themes');
-            return;
-        }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
         $result = (new ThemeInstaller($this->container->themes()))->delete($slug);

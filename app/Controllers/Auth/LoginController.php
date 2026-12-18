@@ -49,9 +49,6 @@ final class LoginController extends Controller
      */
     public function login(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/login');
-        }
 
         $form = LoginRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
 
@@ -109,9 +106,6 @@ final class LoginController extends Controller
      */
     public function twoFactor(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/login/2fa');
-        }
 
         if (!$this->service()->hasPendingTwoFactor()) {
             Redirect::to('/login');
@@ -139,9 +133,6 @@ final class LoginController extends Controller
      */
     public function logout(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/login');
-        }
 
         $this->service()->logout();
 

@@ -64,11 +64,6 @@ use Hleb\Static\Session;
         $manifest = $this->manifestOr404($slug);
         $this->requireCapability($manifest);
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_expired'));
-            Redirect::to('/admin/plugins/' . $slug);
-            return;
-        }
 
         $store = new PluginSettings($slug, (array) ($manifest['settings']['fields'] ?? []));
 

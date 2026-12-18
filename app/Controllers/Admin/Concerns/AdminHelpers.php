@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace App\Controllers\Admin\Concerns;
 
 use App\Controllers\Concerns\Translates;
+use App\Models\HlebRequestAdapter;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
-use App\Models\Taxonomy;
 use App\Models\UserQuery;
+use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
-use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
+use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
-use App\Services\Security\SectionModerators;
 use App\Services\Security\Throttle;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
@@ -22,11 +22,24 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
 /**
- * Общие помощники контроллеров админки: перевод, CSRF, JSON, рендер.
+ * Общие помощники контроллеров админки: перевод, JSON, рендер.
  */
 trait AdminHelpers
 {
     use Translates;
+
+    /**
+     * Разбор форм записи: валидация, таксономии, контент.
+     *
+     * Единая фабрика для контроллеров постов, страниц и типов записей.
+     */
+    protected function forms(): PostFormService
+    {
+        return new PostFormService(
+            new HlebRequestAdapter($this->request()),
+            fn (string $key, array $params = []): string => $this->t($key, $params)
+        );
+    }
 
     /**
      * Право на управление типом записи.
@@ -37,7 +50,7 @@ trait AdminHelpers
      */
     protected function authorizeType(string $type): void
     {
-        if (!Gate::allowsCurrent(PostTypes::capability($type))) {
+        if (!ContentPolicy::canManageType($type, (int) (new AuthService())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -45,7 +58,7 @@ trait AdminHelpers
     /** Можно ли создать запись типа: право типа или право на создание своего. */
     protected function canCreateType(string $type): bool
     {
-        return Gate::allowsCurrent(PostTypes::capability($type)) || Gate::allowsCurrent('content.create');
+        return ContentPolicy::canCreateType($type, (int) (new AuthService())->id());
     }
 
     /** Проверка права на создание записи типа. */
@@ -84,15 +97,7 @@ trait AdminHelpers
      */
     protected function canManagePost(array $post): bool
     {
-        $userId = (int) (new AuthService())->id();
-
-        return ContentAccess::canManage(
-            $post,
-            $userId,
-            $this->managesAllInPost($post),
-            Gate::allowsCurrent('content.create'),
-            PostAuthor::isCoAuthor((int) ($post['id'] ?? 0), $userId)
-        );
+        return ContentPolicy::canManagePost($post, (int) (new AuthService())->id());
     }
 
     /** @param array<string, mixed> $post */
@@ -104,35 +109,6 @@ trait AdminHelpers
     }
 
     /**
-     * Может ли текущий пользователь управлять всеми записями этого типа:
-     * глобальное право типа или назначение модератором раздела, в котором
-     * состоит запись.
-     *
-     * @param array<string, mixed> $post
-     */
-    protected function managesAllInPost(array $post): bool
-    {
-        $type = (string) ($post['type'] ?? '');
-        $capability = PostTypes::capability($type);
-        if (Gate::allowsCurrent($capability)) {
-            return true;
-        }
-
-        $postId = (int) ($post['id'] ?? 0);
-        if ($postId < 1) {
-            return false;
-        }
-
-        foreach (Taxonomy::categoryIdsForPost($postId) as $categoryId) {
-            if (Gate::allowsCurrent($capability, ['type' => $type, 'category' => $categoryId])) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Доступ к модерации записи (одобрение/отклонение очереди): право типа
      * или модератор раздела. Право content.create на свои записи не даёт
      * одобрять собственную очередь.
@@ -141,7 +117,7 @@ trait AdminHelpers
      */
     protected function authorizeModeration(array $post): void
     {
-        if (!$this->managesAllInPost($post)) {
+        if (!ContentPolicy::canModeratePost($post, (int) (new AuthService())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -181,19 +157,6 @@ trait AdminHelpers
         return $row;
     }
 
-    /** Проверка CSRF для POST-действий админки: при провале — флеш и редирект. */
-    protected function validCsrf(string $back): bool
-    {
-        if (Csrf::validate($this->request()->post('csrf')->asString())) {
-            return true;
-        }
-
-        Session::setFlash('admin_error', $this->t('error.session_short'));
-        Redirect::to($back);
-
-        return false;
-    }
-
     /**
      * Разбор параметров списка записей в админке.
      *
@@ -214,8 +177,8 @@ trait AdminHelpers
             $status = 'all';
         }
 
-        $managesAll = Gate::allowsCurrent(PostTypes::capability($type));
         $userId = (int) (new AuthService())->id();
+        $managesAll = ContentPolicy::canManageType($type, $userId);
 
         return [
             'page' => $page,
@@ -223,7 +186,7 @@ trait AdminHelpers
             'query' => $query,
             'status' => $status,
             'authorId' => $managesAll ? null : $userId,
-            'sectionIds' => $managesAll ? [] : SectionModerators::categoriesOf($userId),
+            'sectionIds' => $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId),
             'managesAll' => $managesAll,
         ];
     }

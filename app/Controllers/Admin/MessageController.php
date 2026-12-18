@@ -43,9 +43,6 @@ final class MessageController extends Controller
 
     public function read(): void
     {
-        if (!$this->validCsrf('/admin/messages')) {
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         $message = $id > 0 ? ContactMessage::find($id) : null;
@@ -62,9 +59,6 @@ final class MessageController extends Controller
 
     public function readAll(): void
     {
-        if (!$this->validCsrf('/admin/messages')) {
-            return;
-        }
 
         $count = ContactMessage::markAllRead();
         Audit::log('contact.read_all', 'contact_message', null, ['count' => $count]);
@@ -75,9 +69,6 @@ final class MessageController extends Controller
 
     public function delete(): void
     {
-        if (!$this->validCsrf('/admin/messages')) {
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         $message = $id > 0 ? ContactMessage::find($id) : null;

@@ -14,7 +14,6 @@ use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
-use App\Services\Security\Csrf;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Security\Throttle;
@@ -30,10 +29,6 @@ final class ReactionController extends Controller
     {
         $headers = ['Cache-Control' => 'no-store'];
 
-        $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $this->request()->post('csrf')->asString());
-        if (!Csrf::validate($token)) {
-            $this->fail('error.session_short', 403, $headers);
-        }
 
         $type = trim((string) $this->request()->post('type')->asString());
         $targetId = $this->request()->post('target_id')->asPositiveInt();

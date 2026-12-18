@@ -177,4 +177,20 @@ final class PostFormServiceTest extends TestCase
         $this->assertSame('pending', $data['status']);
         $this->assertNull($data['published_at']);
     }
+
+    public function testAutosaveRejectsEmptyContent(): void
+    {
+        $result = $this->service(['title' => 'Черновик'])->autosave(1, 1);
+
+        $this->assertSame(0, $result['ok']);
+        $this->assertSame('admin.autosave_empty', $result['message'] ?? null);
+    }
+
+    public function testAutosaveRejectsBrokenContent(): void
+    {
+        $result = $this->service(['content_json' => '{"blocks":'])->autosave(1, 1);
+
+        $this->assertSame(0, $result['ok']);
+        $this->assertSame('admin.content_invalid', $result['message'] ?? null);
+    }
 }

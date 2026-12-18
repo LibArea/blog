@@ -429,6 +429,54 @@ final class PostFormService
     }
 
     /**
+     * Выбранные соавторы записи из формы.
+     *
+     * @return list<int>
+     */
+    public function coAuthorIds(): array
+    {
+        $raw = $this->request->post('co_authors')->value();
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map('intval', $raw),
+            static fn (int $id): bool => $id > 0
+        ));
+    }
+
+    /**
+     * Сохранить черновик редактора из полей формы.
+     *
+     * Черновик без тела не сохраняется: иначе он перекрывает осмысленную версию.
+     *
+     * @return array{ok:int, saved_at?:string, message?:string}
+     */
+    public function autosave(int $postId, int $userId): array
+    {
+        $contentJson = $this->contentJson();
+        if ($contentJson === null) {
+            $errorKey = match ($this->contentError) {
+                'too_big' => 'admin.content_too_big',
+                'too_many_blocks' => 'admin.content_too_many_blocks',
+                'invalid', 'no_blocks' => 'admin.content_invalid',
+                default => 'admin.autosave_empty',
+            };
+
+            return ['ok' => 0, 'message' => ($this->t)($errorKey)];
+        }
+
+        PostAutosave::save($postId, [
+            'title' => (string) $this->request->post('title')->asString(),
+            'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
+            'content_json' => $contentJson,
+        ], $userId);
+
+        return ['ok' => 1, 'saved_at' => date('H:i:s')];
+    }
+
+    /**
      * Показать причину отказа в содержимом и вернуть в форму, сохранив
      * присланный текст в автосохранении редактора (для существующей записи).
      */

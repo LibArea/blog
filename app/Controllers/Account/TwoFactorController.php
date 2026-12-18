@@ -64,9 +64,6 @@ final class TwoFactorController extends Controller
      */
     public function twoFactorConfirm(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/account');
-        }
 
         $user = $this->requireUser();
         $secret = (string) Session::get('totp_setup_secret');
@@ -112,9 +109,6 @@ final class TwoFactorController extends Controller
      */
     public function twoFactorDisable(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         $user = $this->requireUser();
         if (!User::totpEnabled($user)) {

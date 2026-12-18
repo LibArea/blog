@@ -55,6 +55,9 @@ jobs:
       - name: Lang scan
         run: php bin/lang-scan.php --check
 
+      - name: Controller request layer
+        run: php bin/check-controller-request.php --check
+
       - name: Code style
         run: php vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php
 

@@ -65,9 +65,6 @@ final class RegisterController extends Controller
      */
     public function register(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('form', $this->t('error.session_expired'), '/register');
-        }
 
         if (Captcha::enabledFor('register') && !Captcha::verify((string) $this->request()->post(Captcha::fieldName())->asString())) {
             $this->backWithError('form', $this->t('error.not_robot'), '/register');
@@ -143,9 +140,6 @@ final class RegisterController extends Controller
     public function resendVerification(): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         if (!Throttle::attempt('verify:' . Throttle::ip(), 5, 3600)) {
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');

@@ -32,7 +32,6 @@ use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
-use App\Services\Security\Csrf;
 use App\Services\Seo\ListingSchema;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
@@ -132,12 +131,6 @@ final class CommentController extends Controller
 
         $back = $this->commentBackUrl($comment);
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('comment_error', $this->t('error.session_expired'));
-            Redirect::to($back);
-
-            return;
-        }
 
         $rootId = Comment::rootId($id);
         if ($rootId < 1) {
@@ -181,11 +174,6 @@ final class CommentController extends Controller
 
         $back = $this->commentBackUrl($comment);
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('comment_error', $this->t('error.session_expired'));
-            Redirect::to($back);
-            return;
-        }
 
         $actions = new CommentActions(new CommentPolicy($viewer));
 

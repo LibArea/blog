@@ -379,6 +379,7 @@ final class Installer
 
             $migration = new \Phphleb\Migration\Src\Migration($pdo, 'migrations', $dir);
             $applied = $migration->run();
+            (new \App\Services\System\LegacyDataMigrator($pdo))->run();
             $pluginApplied = $this->migratePluginMigrations($pdo);
 
             $output = $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied);

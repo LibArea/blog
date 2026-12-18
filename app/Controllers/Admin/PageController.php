@@ -6,19 +6,17 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
-use App\Models\HlebRequestAdapter;
 use App\Models\MenuItem;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\PostSlug;
-use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
-use App\Services\Security\SectionModerators;
+use App\Services\Security\ContentPolicy;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -32,22 +30,14 @@ final class PageController extends Controller
 {
     use AdminHelpers;
 
-    /** Разбор форм записи: валидация, таксономии, контент. */
-    private function forms(): PostFormService
-    {
-        return new PostFormService(
-            new HlebRequestAdapter($this->request()),
-            fn (string $key, array $params = []): string => $this->t($key, $params)
-        );
-    }
     /** Список публичных страниц. */
     public function pagesList(): string
     {
         // Тот же список контента, что у постов и вопросов: тип — параметр.
-        $managesAll = Gate::allowsCurrent(PostTypes::capability('page'));
         $userId = (int) (new AuthService())->id();
+        $managesAll = ContentPolicy::canManageType('page', $userId);
         $authorId = $managesAll ? null : $userId;
-        $sectionIds = $managesAll ? [] : SectionModerators::categoriesOf($userId);
+        $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
         [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds);
 
         return $this->adminRender('admin/pages/index', [
@@ -118,7 +108,7 @@ final class PageController extends Controller
                 'author_id' => (new AuthService())->id(),
             ]));
             $this->forms()->syncPageMenu($id, $data, null);
-            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) (new AuthService())->id());
+            PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) (new AuthService())->id());
 
             return $id;
         });
@@ -183,7 +173,7 @@ final class PageController extends Controller
             }
             PostSlug::remember($id, $oldSlug, (string) $data['slug']);
             $this->forms()->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
-            PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), (int) ($page['author_id'] ?? 0));
+            PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
 
             return true;
         });
@@ -207,11 +197,6 @@ final class PageController extends Controller
     /** Удалить страницу (в корзину). */
     public function pageDestroy(int $id): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/pages');
-            return;
-        }
 
         $this->authorizeRecordOfType($id, 'page');
 

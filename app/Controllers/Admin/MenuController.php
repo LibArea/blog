@@ -42,9 +42,6 @@ final class MenuController extends Controller
     /** Добавить пункт меню. */
     public function menuStore(): void
     {
-        if (!$this->validCsrf('/admin/menu')) {
-            return;
-        }
 
         $label = mb_substr(trim((string) $this->request()->post('label')->asString()), 0, 100);
         $url = mb_substr(trim((string) $this->request()->post('url')->asString()), 0, 255);
@@ -69,9 +66,6 @@ final class MenuController extends Controller
     /** Изменить пункт меню. */
     public function menuUpdate(int $id): void
     {
-        if (!$this->validCsrf('/admin/menu')) {
-            return;
-        }
 
         $item = MenuItem::find($id);
         $label = mb_substr(trim((string) $this->request()->post('label')->asString()), 0, 100);
@@ -100,9 +94,6 @@ final class MenuController extends Controller
     /** Удалить пункт меню. */
     public function menuDelete(int $id): void
     {
-        if (!$this->validCsrf('/admin/menu')) {
-            return;
-        }
 
         MenuItem::delete($id);
         Audit::log('menu.delete', 'menu', $id);
@@ -120,9 +111,6 @@ final class MenuController extends Controller
     /** Передвинуть пункт меню выше или ниже. */
     public function menuMove(int $id): void
     {
-        if (!$this->validCsrf('/admin/menu')) {
-            return;
-        }
 
         $direction = trim((string) $this->request()->post('direction')->asString()) === 'up' ? -1 : 1;
         MenuItem::move($id, $direction);

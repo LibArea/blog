@@ -66,23 +66,22 @@ final class PluginListController extends Controller
      */
     public function installPlugin(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/plugins');
-            return;
-        }
 
-        $file = $_FILES['plugin_zip'] ?? null;
+        $file = $this->request()->getFiles('plugin_zip');
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
             Session::setFlash('admin_error', $this->t('admin.plugin_not_uploaded'));
             Redirect::to('/admin/plugins');
+
+            return;
         }
 
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
             Session::setFlash('admin_error', $this->t('admin.plugin_zip_bad'));
             Redirect::to('/admin/plugins');
+
+            return;
         }
 
         $result = (new PluginInstaller(dirname(__DIR__, 3) . '/plugins'))->install((string) $file['tmp_name']);
@@ -114,11 +113,6 @@ final class PluginListController extends Controller
      */
     public function deletePlugin(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/plugins');
-            return;
-        }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
         $manager = $this->container->plugins();
@@ -153,11 +147,6 @@ final class PluginListController extends Controller
     /** Включить плагин (POST). */
     public function activatePlugin(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/plugins');
-            return;
-        }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
 
@@ -180,11 +169,6 @@ final class PluginListController extends Controller
     /** Выключить плагин (POST). */
     public function deactivatePlugin(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/plugins');
-            return;
-        }
 
         $slug = trim((string) $this->request()->post('slug')->asString());
 

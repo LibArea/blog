@@ -7,17 +7,25 @@ use App\Controllers\Admin\PageController;
 use App\Controllers\Admin\QuestionController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\PostController;
-use App\Controllers\Admin\TaxonomyController;
+use App\Controllers\Admin\PostActionsController;
+use App\Controllers\Admin\CategoryController;
+use App\Controllers\Admin\TagController;
 use App\Controllers\Admin\TypeRecordsController;
+use App\Controllers\Admin\TypeActionsController;
 use App\Controllers\Admin\MediaController;
+use App\Controllers\Admin\MediaActionsController;
 use App\Controllers\Admin\CommentController;
 use App\Controllers\Admin\WebmentionAdminController;
 use App\Controllers\Admin\RevisionController;
 use App\Controllers\Admin\SettingsController;
+use App\Controllers\Admin\SeoIndexingController;
+use App\Controllers\Admin\BackupController;
 use App\Controllers\Admin\ImportController;
 use App\Controllers\Admin\ThemeController;
 use App\Controllers\Admin\SystemController;
 use App\Controllers\Admin\UserController;
+use App\Controllers\Admin\RoleController;
+use App\Controllers\Admin\ProfileFieldController;
 use App\Controllers\Admin\MenuController;
 use App\Controllers\Admin\MessageController;
 use App\Controllers\Account\ProfileController;
@@ -152,16 +160,16 @@ Route::get('/posts/create', null)->controller(PostController::class, 'create');
 Route::post('/posts', null)->controller(PostController::class, 'store');
 Route::post('/posts/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check');
 Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit');
-Route::post('/posts/bulk', null)->controller(PostController::class, 'bulk');
+Route::post('/posts/bulk', null)->controller(PostActionsController::class, 'bulk');
 Route::post('/posts/{id}', null)->controller(PostController::class, 'update');
 Route::post('/posts/{id}/autosave', null)->controller(PostController::class, 'autosave');
 Route::get('/posts/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'revisionPreview');
 Route::get('/posts/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'revisionDiff');
 Route::post('/posts/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'restoreRevision');
-Route::post('/posts/{id}/delete', null)->controller(PostController::class, 'destroy');
-Route::get('/posts/{id}/markdown', null)->controller(PostController::class, 'exportMarkdown');
+Route::post('/posts/{id}/delete', null)->controller(PostActionsController::class, 'destroy');
+Route::get('/posts/{id}/markdown', null)->controller(PostActionsController::class, 'exportMarkdown');
 
-Route::post('/posts/{id}/restore', null)->controller(PostController::class, 'restorePost');
+Route::post('/posts/{id}/restore', null)->controller(PostActionsController::class, 'restorePost');
 
 // Универсальная админка для типов из конфига и плагинов.
 Route::get('/type/{type}', null)->controller(TypeRecordsController::class, 'index');
@@ -170,13 +178,13 @@ Route::post('/type/{type}', null)->controller(TypeRecordsController::class, 'sto
 Route::get('/type/{type}/{id}/edit', null)->controller(TypeRecordsController::class, 'edit');
 Route::post('/type/{type}/{id}', null)->controller(TypeRecordsController::class, 'update');
 Route::post('/type/{type}/{id}/autosave', null)->controller(TypeRecordsController::class, 'autosave');
-Route::post('/type/{type}/{id}/approve', null)->controller(TypeRecordsController::class, 'approve');
-Route::post('/type/{type}/{id}/reject', null)->controller(TypeRecordsController::class, 'reject');
+Route::post('/type/{type}/{id}/approve', null)->controller(TypeActionsController::class, 'approve');
+Route::post('/type/{type}/{id}/reject', null)->controller(TypeActionsController::class, 'reject');
 Route::get('/type/{type}/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'typeRevisionPreview');
 Route::get('/type/{type}/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'typeRevisionDiff');
 Route::post('/type/{type}/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'typeRestoreRevision');
-Route::post('/type/{type}/{id}/delete', null)->controller(TypeRecordsController::class, 'destroy');
-Route::post('/type/{type}/{id}/restore', null)->controller(TypeRecordsController::class, 'restore');
+Route::post('/type/{type}/{id}/delete', null)->controller(TypeActionsController::class, 'destroy');
+Route::post('/type/{type}/{id}/restore', null)->controller(TypeActionsController::class, 'restore');
 Route::get('/plugins', null)->controller(PluginListController::class, 'plugins');
 Route::post('/plugins/activate', null)->controller(PluginListController::class, 'activatePlugin');
 Route::post('/plugins/deactivate', null)->controller(PluginListController::class, 'deactivatePlugin');
@@ -205,10 +213,10 @@ Route::post('/messages/delete', null)->controller(MessageController::class, 'del
 Route::get('/media', null)->controller(MediaController::class, 'media');
 Route::get('/media/picker', null)->controller(MediaController::class, 'mediaPicker');
 Route::post('/media/upload', null)->controller(MediaController::class, 'uploadMedia');
-Route::post('/media/delete', null)->controller(MediaController::class, 'deleteMedia');
-Route::post('/media/bulk-delete', null)->controller(MediaController::class, 'bulkDeleteMedia');
-Route::post('/media/alt', null)->controller(MediaController::class, 'updateMediaAlt');
-Route::post('/media/cover', null)->controller(MediaController::class, 'setMediaCover');
+Route::post('/media/delete', null)->controller(MediaActionsController::class, 'deleteMedia');
+Route::post('/media/bulk-delete', null)->controller(MediaActionsController::class, 'bulkDeleteMedia');
+Route::post('/media/alt', null)->controller(MediaActionsController::class, 'updateMediaAlt');
+Route::post('/media/cover', null)->controller(MediaActionsController::class, 'setMediaCover');
 
 Route::get('/import', null)->controller(ImportController::class, 'index');
 Route::post('/import', null)->controller(ImportController::class, 'upload');
@@ -216,7 +224,7 @@ Route::post('/import/export', null)->controller(ImportController::class, 'import
 
 Route::get('/settings', null)->controller(SettingsController::class, 'settingsPage');
 Route::post('/settings', null)->controller(SettingsController::class, 'saveSettings');
-Route::post('/settings/indexing', null)->controller(SettingsController::class, 'indexingAction');
+Route::post('/settings/indexing', null)->controller(SeoIndexingController::class, 'indexingAction');
 
 Route::get('/menu', null)->controller(MenuController::class, 'menu');
 Route::post('/menu', null)->controller(MenuController::class, 'menuStore');
@@ -224,20 +232,20 @@ Route::post('/menu/{id}/move', null)->controller(MenuController::class, 'menuMov
 Route::post('/menu/{id}/delete', null)->controller(MenuController::class, 'menuDelete');
 Route::post('/menu/{id}', null)->controller(MenuController::class, 'menuUpdate');
 
-Route::get('/categories', null)->controller(TaxonomyController::class, 'categories');
-Route::get('/categories/create', null)->controller(TaxonomyController::class, 'categoryCreate');
-Route::post('/categories', null)->controller(TaxonomyController::class, 'categoryStore');
-Route::get('/categories/{id}/edit', null)->controller(TaxonomyController::class, 'categoryEdit');
-Route::post('/categories/{id}', null)->controller(TaxonomyController::class, 'categoryUpdate');
-Route::post('/categories/{id}/delete', null)->controller(TaxonomyController::class, 'categoryDelete');
+Route::get('/categories', null)->controller(CategoryController::class, 'categories');
+Route::get('/categories/create', null)->controller(CategoryController::class, 'categoryCreate');
+Route::post('/categories', null)->controller(CategoryController::class, 'categoryStore');
+Route::get('/categories/{id}/edit', null)->controller(CategoryController::class, 'categoryEdit');
+Route::post('/categories/{id}', null)->controller(CategoryController::class, 'categoryUpdate');
+Route::post('/categories/{id}/delete', null)->controller(CategoryController::class, 'categoryDelete');
 
-Route::get('/tags', null)->controller(TaxonomyController::class, 'tags');
-Route::get('/tags/suggest', null)->controller(TaxonomyController::class, 'tagsSuggest');
-Route::get('/tags/create', null)->controller(TaxonomyController::class, 'tagCreate');
-Route::post('/tags', null)->controller(TaxonomyController::class, 'tagStore');
-Route::get('/tags/{id}/edit', null)->controller(TaxonomyController::class, 'tagEdit');
-Route::post('/tags/{id}', null)->controller(TaxonomyController::class, 'tagUpdate');
-Route::post('/tags/{id}/delete', null)->controller(TaxonomyController::class, 'tagDelete');
+Route::get('/tags', null)->controller(TagController::class, 'tags');
+Route::get('/tags/suggest', null)->controller(TagController::class, 'tagsSuggest');
+Route::get('/tags/create', null)->controller(TagController::class, 'tagCreate');
+Route::post('/tags', null)->controller(TagController::class, 'tagStore');
+Route::get('/tags/{id}/edit', null)->controller(TagController::class, 'tagEdit');
+Route::post('/tags/{id}', null)->controller(TagController::class, 'tagUpdate');
+Route::post('/tags/{id}/delete', null)->controller(TagController::class, 'tagDelete');
 
 Route::get('/audit', null)->controller(SystemController::class, 'audit');
 Route::get('/theme-preview/{slug}', null)->controller(SystemController::class, 'themePreview');
@@ -263,25 +271,25 @@ Route::post('/pages/{id}', null)->controller(PageController::class, 'pageUpdate'
 Route::post('/pages/{id}/delete', null)->controller(PageController::class, 'pageDestroy');
 Route::get('/content', null)->controller(SystemController::class, 'content');
 Route::get('/status', null)->controller(SystemController::class, 'status');
-Route::post('/status/backup', null)->controller(SystemController::class, 'backupNow');
+Route::post('/status/backup', null)->controller(BackupController::class, 'backupNow');
 Route::post('/status/cache', null)->controller(SystemController::class, 'clearCache');
 Route::get('/status/schema', null)->controller(SystemController::class, 'schema');
 Route::post('/status/schema/migrate', null)->controller(SystemController::class, 'migrateSchema');
 Route::post('/status/update', null)->controller(SystemController::class, 'updatePackage');
 Route::post('/status/cron', null)->controller(SystemController::class, 'cronTest');
 
-Route::get('/status/backup/{file}', null)->controller(SystemController::class, 'downloadBackup');
-Route::post('/status/restore', null)->controller(SystemController::class, 'restoreBackup');
-Route::get('/status/export', null)->controller(SystemController::class, 'exportContent');
+Route::get('/status/backup/{file}', null)->controller(BackupController::class, 'downloadBackup');
+Route::post('/status/restore', null)->controller(BackupController::class, 'restoreBackup');
+Route::get('/status/export', null)->controller(BackupController::class, 'exportContent');
 Route::post('/settings/mail-test', null)->controller(SettingsController::class, 'mailTest');
 
 Route::get('/users', null)->controller(UserController::class, 'users');
-Route::get('/users/profile-fields', null)->controller(UserController::class, 'profileFields');
-Route::post('/users/profile-fields', null)->controller(UserController::class, 'profileFieldSave');
-Route::post('/users/profile-fields/delete', null)->controller(UserController::class, 'profileFieldDelete');
-Route::post('/users/role-caps', null)->controller(UserController::class, 'saveRoleCaps');
-Route::post('/users/roles', null)->controller(UserController::class, 'saveCustomRole');
-Route::post('/users/roles/delete', null)->controller(UserController::class, 'deleteCustomRole');
+Route::get('/users/profile-fields', null)->controller(ProfileFieldController::class, 'profileFields');
+Route::post('/users/profile-fields', null)->controller(ProfileFieldController::class, 'profileFieldSave');
+Route::post('/users/profile-fields/delete', null)->controller(ProfileFieldController::class, 'profileFieldDelete');
+Route::post('/users/role-caps', null)->controller(RoleController::class, 'saveRoleCaps');
+Route::post('/users/roles', null)->controller(RoleController::class, 'saveCustomRole');
+Route::post('/users/roles/delete', null)->controller(RoleController::class, 'deleteCustomRole');
 Route::post('/users/{id}/role', null)->controller(UserController::class, 'userRole');
 Route::get('/users/{id}/edit', null)->controller(UserController::class, 'userEdit');
 Route::post('/users/{id}', null)->controller(UserController::class, 'userUpdate');

@@ -6,7 +6,7 @@ namespace App\Services\Content;
 
 use App\Models\PostAuthor;
 use App\Models\Session;
-use App\Services\Security\Gate;
+use App\Services\Security\ContentPolicy;
 
 /**
  * Доступ к записи с учётом видимости: public, unlisted, members, private, password.
@@ -132,11 +132,8 @@ final class PostAccess
         }
 
         $type = (string) ($post['type'] ?? 'post');
-        if (PostTypes::exists($type) && Gate::allows($userId, PostTypes::capability($type), $user)) {
-            return true;
-        }
 
-        return Gate::allows($userId, 'content.edit', $user);
+        return ContentPolicy::canManageTypeOrEditContent($type, $userId, $user);
     }
 
     private static function token(string $hash): string

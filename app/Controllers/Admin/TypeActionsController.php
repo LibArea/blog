@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Controllers\Admin\Concerns\TypeRecordHelpers;
+use App\Models\Post;
+use App\Models\PostAdminQuery;
+use App\Services\Security\Audit;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Универсальная админка типов: действия с существующей записью — удаление,
+ * восстановление и очередь модерации.
+ */
+final class TypeActionsController extends Controller
+{
+    use AdminHelpers;
+    use TypeRecordHelpers;
+
+    public function destroy(string $type, int $id): void
+    {
+        $post = $this->find($type, $id);
+        $this->authorizePost($post);
+        Post::softDelete($id);
+        Session::setFlash('admin', $this->t('admin.type_deleted'));
+        Redirect::to('/admin/type/' . $type);
+    }
+
+    public function restore(string $type, int $id): void
+    {
+        $row = PostAdminQuery::accessRow($id);
+        if ($row === null || (string) $row['type'] !== $type) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        $this->authorizePost($row);
+        Post::restore($id);
+        Session::setFlash('admin', $this->t('admin.post_restored'));
+        Redirect::to('/admin/type/' . $type . '?status=deleted');
+    }
+
+    /** Опубликовать запись из очереди модерации. */
+    public function approve(string $type, int $id): void
+    {
+        $this->moderate($type, $id, 'published', 'admin.type_approved');
+    }
+
+    /** Отклонить запись из очереди модерации (вернуть в черновики). */
+    public function reject(string $type, int $id): void
+    {
+        $this->moderate($type, $id, 'draft', 'admin.type_rejected');
+    }
+
+    private function moderate(string $type, int $id, string $status, string $messageKey): void
+    {
+        $back = '/admin/type/' . $type . '?status=pending';
+        $this->type($type);
+        $post = $this->find($type, $id);
+        $this->authorizeModeration($post);
+
+        Post::setStatusMany([$id], $status);
+        Audit::log($status === 'published' ? 'post.approve' : 'post.reject', 'post', $id);
+        Session::setFlash('admin', $this->t($messageKey));
+        Redirect::to($back);
+    }
+}

@@ -44,10 +44,6 @@ final class AccessController extends Controller
     {
         FrontSession::start();
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('access_error', $this->t('error.session_expired'));
-            Redirect::to('/access');
-        }
 
         $throttleKey = 'site_access:' . Throttle::ip();
         if (!Throttle::attempt($throttleKey, 10, 600)) {

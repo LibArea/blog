@@ -10,7 +10,6 @@ use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
 use App\Services\Notifications\Notify;
 use App\Services\Security\Captcha;
-use App\Services\Security\Csrf;
 use App\Services\Security\SpamChecker;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
@@ -79,10 +78,6 @@ use Hleb\Static\Session;
     {
         $request = $this->request();
 
-        if (!Csrf::validate($request->post('csrf')->asString())) {
-            Redirect::to('/contact?error=session');
-            return;
-        }
 
         $name = trim((string) $request->post('name')->asString());
         $email = trim((string) $request->post('email')->asString());
@@ -137,8 +132,8 @@ use Hleb\Static\Session;
             'email' => $email,
             'subject' => $subject,
             'message' => $text,
-            'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '',
-            'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+            'ip_address' => (string) ($this->request()->server('REMOTE_ADDR') ?? ''),
+            'user_agent' => (string) ($this->request()->server('HTTP_USER_AGENT') ?? ''),
         ]);
 
         $message = ContactMessage::find($id);

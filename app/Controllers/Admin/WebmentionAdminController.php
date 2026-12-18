@@ -41,11 +41,6 @@ final class WebmentionAdminController extends Controller
     /** Изменить статус упоминания. */
     public function status(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/webmentions');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         $status = trim((string) $this->request()->post('status')->asString());
@@ -61,11 +56,6 @@ final class WebmentionAdminController extends Controller
     /** Удалить упоминание. */
     public function delete(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to('/admin/webmentions');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
 

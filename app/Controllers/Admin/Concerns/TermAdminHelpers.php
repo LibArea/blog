@@ -2,197 +2,30 @@
 
 declare(strict_types=1);
 
-namespace App\Controllers\Admin;
+namespace App\Controllers\Admin\Concerns;
 
-use App\Services\Hooks\Hooks;
-use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Post;
 use App\Models\Taxonomy;
 use App\Models\UserQuery;
 use App\Services\Cache\PageCache;
-use App\Services\Http\BinaryResponse;
+use App\Services\Hooks\Hooks;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\SectionModerators;
-use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
 /**
- * Админка: категории и теги — списки, создание, правка, удаление,
- * подсказки тегов для формы записи.
+ * Общие сценарии админки категорий и тегов: список, форма, сохранение,
+ * удаление, логотип, сброс кэша и валидация полей термина.
+ *
+ * Требует AdminHelpers (перевод, рендер, JSON) в использующем контроллере.
  */
-final class TaxonomyController extends Controller
+trait TermAdminHelpers
 {
-    use AdminHelpers;
-
-    /**
-     * Категории: список.
-     */
-    public function categories(): string
-    {
-        return $this->termIndex(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.categories_title'), '/category');
-    }
-
-
-
-
-
-
-    /** Форма создания категории. */
-    public function categoryCreate(): string
-    {
-        return $this->termForm(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.category_new_title'), '/category', null);
-    }
-
-
-
-
-
-
-    /** Сохранить новую категорию (POST). */
-    public function categoryStore(): void
-    {
-        $this->termStore(Taxonomy::CATEGORY, '/admin/categories');
-    }
-
-
-
-
-
-
-    /** Форма редактирования категории. */
-    public function categoryEdit(int $id): string
-    {
-        return $this->termForm(Taxonomy::CATEGORY, '/admin/categories', 'categories', $this->t('admin.category_edit_title'), '/category', $id);
-    }
-
-
-
-
-
-
-    /** Обновить категорию (POST). */
-    public function categoryUpdate(int $id): void
-    {
-        $this->termUpdate(Taxonomy::CATEGORY, '/admin/categories', $id);
-    }
-
-
-
-
-
-
-    /** Удалить категорию (POST). */
-    public function categoryDelete(int $id): void
-    {
-        $this->termDelete(Taxonomy::CATEGORY, '/admin/categories', $id);
-    }
-
-
-
-
-
-
-    /**
-     * Теги: список.
-     */
-    public function tags(): string
-    {
-        return $this->termIndex(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tags_title'), '/tag');
-    }
-
-
-
-
-
-
-    /**
-     * Подсказки тегов для поля ввода (JSON).
-     */
-    public function tagsSuggest(): string
-    {
-        $query = trim((string) $this->request()->get('q')?->asString());
-
-        $items = [];
-        foreach (Taxonomy::suggestTags($query, 8) as $row) {
-            $items[] = [
-                'name' => (string) $row['name'],
-                'slug' => (string) $row['slug'],
-                'count' => (int) $row['cnt'],
-            ];
-        }
-
-        BinaryResponse::send(
-            $this->json(['items' => $items]),
-            'application/json; charset=utf-8',
-            ['Cache-Control' => 'no-store']
-        );
-    }
-
-
-
-
-
-
-    /** Форма создания тега. */
-    public function tagCreate(): string
-    {
-        return $this->termForm(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tag_new_title'), '/tag', null);
-    }
-
-
-
-
-
-
-    /** Сохранить новый тег (POST). */
-    public function tagStore(): void
-    {
-        $this->termStore(Taxonomy::TAG, '/admin/tags');
-    }
-
-
-
-
-
-
-    /** Форма редактирования тега. */
-    public function tagEdit(int $id): string
-    {
-        return $this->termForm(Taxonomy::TAG, '/admin/tags', 'tags', $this->t('admin.tag_edit_title'), '/tag', $id);
-    }
-
-
-
-
-
-
-    /** Обновить тег (POST). */
-    public function tagUpdate(int $id): void
-    {
-        $this->termUpdate(Taxonomy::TAG, '/admin/tags', $id);
-    }
-
-
-
-
-
-
-    /** Удалить тег (POST). */
-    public function tagDelete(int $id): void
-    {
-        $this->termDelete(Taxonomy::TAG, '/admin/tags', $id);
-    }
-
-
-
-
-
-
     /** Список терминов таксономии. */
     private function termIndex(string $type, string $base, string $active, string $title, string $publicBase): string
     {
@@ -205,11 +38,6 @@ final class TaxonomyController extends Controller
             'csrf' => Csrf::token(),
         ]);
     }
-
-
-
-
-
 
     /** Форма создания/редактирования термина (id = null — создание). */
     private function termForm(string $type, string $base, string $active, string $formTitle, string $publicBase, ?int $id): string
@@ -246,11 +74,6 @@ final class TaxonomyController extends Controller
         return $this->adminRender('admin/taxonomy/edit', $params);
     }
 
-
-
-
-
-
     /** Создать термин. */
     private function termStore(string $type, string $base): void
     {
@@ -273,11 +96,6 @@ final class TaxonomyController extends Controller
         Session::setFlash('admin', $this->t('admin.term_created'));
         Redirect::to($base);
     }
-
-
-
-
-
 
     /** Обновить термин. */
     private function termUpdate(string $type, string $base, int $id): void
@@ -303,7 +121,7 @@ final class TaxonomyController extends Controller
         // Модераторы раздела: назначать может только пользователь с правом
         // управления пользователями, иначе поле формы игнорируется.
         if ($type === Taxonomy::CATEGORY && Gate::allowsCurrent('user.manage')) {
-            $rawModerators = $_POST['moderators'] ?? [];
+            $rawModerators = $this->request()->post('moderators')->value();
             $selected = is_array($rawModerators) ? array_map('intval', $rawModerators) : [];
             $allowed = array_map(
                 static fn (array $user): int => (int) $user['id'],
@@ -322,20 +140,9 @@ final class TaxonomyController extends Controller
         Redirect::to($base);
     }
 
-
-
-
-
-
     /** Удалить термин. */
     private function termDelete(string $type, string $base, int $id): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_short'));
-            Redirect::to($base);
-            return;
-        }
-
         $term = Taxonomy::find($id);
         if ($term !== null && $term['taxonomy'] === $type) {
             if (!empty($term['logo_path'])) {
@@ -357,7 +164,7 @@ final class TaxonomyController extends Controller
      */
     private function extractTermLogo(string $existing, string $formPath): ?string
     {
-        $file = $_FILES['logo'] ?? null;
+        $file = $this->request()->getFiles('logo');
         $remove = trim((string) $this->request()->post('remove_logo')->asString()) === '1';
 
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
@@ -365,6 +172,7 @@ final class TaxonomyController extends Controller
             if ($size === false || (int) $size[0] < 96 || (int) $size[1] < 96) {
                 Session::setFlash('admin_error', $this->t('admin.tax_logo_too_small'));
                 Redirect::to($formPath);
+
                 return $existing === '' ? null : $existing;
             }
 
@@ -373,6 +181,7 @@ final class TaxonomyController extends Controller
             } catch (\Throwable $e) {
                 Session::setFlash('admin_error', $e->getMessage());
                 Redirect::to($formPath);
+
                 return $existing === '' ? null : $existing;
             }
 
@@ -385,11 +194,13 @@ final class TaxonomyController extends Controller
 
         if ($remove && $existing !== '') {
             ImageProcessor::deleteFiles($existing);
+
             return null;
         }
 
         return $existing === '' ? null : $existing;
     }
+
     /**
      * Сбросить кэш страниц, где видно название и цвет термина.
      *
@@ -410,11 +221,6 @@ final class TaxonomyController extends Controller
         PageCache::forget($paths);
     }
 
-
-
-
-
-
     /**
      * Валидация данных термина таксономии из POST.
      *
@@ -423,12 +229,6 @@ final class TaxonomyController extends Controller
     private function validateTermData(string $base, ?int $id): array
     {
         $formPath = $id === null ? $base . '/create' : $base . '/' . $id . '/edit';
-
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_expired'));
-            Redirect::to($base);
-            throw new \RuntimeException('Редирект не выполнен.');
-        }
 
         $name = trim((string) $this->request()->post('name')->asString());
         $slug = trim((string) $this->request()->post('slug')->asString());
@@ -457,12 +257,4 @@ final class TaxonomyController extends Controller
             'color' => $color,
         ];
     }
-
-    /**
-     * Валидация и сбор данных поста из POST.
-     *
-     * @return array{type:string,status:string,title:string,slug:string,excerpt:?string,
-     *              content_json:?string,published_at:?string,
-     *              category_id:?int,tags:array,seo_title:?string,seo_description:?string}
-     */
 }

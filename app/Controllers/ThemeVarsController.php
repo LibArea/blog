@@ -25,7 +25,7 @@ final class ThemeVarsController extends Controller
         Response::setHeader('Cache-Control', 'public, max-age=3600');
         Response::setHeader('ETag', $etag);
 
-        if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+        if (trim($this->request()->getHeaderLine('If-None-Match')) === $etag) {
             Response::setStatus(304);
 
             return '';

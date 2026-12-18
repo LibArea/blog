@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\User;
 use App\Models\UserQuery;
 use App\Models\Settings;
 use App\Services\I18n\TranslatorService;
@@ -21,6 +22,9 @@ final class RoleRegistry
 
     /** @var list<string> */
     public const BASE = ['user', 'moderator', 'editor', 'admin'];
+
+    /** Права ролей, которыми можно управлять переключателями из админки. */
+    public const MANAGED_CAPS = ['content.create', 'content.edit'];
 
     private const SLUG_PATTERN = '/^[a-z][a-z0-9_-]{1,31}$/';
     private const MAX_CUSTOM = 30;
@@ -131,6 +135,70 @@ final class RoleRegistry
         }
 
         return $newRole !== 'admin' && $targetRole !== 'admin';
+    }
+
+    /** Роль пользователя по его id или пустая строка, если пользователя нет. */
+    public static function userRole(int $userId): string
+    {
+        if ($userId < 1) {
+            return '';
+        }
+
+        $user = UserQuery::findById($userId);
+
+        return $user !== null ? User::role($user) : '';
+    }
+
+    /** @return list<string> права пользователя с учётом переключателей ролей */
+    public static function userCapabilities(int $userId): array
+    {
+        $role = self::userRole($userId);
+        if ($role === '') {
+            return [];
+        }
+
+        return array_values(array_map('strval', Gate::roleCapabilities($role)));
+    }
+
+    /**
+     * Можно ли пользователю-актору назначить роль.
+     *
+     * Не-администратор не может выдать роль `admin`, снять её или выдать роль
+     * с правами шире собственных (иначе `user.manage` превращается в админа).
+     */
+    public static function canUserAssignRole(int $actorId, ?string $targetRole, string $newRole): bool
+    {
+        $actorRole = self::userRole($actorId);
+
+        if (!self::canAssignRole($actorRole, $targetRole, $newRole)) {
+            return false;
+        }
+        if ($actorRole === 'admin') {
+            return true;
+        }
+
+        return array_diff(Gate::roleCapabilities($newRole), self::userCapabilities($actorId)) === [];
+    }
+
+    /**
+     * Доступные роли для форм. Роль `admin` показывается только администратору:
+     * остальным она недоступна и на сервере (см. canUserAssignRole()).
+     *
+     * @return array<string, string>
+     */
+    public static function assignableRoles(int $actorId): array
+    {
+        $roles = self::all();
+
+        if (self::userRole($actorId) !== 'admin') {
+            foreach (array_keys($roles) as $role) {
+                if (!self::canUserAssignRole($actorId, null, (string) $role)) {
+                    unset($roles[$role]);
+                }
+            }
+        }
+
+        return $roles;
     }
 
     /**

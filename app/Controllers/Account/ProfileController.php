@@ -102,9 +102,6 @@ final class ProfileController extends Controller
     public function oauthUnlink(string $provider): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         $removed = OAuthIdentity::unlink((int) $user['id'], $provider);
         if ($removed > 0) {
@@ -122,9 +119,6 @@ final class ProfileController extends Controller
      */
     public function authorPageUpdate(): void
     {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         $user = $this->requireUser();
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
@@ -141,9 +135,6 @@ final class ProfileController extends Controller
     public function profileUpdate(): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         // Проверка текущего пароля при смене email — не даём увести вход.
         if (!Throttle::attempt('profile:' . Throttle::ip(), 10, 600)) {
@@ -169,7 +160,7 @@ final class ProfileController extends Controller
             }
         }
 
-        $profileInput = (array) ($_POST['profile'] ?? []);
+        $profileInput = (array) $this->request()->post('profile')->value();
         $profileErrors = ProfileFields::validate($profileInput);
         if ($profileErrors !== []) {
             $this->backWithError(
@@ -212,9 +203,6 @@ final class ProfileController extends Controller
     public function passwordUpdate(): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         if (!Throttle::attempt('password:' . Throttle::ip(), 5, 600)) {
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
@@ -241,11 +229,8 @@ final class ProfileController extends Controller
     public function avatarUpload(): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
-        $file = $_FILES['avatar'] ?? null;
+        $file = $this->request()->getFiles('avatar');
         if (!is_array($file)) {
             $this->backWithError('account_error', $this->t('auth.avatar_missing'), '/account');
         }
@@ -283,9 +268,6 @@ final class ProfileController extends Controller
     public function avatarRemove(): void
     {
         $user = $this->requireUser();
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            $this->backWithError('account_error', $this->t('error.session_expired'), '/account');
-        }
 
         $previousAvatar = (int) ($user['avatar_id'] ?? 0);
         User::setAvatar((int) $user['id'], null);

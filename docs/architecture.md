@@ -1,7 +1,7 @@
 # Архитектура
 
 Карта движка: какие слои есть, кто за что отвечает, где лежат проверки прав
-и что ещё не доделано. Документ описывает состояние **v0.8.0** и задуман как
+и что ещё не доделано. Документ описывает состояние **v0.8.1** и задуман как
 точка правды при рефакторинге.
 
 Смежные документы: `docs/post-types.md` (типы и поля), `docs/plugins.md`
@@ -73,6 +73,8 @@
   как приложение инициализировано.
 - `app/Services/Plugins/PluginMigrator.php`, `app/Services/System/SchemaStatus.php`
   — миграции схемы плагинов и проверка версии схемы (метаданные).
+- `app/Services/System/LegacyDataMigrator.php` — перенос устаревших JSON-настроек
+  после применения SQL-миграций (выполняется установщиком).
 
 При проверке слоёв (`bin/check-db-in-services.php`) эти сервисы не ловятся,
 потому что не используют `Db::run()`; при будущем рефакторинге их трогать
@@ -141,6 +143,14 @@
 Правило: контроллер отвечает за одну предметную область.
 Публичное чтение — `Content\*`, кабинет — `Account\*`, админка — `Admin\*`,
 вход и безопасность — `Auth\*`.
+
+Контроллер читает запрос только через `$this->request()`: `post()`, `get()`,
+`getFiles()`, `server()`, `getMethod()`, `getUri()`, `getHeaderLine()`.
+Суперглобалы `$_POST`, `$_GET`, `$_REQUEST`, `$_COOKIE`, `$_FILES`, `$_SERVER`
+в `app/Controllers` запрещены. CSRF для всех изменяющих запросов проверяется
+один раз в `ControllerEvent::before`; контроллеры не вызывают `Csrf::validate()`
+повторно (у `/webmention` своя проверка источника по протоколу). Правило
+закрепляет `bin/check-controller-request.php --check`.
 
 ## Права
 
@@ -460,11 +470,36 @@ OPcache сбрасываются. Доступно в админке («Сост
 - Универсальная админка типов `/admin/type/{type}`: список, форма, корзина,
   восстановление, категории и теги, обложка, SEO-поля, ревизии, автосохранение
   и поля из `post_meta` без своего контроллера.
-- Права и модерация: контекст `type`/`category` в `Gate::allows()`, права
-  плагинов через `CapabilityRegistry`, модераторы разделов
-  (`SectionModerators`, настройка `moderation.section_moderators`), фильтрация
-  админ-списков по модерируемым разделам, флаг типа `moderation`, очередь
-  «На модерации» (`pending`) и действия `approve`/`reject` в универсальной админке.
+- Права и модерация: единая политика доступа к контенту
+  `Services\Security\ContentPolicy` (права типа, `content.create`, разделы,
+  модерация, владение/соавторство); контекст `type`/`category` в `Gate::allows()`,
+  права плагинов через `CapabilityRegistry`, модераторы разделов в таблице
+  `section_moderators` (модель `SectionModerator`, сервис `SectionModerators`),
+  фильтрация админ-списков по модерируемым разделам, флаг типа `moderation`,
+  очередь «На модерации» (`pending`) и действия `approve`/`reject` в
+  универсальной админке.
+- Стабильный plugin API: `PluginManager::API_VERSION = 1.0.0`, схема манифеста `1`,
+  `requires.api`/`requires.app`, раздел «Стабильность API» в `docs/plugins.md`
+  и контрактный тест `tests/PluginApiContractTest.php`.
+- Контроллеры читают запрос через `$this->request()` без суперглобалов, CSRF
+  проверяется один раз в `ControllerEvent`; проверка слоя —
+  `bin/check-controller-request.php --check`.
+- Админ-контроллеры разделены по предметным областям: `UserController`
+  (пользователи, баны, роли пользователей), `RoleController` (переключатели
+  прав и пользовательские роли), `ProfileFieldController` (поля профиля);
+  `CategoryController` и `TagController` с общим трейтом `TermAdminHelpers`
+  вместо `TaxonomyController`; `BackupController` (копии, восстановление и
+  экспорт) отделён от `SystemController`; `SeoIndexingController` — от
+  `SettingsController`; `MediaActionsController` (удаление, alt, массовые
+  операции, обложка) — от `MediaController`; `PostActionsController`
+  (массовые действия, корзина, Markdown) — от `PostController`;
+  `TypeActionsController` (удаление, восстановление, модерация) — от
+  `TypeRecordsController` с общим трейтом `TypeRecordHelpers`. Проверка
+  назначения ролей живёт в `RoleRegistry` (`userRole`, `userCapabilities`,
+  `canUserAssignRole`, `assignableRoles`). Фабрика `PostFormService` вынесена
+  в `AdminHelpers::forms()`, сохранение автосохранения — в
+  `PostFormService::autosave()`, а создание/обновление записи с таксономиями,
+  соавторами и ревизией — в `Services\Admin\PostAdminService`.
 - Безопасность: ссылки в письмах из `APP_URL` (`Url::absoluteFromApp`), CSRF отклоняет
   POST без `Origin`/`Referer`, webmention пиннит проверенный IP (IPv6 + DNS rebinding),
   `deleteFiles` проверяет реальный путь, роль `admin` назначает только администратор,
@@ -482,15 +517,20 @@ OPcache сбрасываются. Доступно в админке («Сост
 
 1. **Ревизии для вопросов** (0,5–1 день): флаг типа, общий механизм
    `PostRevision`.
+2. **Дальнейшее разделение крупных контроллеров** (`RevisionController`,
+   `ThemeController`, `ImportController`, `PluginListController`) — по мере
+   роста выносить сценарии в сервисы, оставляя контроллерам разбор запроса и
+   рендер. Основные админ-контроллеры уже разделены по предметным областям.
 
 ## Проверка
 
 ```bash
-php vendor/bin/phpunit            # 688 тестов, 4 skip
+php vendor/bin/phpunit            # юнит- и интеграционные тесты (без MySQL интеграционные пропускаются)
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/check-db-in-services.php --check   # нет прямого SQL в app/Services
 php bin/check-framework-in-services.php --check  # сервисы/модели без Hleb
+php bin/check-controller-request.php --check     # контроллеры без суперглобалов и дублей CSRF
 php bin/build-release.php         # архив для установки
 ```
 

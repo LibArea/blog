@@ -46,11 +46,11 @@ final class PluginAssetController extends Controller
      */
     public function fallback(): string
     {
-        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+        if (strtoupper($this->request()->getMethod()) !== 'GET') {
             throw new Http404NotFoundException();
         }
 
-        $rawPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        $rawPath = $this->request()->getUri()->getPath() ?: '/';
         if (!str_starts_with($rawPath, '/plugin/')) {
             throw new Http404NotFoundException();
         }

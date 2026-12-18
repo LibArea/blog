@@ -6,8 +6,8 @@ namespace App\Middlewares;
 
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
-use App\Services\Security\SectionModerators;
 use Hleb\Base\Middleware;
 use Hleb\Http403ForbiddenException;
 use Hleb\Static\Redirect;
@@ -186,21 +186,21 @@ final class AdminMiddleware extends Middleware
     {
         // Разделы контента доступны и по праву создания своих записей.
         foreach (self::TYPE_PATHS as $prefix => $type) {
-            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+            if (ContentPolicy::canCreateType($type, $userId)) {
                 return '/admin' . $prefix;
             }
         }
 
         // Модератор раздела попадает в общий список записей: контроллер
         // отфильтрует его по модерируемым категориям и своим записям.
-        if (SectionModerators::categoriesOf($userId) !== []) {
+        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
             return '/admin/posts';
         }
 
         // Право content.create уже проверено выше на встроенных разделах:
         // если бы оно было, цикл вернул бы путь на первом же типе.
         foreach (PostTypes::adminTypes() as $type => $config) {
-            if (Gate::allows($userId, 'content.edit', null, ['type' => $type])) {
+            if (ContentPolicy::canManageType($type, $userId)) {
                 return '/admin/type/' . $type;
             }
         }
@@ -229,18 +229,14 @@ final class AdminMiddleware extends Middleware
 
         $dynamicType = self::typeFromPath($adminPath);
         if ($dynamicType !== null) {
-            return Gate::allows($userId, 'content.edit', null, ['type' => $dynamicType])
-                || Gate::allows($userId, 'content.create')
-                || SectionModerators::categoriesOf($userId) !== [];
+            return ContentPolicy::canAccessTypeSection($dynamicType, $userId);
         }
 
         // Раздел контента: право типа, право на создание своих записей или
         // модератор раздела (конкретные записи проверит контроллер).
         foreach (self::TYPE_PATHS as $prefix => $type) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
-                return Gate::allows($userId, PostTypes::capability($type))
-                    || Gate::allows($userId, 'content.create')
-                    || SectionModerators::categoriesOf($userId) !== [];
+                return ContentPolicy::canAccessTypeSection($type, $userId);
             }
         }
 
@@ -253,18 +249,18 @@ final class AdminMiddleware extends Middleware
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
-        if (SectionModerators::categoriesOf($userId) !== []) {
+        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
             return true;
         }
 
         foreach (PostTypes::adminTypes() as $type => $config) {
-            if (Gate::allows($userId, 'content.edit', null, ['type' => $type]) || Gate::allows($userId, 'content.create')) {
+            if (ContentPolicy::canCreateType($type, $userId)) {
                 return true;
             }
         }
 
         foreach (self::TYPE_PATHS as $type) {
-            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+            if (ContentPolicy::canCreateType($type, $userId)) {
                 return true;
             }
         }

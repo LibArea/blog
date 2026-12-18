@@ -8,8 +8,7 @@ use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Admin\Dashboard as DashboardService;
 use App\Services\Admin\LegalPages;
 use App\Services\Auth\AuthService;
-use App\Services\Content\PostTypes;
-use App\Services\Security\Gate;
+use App\Services\Security\ContentPolicy;
 use Hleb\Base\Controller;
 
 /**
@@ -23,7 +22,8 @@ final class DashboardController extends Controller
     public function index(): string
     {
         // Без права на чужие записи дашборд считает только свои.
-        $authorId = Gate::allowsCurrent(PostTypes::capability('post')) ? null : (new AuthService())->id();
+        $userId = (int) (new AuthService())->id();
+        $authorId = ContentPolicy::canManageType('post', $userId) ? null : $userId;
         $service = new DashboardService($authorId);
 
         return $this->adminRender('admin/dashboard', [

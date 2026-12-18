@@ -14,7 +14,6 @@ use App\Services\EditorJsRenderer;
 use App\Services\Http\BinaryResponse;
 use App\Services\RevisionDiff;
 use App\Services\Security\Audit;
-use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -93,9 +92,6 @@ final class RevisionController extends Controller
     public function restoreRevision(int $id, int $revisionId): void
     {
         $back = '/admin/posts/' . $id . '/edit';
-        if (!$this->validCsrf($back)) {
-            return;
-        }
 
         $post = PostAdminQuery::findForEdit($id);
         $revision = PostRevision::find($revisionId);
@@ -115,9 +111,6 @@ final class RevisionController extends Controller
     public function typeRestoreRevision(string $type, int $id, int $revisionId): void
     {
         $back = '/admin/type/' . $type . '/' . $id . '/edit';
-        if (!$this->validCsrf($back)) {
-            return;
-        }
 
         $post = PostAdminQuery::findForEdit($id);
         $revision = PostRevision::find($revisionId);

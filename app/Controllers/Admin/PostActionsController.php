@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Admin;
+
+use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\Post;
+use App\Models\PostAdminQuery;
+use App\Models\Taxonomy;
+use App\Services\Export\PostMarkdown;
+use App\Services\Http\BinaryResponse;
+use App\Services\Security\Audit;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Админка записей: массовые действия, удаление, восстановление и экспорт.
+ */
+final class PostActionsController extends Controller
+{
+    use AdminHelpers;
+
+    /** Массовые действия над постами: publish, draft, trash. */
+    public function bulk(): void
+    {
+        $this->authorizeType('post');
+
+        $action = trim((string) $this->request()->post('action')->asString());
+        $raw = $this->request()->post('ids')->value();
+        $ids = is_array($raw) ? array_slice(array_map('intval', $raw), 0, 200) : [];
+        $ids = array_values(array_filter($ids, function (int $id): bool {
+            $row = PostAdminQuery::accessRow($id);
+
+            return $row !== null
+                && $row['type'] === 'post'
+                && $this->canManagePost($row);
+        }));
+
+        if ($ids === []) {
+            Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
+            Redirect::to('/admin/posts');
+        }
+
+        $done = 0;
+
+        if (in_array($action, ['publish', 'draft'], true)) {
+            $done = Post::setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
+            Audit::log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
+            Session::setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
+        } elseif ($action === 'trash') {
+            foreach ($ids as $id) {
+                Post::softDelete($id);
+                $done++;
+            }
+            Audit::log('post.bulk_trash', 'post', null, ['ids' => $ids]);
+            Session::setFlash('admin', $this->t('admin.bulk_trashed', ['count' => $done]));
+        } else {
+            Session::setFlash('admin_error', $this->t('admin.unknown_action'));
+        }
+
+        $back = trim((string) $this->request()->post('back')->asString());
+
+        Redirect::to($back !== '' && str_starts_with($back, '/admin') ? $back : '/admin/posts');
+    }
+
+    /** Мягкое удаление поста (POST). */
+    public function destroy(int $id): void
+    {
+        $this->authorizeRecordOfType($id, 'post');
+
+        Post::softDelete($id);
+
+        Audit::log('post.delete', 'post', $id);
+        $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::POST_DELETED, $id);
+        Session::setFlash('admin', $this->t('admin.post_moved_trash'));
+        Redirect::to('/admin');
+    }
+
+    /** Восстановить мягко удалённый пост (POST). */
+    public function restorePost(int $id): void
+    {
+        $this->authorizeRecordOfType($id, 'post');
+
+        Post::restore($id);
+        Audit::log('post.restore', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.post_restored'));
+        Redirect::to('/admin?status=deleted');
+    }
+
+    /** Экспорт записи в Markdown (GET). */
+    public function exportMarkdown(string $id): string
+    {
+        $this->authorizeRecord((int) $id);
+
+        $post = PostAdminQuery::findById((int) $id);
+        if ($post === null) {
+            throw new Http404NotFoundException();
+        }
+
+        $document = (new PostMarkdown())->render($post, Taxonomy::forPostAllTypes((int) $post['id']));
+
+        $slug = (string) $post['slug'] !== '' ? (string) $post['slug'] : 'post-' . $post['id'];
+
+        BinaryResponse::send($document, 'text/markdown; charset=utf-8', [
+            'Content-Disposition' => 'attachment; filename="' . $slug . '.md"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+}

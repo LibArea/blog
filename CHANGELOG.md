@@ -1,6 +1,6 @@
 # История изменений
 
-## v0.8.1 — не выпущено
+## v0.8.1 — 18 декабря 2026
 
 - исправление: стиль кода по замечаниям `php-cs-fixer` в `ContentExport.php`
   (отступы), `AuditLog.php`, `RateLimit.php`, `Migration.php`, `PostViewDaily.php`,
@@ -9,8 +9,67 @@
   проверка `??` у `path`) и `app/Models/Media.php` (тип параметра
   `updateOptimized()`);
 - документация: в `docs/database.md` у `posts.status` добавлено значение
-  `pending` (очередь модерации и вопросы), описано хранение модераторов разделов
-  в настройке `moderation.section_moderators`;
+  `pending` (очередь модерации и вопросы);
+- права и контент:
+  - `App\Services\Security\ContentPolicy` — единая политика доступа к контенту
+    (`canManageType`, `canCreateType`, `canAccessTypeSection`,
+    `canManageTypeInCategory`, `canPublishType`, `canModeratePost`,
+    `canManagePost`, `canManageTypeOrEditContent`, `moderatedCategoryIds`);
+    на неё переведены `AdminHelpers`, `AdminMiddleware`, `TypeRecordsController`,
+    `PageController`, `QuestionController`, `DashboardController` и проверка
+    видимости приватных записей в `PostAccess`;
+  - модераторы разделов перенесены из JSON-настройки
+    `moderation.section_moderators` в таблицу `section_moderators`
+    (миграция `Migration_20261218090000_create_section_moderators.php`: внешние
+    ключи на `users` и `taxonomies` с `ON DELETE CASCADE`, уникальная пара
+    «пользователь — категория»); старые назначения из JSON переносит
+    `App\Services\System\LegacyDataMigrator` после применения миграций
+    (`Installer::migrateWith()`), ключ настройки удаляется; доступ —
+    `App\Models\SectionModerator` и
+    `App\Services\Security\SectionModerators`;
+  - подписки уже хранятся в таблице `subscriptions` — перенос не требуется;
+- рефакторинг контроллеров:
+  - `Admin\UserController` разделён по областям: пользователи и баны остались
+    в `UserController`, права и пользовательские роли вынесены в
+    `RoleController`, дополнительные поля профиля — в `ProfileFieldController`;
+    проверка назначения ролей и список доступных ролей — в
+    `RoleRegistry::userRole()/userCapabilities()/canUserAssignRole()/assignableRoles()`;
+  - `Admin\TaxonomyController` разделён на `CategoryController` и `TagController`
+    с общим трейтом `Admin\Concerns\TermAdminHelpers`; маршруты и шаблоны не
+    изменились;
+  - общая фабрика `PostFormService` вынесена в `AdminHelpers::forms()`,
+    сохранение черновика редактора — в `PostFormService::autosave()`, а
+    создание/обновление записи с таксономиями, соавторами и ревизией — в
+    `App\Services\Admin\PostAdminService` (`PostController` и
+    `TypeRecordsController`);
+  - `SystemController` разделён с `BackupController` (бэкапы, восстановление,
+    экспорт контента), `SettingsController` — с `SeoIndexingController`,
+    `MediaController` — с `MediaActionsController` (удаление, alt, массовые
+    операции, обложка), `PostController` — с `PostActionsController` (массовые
+    действия, корзина, Markdown), `TypeRecordsController` — с
+    `TypeActionsController` (удаление, восстановление, модерация) и общим
+    трейтом `TypeRecordHelpers`;
+- контроллеры: запрос читается через `$this->request()` (`post()`, `get()`,
+  `getFiles()`, `server()`, `getMethod()`, `getUri()`, `getHeaderLine()`) —
+  суперглобалов `$_POST`, `$_GET`, `$_FILES`, `$_SERVER` и др. в
+  `app/Controllers` больше нет; удалены дублирующие проверки CSRF и хелперы
+  `validCsrf()`/`checkCsrf()`/`guardCsrf()` (CSRF один раз проверяет
+  `ControllerEvent::before`), в загрузках файлов добавлены ранние `return`
+  после ошибок; правило контролирует `bin/check-controller-request.php --check`
+  (в `composer check` и CI);
+- тесты:
+  - `tests/ContentPolicyTest.php` и обновлённый `tests/SectionModeratorsTest.php`
+    (таблица `section_moderators`, контекст `category` в Gate);
+  - интеграционный `tests/Integration/ModerationPolicyTest.php`: назначение
+    модератора в карточке категории (только с правом `user.manage`), модератор
+    раздела видит только свои разделы, очередь модерации типа с
+    `moderation: true` — одобрение и отклонение, запрет автору одобрять свою
+    очередь, одобрение модератором раздела;
+- plugin API зафиксирован: в `docs/plugins.md` добавлен раздел «Стабильность
+  API» (semver для `PluginManager::API_VERSION = 1.0.0`, схема манифеста 1,
+  `requires.api`/`requires.app`, состав API 1.x и правило ломающих изменений),
+  тест `tests/PluginApiContractTest.php` проверяет правила совместимости и
+  наличие всех задокументированных хуков в `Hooks`;
 
 ## v0.8.0 — 18 декабря 2026
 

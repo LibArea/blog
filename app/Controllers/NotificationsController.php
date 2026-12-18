@@ -45,11 +45,6 @@ final class NotificationsController extends Controller
     {
         $user = $this->requireUser();
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('account_error', $this->t('error.session_expired'));
-            Redirect::to('/notifications');
-            return;
-        }
 
         $id = $this->request()->post('id')->asPositiveInt();
         if ($id > 0) {
@@ -83,11 +78,6 @@ final class NotificationsController extends Controller
     {
         $user = $this->requireUser();
 
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('account_error', $this->t('error.session_expired'));
-            Redirect::to('/notifications');
-            return;
-        }
 
         Notification::markAllRead((int) $user['id']);
         Session::setFlash('account_success', $this->t('notify.marked_read'));

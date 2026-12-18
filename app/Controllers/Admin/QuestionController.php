@@ -16,7 +16,7 @@ use App\Models\UserQuery;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Gate;
-use App\Services\Security\SectionModerators;
+use App\Services\Security\ContentPolicy;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
@@ -53,10 +53,10 @@ final class QuestionController extends Controller
         $statusFilter = $deleted ? 'deleted' : ($status !== '' ? $status : 'all');
 
         // Список контента общий для всех типов: фильтры и пагинация — в модели.
-        $managesAll = Gate::allowsCurrent(PostTypes::capability('question'));
         $userId = (int) (new AuthService())->id();
+        $managesAll = ContentPolicy::canManageType('question', $userId);
         $authorId = $managesAll ? null : $userId;
-        $sectionIds = $managesAll ? [] : SectionModerators::categoriesOf($userId);
+        $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
 
         [$pager, $rows] = Paginator::load(
             $page,
@@ -119,7 +119,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id);
-        $this->guardCsrf();
 
         Post::setStatusMany([$id], 'published');
         Audit::log('question.approve', 'post', $id);
@@ -133,7 +132,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id);
-        $this->guardCsrf();
 
         PostAdminQuery::setQuestionStatusDraft($id);
         Audit::log('question.reject', 'post', $id);
@@ -151,7 +149,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id);
-        $this->guardCsrf();
 
         $input = [];
         foreach (array_keys(PostTypes::fields('question')) as $name) {
@@ -161,7 +158,7 @@ final class QuestionController extends Controller
         $saved = TypeFields::save('question', $id, $input);
 
         $ownerId = PostAdminQuery::authorIdOf($id);
-        PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), $ownerId);
+        PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), $ownerId);
 
         if ((string) ($saved['question_answer'] ?? '') !== '') {
             Post::setStatusMany([$id], 'published');
@@ -178,7 +175,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id);
-        $this->guardCsrf();
 
         Post::softDelete($id);
         Audit::log('question.delete', 'post', $id);
@@ -192,7 +188,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id, true);
-        $this->guardCsrf();
 
         Post::restore($id);
         Audit::log('question.restore', 'post', $id);
@@ -210,7 +205,6 @@ final class QuestionController extends Controller
     {
         $this->authorizeType('question');
         $this->guard($id, true);
-        $this->guardCsrf();
 
         // Блокируем строку и проверяем состояние корзины заново в транзакции:
         // устаревшая форма не должна удалить метаданные уже восстановленного вопроса.
@@ -238,14 +232,6 @@ final class QuestionController extends Controller
         Session::setFlash('admin', $this->t('admin.question_purged'));
 
         Redirect::to('/admin/questions?deleted=1');
-    }
-    /** Проверка CSRF для POST-действий над вопросом. */
-    private function guardCsrf(): void
-    {
-        if (!Csrf::validate($this->request()->post('csrf')->asString())) {
-            Session::setFlash('admin_error', $this->t('error.session_expired'));
-            Redirect::to('/admin/questions');
-        }
     }
 
     /** Проверка: запись существует и это действительно вопрос. */

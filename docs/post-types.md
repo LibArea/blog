@@ -154,9 +154,10 @@
 Кроме глобальных прав роли, пользователю можно назначить разделы (категории):
 блок «Модератор разделов» есть в форме пользователя в админке и в карточке
 категории (`/admin/categories/{id}/edit`; там назначать может только
-пользователь с правом `user.manage`). Назначения хранятся в настройке
-`moderation.section_moderators` как JSON `{"userId": [categoryId, ...]}`
-(`App\Services\Security\SectionModerators`).
+пользователь с правом `user.manage`). Назначения хранятся в таблице
+`section_moderators` (модель `SectionModerator`, сервис
+`App\Services\Security\SectionModerators`); настройка
+`moderation.section_moderators` из 0.8.0 переносится миграцией.
 
 Модератор раздела получает права только в своих категориях:
 
