@@ -1,0 +1,12 @@
+<hr class="my-4">
+            <h2 class="h6 mb-2">{{ __('settings.mail_test') }}</h2>
+            <form method="post" action="/admin/settings/mail-test" class="d-flex flex-wrap gap-2 align-items-end">
+                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                <div class="flex-grow-1 minw-220">
+                    <label class="form-label" for="mail_test_email">{{ __('settings.mail_test_email') }}</label>
+                    <input type="email" id="mail_test_email" name="email" class="form-control"
+                           value="{{ values['mail.notify_email']|e('html') }}" placeholder="you@example.com">
+                </div>
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-send me-1"></i> {{ __('settings.mail_test_send') }}</button>
+            </form>
+            <div class="form-text">{{ __('settings.mail_test_hint') }}</div>

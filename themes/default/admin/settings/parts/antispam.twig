@@ -1,0 +1,125 @@
+<h3 class="h6">{{ __('settings.antispam_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="antispam_mode">{{ __('settings.antispam_mode') }}</label>
+                    <select id="antispam_mode" name="antispam_mode" class="form-select">
+                        <option value="off" {{ values['antispam.mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.antispam_mode_off') }}</option>
+                        <option value="soft" {{ values['antispam.mode'] == 'soft' ? 'selected' : '' }}>{{ __('settings.antispam_mode_soft') }}</option>
+                        <option value="strict" {{ values['antispam.mode'] == 'strict' ? 'selected' : '' }}>{{ __('settings.antispam_mode_strict') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.antispam_mode_hint') }}</div>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="antispam_honeypot" name="antispam_honeypot"
+                           value="1" {{ values['antispam.honeypot'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="antispam_honeypot">{{ __('settings.antispam_honeypot') }}</label>
+                    <div class="form-text">{{ __('settings.antispam_honeypot_hint') }}</div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_min_seconds">{{ __('settings.antispam_min_seconds') }}</label>
+                        <input type="number" id="antispam_min_seconds" name="antispam_min_seconds" class="form-control"
+                               min="0" max="60" value="{{ values['antispam.min_seconds']|e('html') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_rate_count">{{ __('settings.antispam_rate_count') }}</label>
+                        <input type="number" id="antispam_rate_count" name="antispam_rate_count" class="form-control"
+                               min="1" max="100" value="{{ values['antispam.rate_count']|e('html') }}">
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="antispam_rate_window">{{ __('settings.antispam_rate_window') }}</label>
+                        <input type="number" id="antispam_rate_window" name="antispam_rate_window" class="form-control"
+                               min="60" max="86400" value="{{ values['antispam.rate_window']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.antispam_rate_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="antispam_max_links">{{ __('settings.antispam_max_links') }}</label>
+                    <input type="number" id="antispam_max_links" name="antispam_max_links" class="form-control"
+                           min="0" max="20" value="{{ values['antispam.max_links']|e('html') }}">
+                    <div class="form-text">{{ __('settings.antispam_max_links_hint') }}</div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" for="antispam_stopwords">{{ __('settings.antispam_stopwords') }}</label>
+                    <textarea id="antispam_stopwords" name="antispam_stopwords" class="form-control" rows="4"
+                              maxlength="5000">{{ values['antispam.stopwords']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.antispam_stopwords_hint') }}</div>
+                </div>
+
+                <h3 class="h6">{{ __('settings.antispam_captcha_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="captcha_provider">{{ __('settings.captcha_provider') }}</label>
+                    <select id="captcha_provider" name="captcha_provider" class="form-select">
+                        <option value="none" {{ values['captcha.provider'] == 'none' ? 'selected' : '' }}>{{ __('settings.captcha_off') }}</option>
+                        <option value="recaptcha" {{ values['captcha.provider'] == 'recaptcha' ? 'selected' : '' }}>{{ __('settings.captcha_recaptcha') }}</option>
+                        <option value="smartcaptcha" {{ values['captcha.provider'] == 'smartcaptcha' ? 'selected' : '' }}>{{ __('settings.captcha_smartcaptcha') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.captcha_provider_hint') }}</div>
+                    {% if values['captcha.provider'] == 'recaptcha' %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.captcha_recaptcha_warning') }}</div>
+                    {% endif %}
+                    {% if captchaNeedsPolicy %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.captcha_policy_warning') }}</div>
+                    {% endif %}
+                </div>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.captcha_recaptcha') }}</legend>
+                    <div class="mb-2">
+                        <label class="form-label" for="captcha_recaptcha_site">{{ __('settings.captcha_recaptcha_site') }}</label>
+                        <input type="text" id="captcha_recaptcha_site" name="captcha_recaptcha_site" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.recaptcha_site']|e('html') }}">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="captcha_recaptcha_secret">{{ __('settings.captcha_recaptcha_secret') }}</label>
+                        <input type="text" id="captcha_recaptcha_secret" name="captcha_recaptcha_secret" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.recaptcha_secret']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.captcha_recaptcha_hint') }}</div>
+                </fieldset>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.captcha_smartcaptcha') }}</legend>
+                    <div class="mb-2">
+                        <label class="form-label" for="captcha_smartcaptcha_site">{{ __('settings.captcha_smartcaptcha_site') }}</label>
+                        <input type="text" id="captcha_smartcaptcha_site" name="captcha_smartcaptcha_site" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.smartcaptcha_site']|e('html') }}">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="captcha_smartcaptcha_secret">{{ __('settings.captcha_smartcaptcha_secret') }}</label>
+                        <input type="text" id="captcha_smartcaptcha_secret" name="captcha_smartcaptcha_secret" class="form-control"
+                               maxlength="150" autocomplete="off" value="{{ values['captcha.smartcaptcha_secret']|e('html') }}">
+                    </div>
+                    <div class="form-text">{{ __('settings.captcha_smartcaptcha_hint') }}</div>
+                </fieldset>
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="captcha_register" name="captcha_register"
+                           value="1" {{ values['captcha.on_register'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_register">{{ __('settings.captcha_register') }}</label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="captcha_login" name="captcha_login"
+                           value="1" {{ values['captcha.on_login'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_login">{{ __('settings.captcha_login') }}</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="captcha_comment" name="captcha_comment"
+                           value="1" {{ values['captcha.on_comment'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_comment">{{ __('settings.captcha_comment') }}</label>
+                    <div class="form-text">{{ __('settings.captcha_comment_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="captcha_questions" name="captcha_questions"
+                           value="1" {{ values['captcha.on_questions'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_questions">{{ __('settings.captcha_questions') }}</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="captcha_contact" name="captcha_contact"
+                           value="1" {{ values['captcha.on_contact'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="captcha_contact">{{ __('settings.captcha_contact') }}</label>
+                    <div class="form-text">{{ __('settings.captcha_contact_hint') }}</div>
+                </div>

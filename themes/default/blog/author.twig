@@ -21,14 +21,7 @@
                 <p class="m-author-about">{{ author.about|e('html') }}</p>
             {% endif %}
 
-{% if author_fields %}
-<dl class="author-fields">
-    {% for f in author_fields %}
-        <dt>{{ f.label|e('html') }}</dt>
-        <dd>{% if f.type == 'url' %}<a href="{{ f.value|e('html') }}" rel="nofollow noopener" target="_blank">{{ f.value|e('html') }}</a>{% else %}{{ f.value|e('html') }}{% endif %}</dd>
-    {% endfor %}
-</dl>
-{% endif %}
+{% include 'blog/parts/author-fields.twig' %}
 
             </div>
             <div class="m-author-card__aside">
@@ -36,22 +29,28 @@
             </div>
         </div>
 
-        {% if pager.total > 0 %}
+        {% include 'blog/parts/author-tabs.twig' %}
+
+        {% if author_tab|default('posts') == 'comments' %}
+            {% include 'blog/parts/author-comments.twig' %}
+        {% elseif pager.total > 0 %}
             {{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
-            <h2 class="m-author-posts-title">{{ __('author.posts_count', {count: pager.total}) }}</h2>
             {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
             <div class="m-list-wrap">
                 {% include 'blog/parts/list.twig' with {posts: posts} %}
             </div>
         {% else %}
-            <p class="m-empty">{{ __('author.no_posts') }}</p>
+            {#- Сюда попадаем, когда вкладок нет вовсе: ни публикаций, ни
+                комментариев. Счётчики уже в вкладках, заголовок не дублируем. -#}
+            <p class="m-empty">{{ __('author.no_content') }}</p>
         {% endif %}
 
         {% if pager.last_page > 1 %}
             <nav class="m-pager">
-                {% if pager.page > 1 %}<a href="/author/{{ author.id }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+                {% set tab_qs = author_tab|default('posts') == 'comments' ? 'tab=comments&amp;' : '' %}
+                {% if pager.page > 1 %}<a href="/author/{{ author.id }}?{{ tab_qs }}page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
                 <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-                {% if pager.page < pager.last_page %}<a href="/author/{{ author.id }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+                {% if pager.page < pager.last_page %}<a href="/author/{{ author.id }}?{{ tab_qs }}page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
             </nav>
         {% endif %}
         {{ do_action('author.profile.after', author) }}

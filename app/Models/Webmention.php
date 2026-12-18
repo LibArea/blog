@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
- * Webmention: входящие упоминания и очередь исходящих.
+ * Исходящие и входящие webmention-уведомления между сайтами.
  *
- * Входящие статусы: pending (на модерации), approved (показан под постом),
- * spam, rejected.
+ * Исходящая очередь в отдельной таблице (webmention_outbox): попытка
+ * отправить не блокирует публикацию, а ответ проверяется после.
  */
-final class Webmention extends Model
+final class Webmention
 {
     private const TABLE = 'webmentions';
     private const OUTBOX = 'webmentions_outbox';
@@ -56,7 +54,7 @@ final class Webmention extends Model
             ]
         );
 
-        $id = (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        $id = Db::lastId();
 
         return $id > 0 ? $id : null;
     }

@@ -12,6 +12,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  * Интеграционные проверки админки: реальный PHP-сервер, отдельная база,
  * установка через мастер. Тесты пропускаются, если MySQL недоступен.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class AdminFeaturesTest extends TestCase
 {
     private static ?TestApp $app = null;

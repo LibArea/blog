@@ -6,6 +6,7 @@ namespace App\Services\Health;
 
 use App\Models\Db;
 use App\Models\Settings;
+use App\Models\UserQuery;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use Throwable;
@@ -105,8 +106,7 @@ final class Readiness
     {
         try {
             foreach (['users', 'settings', 'posts'] as $table) {
-                $found = Db::run("SHOW TABLES LIKE '" . $table . "'")->fetchColumn();
-                if ($found === false) {
+                if (!Db::hasTable($table)) {
                     return false;
                 }
             }
@@ -188,9 +188,7 @@ final class Readiness
     private function demoUsersCount(): int
     {
         try {
-            return (int) Db::run(
-                "SELECT COUNT(*) FROM `users` WHERE `deleted_at` IS NULL AND `email` LIKE '%@example.com'"
-            )->fetchColumn();
+            return UserQuery::countDemo();
         } catch (Throwable) {
             return 0;
         }

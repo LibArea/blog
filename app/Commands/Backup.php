@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Services\Backup\BackupService;
+use App\Services\Backup\S3Storage;
 use Hleb\Base\Task;
 
 /**
@@ -41,6 +42,14 @@ class Backup extends Task
         echo 'РўР°Р±Р»РёС†: ' . $result['tables'] . ', СЃС‚СЂРѕРє: ' . $result['rows'] . ', С„Р°Р№Р»РѕРІ: ' . $result['files'] . PHP_EOL;
         if ((int) $result['removed'] > 0) {
             echo 'РЈРґР°Р»РµРЅРѕ СЃС‚Р°СЂС‹С… РєРѕРїРёР№: ' . $result['removed'] . PHP_EOL;
+        }
+        if (!empty($result['s3_uploaded'])) {
+            echo 'Р’РЅРµС€РЅРµРµ С…СЂР°РЅРёР»РёС‰Рµ (S3): ' . $result['s3_uploaded'] . PHP_EOL;
+            if ((int) $result['s3_removed'] > 0) {
+                echo '  СѓРґР°Р»РµРЅРѕ РІ S3: ' . $result['s3_removed'] . PHP_EOL;
+            }
+        } elseif (S3Storage::configured()) {
+            echo 'Р’РЅРµС€РЅРµРµ С…СЂР°РЅРёР»РёС‰Рµ (S3): РЅРµ Р·Р°РіСЂСѓР¶РµРЅРѕ' . PHP_EOL;
         }
         echo 'Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёРµ: php console restore ' . basename($result['path']) . PHP_EOL;
 

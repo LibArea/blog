@@ -9,6 +9,15 @@ use PHPUnit\Framework\TestCase;
  */
 final class PublicHooksTemplateTest extends TestCase
 {
+    /**
+     * Темы, где навигация собрана вручную и `menu_items()` в раскладке нет.
+     *
+     * `habra` выводит в боковом блоке фиксированный набор ссылок (первая
+     * страница, категории, архив), поэтому требование про хук nav.items к ней
+     * не применяется — остальные хуки проверяются как обычно.
+     */
+    private const MANUAL_NAV = ['habra'];
+
     public function testLayoutsHaveHeaderFooterAndMenuHooks(): void
     {
         $root = dirname(__DIR__) . '/themes';
@@ -18,6 +27,11 @@ final class PublicHooksTemplateTest extends TestCase
             foreach (['header.start', 'header.actions', 'header.end', 'footer.links'] as $hook) {
                 $this->assertStringContainsString("do_action('" . $hook . "')", $html, $theme . ': ' . $hook);
             }
+
+            if (in_array($theme, self::MANUAL_NAV, true)) {
+                continue;
+            }
+
             $this->assertStringContainsString('menu_items()', $html, $theme . ': nav.items');
         }
     }

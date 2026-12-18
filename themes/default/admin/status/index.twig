@@ -142,6 +142,15 @@
             </button>
         </form>
 
+        {% if backup_s3 is defined and backup_s3 %}
+            <div class="alert alert-info py-2 mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-cloud-arrow-up"></i>
+                <span>{{ __('status.backup_s3_on', {keep: backup_s3_keep|default(7)}) }}</span>
+            </div>
+        {% else %}
+            <div class="text-secondary small mb-3">{{ __('status.backup_s3_off') }}</div>
+        {% endif %}
+
         {% if backups %}
             <ul class="list-group list-group-flush">
                 {% for b in backups %}

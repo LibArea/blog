@@ -14,6 +14,7 @@
     {% for key, label in {
         'all': __('admin.all'),
         'published': __('post.published'),
+        'pending': __('post.pending'),
         'scheduled': __('post.scheduled'),
         'draft': __('post.draft'),
         'deleted': __('admin.deleted')
@@ -58,6 +59,8 @@
                     <td>
                         {% if post.deleted_at %}
                             <span class="badge text-bg-secondary">{{ __('admin.deleted') }}</span>
+                        {% elseif post.status == 'pending' %}
+                            <span class="badge text-bg-warning">{{ __('post.pending') }}</span>
                         {% elseif post.status == 'published' and post.published_at and post.published_at|date('U') > 'now'|date('U') %}
                             <span class="badge text-bg-info">{{ __('post.scheduled') }}</span>
                         {% else %}
@@ -72,6 +75,16 @@
                     </td>
                     <td class="text-end text-nowrap">
                         <a href="/admin/type/{{ type }}/{{ post.id }}/edit" class="btn btn-sm btn-outline-secondary">{{ __('common.edit') }}</a>
+                        {% if not post.deleted_at and post.status == 'pending' %}
+                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/approve" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <button class="btn btn-sm btn-outline-success">{{ __('admin.question_approve') }}</button>
+                            </form>
+                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/reject" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <button class="btn btn-sm btn-outline-warning">{{ __('admin.question_reject') }}</button>
+                            </form>
+                        {% endif %}
                         {% if post.deleted_at %}
                             <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/restore" class="d-inline">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">

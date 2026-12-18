@@ -43,7 +43,112 @@ final class RevisionController extends Controller
         }
 
         $this->authorizePost($post);
+        $this->sendPreview($revision);
+    }
 
+    /** Предпросмотр версии записи произвольного типа (/admin/type/{type}/...). */
+    public function typeRevisionPreview(string $type, int $id, int $revisionId): string
+    {
+        $post = $this->typedPost($type, $id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($revision === null || (int) $revision['post_id'] !== $id) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $this->authorizePost($post);
+        $this->sendPreview($revision);
+    }
+
+    /**
+     * Сравнение версии с текущим состоянием поста (HTML для модалки).
+     */
+    public function revisionDiff(int $id, int $revisionId): string
+    {
+        $post = PostAdminQuery::findForEdit($id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $this->authorizePost($post);
+        $this->sendDiff($post, $revision);
+    }
+
+    /** Сравнение версии записи произвольного типа (/admin/type/{type}/...). */
+    public function typeRevisionDiff(string $type, int $id, int $revisionId): string
+    {
+        $post = $this->typedPost($type, $id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($revision === null || (int) $revision['post_id'] !== $id) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $this->authorizePost($post);
+        $this->sendDiff($post, $revision);
+    }
+
+    public function restoreRevision(int $id, int $revisionId): void
+    {
+        $back = '/admin/posts/' . $id . '/edit';
+        if (!$this->validCsrf($back)) {
+            return;
+        }
+
+        $post = PostAdminQuery::findForEdit($id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
+            Session::setFlash('admin_error', $this->t('admin.revision_not_found'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $this->authorizePost($post);
+        $this->applyRestore($id, $revision, $back);
+    }
+
+    /** Откат к версии записи произвольного типа (/admin/type/{type}/...). */
+    public function typeRestoreRevision(string $type, int $id, int $revisionId): void
+    {
+        $back = '/admin/type/' . $type . '/' . $id . '/edit';
+        if (!$this->validCsrf($back)) {
+            return;
+        }
+
+        $post = PostAdminQuery::findForEdit($id);
+        $revision = PostRevision::find($revisionId);
+
+        if ($post === null || (string) ($post['type'] ?? '') !== $type
+            || $revision === null || (int) $revision['post_id'] !== $id) {
+            Session::setFlash('admin_error', $this->t('admin.revision_not_found'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $this->authorizePost($post);
+        $this->applyRestore($id, $revision, $back);
+    }
+
+    /** @return array<string, mixed> */
+    private function typedPost(string $type, int $id): array
+    {
+        $post = PostAdminQuery::findForEdit($id);
+
+        if ($post === null || (string) ($post['type'] ?? '') !== $type) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        return $post;
+    }
+
+    /** @param array<string, mixed> $revision */
+    private function sendPreview(array $revision): never
+    {
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         $createdAt = (string) ($revision['created_at'] ?? '');
@@ -64,22 +169,12 @@ final class RevisionController extends Controller
         BinaryResponse::send($html, 'text/html; charset=utf-8', ['Cache-Control' => 'no-store']);
     }
 
-
-
     /**
-     * Сравнение версии с текущим состоянием поста (HTML для модалки).
+     * @param array<string, mixed> $post
+     * @param array<string, mixed> $revision
      */
-    public function revisionDiff(int $id, int $revisionId): string
+    private function sendDiff(array $post, array $revision): never
     {
-        $post = PostAdminQuery::findForEdit($id);
-        $revision = PostRevision::find($revisionId);
-
-        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
-            throw new Http404NotFoundException($this->t('error.404.title'));
-        }
-
-        $this->authorizePost($post);
-
         $rows = (new RevisionDiff())->compare($revision, $post);
 
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -126,25 +221,9 @@ final class RevisionController extends Controller
         );
     }
 
-
-    public function restoreRevision(int $id, int $revisionId): void
+    /** @param array<string, mixed> $revision */
+    private function applyRestore(int $id, array $revision, string $back): void
     {
-        if (!$this->validCsrf('/admin/posts/' . $id . '/edit')) {
-            return;
-        }
-
-        $post = PostAdminQuery::findForEdit($id);
-        $revision = PostRevision::find($revisionId);
-
-        if ($post === null || $revision === null || (int) $revision['post_id'] !== $id) {
-            Session::setFlash('admin_error', $this->t('admin.revision_not_found'));
-            Redirect::to('/admin/posts/' . $id . '/edit');
-
-            return;
-        }
-
-        $this->authorizePost($post);
-
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) (new AuthService())->id();
@@ -160,8 +239,8 @@ final class RevisionController extends Controller
                 return false;
             }
             if ($expectedVersion !== null) {
-                $locked = Db::run('SELECT `version` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetchColumn();
-                if ((int) $locked !== $expectedVersion) {
+                $locked = PostAdminQuery::lockVersion($id);
+                if ($locked !== $expectedVersion) {
                     return false;
                 }
             }
@@ -173,18 +252,18 @@ final class RevisionController extends Controller
 
         if (!$restored) {
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to('/admin/posts/' . $id . '/edit');
+            Redirect::to($back);
 
             return;
         }
 
-        Audit::log('post.restore_revision', 'post', $id, ['revision' => $revisionId]);
+        Audit::log('post.restore_revision', 'post', $id, ['revision' => (int) ($revision['id'] ?? 0)]);
 
-        $restoredTs = strtotime((string) $revision['created_at']);
+        $restoredTs = strtotime((string) ($revision['created_at'] ?? ''));
 
         Session::setFlash('admin', $this->t('admin.revision_restored', [
             'datetime' => date('d.m.Y H:i', $restoredTs === false ? time() : $restoredTs),
         ]));
-        Redirect::to('/admin/posts/' . $id . '/edit');
+        Redirect::to($back);
     }
 }

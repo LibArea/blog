@@ -7,6 +7,7 @@ namespace App\Middlewares;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use Hleb\Base\Middleware;
 use Hleb\Http403ForbiddenException;
 use Hleb\Static\Redirect;
@@ -117,7 +118,9 @@ final class AdminMiddleware extends Middleware
 
     /**
      * Карта «путь → право»: разделы контента берут право из типа, остальные —
-     * из PATH_CAPABILITIES.
+     * из PATH_CAPABILITIES. Динамические (кастомные) типы с собственным
+     * admin_url добавляются своими путями, чтобы раздел закрывался правом
+     * своего типа, а не только через `/type/{slug}`.
      *
      * @return array<string, string>
      */
@@ -127,6 +130,18 @@ final class AdminMiddleware extends Middleware
 
         foreach (self::TYPE_PATHS as $prefix => $type) {
             $map[$prefix] = PostTypes::capability($type);
+        }
+
+        // Кастомные типы (из конфига или плагинов) со своим разделом админки:
+        // путь закрываем правом самого типа.
+        foreach (PostTypes::adminTypes() as $type => $config) {
+            $url = (string) ($config['admin_url'] ?? '');
+            if ($url !== '' && str_starts_with($url, '/admin')) {
+                $path = ltrim(substr($url, strlen('/admin')), '/');
+                if ($path !== '') {
+                    $map['/' . $path] = PostTypes::capability($type);
+                }
+            }
         }
 
         return $map + self::PATH_CAPABILITIES;
@@ -176,9 +191,16 @@ final class AdminMiddleware extends Middleware
             }
         }
 
-        // Право content.create уже проверено выше на встроенных разделах.
+        // Модератор раздела попадает в общий список записей: контроллер
+        // отфильтрует его по модерируемым категориям и своим записям.
+        if (SectionModerators::categoriesOf($userId) !== []) {
+            return '/admin/posts';
+        }
+
+        // Право content.create уже проверено выше на встроенных разделах:
+        // если бы оно было, цикл вернул бы путь на первом же типе.
         foreach (PostTypes::adminTypes() as $type => $config) {
-            if (Gate::allows($userId, PostTypes::capability($type))) {
+            if (Gate::allows($userId, 'content.edit', null, ['type' => $type])) {
                 return '/admin/type/' . $type;
             }
         }
@@ -207,14 +229,18 @@ final class AdminMiddleware extends Middleware
 
         $dynamicType = self::typeFromPath($adminPath);
         if ($dynamicType !== null) {
-            return Gate::allows($userId, PostTypes::capability($dynamicType))
-                || Gate::allows($userId, 'content.create');
+            return Gate::allows($userId, 'content.edit', null, ['type' => $dynamicType])
+                || Gate::allows($userId, 'content.create')
+                || SectionModerators::categoriesOf($userId) !== [];
         }
 
-        // Раздел контента: право типа или право на создание своих записей.
+        // Раздел контента: право типа, право на создание своих записей или
+        // модератор раздела (конкретные записи проверит контроллер).
         foreach (self::TYPE_PATHS as $prefix => $type) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
-                return Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create');
+                return Gate::allows($userId, PostTypes::capability($type))
+                    || Gate::allows($userId, 'content.create')
+                    || SectionModerators::categoriesOf($userId) !== [];
             }
         }
 
@@ -227,8 +253,12 @@ final class AdminMiddleware extends Middleware
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
+        if (SectionModerators::categoriesOf($userId) !== []) {
+            return true;
+        }
+
         foreach (PostTypes::adminTypes() as $type => $config) {
-            if (Gate::allows($userId, PostTypes::capability($type)) || Gate::allows($userId, 'content.create')) {
+            if (Gate::allows($userId, 'content.edit', null, ['type' => $type]) || Gate::allows($userId, 'content.create')) {
                 return true;
             }
         }

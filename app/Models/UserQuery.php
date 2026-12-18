@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Чтения по пользователям: поиск, списки админки, счётчики, баны.
  */
-final class UserQuery extends Model
+final class UserQuery
 {
     private const TABLE = 'users';
 
@@ -50,6 +48,24 @@ final class UserQuery extends Model
         )->fetch();
 
         return $row === false ? null : $row;
+    }
+
+    /** Занят ли username (активным пользователем). */
+    public static function usernameExists(string $username): bool
+    {
+        return Db::run(
+            "SELECT 1 FROM `" . self::TABLE . "` WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$username]
+        )->fetchColumn() !== false;
+    }
+
+    /** Сколько пользователей с данной ролью. */
+    public static function countByRole(string $role): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `role` = ?",
+            [$role]
+        )->fetchColumn();
     }
 
     /**
@@ -265,6 +281,60 @@ final class UserQuery extends Model
             "SELECT COUNT(*) FROM `" . self::TABLE . "`
              WHERE `role` = 'admin' AND `deleted_at` IS NULL AND `is_active` = 1"
         )->fetchColumn();
+    }
+
+    /**
+     * Сводка для дашборда: всего и активных пользователей.
+     *
+     * @return array{total:int,active:int}
+     */
+    public static function summary(): array
+    {
+        $row = Db::run(
+            "SELECT COUNT(*) AS `total`, COALESCE(SUM(`is_active` = 1), 0) AS `active`
+             FROM `" . self::TABLE . "`
+             WHERE `deleted_at` IS NULL"
+        )->fetch();
+
+        return [
+            'total' => (int) ($row['total'] ?? 0),
+            'active' => (int) ($row['active'] ?? 0),
+        ];
+    }
+
+    /**
+     * Все не удалённые пользователи (id, username, email) — для прелоада импорта.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allActiveForImport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `username`, `email` FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL"
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /** Сколько демо-пользователей (email на @example.com). */
+    public static function countDemo(): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL AND `email` LIKE '%@example.com'"
+        )->fetchColumn();
+    }
+
+    /** id первого администратора (или 0, если такого нет). */
+    public static function firstAdminId(): int
+    {
+        $row = Db::run(
+            "SELECT `id` FROM `" . self::TABLE . "`
+             WHERE `role` = 'admin' AND `deleted_at` IS NULL
+             ORDER BY `id` ASC LIMIT 1"
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? (int) $row['id'] : 0;
     }
 
     /** @return array{0:string,1:array<int, string>} */

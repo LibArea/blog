@@ -13,6 +13,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  *
  * База рабочего сайта не используется: TestApp создаёт отдельную временную БД.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class FrontendPostsPluginIntegrationTest extends TestCase
 {
     private static ?TestApp $app = null;

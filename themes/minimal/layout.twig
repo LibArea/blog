@@ -77,17 +77,22 @@
     <nav aria-label="{{ __('nav.menu') }}">
         <ul class="site-nav">
             {% set items = menu_items() %}
-            {% if items is not empty %}
-                {% for item in items %}
-                    <li><a href="{{ item.url|e('html') }}"
-                        {%- if item.url == current_path() %} aria-current="page"{% endif %}
-                        {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a></li>
-                {% endfor %}
-            {% else %}
-                <li><a href="/archive">{{ __('nav.archive') }}</a></li>
-                <li><a href="/categories">{{ __('nav.categories') }}</a></li>
-                <li><a href="/search">{{ __('nav.search') }}</a></li>
-            {% endif %}
+            {% set has_archive = false %}
+            {% set has_categories = false %}
+            {% set has_search = false %}
+            {% for item in items %}
+                {% if item.url == '/archive' %}{% set has_archive = true %}{% endif %}
+                {% if item.url == '/categories' %}{% set has_categories = true %}{% endif %}
+                {% if item.url == '/search' %}{% set has_search = true %}{% endif %}
+            {% endfor %}
+            {% for item in items %}
+                <li><a href="{{ item.url|e('html') }}"
+                    {%- if item.url == current_path() %} aria-current="page"{% endif %}
+                    {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a></li>
+            {% endfor %}
+            {% if not has_archive %}<li><a href="/archive">{{ __('nav.archive') }}</a></li>{% endif %}
+            {% if not has_categories %}<li><a href="/categories">{{ __('nav.categories') }}</a></li>{% endif %}
+            {% if not has_search %}<li><a href="/search">{{ __('nav.search') }}</a></li>{% endif %}
         </ul>
     </nav>
     {{ do_action('header.end') }}

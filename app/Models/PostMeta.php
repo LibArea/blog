@@ -194,4 +194,19 @@ final class PostMeta
     {
         return (bool) preg_match(self::KEY_PATTERN, $key);
     }
+
+    /**
+     * Все метаданные без фильтра по посту — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            'SELECT `post_id`, `meta_key`, `meta_value` FROM `' . self::TABLE . '` ORDER BY `id` ASC'
+        )->fetchAll();
+
+        return $rows;
+    }
 }

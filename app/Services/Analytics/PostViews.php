@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Analytics;
 
-use App\Models\Db;
+use App\Models\PostQuery;
+use App\Models\PostViewDaily;
 use App\Services\Security\SessionPolicy;
 
 /**
@@ -44,17 +45,10 @@ final class PostViews
         }
 
         try {
-            Db::run(
-                'INSERT INTO `post_views_daily` (`post_id`, `day`, `views`) VALUES (?, ?, 1)
-                 ON DUPLICATE KEY UPDATE `views` = `views` + 1',
-                [$postId, $today]
-            );
+            PostViewDaily::increment($postId, $today);
             // Просмотр — не редакционное изменение: не даём ON UPDATE
             // CURRENT_TIMESTAMP сдвинуть дату последней правки записи.
-            Db::run(
-                'UPDATE `posts` SET `views` = `views` + 1, `updated_at` = `updated_at` WHERE `id` = ?',
-                [$postId]
-            );
+            PostQuery::incrementViews($postId);
         } catch (\Throwable) {
             // Таблица ещё не мигрирована или БД недоступна — выдачу не ломаем.
             return false;

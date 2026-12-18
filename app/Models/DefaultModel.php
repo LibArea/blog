@@ -1,10 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
-use Hleb\Base\Model;
-
-class DefaultModel extends Model
+class DefaultModel
 {
     // ... //
 }

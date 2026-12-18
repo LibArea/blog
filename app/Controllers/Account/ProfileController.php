@@ -7,6 +7,7 @@ namespace App\Controllers\Account;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
+use App\Models\HlebRequestAdapter;
 use App\Models\Media;
 use App\Models\OAuthIdentity;
 use App\Models\User;
@@ -149,7 +150,7 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
         }
 
-        $form = AccountRequest::fromRequest($this->request());
+        $form = AccountRequest::fromRequest(new HlebRequestAdapter($this->request()));
 
         if (($error = $form->firstError()) !== null) {
             $this->backWithError('account_error', $error['message'], '/account');
@@ -219,7 +220,7 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
         }
 
-        $form = PasswordChangeRequest::fromRequest($this->request());
+        $form = PasswordChangeRequest::fromRequest(new HlebRequestAdapter($this->request()));
 
         if (!User::verifyPassword($user, $form->current())) {
             $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
 use App\Services\Security\SigningKey;
 
 /**
@@ -13,7 +12,7 @@ use App\Services\Security\SigningKey;
  * Выборки — PostQuery (публичные) и PostAdminQuery (админка),
  * текстовые представления — PostContent.
  */
-final class Post extends Model
+final class Post
 {
     /**
      * Пути, занятые маршрутами приложения. Пост в корне (`/{slug}`) не может
@@ -247,7 +246,7 @@ final class Post extends Model
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
     }
 
     /**
@@ -340,5 +339,57 @@ final class Post extends Model
         $out = mb_substr(trim($out, '-'), 0, 180);
 
         return $out === '' ? 'post-' . bin2hex(random_bytes(4)) : $out;
+    }
+
+    /**
+     * Все записи и страницы в исходном порядке — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run('SELECT * FROM `posts` ORDER BY `id` ASC')->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Создать запись при импорте (даты и deleted_at из архива). Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function importCreate(array $data): int
+    {
+        Db::run(
+            "INSERT INTO `posts`
+             (`type`, `status`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+              `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`,
+              `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                $data['type'] ?? 'post',
+                $data['status'] ?? 'draft',
+                $data['title'],
+                $data['slug'],
+                $data['excerpt'] ?? '',
+                $data['content_json'] ?? null,
+                PostContent::searchableText((string) ($data['title'] ?? ''), $data['content_json'] ?? null),
+                PostContent::readingForContent($data['content_json'] ?? null),
+                $data['cover_id'] ?? null,
+                $data['author_id'] ?? null,
+                $data['seo_title'] ?? null,
+                $data['seo_description'] ?? null,
+                (int) ($data['in_sitemap'] ?? 1),
+                (int) ($data['is_pinned'] ?? 0),
+                (int) ($data['comments_closed'] ?? 0),
+                $data['published_at'] ?? null,
+                $data['created_at'] ?? date('Y-m-d H:i:s'),
+                $data['updated_at'] ?? date('Y-m-d H:i:s'),
+                $data['deleted_at'] ?? null,
+            ]
+        );
+
+        return Db::lastId();
     }
 }

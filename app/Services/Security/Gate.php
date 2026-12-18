@@ -119,10 +119,12 @@ final class Gate
     }
 
     /**
-     * Все известные возможности из конфига.
+     * Все известные возможности: из конфига + права, объявленные плагинами.
      *
-     * Нужны проверкам манифестов плагинов: объявленное право должно существовать,
-     * иначе опечатка превратит плагин в «доступен всем».
+     * Плагины вводят собственные права секцией `capabilities` в plugin.json;
+     * их собирает CapabilityRegistry. Нужны проверкам манифестов плагинов и
+     * админке ролей: объявленное право должно существовать, иначе опечатка
+     * превратит плагин в «доступен всем».
      *
      * @return array<int, string>
      */
@@ -135,7 +137,7 @@ final class Gate
             }
         }
 
-        return array_keys($all);
+        return \App\Services\Plugins\CapabilityRegistry::mergeWithCore(array_keys($all));
     }
 
     /**
@@ -143,31 +145,71 @@ final class Gate
      *
      * @param array<string, mixed>|null $user готовый массив пользователя,
      *        если он уже известен (иначе грузится из базы по $userId)
+     * @param array<string, mixed>|null $context необязательный контекст доступа.
+     *        Поддерживает ключи `type` — символьное имя типа записи, и `category`
+     *        — id раздела (категории). Если передан `type`, проверяется право
+     *        этого типа; если `category` — учитывается также назначение
+     *        пользователя модератором этого раздела (SectionModerators).
+     *        Без контекста поведение совпадает с прежним (обратная совместимость).
      */
-    public static function allows(int $userId, string $cap, ?array $user = null): bool
+    public static function allows(int $userId, string $cap, ?array $user = null, ?array $context = null): bool
     {
-        if (isset(self::$cache[$userId][$cap])) {
-            return self::$cache[$userId][$cap];
+        $cacheKey = $cap;
+        if (is_array($context)) {
+            if (isset($context['type']) && is_string($context['type']) && $context['type'] !== '') {
+                $cacheKey = $cacheKey . '@' . $context['type'];
+            }
+            $categoryId = self::contextCategory($context);
+            if ($categoryId !== null) {
+                $cacheKey = $cacheKey . '#' . $categoryId;
+            }
         }
 
-        $granted = self::compute($userId, $cap, $user);
-        self::$cache[$userId][$cap] = $granted;
+        if (isset(self::$cache[$userId][$cacheKey])) {
+            return self::$cache[$userId][$cacheKey];
+        }
+
+        $granted = self::compute($userId, $cap, $user, $context);
+        self::$cache[$userId][$cacheKey] = $granted;
 
         return $granted;
     }
 
-    /** Есть ли возможность у текущего авторизованного пользователя. */
-    public static function allowsCurrent(string $cap): bool
+    /**
+     * Есть ли возможность у текущего авторизованного пользователя.
+     *
+     * @param array<string, mixed>|null $context контекст доступа (см. allows())
+     */
+    public static function allowsCurrent(string $cap, ?array $context = null): bool
     {
         $id = \App\Services\Auth\AuthService::currentId();
 
-        return $id !== null && self::allows($id, $cap);
+        return $id !== null && self::allows($id, $cap, null, $context);
+    }
+
+    /**
+     * Положительный id категории из контекста или null.
+     *
+     * @param array<string, mixed> $context
+     */
+    private static function contextCategory(array $context): ?int
+    {
+        $category = $context['category'] ?? null;
+        if (is_int($category) && $category > 0) {
+            return $category;
+        }
+        if (is_string($category) && ctype_digit($category) && (int) $category > 0) {
+            return (int) $category;
+        }
+
+        return null;
     }
 
     /**
      * @param array<string, mixed>|null $user
+     * @param array<string, mixed>|null $context
      */
-    private static function compute(int $userId, string $cap, ?array $user): bool
+    private static function compute(int $userId, string $cap, ?array $user, ?array $context = null): bool
     {
         // Роль не передана — берём из базы.
         if ($user === null) {
@@ -187,13 +229,28 @@ final class Gate
 
         $role = User::role($user);
 
-        // Администратору доступно всё.
+        // Администратору доступно всё, независимо от контекста.
         if ($role === 'admin') {
             return true;
         }
 
-        $caps = self::capabilities()[$role] ?? [];
+        // Контекст типа: проверяем право именно этого типа. Право типа
+        // вычисляется из PostTypes, и роль должна иметь его в своих capabilities.
+        $type = is_array($context) ? ($context['type'] ?? null) : null;
+        $type = is_string($type) && $type !== '' ? $type : null;
 
-        return in_array($cap, $caps, true);
+        $categoryId = is_array($context) ? self::contextCategory($context) : null;
+        $caps = self::capabilities()[$role] ?? [];
+        $targetCap = $type !== null ? \App\Services\Content\PostTypes::capability($type) : $cap;
+
+        // Модератор раздела получает права управления контентом только в своих
+        // категориях, если запрошенное право относится к контенту/типу.
+        if ($categoryId !== null
+            && SectionModerators::isModerator($userId, $categoryId)
+            && SectionModerators::covers($targetCap, $type)) {
+            return true;
+        }
+
+        return in_array($targetCap, $caps, true);
     }
 }

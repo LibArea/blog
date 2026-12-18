@@ -11,6 +11,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  * Проверка плагина «Кнопки Поделиться»: активация через plugins.enabled,
  * появление блока под постом, работа статики плагина.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class ShareButtonsTest extends TestCase
 {
     private static ?TestApp $app = null;

@@ -6,7 +6,7 @@ namespace App\Services\Auth\Requests;
 
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\PasswordPolicy;
-use Hleb\Reference\RequestInterface;
+use App\Contracts\Request;
 
 /**
  * Форма смены пароля в кабинете.
@@ -25,7 +25,7 @@ final class PasswordChangeRequest
     ) {
     }
 
-    public static function fromRequest(RequestInterface $request): self
+    public static function fromRequest(Request $request): self
     {
         return new self(
             self::rawString($request->post('current_password')->value()),

@@ -138,4 +138,28 @@ final class PostAuthor
             $params
         );
     }
+
+    /**
+     * Все соавторы в исходном порядке — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `post_id`, `user_id`, `role` FROM `" . self::TABLE . "` ORDER BY `post_id`, `user_id`"
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /** Добавить соавтора записи (INSERT IGNORE). */
+    public static function attach(int $postId, int $userId, string $role = 'coauthor'): void
+    {
+        Db::run(
+            "INSERT IGNORE INTO `" . self::TABLE . "` (`post_id`, `user_id`, `role`) VALUES (?, ?, ?)",
+            [$postId, $userId, $role]
+        );
+    }
 }

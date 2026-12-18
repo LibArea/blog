@@ -133,19 +133,12 @@
 
         <div class="h-box h-nav">
             <div class="h-box-title">{{ __('home.sections') }}</div>
-            {% set items = menu_items() %}
-            {% if items is not empty %}
-                {% for item in items %}
-                    <a class="h-nav-link" href="{{ item.url|e('html') }}"{% if item.url == current_path() %} aria-current="page"{% endif %}{% if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
-                {% endfor %}
-            {% else %}
-                {% set firstPage = first_page() %}
-                {% if firstPage %}
-                    <a class="h-nav-link" href="/{{ firstPage.slug }}">{{ firstPage.title|e('html') }}</a>
-                {% endif %}
-                <a class="h-nav-link" href="/categories">{{ __('nav.categories') }}</a>
-                <a class="h-nav-link" href="/archive">{{ __('nav.archive') }}</a>
+            {% set firstPage = first_page() %}
+            {% if firstPage %}
+                <a class="h-nav-link" href="/{{ firstPage.slug }}">{{ firstPage.title|e('html') }}</a>
             {% endif %}
+            <a class="h-nav-link" href="/categories">{{ __('nav.categories') }}</a>
+            <a class="h-nav-link" href="/archive">{{ __('nav.archive') }}</a>
         </div>
     </aside>
     {% endif %}

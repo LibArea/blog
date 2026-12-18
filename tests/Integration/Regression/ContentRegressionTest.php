@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ReviewTestCase.php';
 
+/**
+ * Регрессионные проверки контента (публикация, списки, поиск) на песочнице.
+ */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class ContentRegressionTest extends ReviewTestCase
 {
     private TestClient $admin;

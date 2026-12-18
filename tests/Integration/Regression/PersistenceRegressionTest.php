@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ReviewTestCase.php';
 
+/**
+ * Регрессионные проверки персистентности (бэкап/восстановление/импорт).
+ */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class PersistenceRegressionTest extends ReviewTestCase
 {
     public function testKarmaFeedWorksAfterFreshInstall(): void

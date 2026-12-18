@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\I18n;
 
-use Hleb\Static\Cookies;
-use Hleb\Static\Request;
-
 /**
  * Сервис переводов многоязычного интерфейса.
  *
@@ -352,22 +349,15 @@ final class TranslatorService
     private function detectLocale(): string
     {
         // Вне HTTP-запроса (консоль, cron) ни cookie, ни заголовков нет:
-        // обращение к Request упало бы, поэтому язык берём по умолчанию.
+        // суперглобали пусты, поэтому язык берём по умолчанию.
         try {
-            // Сначала сырое значение: фреймворковая обёртка может не отдать cookie,
-            // выставленную обычным Set-Cookie (переключатель языка).
             $raw = (string) ($_COOKIE[self::COOKIE] ?? '');
             if (in_array($raw, self::SUPPORTED, true)) {
                 return $raw;
             }
 
-            $cookie = Cookies::get(self::COOKIE)->asString();
-            if ($cookie !== null && $cookie !== '' && in_array($cookie, self::SUPPORTED, true)) {
-                return $cookie;
-            }
-
-            $accept = Request::getSingleHeader('Accept-Language')->asString();
-            if ($accept !== null && $accept !== '') {
+            $accept = (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+            if ($accept !== '') {
                 foreach (explode(',', $accept) as $part) {
                     $base = strtolower(trim(explode(';', $part)[0]));
                     if ($base !== '' && in_array($base, self::SUPPORTED, true)) {

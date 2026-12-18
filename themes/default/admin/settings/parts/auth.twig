@@ -1,0 +1,23 @@
+<p class="text-secondary small">{{ __('settings.totp_hint') }}</p>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('settings.totp_required') }}</label>
+                    {% for role in authRoles %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="totp_required_{{ role.key }}" name="totp_required_roles[]"
+                                   value="{{ role.key }}" {{ role.key in values['auth.totp_required_roles']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="totp_required_{{ role.key }}">{{ role.name }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.totp_required_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('settings.totp_allowed') }}</label>
+                    {% for role in authRoles %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="totp_allowed_{{ role.key }}" name="totp_allowed_roles[]"
+                                   value="{{ role.key }}" {{ role.key in values['auth.totp_allowed_roles']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="totp_allowed_{{ role.key }}">{{ role.name }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.totp_allowed_hint') }}</div>
+                </div>

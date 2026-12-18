@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Пункты меню сайта, выводимые в шапке темы.
  *
  * Используется таблица `menu_items` исходной схемы: меню `main` — шапка сайта.
  * Если пунктов нет, темы показывают свой стандартный набор ссылок.
  */
-final class MenuItem extends Model
+final class MenuItem
 {
     private const TABLE = 'menu_items';
 
@@ -30,6 +28,19 @@ final class MenuItem extends Model
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Все пункты (любого меню) в исходном порядке — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run("SELECT * FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }
@@ -95,7 +106,30 @@ final class MenuItem extends Model
             [self::MENU, $label, $url, $next, $active ? 1 : 0]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
+    }
+
+    /**
+     * Создать пункт при импорте контента: menu и даты из архива. Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function importCreate(array $data): int
+    {
+        Db::run(
+            "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())",
+            [
+                $data['menu'] ?? self::MENU,
+                $data['label'],
+                $data['url'] ?? '/',
+                $data['target'] ?? '',
+                $data['sort_order'] ?? 0,
+                $data['is_active'] ?? 1,
+            ]
+        );
+
+        return Db::lastId();
     }
 
     public static function update(int $id, string $label, string $url, bool $active): void

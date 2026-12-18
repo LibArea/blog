@@ -12,8 +12,27 @@
     <div class="text-secondary small">{{ post is null ? '' : post.slug }}</div>
 </div>
 
+{% if post is not null and autosave is not null %}
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" id="autosave-banner">
+        <div>
+            <i class="bi bi-clock-history me-2"></i>
+            {{ __('admin.post_autosave_exists', {date: autosave.updated_at|date_locale('short_time')}) }}
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-primary" id="autosave-apply">{{ __('admin.post_autosave_show') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="autosave-dismiss">{{ __('admin.post_autosave_hide') }}</button>
+        </div>
+        <script type="application/json" id="autosave-data"
+                data-title="{{ autosave.title|default('')|e('html') }}"
+                data-excerpt="{{ autosave.excerpt|default('')|e('html') }}">{{ autosave.content_json|default('null')|json_script }}</script>
+    </div>
+{% endif %}
+
+<div id="autosave-status" class="text-secondary small mb-2 d-none"></div>
+
 <form id="post-form" method="post"
-      action="{{ post is null ? '/admin/type/' ~ type : '/admin/type/' ~ type ~ '/' ~ post.id }}">
+      action="{{ post is null ? '/admin/type/' ~ type : '/admin/type/' ~ type ~ '/' ~ post.id }}"
+      data-autosave-url="{{ post is null ? '' : '/admin/type/' ~ type ~ '/' ~ post.id ~ '/autosave' }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ post.version|default(1) }}">
     <input type="hidden" name="content_json" id="content-json" value="">
@@ -59,13 +78,26 @@
                     <label class="form-label" for="status">{{ __('post.status') }}</label>
                     <select id="status" name="status" class="form-select mb-3">
                         <option value="draft" {{ post is null or post.status|default('draft') == 'draft' ? 'selected' : '' }}>{{ __('post.draft') }}</option>
+                        {% if typeConfig.moderation|default(false) or (post is not null and post.status|default('') == 'pending') %}
+                            <option value="pending" {{ post is not null and post.status|default('') == 'pending' ? 'selected' : '' }}>{{ __('post.pending') }}</option>
+                        {% endif %}
                         <option value="published" {{ post is not null and post.status|default('') == 'published' ? 'selected' : '' }}>{{ __('post.published') }}</option>
                     </select>
+                    {% if typeConfig.moderation|default(false) %}
+                        <div class="form-text mb-3">{{ __('admin.type_moderation_hint') }}</div>
+                    {% endif %}
 
                     <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
                     <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-3"
                            value="{{ post is not null and post.published_at ? post.published_at|date('Y-m-d\\TH:i') : '' }}">
                     <div class="form-text mb-3">{{ __('admin.post_publish_now_hint') }}</div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="in_sitemap" name="in_sitemap" value="1"
+                               {{ post is null or post.in_sitemap ? 'checked' : '' }}>
+                        <label class="form-check-label" for="in_sitemap">{{ __('admin.page_in_sitemap') }}</label>
+                        <div class="form-text">{{ __('admin.page_in_sitemap_hint') }}</div>
+                    </div>
 
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
@@ -76,9 +108,157 @@
 
             {% include 'admin/parts/coauthors.twig' %}
 
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">{{ __('admin.post_category_card') }}</div>
+                <div class="card-body">
+                    <select id="category_id" name="category_id" class="form-select">
+                        <option value="">{{ __('post.no_category') }}</option>
+                        {% for cat in categories %}
+                            <option value="{{ cat.id }}" {{ currentCategory is defined and currentCategory == cat.id ? 'selected' : '' }}>{{ cat.name|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">{{ __('admin.post_cover_card') }}</div>
+                <div class="card-body" id="cover-field" data-none-text="{{ t('admin.cover_none') }}">
+                    <input type="hidden" name="cover_id" id="cover_id" value="{{ currentCover|default(0) ?: '' }}">
+                    <div id="cover-preview" class="mb-2">
+                        {% if post is not null and post.cover_path %}
+                            <img src="{{ image_path(post.cover_path, 480) }}" class="img-fluid rounded" alt="" loading="lazy">
+                        {% else %}
+                            <div class="cover-placeholder">{{ __('admin.cover_none') }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="cover-choose">
+                            <i class="bi bi-images me-1"></i>{{ __('admin.cover_choose') }}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="cover-clear">
+                            <i class="bi bi-x-circle me-1"></i>{{ __('admin.cover_remove') }}
+                        </button>
+                    </div>
+                    <noscript>
+                        <select name="cover_id" class="form-select mt-2">
+                            <option value="">{{ __('post.no_cover') }}</option>
+                            {% for m in mediaList|default([]) %}
+                                <option value="{{ m.id }}" {{ currentCover|default(0) == m.id ? 'selected' : '' }}>{{ m.path|split('/')|last }}</option>
+                            {% endfor %}
+                        </select>
+                    </noscript>
+                    <div class="form-text">{{ __('admin.post_cover_hint') }} <a href="/admin/media" target="_blank" rel="noopener">{{ __('admin.media') }}</a>.</div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">{{ __('admin.tags') }}</div>
+                <div class="card-body">
+                    <div class="position-relative" data-tags-autocomplete data-fetch-url="/admin/tags/suggest">
+                        <input type="text" id="tags" name="tags" class="form-control" autocomplete="off"
+                               value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="php, hleb2, блог">
+                    </div>
+                    <div class="form-text">{{ __('admin.post_tags_hint') }}</div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">{{ __('admin.post_seo_card') }}</div>
+                <div class="card-body">
+                    <label class="form-label" for="seo_title">{{ __('post.seo_title') }}</label>
+                    <input type="text" id="seo_title" name="seo_title" class="form-control mb-3"
+                           value="{{ post.seo_title|default('')|e('html') }}">
+                    <label class="form-label" for="seo_description">{{ __('post.seo_description') }}</label>
+                    <textarea id="seo_description" name="seo_description" class="form-control" rows="2">{{ post.seo_description|default('')|e('html') }}</textarea>
+                </div>
+            </div>
+
+            {% if post is not null %}
+                <div class="card mb-3">
+                    <div class="card-header fw-semibold">{{ __('post.revisions') }}</div>
+                    <div class="card-body">
+                        {% set autosaveFresh = autosave is not null %}
+                        {% if revisions is not empty or autosaveFresh %}
+                            <ul class="list-unstyled small mb-0">
+                                {% if autosaveFresh %}
+                                    <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
+                                        <span>
+                                            <i class="bi bi-clock-history me-1"></i>{{ autosave.updated_at|date('d.m.Y H:i:s') }}
+                                            <span class="badge text-bg-info ms-1">{{ __('admin.revision_reason_autosave') }}</span>
+                                        </span>
+                                        <button type="button" class="btn btn-sm btn-link p-0" data-apply-autosave>
+                                            {{ __('admin.post_autosave_show') }}
+                                        </button>
+                                    </li>
+                                {% endif %}
+                                {% for rev in revisions %}
+                                    <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
+                                        <span class="text-truncate maxw-60p">
+                                            {{ rev.created_at|date('d.m.Y H:i:s') }}
+                                            <span class="text-secondary">· {{ rev.username|default('—')|e('html') }}</span>
+                                            {% if rev.reason == 'restore' %}
+                                                <span class="badge text-bg-secondary ms-1">{{ __('admin.revision_reason_restore') }}</span>
+                                            {% endif %}
+                                            {% if rev.title %}<span class="d-block text-truncate">{{ rev.title|e('html') }}</span>{% endif %}
+                                            <span class="text-secondary">{{ rev.blocks }} {{ __('admin.revision_blocks') }} · {{ (rev.bytes / 1024)|round(1) }} КБ</span>
+                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <button type="button" class="btn btn-sm btn-link p-0"
+                                                    data-revision-preview="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/preview"
+                                                    data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
+                                                {{ __('admin.revision_view') }}
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-link p-0"
+                                                    data-revision-diff="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/diff"
+                                                    data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
+                                                {{ __('admin.revision_diff') }}
+                                            </button>
+                                            <button type="submit" class="btn btn-sm btn-link p-0" form="revision-restore-{{ rev.id }}">
+                                                {{ __('post.revisions.restore') }}
+                                            </button>
+                                        </div>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                            <div class="form-text">{{ __('admin.post_revisions_stored', {count: 20}) }}</div>
+                        {% else %}
+                            <div class="text-secondary small">{{ __('post.revisions.empty') }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
         </div>
     </div>
 </form>
+
+{# Формы отката ревизий — вне основной формы: вложенные form в HTML не работают. #}
+{% if post is not null and revisions is not empty %}
+    {% for rev in revisions %}
+        <form method="post" id="revision-restore-{{ rev.id }}" class="d-none"
+              action="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/restore"
+              data-confirm="{{ __('post.revisions.restore_confirm') }}">
+            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+            <input type="hidden" name="version" value="{{ post.version|default(1) }}">
+        </form>
+    {% endfor %}
+{% endif %}
+
+{% include 'admin/parts/media-picker.twig' %}
+
+<div class="modal fade" id="revision-preview" tabindex="-1" aria-labelledby="revision-preview-title" aria-hidden="true"
+     data-error-text="{{ t('admin.revision_view_error') }}">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6" id="revision-preview-title">{{ __('admin.revision_view_title') }}</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('admin.media_picker_close') }}"></button>
+            </div>
+            <div class="modal-body" id="revision-preview-body" data-loading="{{ t('admin.revision_view_loading') }}">
+                <div class="text-secondary small">{{ __('admin.revision_view_loading') }}</div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -93,4 +273,8 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
+    <script src="{{ asset('js/media-picker.js') }}?v={{ asset_version('js/media-picker.js') }}"></script>
+    <script src="{{ asset('js/admin-cover.js') }}?v={{ asset_version('js/admin-cover.js') }}"></script>
+    <script src="{{ asset('js/admin-revisions.js') }}?v={{ asset_version('js/admin-revisions.js') }}"></script>
+    <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
 {% endblock %}

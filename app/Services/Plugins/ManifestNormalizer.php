@@ -47,6 +47,11 @@ final class ManifestNormalizer
             $this->log->error($slug, $incompatible);
         }
 
+        // Права, которые плагин объявляет для себя: их валидация capacity ниже
+        // не должна отклонять как «не из config/capabilities.php», ведь плагин
+        // вводит их сам (секция capabilities).
+        $declared = CapabilityRegistry::declared()[$slug] ?? [];
+
         return [
             'slug' => $slug,
             'name' => trim((string) ($data['name'] ?? $slug)) ?: $slug,
@@ -59,11 +64,11 @@ final class ManifestNormalizer
             'requires' => is_array($data['requires'] ?? null) ? $data['requires'] : [],
             'compatible' => $incompatible === null,
             'incompatible' => $incompatible,
-            'capability' => $this->normalizeCapability($slug, $data['capability'] ?? null),
+            'capability' => $this->normalizeCapability($slug, $data['capability'] ?? null, $declared),
             'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
             'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
             'settings' => $this->normalizeSettings($slug, $dir, $data['settings'] ?? null),
-            'admin_menu' => $this->normalizeAdminMenu($slug, $data['admin_menu'] ?? null),
+            'admin_menu' => $this->normalizeAdminMenu($slug, $data['admin_menu'] ?? null, $declared),
             'dir' => $dir,
         ];
     }
@@ -74,9 +79,10 @@ final class ManifestNormalizer
      * Пункт — объект {label, url, icon}. URL обязан быть относительным:
      * плагин не должен утащить админа на чужой домен из внутреннего меню.
      *
+     * @param list<string> $declared права, объявленные плагином
      * @return array<int, array{label:string,url:string,icon:string,capability:string|null}>
      */
-    private function normalizeAdminMenu(string $slug, mixed $raw): array
+    private function normalizeAdminMenu(string $slug, mixed $raw, array $declared = []): array
     {
         if ($raw === null || $raw === false || $raw === '') {
             return [];
@@ -118,7 +124,7 @@ final class ManifestNormalizer
                 'url' => $url,
                 'icon' => $icon,
                 // null — наследуем право плагина; своё право пункта проверяется так же.
-                'capability' => isset($item['capability']) ? $this->normalizeCapability($slug, $item['capability']) : null,
+                'capability' => isset($item['capability']) ? $this->normalizeCapability($slug, $item['capability'], $declared) : null,
             ];
         }
 
@@ -169,8 +175,14 @@ final class ManifestNormalizer
      * По умолчанию `plugin.manage` — как у раздела «Плагины». Плагин, который
      * управляет настройками сайта, объявляет `settings.manage` и не открывается
      * редактору, у которого этого права нет.
+     *
+     * Право либо уже известно ядру (config/capabilities.php или узлы других
+     * плагинов), либо объявлено самим плагином в `capabilities` — оба случая
+     * принимаются. Всё остальное (опечатка) заменяется на `plugin.manage`.
+     *
+     * @param list<string> $declared права, объявленные плагином
      */
-    private function normalizeCapability(string $slug, mixed $raw): string
+    private function normalizeCapability(string $slug, mixed $raw, array $declared = []): string
     {
         $default = 'plugin.manage';
 
@@ -186,8 +198,11 @@ final class ManifestNormalizer
             return $default;
         }
 
-        if (!in_array($capability, Gate::known(), true)) {
-            $this->log->error($slug, sprintf('capability «%s» не объявлена в config/capabilities.php, используется %s', $capability, $default));
+        $known = in_array($capability, Gate::known(), true);
+        $own = in_array($capability, $declared, true);
+
+        if (!$known && !$own) {
+            $this->log->error($slug, sprintf('capability «%s» не объявлена в config/capabilities.php и не в списке capabilities плагина, используется %s', $capability, $default));
 
             return $default;
         }

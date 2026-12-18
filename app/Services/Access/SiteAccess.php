@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Access;
 
+use App\Models\Session;
 use App\Models\Settings;
-use Hleb\Static\Session;
 
 /**
  * Режим доступа ко всему публичному сайту: open, members или password.

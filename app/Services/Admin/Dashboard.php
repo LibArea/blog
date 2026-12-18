@@ -6,12 +6,15 @@ namespace App\Services\Admin;
 
 use App\Models\Comment;
 use App\Models\ContactMessage;
-use App\Models\Db;
 use App\Models\Media;
 use App\Models\PostAdminQuery;
+use App\Models\PostQuery;
+use App\Models\PostViewDaily;
+use App\Models\Settings;
 use App\Models\UserQuery;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
+use App\Services\Backup\S3Storage;
 use App\Services\Health\Readiness;
 use App\Services\Maintenance\Maintenance;
 use App\Services\System\Version;
@@ -92,32 +95,13 @@ final class Dashboard
         $today = date('Y-m-d');
         $weekStart = (new \DateTimeImmutable('today'))->modify('-6 days')->format('Y-m-d');
 
-        $totalSql = "SELECT COALESCE(SUM(`views`), 0) FROM `posts` WHERE `deleted_at` IS NULL";
-        $totalParams = [];
-        if ($this->authorId !== null) {
-            $totalSql .= ' AND `author_id` = ?';
-            $totalParams[] = $this->authorId;
-        }
-        $total = (int) Db::run($totalSql, $totalParams)->fetchColumn();
-
-        $dailySql = "SELECT
-                COALESCE(SUM(CASE WHEN v.`day` = ? THEN v.`views` ELSE 0 END), 0) AS `today`,
-                COALESCE(SUM(v.`views`), 0) AS `week`
-             FROM `post_views_daily` v
-             JOIN `posts` p ON p.`id` = v.`post_id` AND p.`deleted_at` IS NULL
-             WHERE v.`day` >= ?";
-        $dailyParams = [$today, $weekStart];
-        if ($this->authorId !== null) {
-            $dailySql .= ' AND p.`author_id` = ?';
-            $dailyParams[] = $this->authorId;
-        }
-        $daily = Db::run($dailySql, $dailyParams)->fetch();
-        $daily = is_array($daily) ? $daily : [];
+        $total = PostQuery::totalViews($this->authorId);
+        $daily = PostViewDaily::summary($today, $weekStart, $this->authorId);
 
         return [
             'total' => $total,
-            'today' => (int) ($daily['today'] ?? 0),
-            'week' => (int) ($daily['week'] ?? 0),
+            'today' => $daily['today'],
+            'week' => $daily['week'],
         ];
     }
 
@@ -128,25 +112,7 @@ final class Dashboard
      */
     private function questions(?int $authorId = null): array
     {
-        $sql = "SELECT
-                COALESCE(SUM(`deleted_at` IS NULL), 0) AS `total`,
-                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'pending'), 0) AS `pending`,
-                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'published'), 0) AS `published`
-             FROM `posts` WHERE `type` = 'question'";
-        $params = [];
-        if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $authorId;
-        }
-        $row = Db::run($sql, $params)->fetch();
-
-        $row = is_array($row) ? $row : [];
-
-        return [
-            'total' => (int) ($row['total'] ?? 0),
-            'pending' => (int) ($row['pending'] ?? 0),
-            'published' => (int) ($row['published'] ?? 0),
-        ];
+        return PostQuery::questionCounts($authorId);
     }
     /**
      * Публикации и комментарии по дням за последние N дней.
@@ -161,37 +127,9 @@ final class Dashboard
         $days = max(1, min(60, $days));
         $from = (new \DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
 
-        $postsSql = "SELECT DATE(`published_at`) AS `d`, COUNT(*) AS `c`
-             FROM `posts`
-             WHERE `status` = 'published' AND `deleted_at` IS NULL AND `published_at` >= ?";
-        $postsParams = [$from->format('Y-m-d 00:00:00')];
-        if ($this->authorId !== null) {
-            $postsSql .= ' AND `author_id` = ?';
-            $postsParams[] = $this->authorId;
-        }
-        $postsSql .= ' GROUP BY DATE(`published_at`)';
-
-        $posts = $this->byDay($postsSql, $postsParams);
-
-        $comments = $this->byDay(
-            "SELECT DATE(`created_at`) AS `d`, COUNT(*) AS `c`
-             FROM `comments`
-             WHERE `deleted_at` IS NULL AND `created_at` >= ?
-             GROUP BY DATE(`created_at`)",
-            [$from->format('Y-m-d 00:00:00')]
-        );
-
-        $viewsSql = "SELECT v.`day` AS `d`, SUM(v.`views`) AS `c`
-             FROM `post_views_daily` v
-             JOIN `posts` p ON p.`id` = v.`post_id` AND p.`deleted_at` IS NULL
-             WHERE v.`day` >= ?";
-        $viewsParams = [$from->format('Y-m-d')];
-        if ($this->authorId !== null) {
-            $viewsSql .= ' AND p.`author_id` = ?';
-            $viewsParams[] = $this->authorId;
-        }
-        $viewsSql .= ' GROUP BY v.`day`';
-        $views = $this->byDay($viewsSql, $viewsParams);
+        $posts = PostQuery::publishedByDay($from->format('Y-m-d'), $this->authorId);
+        $comments = Comment::countsByDay($from->format('Y-m-d'));
+        $views = PostViewDaily::byDay($from->format('Y-m-d'), $this->authorId);
 
         // Одна шкала для постов и комментариев: иначе один пост и один комментарий
         // выглядят одинаково высокими и график врёт о соотношении.
@@ -235,19 +173,7 @@ final class Dashboard
      */
     public function recentPosts(int $limit = 5): array
     {
-        $sql = "SELECT `id`, `title`, `slug`, `status`, `published_at`, `created_at`, `type`
-             FROM `posts`
-             WHERE `deleted_at` IS NULL";
-        $params = [];
-        if ($this->authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $this->authorId;
-        }
-        $sql .= ' ORDER BY `id` DESC LIMIT ?';
-        $params[] = max(1, $limit);
-        $rows = (array) Db::run($sql, $params)->fetchAll();
-
-        return $this->withAdminUrl($rows);
+        return $this->withAdminUrl(PostQuery::recentForAdmin(max(1, $limit), $this->authorId));
     }
 
     /**
@@ -315,6 +241,8 @@ final class Dashboard
             'schema' => Version::schema(),
             'schema_date' => Version::schemaDate(Version::schema()),
             'backup_at' => (new BackupService($root))->lastBackupAt(),
+            'backup_s3' => S3Storage::configured(),
+            'backup_s3_keep' => S3Storage::configured() ? (int) Settings::get('backup.s3_keep', '7') : 0,
             'cron_at' => (new Maintenance())->lastRunAt(),
             'errors' => $errors,
             'warnings' => $warnings,
@@ -324,35 +252,12 @@ final class Dashboard
     /** @return array{total:int,active:int,banned:int} */
     private function users(): array
     {
-        $row = Db::run(
-            "SELECT COUNT(*) AS `total`, COALESCE(SUM(`is_active` = 1), 0) AS `active`
-             FROM `users`
-             WHERE `deleted_at` IS NULL"
-        )->fetch();
-
-        $total = (int) ($row['total'] ?? 0);
-        $active = (int) ($row['active'] ?? 0);
+        $summary = UserQuery::summary();
 
         return [
-            'total' => $total,
-            'active' => $active,
+            'total' => $summary['total'],
+            'active' => $summary['active'],
             'banned' => UserQuery::countBanned(),
         ];
-    }
-
-    /**
-     * @param array<int, string|int> $params
-     * @return array<string, int>
-     */
-    private function byDay(string $sql, array $params = []): array
-    {
-        $rows = Db::run($sql, $params)->fetchAll();
-
-        $result = [];
-        foreach ((array) $rows as $row) {
-            $result[(string) $row['d']] = (int) $row['c'];
-        }
-
-        return $result;
     }
 }

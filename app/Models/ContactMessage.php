@@ -42,7 +42,7 @@ final class ContactMessage
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
     }
 
     /**

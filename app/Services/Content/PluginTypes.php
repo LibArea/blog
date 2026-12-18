@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\Settings;
+use App\Services\Plugins\CapabilityRegistry;
 use App\Services\Plugins\PluginManager;
 use App\Services\Security\Gate;
 
@@ -106,7 +107,7 @@ final class PluginTypes
                     continue;
                 }
 
-                $config = self::validate($slug, $key, $config, $routes);
+                $config = self::validate($slug, $key, $config, $routes, CapabilityRegistry::declared($root));
                 if ($config === null) {
                     continue;
                 }
@@ -193,10 +194,12 @@ final class PluginTypes
      *
      * @param array<string, mixed> $config
      * @param array<string, string> $routes адрес => имя типа
+     * @param array<string, list<string>> $declaredMap slug => права плагина
      * @return array<string, mixed>|null
      */
-    private static function validate(string $slug, string $key, array $config, array $routes): ?array
+    private static function validate(string $slug, string $key, array $config, array $routes, array $declaredMap = []): ?array
     {
+        $declared = is_array($declaredMap[$slug] ?? null) ? $declaredMap[$slug] : [];
         $label = trim((string) ($config['label'] ?? ''));
         if ($label === '') {
             self::error($slug, sprintf('у типа «%s» нет label', $key));
@@ -252,12 +255,17 @@ final class PluginTypes
             return null;
         }
 
-        $capability = $config['capability'] ?? null;
-        if ($capability !== null && $capability !== '') {
-            if (!is_string($capability) || !in_array($capability, Gate::known(), true)) {
-                self::error($slug, sprintf('право «%s» типа «%s» не объявлено в config/capabilities.php', (string) $capability, $key));
+        $rawCap = $config['capability'] ?? null;
+        $capability = is_string($rawCap) ? trim($rawCap) : '';
+        if ($capability !== '') {
+            if (!in_array($capability, Gate::known(), true) && !in_array($capability, $declared, true)) {
+                self::error($slug, sprintf('право «%s» типа «%s» не объявлено в config/capabilities.php и не в списке capabilities плагина', $capability, $key));
                 $config['capability'] = 'content.edit';
             }
+        } elseif ($rawCap !== null && $rawCap !== '') {
+            // capability есть, но это не непустая строка — сбросить на дефолт.
+            self::error($slug, sprintf('право типа «%s» должно быть строкой', $key));
+            $config['capability'] = 'content.edit';
         }
 
         return $config;

@@ -19,8 +19,8 @@ use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
-use Hleb\Http404NotFoundException;
-use Hleb\Reference\RequestInterface;
+use App\Contracts\Request;
+use App\Services\Content\ContentNotFoundException;
 
 /**
  * Приём комментариев: проверки, анти-спам, выбор родителя, сохранение
@@ -35,7 +35,7 @@ final class CommentService
      * @param \Closure(string, array<string, mixed>=): string $translator
      */
     public function __construct(
-        private readonly RequestInterface $request,
+        private readonly Request $request,
         private readonly HookManager $hooks,
         \Closure $translator,
     ) {
@@ -90,7 +90,7 @@ final class CommentService
 
         $post = PostQuery::findBySlug($slug);
         if ($post === null) {
-            throw new Http404NotFoundException(($this->t)('error.404.title'));
+            throw new ContentNotFoundException(($this->t)('error.404.title'));
         }
 
         if ((int) ($post['comments_closed'] ?? 0) === 1) {

@@ -8,11 +8,14 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Post;
 use App\Models\Taxonomy;
+use App\Models\UserQuery;
 use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -219,7 +222,7 @@ final class TaxonomyController extends Controller
             }
         }
 
-        return $this->adminRender('admin/taxonomy/edit', [
+        $params = [
             'title' => $formTitle,
             'active' => $active,
             'base' => $base,
@@ -227,7 +230,20 @@ final class TaxonomyController extends Controller
             'term' => $term,
             'colors' => Taxonomy::COLORS,
             'csrf' => Csrf::token(),
-        ]);
+        ];
+
+        // Модераторов раздела назначает только тот, у кого есть право
+        // управления пользователями (обычно администратор).
+        $canManageModerators = $id !== null
+            && $type === Taxonomy::CATEGORY
+            && Gate::allowsCurrent('user.manage');
+        if ($id !== null && $canManageModerators) {
+            $params['users'] = UserQuery::forAdminPage('', 500, 0)[0];
+            $params['moderatorIds'] = SectionModerators::usersForCategory($id);
+        }
+        $params['canManageModerators'] = $canManageModerators;
+
+        return $this->adminRender('admin/taxonomy/edit', $params);
     }
 
 
@@ -283,6 +299,21 @@ final class TaxonomyController extends Controller
         );
 
         Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $base . '/' . $id . '/edit'));
+
+        // Модераторы раздела: назначать может только пользователь с правом
+        // управления пользователями, иначе поле формы игнорируется.
+        if ($type === Taxonomy::CATEGORY && Gate::allowsCurrent('user.manage')) {
+            $rawModerators = $_POST['moderators'] ?? [];
+            $selected = is_array($rawModerators) ? array_map('intval', $rawModerators) : [];
+            $allowed = array_map(
+                static fn (array $user): int => (int) $user['id'],
+                UserQuery::forAdminPage('', 500, 0)[0]
+            );
+            $selected = array_values(array_intersect($selected, $allowed));
+            SectionModerators::setUsersForCategory($id, $selected);
+            Gate::clearCache();
+            Audit::log('category.moderators', 'taxonomy', $id, ['user_ids' => $selected]);
+        }
 
         $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug']);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $id, $type, 'updated');

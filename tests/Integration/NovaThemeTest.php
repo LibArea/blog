@@ -14,6 +14,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  * страницы отдают 200 и используют фирменные классы. Пропускается,
  * если MySQL недоступен.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class NovaThemeTest extends TestCase
 {
     private static ?TestApp $app = null;

@@ -1,0 +1,73 @@
+<div class="mb-3">
+                    <label class="form-label" for="mail_transport">{{ __('settings.mail_transport') }}</label>
+                    <select id="mail_transport" name="mail_transport" class="form-select">
+                        <option value="none" {{ values['mail.transport'] == 'none' ? 'selected' : '' }}>{{ __('settings.mail_none') }}</option>
+                        <option value="smtp" {{ values['mail.transport'] == 'smtp' ? 'selected' : '' }}>{{ __('settings.mail_smtp') }}</option>
+                        <option value="mail" {{ values['mail.transport'] == 'mail' ? 'selected' : '' }}>{{ __('settings.mail_mail') }}</option>
+                        <option value="log" {{ values['mail.transport'] == 'log' ? 'selected' : '' }}>{{ __('settings.mail_log') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.mail_transport_hint') }}</div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label" for="mail_host">{{ __('settings.mail_host') }}</label>
+                        <input type="text" id="mail_host" name="mail_host" class="form-control" maxlength="150"
+                               value="{{ values['mail.host']|e('html') }}" placeholder="smtp.yandex.ru">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="mail_port">{{ __('settings.mail_port') }}</label>
+                        <input type="number" id="mail_port" name="mail_port" class="form-control" min="1" max="65535"
+                               value="{{ values['mail.port']|e('html') }}">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="mail_secure">{{ __('settings.mail_secure') }}</label>
+                    <select id="mail_secure" name="mail_secure" class="form-select">
+                        <option value="tls" {{ values['mail.secure'] == 'tls' ? 'selected' : '' }}>{{ __('settings.mail_secure_tls') }}</option>
+                        <option value="ssl" {{ values['mail.secure'] == 'ssl' ? 'selected' : '' }}>{{ __('settings.mail_secure_ssl') }}</option>
+                        <option value="none" {{ values['mail.secure'] == 'none' ? 'selected' : '' }}>{{ __('settings.mail_secure_none') }}</option>
+                    </select>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_user">{{ __('settings.mail_user') }}</label>
+                        <input type="text" id="mail_user" name="mail_user" class="form-control" maxlength="150"
+                               autocomplete="off" value="{{ values['mail.user']|e('html') }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_pass">{{ __('settings.mail_pass') }}</label>
+                        <input type="text" id="mail_pass" name="mail_pass" class="form-control" maxlength="150"
+                               autocomplete="off" value="{{ values['mail.pass']|e('html') }}">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_from">{{ __('settings.mail_from') }}</label>
+                        <input type="email" id="mail_from" name="mail_from" class="form-control" maxlength="150"
+                               value="{{ values['mail.from']|e('html') }}" placeholder="blog@example.com">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_from_name">{{ __('settings.mail_from_name') }}</label>
+                        <input type="text" id="mail_from_name" name="mail_from_name" class="form-control" maxlength="150"
+                               value="{{ values['mail.from_name']|e('html') }}" placeholder="My Blog">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="mail_notify_email">{{ __('settings.mail_notify_email') }}</label>
+                        <input type="email" id="mail_notify_email" name="mail_notify_email" class="form-control" maxlength="150"
+                               value="{{ values['mail.notify_email']|e('html') }}">
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="mail_notify_comments" name="mail_notify_comments"
+                                   value="1" {{ values['mail.notify_comments'] == '1' ? 'checked' : '' }}>
+                            <label class="form-check-label" for="mail_notify_comments">{{ __('settings.mail_notify_comments') }}</label>
+                        </div>
+                    </div>
+                </div>

@@ -1,7 +1,7 @@
 # Архитектура
 
 Карта движка: какие слои есть, кто за что отвечает, где лежат проверки прав
-и что ещё не доделано. Документ описывает состояние **v0.7.9** и задуман как
+и что ещё не доделано. Документ описывает состояние **v0.8.0** и задуман как
 точка правды при рефакторинге.
 
 Смежные документы: `docs/post-types.md` (типы и поля), `docs/plugins.md`
@@ -25,7 +25,58 @@
 | Кэш | `app/Services/Cache` | страницы, инвалидация |
 
 Правило слоёв: контроллер не пишет SQL, модель не рендерит, сервис не знает
-о HTTP. �?сключения существуют (см. «Технический долг»), но новое так не пишем.
+о HTTP.
+
+**Hleb — заменяемый адаптер, а не основа домена.** Бизнес-логика (модели,
+сервисы, валидаторы) не вызывает фреймворк напрямую: она ходит только через
+наши интерфейсы `App\Contracts\*`, а Hleb2 живёт за адаптерами
+`app/Models/Hleb*Adapter.php`. Это делает домен тестируемым без фреймворка и
+позволяет сменить реализацию, не переписывая сервисы.
+
+Интерфейсы и адаптеры:
+
+| Контракт (`App\Contracts`) | Фасад | Hleb-адаптер | Закрывает |
+|---|---|---|---|
+| `Database` | `App\Models\Db` | `HlebDatabaseAdapter` | `Hleb\Static\DB` |
+| `Session` | `App\Models\Session` | `HlebSessionAdapter` | `Hleb\Static\Session` |
+| `Request` | DTO `App\Http\Request` | `HlebRequestAdapter` | `Hleb\Reference\RequestInterface` |
+| `RuntimeConfig` | `App\Models\RuntimeConfig` | `HlebConfigAdapter` | `Hleb\Static\Settings` |
+| `Redirect` | `App\Models\Redirect` | `HlebRedirectAdapter` | `Hleb\Static\Redirect` |
+
+Фасады (`App\Models\Db`, `Session`, `Redirect`, `RuntimeConfig`) — переходный
+слой: статика, делегирующая адаптеру; точка подмены `setAdapter()` используется
+в юнит-тестах (MockDatabase, SessionMock и т.п.). При появлении DI-контейнера
+фасады снимаются, сервисы получают контракт через конструктор.
+
+Где Hleb **допустим** (пограничные слои): контроллеры (`extends Hleb\Controller`),
+консольные команды (`Hleb\Base\Task`), middleware, `app/Bootstrap`, базовый
+хостинг-класс для плагинов `Services\Plugins\PluginController`, файлы
+`Hleb*Adapter`. Где **запрещён**: `app/Models` и `app/Services` (кроме адаптеров
+и `PluginController`). Это закрепляет `bin/check-framework-in-services.php --check`.
+
+**Доступ к БД — только через модели** (`app/Models/*`). Контроллеры и сервисы
+не вызывают `Db::run()` и не содержат SQL-строк: они обращаются к данным через
+методы моделей/репозиториев. Прямые запросы в `app/Services` считаются
+техническим долгом и переносятся в модели (см. «Технический долг и план»). �?сключения существуют (см. «Технический долг»), но новое так не пишем.
+
+### Исключения уровня СУБД
+
+Есть несколько сервисов, работающих с базой напрямую (собственный `PDO`, DDL,
+дамп): это делается «мимо» слоя моделей сознательно — операции затрагивают
+схему/метаданные или выполняются до готовности приложения, где штатный доступ
+ещё не применим. На бизнес-данные через слой моделей они не завязаны:
+
+- `app/Services/Backup/BackupService`, `RestoreService` — резервное копирование
+  и восстановление на уровне СУБД (`SHOW CREATE TABLE`, `INSERT INTO` в дамп).
+  Бэкап обязан видеть реальный DDL, иначе дамп невосстановим.
+- `app/Services/Installer.php` — установка БД и первого администратора до того,
+  как приложение инициализировано.
+- `app/Services/Plugins/PluginMigrator.php`, `app/Services/System/SchemaStatus.php`
+  — миграции схемы плагинов и проверка версии схемы (метаданные).
+
+При проверке слоёв (`bin/check-db-in-services.php`) эти сервисы не ловятся,
+потому что не используют `Db::run()`; при будущем рефакторинге их трогать
+не нужно — это осознанные исключения.
 
 ## Поток запроса
 
@@ -407,21 +458,30 @@ OPcache сбрасываются. Доступно в админке («Сост
 - Тема `notebook`: одноколоночный дневник, тёмная схема, превью в админке и
   оформленные комментарии с реакциями.
 - Универсальная админка типов `/admin/type/{type}`: список, форма, корзина,
-  восстановление и поля из `post_meta` без своего контроллера.
+  восстановление, категории и теги, обложка, SEO-поля, ревизии, автосохранение
+  и поля из `post_meta` без своего контроллера.
+- Права и модерация: контекст `type`/`category` в `Gate::allows()`, права
+  плагинов через `CapabilityRegistry`, модераторы разделов
+  (`SectionModerators`, настройка `moderation.section_moderators`), фильтрация
+  админ-списков по модерируемым разделам, флаг типа `moderation`, очередь
+  «На модерации» (`pending`) и действия `approve`/`reject` в универсальной админке.
 - Безопасность: ссылки в письмах из `APP_URL` (`Url::absoluteFromApp`), CSRF отклоняет
   POST без `Origin`/`Referer`, webmention пиннит проверенный IP (IPv6 + DNS rebinding),
   `deleteFiles` проверяет реальный путь, роль `admin` назначает только администратор,
   `.env` и `installed.lock` в бэкап по умолчанию не попадают (есть опция для переноса).
+  Внешние копии в S3: `Services\Backup\S3Storage` + минимальный `S3\S3Client`
+  (подпись AWS Signature V4 через cURL, без внешних библиотек).
 - Общая CSP (`App\Services\Security\Csp`), транзакции (`Db::transaction`), общий список полей
   (`PostSelect`), константы хуков (`Hooks`), рендер и санитайзер EditorJS разбиты на классы
   по типам блоков.
+- Бизнес-слой отвязан от Hleb2: интерфейсы `Database`, `Session`, `Request`, `RuntimeConfig`,
+  `Redirect` + адаптеры `Hleb*Adapter` и юнит-моки (MockDatabase, SessionMock, `App\Http\Request`).
+  Проверка слоёв — `bin/check-framework-in-services.php`.
 
 ## Технический долг и план
 
 1. **Ревизии для вопросов** (0,5–1 день): флаг типа, общий механизм
    `PostRevision`.
-2. **Универсальная форма типов**: категории, обложка, SEO и ревизии в
-   `/admin/type/{type}` — сейчас сохраняются только базовые поля.
 
 ## Проверка
 
@@ -429,6 +489,8 @@ OPcache сбрасываются. Доступно в админке («Сост
 php vendor/bin/phpunit            # 688 тестов, 4 skip
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
+php bin/check-db-in-services.php --check   # нет прямого SQL в app/Services
+php bin/check-framework-in-services.php --check  # сервисы/модели без Hleb
 php bin/build-release.php         # архив для установки
 ```
 

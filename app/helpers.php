@@ -9,8 +9,8 @@
 
 declare(strict_types=1);
 
+use App\Models\RuntimeConfig;
 use App\Models\Settings;
-use Hleb\Static\Settings as HlebSettings;
 
 if (!function_exists('setting')) {
     /**
@@ -33,7 +33,7 @@ if (!function_exists('app_name')) {
     function app_name(): string
     {
         try {
-            return (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог');
+            return (string) Settings::get('site.name', RuntimeConfig::main('app.name') ?? 'Мой блог');
         } catch (\Throwable) {
             return 'Мой блог';
         }

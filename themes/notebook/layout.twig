@@ -85,17 +85,19 @@
         <nav id="access" aria-label="{{ __('nav.menu') }}">
             <ul class="menu">
                 {% set items = menu_items() %}
-                {% if items is not empty %}
-                    {% for item in items %}
-                        {% if item.url != '/search' and item.label != __('nav.search') %}
-                            <li class="menu-item"><a href="{{ item.url|e('html') }}"{% if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a></li>
-                        {% endif %}
-                    {% endfor %}
-                {% else %}
-                    <li class="menu-item"><a href="/">{{ __('nav.home') }}</a></li>
-                    <li class="menu-item"><a href="/categories">{{ __('nav.categories') }}</a></li>
-                    <li class="menu-item"><a href="/archive">{{ __('nav.archive') }}</a></li>
-                {% endif %}
+                {% set has_archive = false %}
+                {% set has_categories = false %}
+                {% for item in items %}
+                    {% if item.url == '/archive' %}{% set has_archive = true %}{% endif %}
+                    {% if item.url == '/categories' %}{% set has_categories = true %}{% endif %}
+                {% endfor %}
+                {% for item in items %}
+                    {% if item.url != '/search' and item.label != __('nav.search') %}
+                        <li class="menu-item"><a href="{{ item.url|e('html') }}"{% if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a></li>
+                    {% endif %}
+                {% endfor %}
+                {% if not has_archive %}<li class="menu-item"><a href="/archive">{{ __('nav.archive') }}</a></li>{% endif %}
+                {% if not has_categories %}<li class="menu-item"><a href="/categories">{{ __('nav.categories') }}</a></li>{% endif %}
                 <li class="menu-item t11-dark-menu-item">
                     <button class="t11-mode-toggle" type="button" data-t11-mode aria-pressed="false" aria-label="{{ __('admin.theme_toggle') }}" title="{{ __('admin.theme_toggle') }}">
                         <span class="t11-sun" aria-hidden="true">☀</span>

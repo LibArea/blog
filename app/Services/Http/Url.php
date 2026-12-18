@@ -111,7 +111,7 @@ final class Url
     private static function allowedHostPatterns(): array
     {
         try {
-            $patterns = \Hleb\Static\Settings::getParam('common', 'allowed.hosts');
+            $patterns = \App\Models\RuntimeConfig::param('common', 'allowed.hosts');
         } catch (\Throwable) {
             return [];
         }

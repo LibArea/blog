@@ -1,0 +1,65 @@
+<p class="text-secondary small">{{ __('settings.analytics_hint') }}</p>
+
+                {% if legalNeedsPolicy %}
+                    <div class="alert alert-warning">
+                        <div class="fw-semibold mb-1">{{ __('settings.analytics_policy_warning_title') }}</div>
+                        <div class="small mb-2">{{ __('settings.analytics_policy_warning') }}</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="/admin/pages/create?preset=privacy" class="btn btn-sm btn-warning">
+                                {{ __('settings.analytics_policy_create') }}
+                            </a>
+                            {% if privacyPage %}
+                                <a href="/admin/pages/{{ privacyPage.id }}/edit" class="btn btn-sm btn-outline-secondary">
+                                    {{ __('settings.analytics_policy_edit') }}
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="mb-3">
+                    <label class="form-label" for="legal_privacy_page">{{ __('settings.analytics_policy_page') }}</label>
+                    <select id="legal_privacy_page" name="legal_privacy_page" class="form-select">
+                        <option value="">{{ __('settings.analytics_policy_none') }}</option>
+                        {% for p in publishedPages %}
+                            <option value="{{ p.id }}" {{ values['legal.privacy_page'] == p.id ? 'selected' : '' }}>{{ p.title|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">{{ __('settings.analytics_policy_page_hint') }}</div>
+                    {% if privacyPage %}
+                        <a href="/{{ privacyPage.slug|e('html') }}" target="_blank" rel="noopener" class="small">
+                            {{ __('settings.analytics_policy_open') }}
+                        </a>
+                    {% endif %}
+                </div>
+
+                <h3 class="h6 mt-4">{{ __('settings.consent_heading') }}</h3>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="consent_enabled" name="consent_enabled"
+                           value="1" {{ values['consent.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="consent_enabled">{{ __('settings.consent_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.consent_enabled_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="consent_version">{{ __('settings.consent_version') }}</label>
+                    <input type="text" id="consent_version" name="consent_version" class="form-control"
+                           maxlength="20" value="{{ values['consent.version']|e('html') }}">
+                    <div class="form-text">{{ __('settings.consent_version_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="analytics_metrika_id">{{ __('settings.analytics_metrika') }}</label>
+                    <input type="text" id="analytics_metrika_id" name="analytics_metrika_id" class="form-control"
+                           maxlength="32" value="{{ values['analytics.metrika_id']|e('html') }}" placeholder="12345678">
+                    <div class="form-text">{{ __('settings.analytics_metrika_hint') }}</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="analytics_google_id">{{ __('settings.analytics_google') }}</label>
+                    <input type="text" id="analytics_google_id" name="analytics_google_id" class="form-control"
+                           maxlength="32" value="{{ values['analytics.google_id']|e('html') }}" placeholder="G-XXXXXXXXXX">
+                    <div class="form-text">{{ __('settings.analytics_google_hint') }}</div>
+                    {% if values['analytics.google_id'] is not empty %}
+                        <div class="alert alert-warning small mt-2 mb-0">{{ __('settings.analytics_google_warning') }}</div>
+                    {% endif %}
+                </div>

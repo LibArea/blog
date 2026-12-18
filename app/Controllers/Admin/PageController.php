@@ -6,21 +6,23 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
+use App\Models\HlebRequestAdapter;
 use App\Models\MenuItem;
 use App\Models\Post;
+use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\PostSlug;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostTypes;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
-use App\Models\PostAdminQuery;
-use App\Services\Content\PostTypes;
-use App\Services\Security\Gate;
 
 /**
  * Админка: публичные страницы — список, создание, правка, удаление,
@@ -34,7 +36,7 @@ final class PageController extends Controller
     private function forms(): PostFormService
     {
         return new PostFormService(
-            $this->request(),
+            new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         );
     }
@@ -42,8 +44,11 @@ final class PageController extends Controller
     public function pagesList(): string
     {
         // Тот же список контента, что у постов и вопросов: тип — параметр.
-        $authorId = Gate::allowsCurrent(PostTypes::capability('page')) ? null : (new AuthService())->id();
-        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId);
+        $managesAll = Gate::allowsCurrent(PostTypes::capability('page'));
+        $userId = (int) (new AuthService())->id();
+        $authorId = $managesAll ? null : $userId;
+        $sectionIds = $managesAll ? [] : SectionModerators::categoriesOf($userId);
+        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds);
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),

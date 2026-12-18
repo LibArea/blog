@@ -162,20 +162,56 @@ final class ListingController extends Controller
 
         $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $tab = trim((string) $this->request()->get('tab')?->asString());
 
-        // Пагинатор сам клампит страницу за пределами списка и перезапрашивает
-        // строки с корректным offset — раньше этот блок повторялся руками.
-        [$pager, $posts] = Paginator::load(
-            $page,
-            $perPage,
-            AuthorPosts::fetch($this->container->hooks(), $author)
-        );
+        $authorId = (int) $author['id'];
+
+        // Число постов и комментариев — для вкладок на странице автора.
+        $postsCount = AuthorPosts::count($this->container->hooks(), $author);
+        $commentsCount = Comment::countApprovedForUser($authorId);
+
+        // Вкладки в шаблоне показываются только непустые, поэтому и открывать
+        // пустую незачем: переход на неё означает соседнюю. Если пусто везде,
+        // остаемся на «posts» — шаблон покажет единственное пустое сообщение.
+        $hasPosts = $postsCount > 0;
+        $hasComments = $commentsCount > 0;
+
+        if ($tab !== 'posts' && $tab !== 'comments') {
+            $tab = $hasPosts ? 'posts' : 'comments';
+        }
+        if ($tab === 'posts' && !$hasPosts) {
+            $tab = 'comments';
+        }
+        if ($tab === 'comments' && !$hasComments) {
+            $tab = 'posts';
+        }
+
+        if ($tab === 'comments') {
+            [$pager, $comments] = Paginator::load(
+                $page,
+                $perPage,
+                static fn (int $limit, int $offset): array
+                    => [Comment::approvedForUser($authorId, $limit, $offset), $commentsCount]
+            );
+            $posts = [];
+            $total = $commentsCount;
+        } else {
+            // Пагинатор сам клампит страницу за пределами списка и перезапрашивает
+            // строки с корректным offset — раньше этот блок повторялся руками.
+            [$pager, $posts] = Paginator::load(
+                $page,
+                $perPage,
+                AuthorPosts::fetch($this->container->hooks(), $author)
+            );
+            $comments = [];
+            $total = $postsCount;
+        }
 
         $posts = PostContent::decorate($posts);
         $page = $pager->page();
         $total = $pager->total();
 
-        $avatarPath = UserQuery::avatarPath((int) $author['id']);
+        $avatarPath = UserQuery::avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
 
         return $this->container->viewFinder()->render('blog/author', [
@@ -184,10 +220,14 @@ final class ListingController extends Controller
             'seo' => $seo,
             'listing' => ListingSchema::author($seo, $posts, $author, $page, $avatarPath),
             'author' => $author,
-            'author_fields' => ProfileFields::publicFields((int) $author['id']),
+            'author_fields' => ProfileFields::publicFields($authorId),
             'posts' => $posts,
+            'comments' => $comments,
             'avatar_path' => $avatarPath,
             'pager' => $pager->toArray(),
+            'author_tab' => $tab,
+            'posts_count' => $postsCount,
+            'comments_count' => $commentsCount,
         ]);
     }
 

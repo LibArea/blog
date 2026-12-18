@@ -1,5 +1,78 @@
 # История изменений
 
+## v0.8.0 — 18 декабря 2026
+
+- в профиле автора появились вкладки: «Записи», «Комментарии»; переключение без
+  перезагрузки, шаблоны `blog/parts/author-tabs.twig` и `blog/parts/author-comments.twig`;
+- шаблон настроек админки разбит на партиалы по вкладкам
+  (`admin/settings/parts/*.twig`): поля каждой вкладки вынесены из монолитного
+  `index.twig` в `parts/{site,questions,comments,media,analytics,seo,antispam,
+  reactions,mail,backup,service,webmention,plugins,access,oauth,auth}.twig`,
+  дополнительные формы (проверка почты, SEO-действия) — в `parts/mail-test.twig`
+  и `parts/seo-actions.twig`;
+- блок полей профиля автора вынесен в `blog/parts/author-fields.twig` и включён
+  партиалом в темах `default`, `habra`, `minimal`, `notebook` вместо дублирования;
+- удалены неиспользуемые ключи переводов `author.posts_count` и `author.no_posts`;
+- inline-`<script>` на странице настроек вынесен в `assets/js/admin-settings.js`
+  (показ поля пароля «Доступ»): строгий CSP (`script-src 'self'`) больше не
+  блокирует его в production;
+- страница подписки в теме `habra`: заголовки секций («Как подписаться»,
+  «Ленты по категориям») получили верхний отступ, контент обёрнут
+  в `.h-subscribe`, чтобы не задеть «Похожие записи» на странице записи;
+- слой данных: доступ к БД перенесён из части сервисов в модели — `Version`
+  → `Migration::latest()`, `RoleRegistry` → `UserQuery::countByRole()`,
+  `OAuthService` → `UserQuery::usernameExists()`, `IndexNow` →
+  `PostAdminQuery::indexRow()`, `MyBlogTwigExtension` →
+  `PostAdminQuery::countPendingQuestions()`, термины записей → методы
+  `Taxonomy::detachAll()/attach()`, пароль записи → `PostAdminQuery::passwordHash()`;
+- правило слоёв зафиксировано в `docs/architecture.md` («Доступ к БД — только
+  через модели») и контролируется скриптом `bin/check-db-in-services.php`
+  (команда `composer db-layer`, включена в `composer check`);
+- права и типы записей:
+  - `App\Services\Content\TypeDefinition` — иммутабельная объектная обёртка над
+    описанием типа (`PostTypes::definition()`, `definitions()`, `fromArray()`);
+  - `App\Services\Plugins\CapabilityRegistry`: права, объявленные плагином в
+    `plugin.json` (секция `capabilities`), проходят проверку манифеста и типов и
+    попадают в `Gate::known()` — в галки прав ролей админки и проверки плагинов;
+  - `Gate::allows()` получил необязательный контекст: `type` (право типа записи)
+    и `category` (права модератора раздела); `Gate::allowsCurrent()` принимает тот
+    же контекст, кэш различает `cap@type#category`;
+  - модерация разделов: `App\Services\Security\SectionModerators` хранит
+    назначения «пользователь → категории» в настройке
+    `moderation.section_moderators`; блок «Модератор разделов» есть в форме
+    пользователя и в карточке категории (`/admin/categories/{id}/edit`,
+    назначение — при праве `user.manage`); `AdminMiddleware` пускает модератора раздела в
+    контентные разделы, `AdminHelpers::managesAllInPost()` и
+    `Taxonomy::categoryIdsForPost()` дают право на записи его категорий, а
+    админ-списки (`PostAdminQuery::adminPage()`, `adminCounts()`, `trashedPage()`,
+    `countTrashed()`) фильтруются по модерируемым разделам;
+  - предварительная модерация типов: флаг типа `moderation`, статус `pending`
+    («На модерации»), вкладка очереди и действия
+    `/admin/type/{type}/{id}/approve|reject` с проверкой права типа или раздела
+    (без права `content.create` на свою запись);
+- универсальная админка типов доведена до уровня формы постов: категории и теги,
+  обложка из медиатеки, SEO-поля и `in_sitemap`, ревизии (`PostRevision`),
+  автосохранение (`PostAutosave`), маршруты `/admin/type/{type}/{id}/autosave` и
+  `/admin/type/{type}/{id}/revisions/{revisionId}/preview|diff|restore`,
+  поддержка произвольных типов в `RevisionController`, сохранение контента при
+  пустом теле формы, `TypeRecordsController::type()` через `PostTypes::definition()`;
+- отвязка бизнес-слоя от Hleb2: контракты
+  `App\Contracts\{Database,Session,Request,RuntimeConfig,Redirect}`, адаптеры
+  `App\Models\Hleb*Adapter`, фасады `Db`, `Session`, `Redirect`, `RuntimeConfig`,
+  DTO `App\Http\Request` и `RequestField`; контроллеры и валидаторы получают
+  `App\Contracts\Request` через `HlebRequestAdapter`; `AuthService` больше не
+  наследует `Hleb\Base\Container`, `CommentService` бросает доменное
+  `ContentNotFoundException` (404 отдаёт контроллер); проверка слоёв
+  `bin/check-framework-in-services.php` (`composer framework-layer`) запрещает
+  любой `Hleb\*` в `app/Services` и `app/Models`, кроме адаптеров и
+  `PluginController`;
+- тестовая инфраструктура без БД: `tests/Support/MockDatabase`, `FakeStatement`,
+  `SessionMock`; юнит-тесты `PostAccessSessionTest`, `ReactionModelTest`,
+  `CapabilityRegistryTest`, `TypeDefinitionTest`, `GateTypeContextTest`,
+  `SectionModeratorsTest`, `PostAdminQuerySectionTest`;
+- исправление: `ContentImport` явно импортирует `App\Models\Db` и возвращает
+  предупреждения при ошибке транзакции;
+
 ## v0.7.9 — 17 декабря 2026
 
 - согласие на cookies: баннер `consent.js`/`consent.css`, настройки `consent.enabled`
@@ -47,6 +120,35 @@
 - страницы обслуживания и входа по паролю: боковая колонка скрыта, текст и форма
   по центру; у всех добавленных полей пароля есть кнопка-«глазок» для показа
   пароля (доступ, запись по паролю, настройки доступа, пароль записи/страницы);
+- исправление: при режиме обслуживания (`service.maintenance`) стили активной темы
+  (/`theme.css` и `/theme-asset`) больше не редиректятся на заглушку — добавлены в
+  список исключений гейта, так что страница «Сайт на обслуживании» отображается со
+  стилями темы;
+- исправление: в комментариях темы `habra` сохранены переносы строк (`white-space:
+  pre-line` на `.h-comment-body`) — раньше новые строки и пробелы схлопывались;
+- исправление: во всех встроенных темах (`habra`, `default`, `journal`, `minimal`,
+  `notebook`) «Категории» и «Архив» больше не зависят от пунктов меню. Раньше
+  добавление нового пункта в меню (например, страницы политики) переключало тему
+  на показ только меню, и из навигации пропадали «Категории»/«Архив». Теперь эти
+  ссылки показываются всегда, если их нет в меню (без дублей); страница политики
+  остаётся только в подвале;
+- внешние резервные копии в S3-совместимое хранилище (Яндекс Облако, VK Cloud,
+  SberCloud, Selectel, MinIO и др.): новый `Services\Backup\S3Storage` и минимальный
+  `Services\Backup\S3\S3Client` (AWS Signature V4 через cURL, без внешних библиотек);
+  после локального создания архив дополнительно загружается в хранилище, ротация
+  ведётся отдельно от локальной (`backup.s3_keep`); настройки `backup.s3_*` на вкладке
+  «Резервное копирование» в группе «Система», индикатор статуса на странице
+  «Состояние»; команда `php console backup` выводит результат внешней загрузки;
+- страница автора: публикации и комментарии разделены вкладками
+  (`/author/{id}?tab=posts|comments`) со счётчиками; показываются только
+  непустые — вкладка с нулём не обещает список, которого нет; если контента
+  нет вовсе, страница сообщает об этом одной строкой (`author.no_content`),
+  а переход на пустую вкладку ведёт на непустую; дублирующий заголовок
+  «Публикации: N» убран — количество уже в счётчике вкладки; пагинация
+  сохраняет выбранную вкладку; разметка вынесена в общие
+  `blog/parts/author-tabs.twig` и `blog/parts/author-comments.twig`
+  (доступны всем темам через цепочку наследования), стили вкладок — в
+  `public/assets/css/public-base.css`;
 - документация (`architecture`, `security`, `admin-guide`, `themes`, `plugins`, `database`) обновлена.
 
 ## v0.7.8 — 16 декабря 2026

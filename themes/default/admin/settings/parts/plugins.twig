@@ -1,0 +1,11 @@
+<p class="text-secondary small">{{ __('settings.plugin_signature_hint') }}</p>
+                <div class="mb-3">
+                    <label class="form-label" for="plugin_trusted_keys">{{ __('settings.plugin_trusted_keys') }}</label>
+                    <textarea class="form-control font-monospace" id="plugin_trusted_keys" name="plugin_trusted_keys" rows="10">{{ values['plugins.trusted_keys']|default('')|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.plugin_trusted_keys_hint') }}</div>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="plugin_require_signature" name="plugin_require_signature" value="1"
+                           {{ values['plugins.require_signature']|default('0') == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="plugin_require_signature">{{ __('settings.plugin_require_signature') }}</label>
+                </div>

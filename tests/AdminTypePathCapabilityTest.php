@@ -54,4 +54,61 @@ final class AdminTypePathCapabilityTest extends TestCase
 
         $this->assertSame('settings.manage', AdminMiddleware::capabilityForPath('/posts/1/edit'));
     }
+
+    public function testCustomTypeAdminUrlUsesItsOwnCapability(): void
+    {
+        PostTypes::useTypes([
+            'review' => PostTypes::normalizeType('review', [
+                'label' => 'Отзывы',
+                'route' => '/reviews/{slug}',
+                'template' => 'blog/page',
+                'capability' => 'review.manage',
+                'admin_url' => '/admin/reviews',
+            ]),
+        ]);
+
+        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews'));
+        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews/42/edit'));
+        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/type/review'));
+        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/type/review/42/edit'));
+    }
+
+    public function testCustomTypeWithoutAdminUrlHasNoOwnPath(): void
+    {
+        PostTypes::useTypes([
+            'note' => PostTypes::normalizeType('note', [
+                'label' => 'Заметки',
+                'route' => '/notes/{slug}',
+                'template' => 'blog/page',
+                'capability' => 'content.edit',
+            ]),
+        ]);
+
+        $this->assertNull(AdminMiddleware::capabilityForPath('/notes'));
+        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/type/note'));
+    }
+
+    public function testCustomTypeDoesNotBreakBuiltinAndStaticPaths(): void
+    {
+        PostTypes::useTypes([
+            'post' => PostTypes::normalizeType('post', [
+                'label' => 'type.post',
+                'route' => '/{slug}',
+                'template' => 'blog/post',
+                'capability' => 'content.edit',
+                'admin_url' => '/admin/posts',
+            ]),
+            'review' => PostTypes::normalizeType('review', [
+                'label' => 'Отзывы',
+                'route' => '/reviews/{slug}',
+                'template' => 'blog/page',
+                'capability' => 'review.manage',
+                'admin_url' => '/admin/reviews',
+            ]),
+        ]);
+
+        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/posts'));
+        $this->assertSame('media.manage', AdminMiddleware::capabilityForPath('/media'));
+        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews'));
+    }
 }

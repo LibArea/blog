@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\PostAuthor;
+use App\Models\Session;
 use App\Services\Security\Gate;
-use Hleb\Static\Session;
 
 /**
  * Доступ к записи с учётом видимости: public, unlisted, members, private, password.

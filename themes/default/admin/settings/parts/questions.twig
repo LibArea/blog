@@ -1,0 +1,13 @@
+<div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="questions_enabled" name="questions_enabled"
+                           value="1" {{ values['questions.enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="questions_enabled">{{ __('settings.questions_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.questions_enabled_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="questions_public" name="questions_public"
+                           value="1" {{ values['questions.public'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="questions_public">{{ __('settings.questions_public') }}</label>
+                    <div class="form-text">{{ __('settings.questions_public_hint') }}</div>
+                </div>
+                <p class="text-body-secondary mb-0"><a href="/admin/questions">{{ __('admin.nav_questions') }}</a></p>

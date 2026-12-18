@@ -14,6 +14,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  * 404 для несуществующего слага и лимит частоты. Пропускаются, если
  * MySQL недоступен.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class ApiTest extends TestCase
 {
     private static ?TestApp $app = null;

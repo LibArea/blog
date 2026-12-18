@@ -6,19 +6,18 @@ namespace App\Services\Auth;
 
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
+use App\Models\Session;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Gate;
-use Hleb\Base\Container;
-use Hleb\Static\Session;
 
 /**
  * Аутентификация читателей: вход/выход через PHP-сессию.
  *
  * В сессии храним: user_id, user_name, user_role, is_banned.
  */
-final class AuthService extends Container
+final class AuthService
 {
     public const SESSION_ID = 'user_id';
 

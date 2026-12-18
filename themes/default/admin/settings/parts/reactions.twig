@@ -1,0 +1,40 @@
+<p class="text-secondary small">{{ __('settings.reactions_hint') }}</p>
+
+                <div class="mb-3">
+                    <label class="form-label" for="reactions_posts_mode">{{ __('settings.reactions_posts') }}</label>
+                    <select id="reactions_posts_mode" name="reactions_posts_mode" class="form-select">
+                        <option value="off" {{ values['reactions.posts_mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.reactions_mode_off') }}</option>
+                        <option value="likes" {{ values['reactions.posts_mode'] == 'likes' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
+                        <option value="reactions" {{ values['reactions.posts_mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="reactions_comments_mode">{{ __('settings.reactions_comments') }}</label>
+                    <select id="reactions_comments_mode" name="reactions_comments_mode" class="form-select">
+                        <option value="off" {{ values['reactions.comments_mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.reactions_mode_off') }}</option>
+                        <option value="likes" {{ values['reactions.comments_mode'] == 'likes' ? 'selected' : '' }}>{{ __('settings.reactions_mode_likes') }}</option>
+                        <option value="reactions" {{ values['reactions.comments_mode'] == 'reactions' ? 'selected' : '' }}>{{ __('settings.reactions_mode_reactions') }}</option>
+                    </select>
+                </div>
+
+                <p class="form-text">{{ __('settings.reactions_mode_hint') }}</p>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="float-none w-auto px-2 fs-6">{{ __('settings.reactions_kinds') }}</legend>
+                    {% for kind in reactionKinds %}
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="checkbox" id="reactions_kind_{{ kind }}"
+                                   name="reactions_kinds[]" value="{{ kind }}"
+                                   {{ kind in values['reactions.kinds']|split(',') ? 'checked' : '' }}>
+                            <label class="form-check-label" for="reactions_kind_{{ kind }}">{{ __('reaction.kind_' ~ kind) }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="form-text">{{ __('settings.reactions_kinds_hint') }}</div>
+                </fieldset>
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="reactions_guests" name="reactions_guests"
+                           value="1" {{ values['reactions.guests'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="reactions_guests">{{ __('settings.reactions_guests') }}</label>
+                </div>

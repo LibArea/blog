@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Backup\BackupService;
+use App\Services\Backup\S3Storage;
 use App\Services\Backup\RestoreService;
 use App\Services\Content\ContentAudit;
 use App\Services\Export\ContentExport;
@@ -76,6 +77,8 @@ final class SystemController extends Controller
             'cron_url' => '/cron/' . $maintenance->token(),
             'cron_last' => $maintenance->lastRunAt(),
             'backups' => $backups,
+            'backup_s3' => S3Storage::configured(),
+            'backup_s3_keep' => S3Storage::configured() ? (int) \App\Models\Settings::get('backup.s3_keep', '7') : 0,
             'cache' => CacheCleaner::stats(),
         ]);
     }

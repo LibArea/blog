@@ -7,12 +7,14 @@ namespace App\Controllers\Admin\Concerns;
 use App\Controllers\Concerns\Translates;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
+use App\Models\Taxonomy;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use App\Services\Security\Throttle;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
@@ -87,7 +89,7 @@ trait AdminHelpers
         return ContentAccess::canManage(
             $post,
             $userId,
-            Gate::allowsCurrent(PostTypes::capability((string) ($post['type'] ?? ''))),
+            $this->managesAllInPost($post),
             Gate::allowsCurrent('content.create'),
             PostAuthor::isCoAuthor((int) ($post['id'] ?? 0), $userId)
         );
@@ -97,6 +99,49 @@ trait AdminHelpers
     protected function authorizePost(array $post): void
     {
         if (!$this->canManagePost($post)) {
+            throw new Http403ForbiddenException($this->t('error.403.title'));
+        }
+    }
+
+    /**
+     * Может ли текущий пользователь управлять всеми записями этого типа:
+     * глобальное право типа или назначение модератором раздела, в котором
+     * состоит запись.
+     *
+     * @param array<string, mixed> $post
+     */
+    protected function managesAllInPost(array $post): bool
+    {
+        $type = (string) ($post['type'] ?? '');
+        $capability = PostTypes::capability($type);
+        if (Gate::allowsCurrent($capability)) {
+            return true;
+        }
+
+        $postId = (int) ($post['id'] ?? 0);
+        if ($postId < 1) {
+            return false;
+        }
+
+        foreach (Taxonomy::categoryIdsForPost($postId) as $categoryId) {
+            if (Gate::allowsCurrent($capability, ['type' => $type, 'category' => $categoryId])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Доступ к модерации записи (одобрение/отклонение очереди): право типа
+     * или модератор раздела. Право content.create на свои записи не даёт
+     * одобрять собственную очередь.
+     *
+     * @param array<string, mixed> $post
+     */
+    protected function authorizeModeration(array $post): void
+    {
+        if (!$this->managesAllInPost($post)) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -154,8 +199,10 @@ trait AdminHelpers
      *
      * Единая логика для постов и записей произвольных типов: страница, поиск,
      * статус, ограничение по автору — если роль не управляет всеми записями типа.
+     * Модератору раздела дополнительно отдаются id его категорий: список тогда
+     * показывает и записи из его разделов, и свои.
      *
-     * @return array{page:int, offset:int, query:string, status:string, authorId:?int, managesAll:bool}
+     * @return array{page:int, offset:int, query:string, status:string, authorId:?int, sectionIds:list<int>, managesAll:bool}
      */
     protected function adminListParams(string $type, int $limit): array
     {
@@ -163,18 +210,20 @@ trait AdminHelpers
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
 
-        if (!in_array($status, ['all', 'published', 'scheduled', 'draft', 'deleted'], true)) {
+        if (!in_array($status, ['all', 'published', 'scheduled', 'draft', 'pending', 'deleted'], true)) {
             $status = 'all';
         }
 
         $managesAll = Gate::allowsCurrent(PostTypes::capability($type));
+        $userId = (int) (new AuthService())->id();
 
         return [
             'page' => $page,
             'offset' => ($page - 1) * $limit,
             'query' => $query,
             'status' => $status,
-            'authorId' => $managesAll ? null : (int) (new AuthService())->id(),
+            'authorId' => $managesAll ? null : $userId,
+            'sectionIds' => $managesAll ? [] : SectionModerators::categoriesOf($userId),
             'managesAll' => $managesAll,
         ];
     }

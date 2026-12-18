@@ -34,7 +34,7 @@ final class BackupService
      *                         По умолчанию выключено: `.env` содержит секреты и не
      *                         должен попадать в бэкап. Включайте только для переноса
      *                         на другой сервер.
-     * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int}
+     * @return array{ok:false,error:string}|array{ok:true,path:string,size:int,tables:int,rows:int,files:int,removed:int,s3_uploaded:?string,s3_removed:int}
      */
     public function create(int $keep = 7, bool $includeEnv = false): array
     {
@@ -110,6 +110,17 @@ final class BackupService
 
         $removed = $this->prune($dir, max(1, $keep), $gzPath);
 
+        // Внешняя копия в S3-совместимое хранилище, если оно настроено.
+        $s3 = null;
+        if (S3Storage::configured() && is_file($gzPath)) {
+            $s3 = (new S3Storage())->store($gzPath);
+            if (!$s3['ok'] && !empty($s3['error'])) {
+                @unlink($gzPath);
+
+                return ['ok' => false, 'error' => $s3['error']];
+            }
+        }
+
         return [
             'ok' => true,
             'path' => $gzPath,
@@ -118,6 +129,8 @@ final class BackupService
             'rows' => $rows,
             'files' => count($files),
             'removed' => $removed,
+            's3_uploaded' => is_array($s3) && ($s3['uploaded'] ?? null) !== null ? $s3['uploaded'] : null,
+            's3_removed' => is_array($s3) ? (int) $s3['removed'] : 0,
         ];
     }
 

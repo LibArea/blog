@@ -489,6 +489,9 @@ font-size: 35px; }
 .h-list-meta a { color: var(--hlink); }
 .h-list-steps { list-style: decimal; padding-left: 20px; }
 .h-list-steps li { padding-left: 4px; }
+/* ===== Страница подписки ===== */
+.h-subscribe .h-related-title { margin-top: 24px; }
+.h-subscribe .h-page-title { margin-top: 0; }
 .h-back { font-size: 12px; display: inline-block; margin-bottom: 8px; }
 
 /* ===== Список месяцев ===== */
@@ -714,7 +717,7 @@ font-size: 35px; }
     0% { background: var(--hflash); }
     100% { background: var(--hhighlight); }
 }
-.h-comment-body { font-size: 13px; color: var(--hfg); }
+.h-comment-body { font-size: 13px; color: var(--hfg); white-space: pre-line; }
 .h-comment-children {
     list-style: none;
     margin: 6px 0 0;

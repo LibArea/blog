@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Автосохранение черновика: у каждого редактора свой черновик записи
  * (post_id + user_id), иначе соавторы перезаписывают друг друга.
  */
-final class PostAutosave extends Model
+final class PostAutosave
 {
     private const TABLE = 'post_autosaves';
 
@@ -82,5 +80,14 @@ final class PostAutosave extends Model
         }
 
         Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+    }
+
+    /** Удалить автосохранения старше заданного числа дней. Возвращает число удалённых строк. */
+    public static function purgeOld(int $days): int
+    {
+        return (int) Db::run(
+            'DELETE FROM `' . self::TABLE . '` WHERE `updated_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
+            [$days]
+        )->rowCount();
     }
 }

@@ -2,16 +2,31 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/Support/FakeRequest.php';
-
+use App\Http\Request;
+use App\Models\Db;
 use App\Services\Admin\PostFormService;
+use App\Services\Security\Csrf;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 final class PostFormServiceTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        Db::setAdapter(null);
+        unset($_COOKIE[Csrf::cookieName()]);
+    }
+
     private function service(array $post): PostFormService
     {
-        return new PostFormService(new FakeRequest($post), static fn (string $key): string => $key);
+        return new PostFormService(new Request($post), static fn (string $key): string => $key);
+    }
+
+    private function csrfToken(): string
+    {
+        return Csrf::token();
     }
 
     public function testEmptyContentGivesNull(): void
@@ -89,5 +104,77 @@ final class PostFormServiceTest extends TestCase
         $service = $this->service(['published_at' => 'не дата']);
 
         $this->assertNull($service->publishedAt('published'));
+    }
+
+    public function testTypedDataCollectsCommonTypeFields(): void
+    {
+        Db::setAdapter(new MockDatabase());
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => '  Отзыв о книге  ',
+            'slug' => '',
+            'status' => 'published',
+            'published_at' => '2030-01-02 10:30',
+            'content_json' => '',
+            'excerpt' => '  Коротко  ',
+            'category_id' => '7',
+            'cover_id' => '12',
+            'tags' => ' книги, отзывы ,, ',
+            'seo_title' => '  Заголовок для поиска  ',
+            'seo_description' => str_repeat('я', 300),
+            'in_sitemap' => '1',
+        ])->validateTypedData('review');
+
+        $this->assertSame('review', $data['type']);
+        $this->assertSame('published', $data['status']);
+        $this->assertSame('Отзыв о книге', $data['title']);
+        $this->assertSame('otzyv-o-knige', $data['slug']);
+        $this->assertSame('Коротко', $data['excerpt']);
+        $this->assertSame('2030-01-02 10:30:00', $data['published_at']);
+        $this->assertSame(7, $data['category_id']);
+        $this->assertSame(12, $data['cover_id']);
+        $this->assertSame(['книги', 'отзывы'], $data['tags']);
+        $this->assertSame('Заголовок для поиска', $data['seo_title']);
+        $this->assertSame(255, mb_strlen((string) $data['seo_description']));
+        $this->assertSame(1, $data['in_sitemap']);
+    }
+
+    public function testTypedDataDefaultsForDraftWithoutExtraFields(): void
+    {
+        Db::setAdapter(new MockDatabase());
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => 'Заметка',
+            'status' => 'unknown',
+            'published_at' => '2030-01-02 10:30',
+        ])->validateTypedData('note');
+
+        $this->assertSame('draft', $data['status']);
+        $this->assertNull($data['published_at']);
+        $this->assertNull($data['category_id']);
+        $this->assertNull($data['cover_id']);
+        $this->assertSame([], $data['tags']);
+        $this->assertNull($data['seo_title']);
+        $this->assertNull($data['seo_description']);
+        $this->assertSame(0, $data['in_sitemap']);
+    }
+
+    public function testTypedDataAcceptsPendingStatus(): void
+    {
+        Db::setAdapter(new MockDatabase());
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => 'Очередь модерации',
+            'status' => 'pending',
+        ])->validateTypedData('review');
+
+        $this->assertSame('pending', $data['status']);
+        $this->assertNull($data['published_at']);
     }
 }

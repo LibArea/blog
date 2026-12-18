@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Прежние адреса записей: при смене slug старый адрес запоминается и
  * отвечает 301 на текущий, а новый контент не занимает чужой прежний адрес.
  */
-final class PostSlug extends Model
+final class PostSlug
 {
     private const TABLE = 'post_slugs';
 

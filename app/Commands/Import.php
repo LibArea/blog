@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Models\Db;
+use App\Models\UserQuery;
 use App\Services\Export\ContentImport;
 use Hleb\Base\Task;
 
@@ -58,12 +58,9 @@ class Import extends Task
     private function adminId(): int
     {
         try {
-            $id = Db::run("SELECT `id` FROM `users` WHERE `role` = 'admin' AND `deleted_at` IS NULL ORDER BY `id` ASC LIMIT 1")
-                ->fetchColumn();
+            return UserQuery::firstAdminId();
         } catch (\Throwable) {
             return 0;
         }
-
-        return $id === false ? 0 : (int) $id;
     }
 }

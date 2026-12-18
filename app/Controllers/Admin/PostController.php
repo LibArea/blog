@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
+use App\Models\HlebRequestAdapter;
 use App\Models\Media;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
@@ -40,7 +41,7 @@ final class PostController extends Controller
     private function forms(): PostFormService
     {
         return new PostFormService(
-            $this->request(),
+            new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         );
     }
@@ -54,13 +55,14 @@ final class PostController extends Controller
         $query = $params['query'];
         $status = $params['status'];
         $authorId = $params['authorId'];
+        $sectionIds = $params['sectionIds'];
 
         // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post');
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds);
         }
 
         $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
@@ -76,7 +78,7 @@ final class PostController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => PostAdminQuery::adminCounts('post', $authorId),
+            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Auth\Requests;
 
+use App\Contracts\Request;
 use App\Services\I18n\TranslatorService;
-use Hleb\Reference\RequestInterface;
 
 /**
  * Поля формы профиля в личном кабинете.
@@ -30,7 +30,7 @@ final class AccountRequest
     ) {
     }
 
-    public static function fromRequest(RequestInterface $request): self
+    public static function fromRequest(Request $request): self
     {
         return new self(
             trim(self::rawString($request->post('username')->value())),

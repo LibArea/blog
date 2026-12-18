@@ -1,4 +1,4 @@
-{% extends 'layout.twig' %}
+﻿{% extends 'layout.twig' %}
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
@@ -11,7 +11,7 @@
     <div>
         <h1 class="author-name">{{ author.username|e('html') }}</h1>
         {% if author.created_at %}
-            <p class="author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
+            <p class="author-meta">{{ __('author.member_since') }} В· {{ author.created_at|date_locale('month_year') }}</p>
         {% endif %}
         {% if author.role %}
             <p class="author-meta">{{ role_label(author.role) }}</p>
@@ -20,14 +20,7 @@
             <p class="author-about">{{ author.about|e('html') }}</p>
         {% endif %}
 
-{% if author_fields %}
-<dl class="author-fields">
-    {% for f in author_fields %}
-        <dt>{{ f.label|e('html') }}</dt>
-        <dd>{% if f.type == 'url' %}<a href="{{ f.value|e('html') }}" rel="nofollow noopener" target="_blank">{{ f.value|e('html') }}</a>{% else %}{{ f.value|e('html') }}{% endif %}</dd>
-    {% endfor %}
-</dl>
-{% endif %}
+{% include 'blog/parts/author-fields.twig' %}
     </div>
     <div class="author-card__aside">
         {{ do_action('author.profile.card', author) }}
@@ -35,10 +28,16 @@
 </header>
 {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
 
-{% if pager.total > 0 %}
+{% include 'blog/parts/author-tabs.twig' %}
+
+{% if author_tab|default('posts') == 'comments' %}
+    {% include 'blog/parts/author-comments.twig' %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id ~ '?tab=comments'} only %}
+{% elseif pager.total > 0 %}
     {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
     {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id} only %}
 {% else %}
-    <p class="empty">{{ __('author.no_posts') }}</p>
+    {#- Р’РєР»Р°РґРѕРє РЅРµС‚ РІРѕРІСЃРµ: РЅРё РїСѓР±Р»РёРєР°С†РёР№, РЅРё РєРѕРјРјРµРЅС‚Р°СЂРёРµРІ. -#}
+    <p class="empty">{{ __('author.no_content') }}</p>
 {% endif %}
 {% endblock %}

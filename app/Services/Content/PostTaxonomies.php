@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Db;
 use App\Models\Post;
 use App\Models\Taxonomy;
 
@@ -16,7 +15,7 @@ final class PostTaxonomies
     /** @param list<string> $tags */
     public static function sync(int $postId, ?int $categoryId, array $tags): void
     {
-        Db::run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
+        Taxonomy::detachAll($postId);
 
         $termIds = [];
         if ($categoryId !== null) {
@@ -34,11 +33,6 @@ final class PostTaxonomies
             }
         }
 
-        foreach (array_keys($termIds) as $termId) {
-            Db::run(
-                'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
-                [$postId, $termId]
-            );
-        }
+        Taxonomy::attach($postId, array_keys($termIds));
     }
 }

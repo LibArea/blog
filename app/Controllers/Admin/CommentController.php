@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Comment;
+use App\Models\HlebRequestAdapter;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
@@ -121,7 +122,7 @@ final class CommentController extends Controller
                 // в approved: у ожидавшего модерации комментария оно не отправлялось.
                 if (!$wasApproved) {
                     (new \App\Services\Comments\CommentService(
-                        $this->request(),
+                        new HlebRequestAdapter($this->request()),
                         $this->container->hooks(),
                         fn (string $key, array $params = []): string => $this->t($key, $params)
                     ))->notifyApproved($id);

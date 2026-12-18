@@ -1,0 +1,30 @@
+<div class="mb-3">
+                    <label class="form-label" for="site_name">{{ __('settings.site_name') }}</label>
+                    <input type="text" id="site_name" name="site_name" class="form-control" maxlength="150"
+                           value="{{ values['site.name']|e('html') }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="site_description">{{ __('settings.site_desc') }}</label>
+                    <textarea id="site_description" name="site_description" class="form-control" rows="2"
+                              maxlength="255">{{ values['site.description']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.site_desc_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="posts_per_page">{{ __('settings.posts_per_page') }}</label>
+                    <input type="number" id="posts_per_page" name="posts_per_page" class="form-control"
+                           min="1" max="100" value="{{ values['site.posts_per_page']|e('html') }}">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="default_lang">{{ __('settings.default_lang') }}</label>
+                    <select id="default_lang" name="default_lang" class="form-select">
+                        {% for code, name in languages %}
+                            <option value="{{ code }}" {{ values['site.default_lang'] == code ? 'selected' : '' }}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">{{ __('settings.default_lang_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="registration_enabled" name="registration_enabled"
+                           value="1" {{ values['site.registration_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="registration_enabled">{{ __('settings.registration_enabled') }}</label>
+                </div>

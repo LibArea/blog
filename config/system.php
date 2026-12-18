@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * Framework system settings. It is assumed that these settings are the same
  * for all environments and are changed only when the project is first set up.

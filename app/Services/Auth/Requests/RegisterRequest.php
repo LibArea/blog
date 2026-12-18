@@ -6,7 +6,7 @@ namespace App\Services\Auth\Requests;
 
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\PasswordPolicy;
-use Hleb\Reference\RequestInterface;
+use App\Contracts\Request;
 
 /**
  * Поля формы регистрации: разбор и проверки формата.
@@ -30,7 +30,7 @@ final class RegisterRequest
     ) {
     }
 
-    public static function fromRequest(RequestInterface $request, string $captchaField): self
+    public static function fromRequest(Request $request, string $captchaField): self
     {
         return new self(
             trim(self::rawString($request->post('username')->value())),

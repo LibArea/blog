@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Auth\Requests;
 
+use App\Contracts\Request;
 use App\Services\I18n\TranslatorService;
-use Hleb\Reference\RequestInterface;
 
 /**
  * Поля формы входа: разбор и проверка формата адреса.
@@ -25,7 +25,7 @@ final class LoginRequest
     ) {
     }
 
-    public static function fromRequest(RequestInterface $request, string $captchaField): self
+    public static function fromRequest(Request $request, string $captchaField): self
     {
         return new self(
             trim(self::rawString($request->post('email')->value())),

@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Реакции на посты и комментарии.
  *
  * Одна реакция на посетителя для каждой цели: повторное нажатие снимает её,
  * другой вид — заменяет. Колонка `kind` заранее поддерживает реакции-эмодзи.
  */
-final class Reaction extends Model
+final class Reaction
 {
     private const TABLE = 'reactions';
 

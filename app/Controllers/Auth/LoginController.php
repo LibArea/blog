@@ -6,6 +6,7 @@ namespace App\Controllers\Auth;
 
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
+use App\Models\HlebRequestAdapter;
 use App\Services\Auth\Requests\LoginRequest;
 use App\Services\Security\Captcha;
 use App\Services\Security\Csrf;
@@ -52,7 +53,7 @@ final class LoginController extends Controller
             $this->backWithError('form', $this->t('error.session_expired'), '/login');
         }
 
-        $form = LoginRequest::fromRequest($this->request(), Captcha::fieldName());
+        $form = LoginRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
 
         if (($error = $form->firstError()) !== null) {
             $this->backWithError($error['field'], $error['message'], '/login');

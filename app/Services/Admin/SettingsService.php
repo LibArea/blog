@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Contracts\Request;
 use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Models\Settings;
@@ -15,7 +16,6 @@ use App\Services\Seo\IndexNow;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
-use Hleb\Reference\RequestInterface;
 
 /**
  * Сбор и нормализация значений формы настроек по разделам.
@@ -29,7 +29,7 @@ final class SettingsService
      * @param \Closure(string, array<string, mixed>=): string $translator
      */
     public function __construct(
-        private readonly RequestInterface $request,
+        private readonly Request $request,
         \Closure $translator,
     ) {
         $this->t = $translator;
@@ -55,7 +55,6 @@ final class SettingsService
     private function normalizeProfileUrl(string $url): string
     {
         $url = trim($url);
-
         if ($url === '') {
             return '';
         }
@@ -64,6 +63,20 @@ final class SettingsService
         }
 
         return mb_substr($url, 0, 500);
+    }
+
+    /** Нормализовать URL до http(s) и обрезать до заданной длины. */
+    private function normalizeUrl(string $url, int $max = 500): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (!preg_match('#^https?://#i', $url)) {
+            return '';
+        }
+
+        return mb_substr(rtrim($url, '/'), 0, $max);
     }
 
     /** Версия текста согласия: короткий безопасный идентификатор. */
@@ -248,6 +261,16 @@ final class SettingsService
             ],
             'plugins' => [
                 'plugins.require_signature' => $flag('plugin_require_signature'),
+            ],
+            'backup' => [
+                'backup.s3_enabled' => $flag('backup_s3_enabled'),
+                'backup.s3_endpoint' => $this->normalizeUrl((string) $this->request->post('backup_s3_endpoint')->asString(), 200),
+                'backup.s3_region' => mb_substr(trim((string) $this->request->post('backup_s3_region')->asString()), 0, 50),
+                'backup.s3_bucket' => mb_substr(trim((string) $this->request->post('backup_s3_bucket')->asString()), 0, 200),
+                'backup.s3_prefix' => mb_substr(trim((string) $this->request->post('backup_s3_prefix')->asString()), 0, 200),
+                'backup.s3_access_key' => mb_substr(trim((string) $this->request->post('backup_s3_access_key')->asString()), 0, 200),
+                'backup.s3_secret_key' => mb_substr((string) $this->request->post('backup_s3_secret_key')->asString(), 0, 200),
+                'backup.s3_keep' => (string) max(1, min(365, $this->request->post('backup_s3_keep')->asPositiveInt() ?: 7)),
             ],
             'auth' => [
                 'auth.totp_required_roles' => $this->roleList('totp_required_roles', 'admin'),

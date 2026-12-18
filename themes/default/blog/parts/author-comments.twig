@@ -1,0 +1,18 @@
+{# Список комментариев автора на странице автора #}
+<div class="author-comments">
+    {% for c in comments %}
+        <div class="author-comment">
+            <div class="author-comment-head">
+                {% if c.post_slug %}
+                    <a class="author-comment-post" href="/{{ c.post_slug }}#comment-{{ c.id }}">{{ c.post_title|default(__('post.title'))|e('html') }}</a>
+                {% else %}
+                    <span class="author-comment-post">{{ __('comment.deleted_post') }}</span>
+                {% endif %}
+                <time class="author-comment-date" datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date_locale('short') }}</time>
+            </div>
+            <p class="author-comment-text">{{ c.content|e('html') }}</p>
+        </div>
+    {% else %}
+        <p class="h-empty m-empty">{{ __('author.no_comments') }}</p>
+    {% endfor %}
+</div>

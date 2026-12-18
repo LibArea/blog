@@ -1,0 +1,55 @@
+<div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="backup_s3_enabled" name="backup_s3_enabled"
+                           value="1" {{ values['backup.s3_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="backup_s3_enabled">{{ __('settings.backup_s3_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.backup_s3_enabled_hint') }}</div>
+                </div>
+
+                <div id="backup-s3-fields">
+                    <div class="mb-3">
+                        <label class="form-label" for="backup_s3_endpoint">{{ __('settings.backup_s3_endpoint') }}</label>
+                        <input type="text" id="backup_s3_endpoint" name="backup_s3_endpoint" class="form-control" maxlength="200"
+                               value="{{ values['backup.s3_endpoint']|e('html') }}" placeholder="https://storage.yandexcloud.net">
+                        <div class="form-text">{{ __('settings.backup_s3_endpoint_hint') }}</div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="backup_s3_region">{{ __('settings.backup_s3_region') }}</label>
+                            <input type="text" id="backup_s3_region" name="backup_s3_region" class="form-control" maxlength="50"
+                                   value="{{ values['backup.s3_region']|e('html') }}" placeholder="ru-central1">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="backup_s3_bucket">{{ __('settings.backup_s3_bucket') }}</label>
+                            <input type="text" id="backup_s3_bucket" name="backup_s3_bucket" class="form-control" maxlength="200"
+                                   value="{{ values['backup.s3_bucket']|e('html') }}">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="backup_s3_prefix">{{ __('settings.backup_s3_prefix') }}</label>
+                        <input type="text" id="backup_s3_prefix" name="backup_s3_prefix" class="form-control" maxlength="200"
+                               value="{{ values['backup.s3_prefix']|e('html') }}" placeholder="myblog/backups">
+                        <div class="form-text">{{ __('settings.backup_s3_prefix_hint') }}</div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="backup_s3_access_key">{{ __('settings.backup_s3_access_key') }}</label>
+                            <input type="text" id="backup_s3_access_key" name="backup_s3_access_key" class="form-control" maxlength="200"
+                                   autocomplete="off" value="{{ values['backup.s3_access_key']|e('html') }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="backup_s3_secret_key">{{ __('settings.backup_s3_secret_key') }}</label>
+                            <input type="text" id="backup_s3_secret_key" name="backup_s3_secret_key" class="form-control" maxlength="200"
+                                   autocomplete="off" value="{{ values['backup.s3_secret_key']|e('html') }}">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="backup_s3_keep">{{ __('settings.backup_s3_keep') }}</label>
+                        <input type="number" id="backup_s3_keep" name="backup_s3_keep" class="form-control" min="1" max="365"
+                               value="{{ values['backup.s3_keep']|e('html') }}">
+                        <div class="form-text">{{ __('settings.backup_s3_keep_hint') }}</div>
+                    </div>
+                </div>

@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Settings;
+use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
@@ -13,6 +14,7 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
+use App\Services\Security\SectionModerators;
 use App\Services\Pagination\Paginator;
 use App\Services\Profile\ProfileFields;
 use Hleb\Http404NotFoundException;
@@ -231,6 +233,8 @@ final class UserController extends Controller
             'roleOptions' => $this->roleOptionsFor((int) (new AuthService())->id()),
             'about' => User::about($user),
             'profile_fields' => ProfileFields::formFields($id),
+            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'userCategories' => SectionModerators::categoriesOf($id),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -318,7 +322,18 @@ final class UserController extends Controller
         User::setAbout($id, $about);
         ProfileFields::save($id, $profileInput);
 
-        Audit::log('user.update', 'user', $id, ['email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0]);
+        // Разделы (категории), которые пользователь модерирует.
+        $rawSections = $_POST['section_categories'] ?? [];
+        $selectedSections = is_array($rawSections) ? array_map('intval', $rawSections) : [];
+        $knownSections = array_map(static fn (array $category): int => (int) $category['id'], Taxonomy::all(Taxonomy::CATEGORY));
+        $selectedSections = array_values(array_intersect($selectedSections, $knownSections));
+        SectionModerators::setForUser($id, $selectedSections);
+        Gate::clearCache();
+
+        Audit::log('user.update', 'user', $id, [
+            'email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0,
+            'section_moderators' => $selectedSections,
+        ]);
         Session::setFlash('admin', $this->t('admin.user_updated'));
         Redirect::to('/admin/users');
     }

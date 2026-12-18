@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Db;
+use App\Models\RateLimit;
 
 /**
  * Счётчик попыток на существующей таблице `rate_limits`.
@@ -25,18 +25,7 @@ final class Throttle
         // попыток внутри него, поэтому уникальный ключ срабатывает.
         $windowStart = date('Y-m-d H:i:s', (int) (floor(time() / $windowSeconds) * $windowSeconds));
 
-        Db::run(
-            'INSERT INTO `rate_limits` (`identifier`, `endpoint_action`, `window_start`, `request_count`)
-             VALUES (?, ?, ?, 1)
-             ON DUPLICATE KEY UPDATE `request_count` = `request_count` + 1',
-            [$identifier, $action, $windowStart]
-        );
-
-        $count = (int) Db::run(
-            'SELECT `request_count` FROM `rate_limits`
-             WHERE `identifier` = ? AND `endpoint_action` = ? AND `window_start` = ?',
-            [$identifier, $action, $windowStart]
-        )->fetchColumn();
+        $count = RateLimit::increment($identifier, $action, $windowStart);
 
         return $count <= $max;
     }
@@ -46,10 +35,7 @@ final class Throttle
     {
         [$action, $identifier] = self::split($key);
 
-        Db::run(
-            'DELETE FROM `rate_limits` WHERE `identifier` = ? AND `endpoint_action` = ?',
-            [$identifier, $action]
-        );
+        RateLimit::clear($identifier, $action);
     }
 
     /**

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Db;
-use App\Models\Taxonomy;
 use App\Models\PostContent;
+use App\Models\PostQuery;
+use App\Models\Taxonomy;
 
 /**
  * Отчёт по качеству контента: чего не хватает записям и куда ведут
@@ -34,15 +34,8 @@ final class ContentAudit
      */
     public function report(): array
     {
-        $rows = Db::run(
-            "SELECT p.`id`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
-             FROM `posts` p
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`deleted_at` IS NULL
-             ORDER BY p.`id` DESC"
-        )->fetchAll();
+        $rows = PostQuery::publishedForAudit();
 
-        $rows = (array) $rows;
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
 
         $categories = [];
@@ -50,13 +43,7 @@ final class ContentAudit
             $categories = Taxonomy::categoryForPosts($ids);
         }
 
-        $slugs = [];
-        foreach (Db::run(
-            "SELECT `slug` FROM `posts` WHERE `type` = 'post' AND `status` = 'published'
-               AND `deleted_at` IS NULL"
-        )->fetchAll() as $row) {
-            $slugs[(string) $row['slug']] = true;
-        }
+        $slugs = PostQuery::publishedSlugs();
 
         $report = [
             'total' => count($rows),

@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
+use App\Models\HlebRequestAdapter;
 use App\Models\Reaction;
 use App\Models\Settings;
 use App\Services\Admin\LegalPages;
@@ -155,7 +156,7 @@ final class SettingsController extends Controller
         }
 
         $result = (new SettingsService(
-            $this->request(),
+            new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         ))->collect();
 

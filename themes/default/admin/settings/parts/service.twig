@@ -1,0 +1,18 @@
+<div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="maintenance" name="maintenance"
+                           value="1" {{ values['service.maintenance'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="maintenance">{{ __('settings.maintenance') }}</label>
+                    <div class="form-text">{{ __('settings.maintenance_hint') }}</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="demo" name="demo"
+                           value="1" {{ values['service.demo'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="demo">{{ __('settings.demo_mode') }}</label>
+                    <div class="form-text">
+                        {{ __('settings.demo_mode_hint') }}
+                    </div>
+                </div>
+                <div class="alert alert-secondary mb-0">
+                    <div class="fw-semibold mb-1">{{ __('settings.backups_title') }}</div>
+                    <div class="small">{{ __('settings.backups_hint') }}</div>
+                </div>

@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-use Hleb\Reference\DbInterface;
-
 /**
  * Настройки сайта: кэш на время запроса, чтение/запись таблицы `settings`.
  */
-final class Settings extends Model
+final class Settings
 {
     private const TABLE = 'settings';
 
@@ -85,6 +82,14 @@ final class Settings extends Model
         'mail.from_name' => '',
         'mail.notify_email' => '',
         'mail.notify_comments' => '1',
+        'backup.s3_enabled' => '0',
+        'backup.s3_endpoint' => '',
+        'backup.s3_region' => '',
+        'backup.s3_bucket' => '',
+        'backup.s3_prefix' => '',
+        'backup.s3_access_key' => '',
+        'backup.s3_secret_key' => '',
+        'backup.s3_keep' => '7',
         'site.theme' => 'default',
         'design.accent' => '#4f46e5',
         'design.font' => 'serif',

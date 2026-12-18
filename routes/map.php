@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Controllers\Admin\PluginListController;
 use App\Controllers\Admin\PageController;
 use App\Controllers\Admin\QuestionController;
@@ -167,6 +169,12 @@ Route::get('/type/{type}/create', null)->controller(TypeRecordsController::class
 Route::post('/type/{type}', null)->controller(TypeRecordsController::class, 'store');
 Route::get('/type/{type}/{id}/edit', null)->controller(TypeRecordsController::class, 'edit');
 Route::post('/type/{type}/{id}', null)->controller(TypeRecordsController::class, 'update');
+Route::post('/type/{type}/{id}/autosave', null)->controller(TypeRecordsController::class, 'autosave');
+Route::post('/type/{type}/{id}/approve', null)->controller(TypeRecordsController::class, 'approve');
+Route::post('/type/{type}/{id}/reject', null)->controller(TypeRecordsController::class, 'reject');
+Route::get('/type/{type}/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'typeRevisionPreview');
+Route::get('/type/{type}/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'typeRevisionDiff');
+Route::post('/type/{type}/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'typeRestoreRevision');
 Route::post('/type/{type}/{id}/delete', null)->controller(TypeRecordsController::class, 'destroy');
 Route::post('/type/{type}/{id}/restore', null)->controller(TypeRecordsController::class, 'restore');
 Route::get('/plugins', null)->controller(PluginListController::class, 'plugins');

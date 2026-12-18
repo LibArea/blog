@@ -30,6 +30,26 @@
             <textarea class="form-control" id="about" name="about" rows="4" maxlength="1000">{{ about|default('')|e('html') }}</textarea>
             <div class="form-text">{{ __('auth.about_hint') }}</div>
         </div>
+        {% if categories is defined %}
+            <div class="mb-3">
+                <label class="form-label">{{ __('admin.section_moderators') }}</label>
+                <div class="card">
+                    <div class="card-body py-2">
+                        {% for cat in categories %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="sec_cat_{{ cat.id }}"
+                                       name="section_categories[]" value="{{ cat.id }}"
+                                       {{ cat.id in userCategories ? 'checked' : '' }}>
+                                <label class="form-check-label" for="sec_cat_{{ cat.id }}">{{ cat.name|e('html') }}</label>
+                            </div>
+                        {% else %}
+                            <div class="text-secondary small">{{ __('admin.section_moderators_empty') }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="form-text">{{ __('admin.section_moderators_hint') }}</div>
+            </div>
+        {% endif %}
                 {% if profile_fields %}
                     {% for field in profile_fields %}
                         <div class="mb-3">

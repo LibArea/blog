@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Models\Media;
+use App\Models\User;
 use App\Services\Images\ImageProcessor;
 use Hleb\Base\Task;
 
@@ -20,7 +22,7 @@ class OptimizeImages extends Task
 
     protected function run(): int
     {
-        $rows = \App\Models\Db::run('SELECT `id`, `path` FROM `media` ORDER BY `id`')->fetchAll();
+        $rows = Media::allPaths();
         $processor = new ImageProcessor();
         $publicDir = defined('HLEB_PUBLIC_DIR') ? (string) HLEB_PUBLIC_DIR : dirname(__DIR__, 2) . '/public';
 
@@ -40,10 +42,7 @@ class OptimizeImages extends Task
 
             $abs = $publicDir . '/' . $path;
 
-            $avatarUserId = (int) \App\Models\Db::run(
-                'SELECT `id` FROM `users` WHERE `avatar_id` = ? LIMIT 1',
-                [(int) $row['id']]
-            )->fetchColumn();
+            $avatarUserId = User::findByAvatarId((int) $row['id']);
             $dir = $avatarUserId > 0 ? 'uploads/users/avatars/' . $avatarUserId : null;
 
             try {
@@ -54,10 +53,7 @@ class OptimizeImages extends Task
                 continue;
             }
 
-            \App\Models\Db::run(
-                'UPDATE `media` SET `path` = ?, `mime` = ?, `width` = ?, `height` = ?, `bytes` = ? WHERE `id` = ?',
-                [$image['path'], $image['mime'], $image['width'], $image['height'], $image['bytes'], $row['id']]
-            );
+            Media::updateOptimized((int) $row['id'], $image);
 
             if (is_file($abs)) {
                 @unlink($abs);

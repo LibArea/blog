@@ -496,6 +496,7 @@ return [
         'search' => true,
         'sitemap' => true,
         'comments' => false,
+        'moderation' => false,                     // предварительная модерация записей
         'capability' => 'content.edit',
         'admin_url' => '/admin/reviews',
         'priority' => 40,
@@ -535,14 +536,23 @@ Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
   (`post`, `page`, `question`) переопределить нельзя;
 - адрес обязан содержать `{slug}` и не повторять адрес другого типа;
 - шаблон обязателен; `admin_url` — только `/admin/...`; право — из
-  `config/capabilities.php`, иначе откат к `content.edit`;
+  `config/capabilities.php` или объявлено плагином в секции `capabilities`
+  `plugin.json` (тогда оно появляется в галках ролей в админке), иначе откат к
+  `content.edit`;
 - право типа закрывает записи типа в админке; своя страница плагина проверяет
-  его сама через `Gate::allowsCurrent(PostTypes::capability('review'))`;
+  его сама через `Gate::allowsCurrent(PostTypes::capability('review'))`; если
+  нужно учитывать и модераторов разделов, передайте контекст
+  `['type' => 'review', 'category' => $categoryId]`;
+- при `'moderation' => true` записи, сохранённые без права публикации, уходят в
+  очередь «На модерации» (`pending`) универсальной админки с кнопками
+  «Опубликовать»/«Снять»;
 - тип без `settings_flag` виден читателям всегда, как `post` и `page`.
 
 Записи типа хранятся в `posts` с нужным `type`, значения полей — в `post_meta`.
-Админку плагин делает сам: список и форма — его маршруты; `PostAdminQuery::adminPage($type)`
-и `PostAdminQuery::adminCounts($type)` дают общий список и счётчики по типу.
+Готовая админка — `/admin/type/{type}`: список, форма, категории и теги, обложка,
+SEO-поля, ревизии, автосохранение и очередь модерации. Свой контроллер нужен
+только для особой логики; при этом `PostAdminQuery::adminPage($type)` и
+`PostAdminQuery::adminCounts($type)` дают общий список и счётчики по типу.
 
 Поля в форме рисует общий макрос — своя разметка под каждое поле не нужна:
 

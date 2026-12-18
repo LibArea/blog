@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 $finder = PhpCsFixer\Finder::create()
     ->in([__DIR__ . '/app', __DIR__ . '/bin', __DIR__ . '/config', __DIR__ . '/public', __DIR__ . '/routes', __DIR__ . '/tests'])
@@ -7,8 +7,9 @@ $finder = PhpCsFixer\Finder::create()
     ->ignoreDotFiles(true);
 
 return (new PhpCsFixer\Config())
-    ->setRiskyAllowed(false)
+    ->setRiskyAllowed(true)
     ->setRules([
         '@PSR12' => true,
+        'declare_strict_types' => true,
     ])
     ->setFinder($finder);

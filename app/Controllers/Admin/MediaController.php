@@ -341,10 +341,7 @@ final class MediaController extends Controller
             return;
         }
 
-        Db::run(
-            "UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
-            [$mediaId, $postId]
-        );
+        PostAdminQuery::setCover($postId, $mediaId);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));

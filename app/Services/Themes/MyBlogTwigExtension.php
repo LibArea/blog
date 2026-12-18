@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Themes;
 
 use App\Bootstrap\BaseContainer;
+use App\Models\RuntimeConfig;
+use App\Models\Session;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
 use App\Services\I18n\TranslatorService;
-use Hleb\Static\Session;
-use Hleb\Static\Settings as HlebSettings;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
 use Twig\TwigFilter;
@@ -145,8 +145,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
     {
         return [
             new TwigFunction('setting', static fn (string $key, mixed $default = null) => Settings::get($key, $default)),
-            new TwigFunction('config', static fn (string $key, mixed $default = null) => HlebSettings::main($key) ?? $default),
-            new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', HlebSettings::main('app.name') ?? 'Мой блог')),
+            new TwigFunction('config', static fn (string $key, mixed $default = null) => RuntimeConfig::main($key) ?? $default),
+            new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', RuntimeConfig::main('app.name') ?? 'Мой блог')),
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             // Доступные провайдеры внешнего входа: id и переведённое название.
             new TwigFunction('oauth_providers', static function (): array {
@@ -363,9 +363,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('pending_questions_count', static function (): int {
                 try {
-                    return (int) \App\Models\Db::run(
-                        "SELECT COUNT(*) FROM `posts` WHERE `type` = 'question' AND `status` = 'pending' AND `deleted_at` IS NULL"
-                    )->fetchColumn();
+                    return \App\Models\PostAdminQuery::countPendingQuestions();
                 } catch (\Throwable) {
                     return 0;
                 }

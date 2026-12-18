@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Models\Db;
 use App\Services\Cache\PageCache;
 use Hleb\Base\Controller;
 
@@ -57,7 +58,7 @@ final class HealthController extends Controller
     {
         try {
             // Не только соединение: ключевая таблица должна существовать.
-            return \App\Models\Db::run("SHOW TABLES LIKE 'users'")->fetchColumn() !== false;
+            return Db::hasTable('users');
         } catch (\Throwable) {
             return false;
         }

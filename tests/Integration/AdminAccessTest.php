@@ -12,6 +12,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  *
  * Проверяется HTTP-уровень: реальный сервер песочницы и отдельная база.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class AdminAccessTest extends TestCase
 {
     private const PASSWORD = 'RolePass-2026-qa';

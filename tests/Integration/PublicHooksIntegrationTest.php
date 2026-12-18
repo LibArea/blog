@@ -11,6 +11,7 @@ require_once __DIR__ . '/Support/TestClient.php';
  * Хуки публичной темы и фильтр меню на реальном запросе: плагин добавляет
  * разметку в шапку, подвал, карточку записи, шапку списка и пункт меню.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class PublicHooksIntegrationTest extends TestCase
 {
     private static ?TestApp $app = null;

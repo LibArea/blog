@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Db;
+use App\Models\UserQuery;
 use App\Models\Settings;
 use App\Services\I18n\TranslatorService;
 
@@ -192,7 +192,7 @@ final class RoleRegistry
             return 0;
         }
 
-        return (int) Db::run('SELECT COUNT(*) FROM `users` WHERE `role` = ?', [$slug])->fetchColumn();
+        return UserQuery::countByRole($slug);
     }
 
     /** Сбросить кэш после изменения списка ролей. */

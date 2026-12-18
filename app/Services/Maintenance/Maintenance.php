@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Maintenance;
 
+use App\Models\AuditLog;
 use App\Models\ContactMessage;
-use App\Models\Db;
 use App\Models\Notification;
+use App\Models\PostAutosave;
+use App\Models\RateLimit;
 use App\Models\Settings;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
@@ -307,9 +309,7 @@ final class Maintenance
     private function purgeRateLimits(): int
     {
         try {
-            return (int) Db::run(
-                'DELETE FROM `rate_limits` WHERE `window_start` < DATE_SUB(NOW(), INTERVAL 1 DAY)'
-            )->rowCount();
+            return RateLimit::purgeOld();
         } catch (Throwable) {
             return 0;
         }
@@ -318,10 +318,7 @@ final class Maintenance
     private function purgeAuditLogs(): int
     {
         try {
-            return (int) Db::run(
-                'DELETE FROM `audit_logs` WHERE `created_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
-                [self::AUDIT_DAYS]
-            )->rowCount();
+            return AuditLog::purgeOld(self::AUDIT_DAYS);
         } catch (Throwable) {
             return 0;
         }
@@ -330,10 +327,7 @@ final class Maintenance
     private function purgeAutosaves(): int
     {
         try {
-            return (int) Db::run(
-                'DELETE FROM `post_autosaves` WHERE `updated_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
-                [self::AUTOSAVE_DAYS]
-            )->rowCount();
+            return PostAutosave::purgeOld(self::AUTOSAVE_DAYS);
         } catch (Throwable) {
             return 0;
         }

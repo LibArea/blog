@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Models\Comment;
+use App\Models\HlebRequestAdapter;
 use App\Models\Post;
 use App\Models\Subscription;
 use App\Models\Settings;
@@ -23,6 +24,7 @@ use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
+use App\Services\Content\ContentNotFoundException;
 use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
@@ -53,11 +55,15 @@ final class CommentController extends Controller
      */
     public function storeComment(): void
     {
-        $result = (new CommentService(
-            $this->request(),
-            $this->container->hooks(),
-            fn (string $key, array $params = []): string => $this->t($key, $params)
-        ))->submit();
+        try {
+            $result = (new CommentService(
+                new HlebRequestAdapter($this->request()),
+                $this->container->hooks(),
+                fn (string $key, array $params = []): string => $this->t($key, $params)
+            ))->submit();
+        } catch (ContentNotFoundException $e) {
+            throw new Http404NotFoundException($e->getMessage());
+        }
 
         $back = '/' . ltrim($result['slug'], '/') . '#comments';
 

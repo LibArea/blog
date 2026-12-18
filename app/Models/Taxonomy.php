@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\Pagination\Paginator;
-use Hleb\Base\Model;
 
 /**
  * Таксономии: категории (taxonomy='category') и теги (taxonomy='tag').
  */
-final class Taxonomy extends Model
+final class Taxonomy
 {
     private const TAXONOMY = 'taxonomies';
 
@@ -310,7 +309,7 @@ final class Taxonomy extends Model
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
     }
 
     /**
@@ -392,6 +391,62 @@ final class Taxonomy extends Model
         Db::run("DELETE FROM `" . self::TAXONOMY . "` WHERE `id` = ?", [$id]);
     }
 
+    /** Отвязать все термины поста (теги и категория). */
+    /**
+     * Id категорий записи (для проверки прав модератора раздела).
+     *
+     * @return list<int>
+     */
+    public static function categoryIdsForPost(int $postId): array
+    {
+        $rows = Db::run(
+            "SELECT t.`id`
+             FROM `term_relationships` tr
+             JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
+             WHERE tr.`post_id` = ? AND t.`taxonomy` = ?",
+            [$postId, self::CATEGORY]
+        )->fetchAll();
+
+        $ids = [];
+        foreach ((array) $rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    public static function detachAll(int $postId): void
+    {
+        Db::run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
+    }
+
+    /**
+     * Привязать термины к посту.
+     *
+     * @param list<int> $termIds
+     */
+    public static function attach(int $postId, array $termIds): void
+    {
+        foreach ($termIds as $termId) {
+            Db::run(
+                'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
+                [$postId, (int) $termId]
+            );
+        }
+    }
+
+    /** Привязать один термин к посту, игнорируя повтор (INSERT IGNORE). */
+    public static function attachIgnore(int $postId, int $termId): void
+    {
+        Db::run(
+            'INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
+            [$postId, $termId]
+        );
+    }
+
     /**
      * Найти все термины поста с типом таксономии.
      *
@@ -446,5 +501,33 @@ final class Taxonomy extends Model
         }
 
         return $map;
+    }
+
+    /**
+     * Все термины в исходном порядке — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run("SELECT * FROM `" . self::TAXONOMY . "` ORDER BY `id` ASC")->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Связи записей с терминами — для экспорта контента.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function relationshipsForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            'SELECT `post_id`, `taxonomy_id` FROM `term_relationships`'
+        )->fetchAll();
+
+        return $rows;
     }
 }

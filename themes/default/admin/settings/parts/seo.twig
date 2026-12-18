@@ -1,0 +1,57 @@
+<div class="mb-3">
+                    <label class="form-label" for="seo_title_template">{{ __('settings.seo_title_template') }}</label>
+                    <input type="text" id="seo_title_template" name="seo_title_template" class="form-control"
+                           maxlength="120" value="{{ values['seo.title_template']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_title_template_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_og_image">{{ __('settings.seo_og_image') }}</label>
+                    <input type="text" id="seo_og_image" name="seo_og_image" class="form-control"
+                           maxlength="255" value="{{ values['seo.og_image']|e('html') }}" placeholder="/assets/images/og.png">
+                    <div class="form-text">{{ __('settings.seo_og_image_hint')|raw }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_description_default">{{ __('settings.seo_description_default') }}</label>
+                    <textarea id="seo_description_default" name="seo_description_default" class="form-control" rows="2"
+                              maxlength="255">{{ values['seo.description_default']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.seo_description_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_tags_min_posts">{{ __('settings.seo_tags_min_posts') }}</label>
+                    <input type="number" id="seo_tags_min_posts" name="seo_tags_min_posts" class="form-control"
+                           min="0" max="50" value="{{ values['seo.tags_min_posts']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_tags_min_posts_hint') }}</div>
+                </div>
+
+                <hr>
+                <h3 class="h6">{{ __('settings.seo_indexnow_heading') }}</h3>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="seo_indexnow_enabled" name="seo_indexnow_enabled"
+                           value="1" {{ values['seo.indexnow_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="seo_indexnow_enabled">{{ __('settings.seo_indexnow_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.seo_indexnow_enabled_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_indexnow_key">{{ __('settings.seo_indexnow_key') }}</label>
+                    <input type="text" id="seo_indexnow_key" name="seo_indexnow_key" class="form-control"
+                           maxlength="128" autocomplete="off" value="{{ values['seo.indexnow_key']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_indexnow_key_hint') }}</div>
+                    {% if indexnowKeyUrl %}
+                        <div class="form-text">{{ __('settings.seo_indexnow_key_url') }} <code>{{ indexnowKeyUrl|e('html') }}</code></div>
+                    {% endif %}
+                </div>
+
+                <hr>
+                <h3 class="h6">{{ __('settings.seo_webmaster_heading') }}</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_webmaster_token">{{ __('settings.seo_webmaster_token') }}</label>
+                    <input type="text" id="seo_webmaster_token" name="seo_webmaster_token" class="form-control"
+                           maxlength="500" autocomplete="off" value="{{ values['seo.webmaster_token']|e('html') }}">
+                    <div class="form-text">{{ __('settings.seo_webmaster_token_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="seo_webmaster_host_id">{{ __('settings.seo_webmaster_host_id') }}</label>
+                    <input type="text" id="seo_webmaster_host_id" name="seo_webmaster_host_id" class="form-control"
+                           maxlength="150" autocomplete="off" value="{{ values['seo.webmaster_host_id']|e('html') }}" placeholder="https:example.com:443">
+                    <div class="form-text">{{ __('settings.seo_webmaster_host_id_hint') }}</div>
+                </div>

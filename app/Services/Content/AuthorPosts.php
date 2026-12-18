@@ -36,4 +36,19 @@ final class AuthorPosts
 
         return $default;
     }
+
+    /**
+     * Число опубликованных записей автора.
+     *
+     * Использует тот же fetch/фильтр, что и листинг, чтобы счётчик всегда
+     * совпадал с реальным списком.
+     *
+     * @param array<string, mixed> $author
+     */
+    public static function count(HookManager $hooks, array $author): int
+    {
+        $fetcher = self::fetch($hooks, $author);
+
+        return (int) $fetcher(1, 0)[1];
+    }
 }

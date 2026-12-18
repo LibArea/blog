@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Медиафайлы (изображения): загруженные в uploads/ и учтённые в таблице `media`.
  */
-final class Media extends Model
+final class Media
 {
     private const TABLE = 'media';
 
@@ -33,7 +31,7 @@ final class Media extends Model
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
     }
 
     /**
@@ -105,6 +103,78 @@ final class Media extends Model
         $row = Db::run("SELECT * FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Все медиа в исходном порядке (для экспорта контента).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run("SELECT * FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
+
+        return $rows;
+    }
+
+    /** id файла по пути (или null, если его ещё нет) — для импорта. */
+    public static function findIdByPath(string $path): ?int
+    {
+        $row = Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `path` = ? LIMIT 1", [$path])->fetch();
+
+        return is_array($row) && $row !== [] ? (int) $row['id'] : null;
+    }
+
+/**
+     * Все медиа (id и путь) в исходном порядке — для конвертации в WebP.
+     *
+     * @return array<int, array{id:int, path:string}>
+     */
+    public static function allPaths(): array
+    {
+        /** @var array<int, array{id:int, path:string}> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `path` FROM `" . self::TABLE . "` ORDER BY `id`"
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /** Перезаписать поля файла после конвертации (путь и размеры). */
+    public static function updateOptimized(int $id, array $image): void
+    {
+        Db::run(
+            "UPDATE `" . self::TABLE . "` SET `path` = ?, `mime` = ?, `width` = ?, `height` = ?, `bytes` = ? WHERE `id` = ?",
+            [$image['path'], $image['mime'], $image['width'], $image['height'], $image['bytes'], $id]
+        );
+    }
+
+    /**
+     * Создать файл при импорте контента (дата из архива). Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function importCreate(array $data): int
+    {
+        Db::run(
+            "INSERT INTO `" . self::TABLE . "` (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                $data['disk'] ?? 'local',
+                isset($data['user_id']) ? (int) $data['user_id'] : null,
+                $data['purpose'] ?? 'post',
+                $data['path'],
+                $data['mime'] ?? 'application/octet-stream',
+                $data['width'] ?? 0,
+                $data['height'] ?? 0,
+                $data['bytes'] ?? 0,
+                $data['alt'] ?? '',
+                $data['created_at'] ?? date('Y-m-d H:i:s'),
+            ]
+        );
+
+        return Db::lastId();
     }
 
     public static function delete(int $id): void

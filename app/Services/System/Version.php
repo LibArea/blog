@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\System;
 
-use App\Models\Db;
+use App\Models\Migration;
 
 /**
  * Версия движка и версия схемы базы.
@@ -38,13 +38,7 @@ final class Version
     /** Последняя применённая миграция или null, если таблицы ещё нет. */
     public static function schema(): ?string
     {
-        try {
-            $label = Db::run('SELECT MAX(`label`) FROM `migrations`')->fetchColumn();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        return $label === null || $label === false ? null : (string) $label;
+        return Migration::latest();
     }
 
     /**

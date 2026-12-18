@@ -57,10 +57,14 @@
         "test": "@php vendor/bin/phpunit",
         "stan": "@php vendor/bin/phpstan analyse -c phpstan.neon --no-progress",
         "lint": "@php vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php",
+        "db-layer": "@php bin/check-db-in-services.php --check",
+        "framework-layer": "@php bin/check-framework-in-services.php --check",
         "check": [
             "@lint",
             "@stan",
-            "@test"
+            "@test",
+            "@db-layer",
+            "@framework-layer"
         ]
     },
     "require-dev": {

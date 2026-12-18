@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\Db;
 use App\Models\MenuItem;
 use App\Models\Post;
+use App\Models\PostAdminQuery;
 use App\Models\PostAutosave;
 use App\Models\Taxonomy;
+use App\Contracts\Request;
+use App\Models\Redirect;
+use App\Models\Session;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Content\PostAccess;
 use App\Services\Security\Csrf;
-use Hleb\Reference\RequestInterface;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Разбор и проверка форм записей и страниц.
@@ -35,7 +35,7 @@ final class PostFormService
      * @param \Closure(string, array<string, mixed>=): string $translator
      */
     public function __construct(
-        private readonly RequestInterface $request,
+        private readonly Request $request,
         \Closure $translator,
     ) {
         $this->t = $translator;
@@ -128,8 +128,7 @@ final class PostFormService
         $existing = '';
         if ($id !== null && $id > 0) {
             try {
-                $row = Db::run('SELECT `password_hash` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
-                $existing = is_array($row) ? (string) ($row['password_hash'] ?? '') : '';
+                $existing = PostAdminQuery::passwordHash($id);
             } catch (\Throwable) {
                 $existing = '';
             }
@@ -181,7 +180,7 @@ final class PostFormService
      */
     public function syncTaxonomies(int $postId, ?int $categoryId, array $tags): void
     {
-        Db::run("DELETE FROM `term_relationships` WHERE `post_id` = ?", [$postId]);
+        Taxonomy::detachAll($postId);
 
         // Теги: создать при отсутствии и привязать (без дублей по одному id).
         $termIds = [];
@@ -204,12 +203,7 @@ final class PostFormService
             }
         }
 
-        foreach (array_keys($termIds) as $termId) {
-            Db::run(
-                "INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)",
-                [$postId, $termId]
-            );
-        }
+        Taxonomy::attach($postId, array_keys($termIds));
     }
 
     /**
@@ -268,9 +262,15 @@ final class PostFormService
      * Данные записи произвольного типа (плагин/конфиг) из формы админки.
      *
      * Единая реализация для TypeRecordsController: проверка CSRF, заголовок,
-     * уникальный slug, статус, дата публикации, нормализованный контент.
+     * уникальный slug, статус, дата публикации, нормализованный контент,
+     * категория и теги, обложка, SEO-поля.
      *
-     * @return array<string, mixed>
+     * @return array{
+     *     type:string, status:string, title:string, slug:string, excerpt:?string,
+     *     content_json:?string, published_at:?string,
+     *     category_id:?int, cover_id:?int, tags:list<string>,
+     *     seo_title:?string, seo_description:?string, in_sitemap:int
+     * }
      */
     public function validateTypedData(string $type, ?int $id = null): array
     {
@@ -293,11 +293,21 @@ final class PostFormService
 
         $slugInput = trim($this->rawPost('slug'));
         $status = trim($this->rawPost('status'));
-        $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
+        $status = in_array($status, ['draft', 'published', 'pending'], true) ? $status : 'draft';
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
             $this->failContent($title, $id, $back);
         }
+
+        $categoryId = $this->request->post('category_id')->asPositiveInt();
+        $coverId = $this->request->post('cover_id')->asPositiveInt();
+        $tagsRaw = trim($this->rawPost('tags'));
+        $tags = $tagsRaw === '' ? [] : array_values(array_filter(array_map(
+            static fn (string $t) => trim($t),
+            explode(',', $tagsRaw)
+        )));
+        $seoTitle = trim($this->rawPost('seo_title'));
+        $seoDescription = trim($this->rawPost('seo_description'));
 
         return [
             'type' => $type,
@@ -307,6 +317,12 @@ final class PostFormService
             'excerpt' => trim($this->rawPost('excerpt')) ?: null,
             'content_json' => $contentJson,
             'published_at' => $this->publishedAt($status),
+            'category_id' => $categoryId > 0 ? $categoryId : null,
+            'cover_id' => $coverId > 0 ? $coverId : null,
+            'tags' => $tags,
+            'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
+            'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
+            'in_sitemap' => $this->request->post('in_sitemap')->asString() === '1' ? 1 : 0,
         ];
     }
 

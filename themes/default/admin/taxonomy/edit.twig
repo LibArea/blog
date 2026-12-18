@@ -84,6 +84,31 @@
             <div class="form-text">{{ __('admin.tax_color_hint') }}</div>
         </div>
 
+        {% if canManageModerators|default(false) %}
+            <hr class="my-4">
+            <div class="mb-3">
+                <span class="form-label d-block">{{ __('admin.section_moderators') }}</span>
+                <div class="card">
+                    <div class="card-body py-2">
+                        {% for u in users|default([]) %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="mod_user_{{ u.id }}"
+                                       name="moderators[]" value="{{ u.id }}"
+                                       {{ u.id in moderatorIds|default([]) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="mod_user_{{ u.id }}">
+                                    {{ u.username|e('html') }}
+                                    <span class="text-secondary small">{{ u.email|default('')|e('html') }} · {{ u.role|default('')|e('html') }}</span>
+                                </label>
+                            </div>
+                        {% else %}
+                            <div class="text-secondary small">{{ __('admin.section_moderators_empty') }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="form-text">{{ __('admin.category_moderators_hint') }}</div>
+            </div>
+        {% endif %}
+
         <div class="d-flex gap-2">
             <button type="submit" class="btn btn-primary">{{ __('common.save') }}</button>
             <a href="{{ base }}" class="btn btn-outline-secondary">{{ __('admin.cancel') }}</a>

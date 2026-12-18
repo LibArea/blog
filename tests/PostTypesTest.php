@@ -73,4 +73,20 @@ final class PostTypesTest extends TestCase
         $this->assertFalse((bool) PostTypes::get('question')['public']);
         $this->assertSame('questions.public', PostTypes::get('question')['settings_flag']);
     }
+
+    public function testModerationFlagIsOffByDefaultAndCanBeDeclared(): void
+    {
+        $this->assertFalse(PostTypes::moderation('post'));
+
+        PostTypes::useTypes([
+            'review' => PostTypes::normalizeType('review', [
+                'route' => '/reviews/{slug}',
+                'template' => 'blog/page',
+                'moderation' => true,
+            ]),
+        ]);
+
+        $this->assertTrue(PostTypes::moderation('review'));
+        $this->assertTrue((bool) PostTypes::normalizeType('x', ['moderation' => '1'])['moderation']);
+    }
 }

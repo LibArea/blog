@@ -13,6 +13,7 @@ require_once __DIR__ . '/Support/TestApp.php';
  * намеренно исключены из BackupService::create() по умолчанию, но включаются
  * явной опцией $includeEnv. Тесты пропускаются, если MySQL недоступен.
  */
+#[\PHPUnit\Framework\Attributes\Group('integration')]
 final class BackupSecretsTest extends TestCase
 {
     private static ?TestApp $app = null;

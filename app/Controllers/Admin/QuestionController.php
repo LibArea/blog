@@ -11,10 +11,12 @@ use App\Models\Post;
 use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\PostAuthor;
+use App\Models\PostRevision;
 use App\Models\UserQuery;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
@@ -51,7 +53,10 @@ final class QuestionController extends Controller
         $statusFilter = $deleted ? 'deleted' : ($status !== '' ? $status : 'all');
 
         // Список контента общий для всех типов: фильтры и пагинация — в модели.
-        $authorId = Gate::allowsCurrent(PostTypes::capability('question')) ? null : (new AuthService())->id();
+        $managesAll = Gate::allowsCurrent(PostTypes::capability('question'));
+        $userId = (int) (new AuthService())->id();
+        $authorId = $managesAll ? null : $userId;
+        $sectionIds = $managesAll ? [] : SectionModerators::categoriesOf($userId);
 
         [$pager, $rows] = Paginator::load(
             $page,
@@ -62,11 +67,12 @@ final class QuestionController extends Controller
                 $statusFilter,
                 $limit,
                 $offset,
-                $authorId
+                $authorId,
+                $sectionIds
             )
         );
 
-        $counts = PostAdminQuery::adminCounts('question', $authorId);
+        $counts = PostAdminQuery::adminCounts('question', $authorId, $sectionIds);
 
         $questions = [];
         foreach ($rows as $row) {
@@ -129,11 +135,7 @@ final class QuestionController extends Controller
         $this->guard($id);
         $this->guardCsrf();
 
-        Db::run(
-            "UPDATE `posts` SET `status` = 'draft', `updated_at` = NOW(), `version` = `version` + 1
-             WHERE `id` = ? AND `type` = 'question'",
-            [$id]
-        );
+        PostAdminQuery::setQuestionStatusDraft($id);
         Audit::log('question.reject', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_rejected'));
 
@@ -158,10 +160,7 @@ final class QuestionController extends Controller
 
         $saved = TypeFields::save('question', $id, $input);
 
-        $ownerId = (int) Db::run(
-            "SELECT `author_id` FROM `posts` WHERE `id` = ? AND `type` = 'question' LIMIT 1",
-            [$id]
-        )->fetchColumn();
+        $ownerId = PostAdminQuery::authorIdOf($id);
         PostAuthor::sync($id, (array) ($_POST['co_authors'] ?? []), $ownerId);
 
         if ((string) ($saved['question_answer'] ?? '') !== '') {
@@ -216,14 +215,14 @@ final class QuestionController extends Controller
         // Блокируем строку и проверяем состояние корзины заново в транзакции:
         // устаревшая форма не должна удалить метаданные уже восстановленного вопроса.
         $deleted = Db::transaction(function () use ($id): bool {
-            $row = Db::run('SELECT `type`, `deleted_at` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetch();
+            $row = PostAdminQuery::lockRow($id);
             if (!is_array($row) || (string) ($row['type'] ?? '') !== 'question' || ($row['deleted_at'] ?? null) === null) {
                 return false;
             }
 
             PostMeta::delete($id);
-            Db::run("DELETE FROM `post_revisions` WHERE `post_id` = ?", [$id]);
-            Db::run("DELETE FROM `posts` WHERE `id` = ? AND `type` = 'question' AND `deleted_at` IS NOT NULL", [$id]);
+            PostRevision::deleteForPost($id);
+            PostAdminQuery::deleteQuestionTrashed($id);
 
             return true;
         });
@@ -252,8 +251,9 @@ final class QuestionController extends Controller
     /** Проверка: запись существует и это действительно вопрос. */
     private function guard(int $id, bool $allowDeleted = false): void
     {
-        $sql = 'SELECT `type` FROM `posts` WHERE `id` = ?' . ($allowDeleted ? '' : ' AND `deleted_at` IS NULL') . ' LIMIT 1';
-        $type = Db::run($sql, [$id])->fetchColumn();
+        $type = $allowDeleted
+            ? PostAdminQuery::typeOf($id)
+            : PostAdminQuery::typeOfActive($id);
 
         if ($type !== 'question') {
             throw new Http404NotFoundException($this->t('error.404.title'));

@@ -7,6 +7,7 @@ namespace App\Services\OAuth;
 use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Models\OAuthIdentity;
+use App\Models\Session;
 use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -15,7 +16,6 @@ use App\Services\Auth\AuthService;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
-use Hleb\Static\Session;
 
 /**
  * Вход через внешних провайдеров: state/PKCE, привязка аккаунтов и сессия.
@@ -397,7 +397,7 @@ final class OAuthService
 
         $candidate = $base;
         $suffix = 0;
-        while (Db::run('SELECT 1 FROM `users` WHERE `username` = ? LIMIT 1', [$candidate])->fetchColumn() !== false) {
+        while (UserQuery::usernameExists($candidate)) {
             $suffix++;
             $candidate = $base . $suffix;
         }

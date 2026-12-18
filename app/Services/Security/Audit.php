@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Db;
+use App\Models\AuditLog;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
 
@@ -31,21 +31,16 @@ final class Audit
                 ? null
                 : (string) json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            Db::run(
-                'INSERT INTO `audit_logs`
-                    (`user_id`, `username`, `role`, `ip_address`, `action`, `description`, `category`, `payload`, `created_at`)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())',
-                [
-                    $auth->id(),
-                    mb_substr((string) ($user['username'] ?? 'system'), 0, 100),
-                    mb_substr((string) ($user['role'] ?? 'system'), 0, 20),
-                    mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45),
-                    mb_substr($action, 0, 100),
-                    $description,
-                    explode('.', $action)[0],
-                    $payload,
-                ]
-            );
+            AuditLog::log([
+                'user_id' => $auth->id(),
+                'username' => (string) ($user['username'] ?? 'system'),
+                'role' => (string) ($user['role'] ?? 'system'),
+                'ip_address' => (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+                'action' => $action,
+                'description' => $description,
+                'category' => explode('.', $action)[0],
+                'payload' => $payload,
+            ]);
         } catch (\Throwable) {
             // Аудит не должен мешать основному действию.
         }
@@ -58,17 +53,12 @@ final class Audit
      */
     public static function latest(int $limit = 100, int $offset = 0): array
     {
-        $rows = Db::run(
-            'SELECT * FROM `audit_logs` ORDER BY `id` DESC LIMIT ? OFFSET ?',
-            [$limit, $offset]
-        )->fetchAll();
-
-        return $rows;
+        return AuditLog::latest($limit, $offset);
     }
 
     public static function count(): int
     {
-        return (int) Db::run('SELECT COUNT(*) FROM `audit_logs`')->fetchColumn();
+        return AuditLog::count();
     }
 
     /** Человекочитаемое название действия. */

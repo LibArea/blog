@@ -55,6 +55,7 @@ final class SettingsTabs
                 'access' => 'settings.tab_access',
                 'auth' => 'settings.tab_auth',
                 'oauth' => 'settings.tab_oauth',
+                'backup' => 'settings.tab_backup',
                 'service' => 'settings.tab_service',
             ],
         ],

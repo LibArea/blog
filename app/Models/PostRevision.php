@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * История изменений поста: снимок заголовка, описания, контента и SEO-полей.
  */
-final class PostRevision extends Model
+final class PostRevision
 {
     private const TABLE = 'post_revisions';
 
@@ -122,5 +120,11 @@ final class PostRevision extends Model
         $placeholders = implode(',', array_fill(0, count($old), '?'));
 
         Db::run('DELETE FROM `' . self::TABLE . '` WHERE `id` IN (' . $placeholders . ')', $old);
+    }
+
+    /** Удалить все версии поста (например, при удалении самого поста). */
+    public static function deleteForPost(int $postId): void
+    {
+        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
     }
 }

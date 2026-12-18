@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\Pagination\Paginator;
-use Hleb\Base\Model;
 
 /**
  * Комментарии к постам.
@@ -13,7 +12,7 @@ use Hleb\Base\Model;
  * Статусы: pending (на модерации), approved (опубликован), spam.
  * Поддерживается вложенность через parent_id.
  */
-final class Comment extends Model
+final class Comment
 {
     private const TABLE = 'comments';
 
@@ -305,7 +304,7 @@ final class Comment extends Model
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
     }
 
     /**
@@ -365,6 +364,29 @@ final class Comment extends Model
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ? AND `deleted_at` IS NULL",
             [self::STATUS_PENDING]
         )->fetchColumn();
+    }
+
+    /**
+     * Комментарии по дням (для графика активности дашборда).
+     *
+     * @return array<string, int> дата (Y-m-d) => число комментариев
+     */
+    public static function countsByDay(string $from): array
+    {
+        $rows = Db::run(
+            'SELECT DATE(`created_at`) AS `d`, COUNT(*) AS `c`
+             FROM `' . self::TABLE . '`
+             WHERE `deleted_at` IS NULL AND `created_at` >= ?
+             GROUP BY DATE(`created_at`)',
+            [$from . ' 00:00:00']
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $result[(string) $row['d']] = (int) $row['c'];
+        }
+
+        return $result;
     }
 
     /** Сменить статус комментария. */
@@ -447,6 +469,42 @@ final class Comment extends Model
         return (int) Db::run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ? AND `deleted_at` IS NULL",
             [$userId]
+        )->fetchColumn();
+    }
+
+    /**
+     * Одобренные комментарии пользователя — для публичной страницы автора.
+     * Показываем только `approved`, как опубликованные посты.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function approvedForUser(int $userId, int $limit = 20, int $offset = 0): array
+    {
+        $limit = Paginator::clampLimit($limit, 20);
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT c.*, p.`title` AS post_title, p.`slug` AS post_slug,
+                    (SELECT COUNT(*) FROM `" . self::TABLE . "` r
+                     WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
+             FROM `" . self::TABLE . "` c
+             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
+             ORDER BY c.`created_at` DESC, c.`id` DESC
+             LIMIT ? OFFSET ?",
+            [$userId, self::STATUS_APPROVED, $limit, $offset]
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /** Сколько одобренных комментариев написал пользователь. */
+    public static function countApprovedForUser(int $userId): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `" . self::TABLE . "`
+             WHERE `user_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
+            [$userId, self::STATUS_APPROVED]
         )->fetchColumn();
     }
 
@@ -553,5 +611,59 @@ final class Comment extends Model
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();
+    }
+
+    /** Привязать комментарий к родителю (для импорта, когда id уже известны). */
+    public static function setParent(int $id, int $parentId): void
+    {
+        Db::run(
+            "UPDATE `" . self::TABLE . "` SET `parent_id` = ? WHERE `id` = ?",
+            [$parentId, $id]
+        );
+    }
+
+    /**
+     * Создать комментарий при импорте (даты и deleted_at из архива). Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function importCreate(array $data): int
+    {
+        Db::run(
+            "INSERT INTO `" . self::TABLE . "` (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
+                `content`, `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`)
+             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                $data['post_id'],
+                $data['user_id'] ?? null,
+                $data['author_name'] ?? null,
+                $data['author_email'] ?? null,
+                $data['content'],
+                $data['status'] ?? self::STATUS_APPROVED,
+                $data['created_at'] ?? date('Y-m-d H:i:s'),
+                $data['updated_at'] ?? date('Y-m-d H:i:s'),
+                $data['edited_at'] ?? null,
+                $data['deleted_at'] ?? null,
+            ]
+        );
+
+        return Db::lastId();
+    }
+
+    /**
+     * Все комментарии с полями экспорта, в исходном порядке.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`,
+                    `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`
+             FROM `" . self::TABLE . "` ORDER BY `id` ASC"
+        )->fetchAll();
+
+        return $rows;
     }
 }

@@ -36,6 +36,59 @@ final class PostAdminQuery
         return is_string($type) && $type !== '' ? $type : null;
     }
 
+    /** Тип активной (не в корзине) записи по id; null — записи нет. */
+    public static function typeOfActive(int $id): ?string
+    {
+        $type = Db::run(
+            "SELECT `type` FROM `posts` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
+            [$id]
+        )->fetchColumn();
+
+        return is_string($type) && $type !== '' ? $type : null;
+    }
+
+    /** Тип и id записи по id (для поиска владельца); null — записи нет. */
+    public static function authorIdOf(int $id): int
+    {
+        $authorId = Db::run(
+            "SELECT `author_id` FROM `posts` WHERE `id` = ? AND `type` = 'question' LIMIT 1",
+            [$id]
+        )->fetchColumn();
+
+        return (int) $authorId;
+    }
+
+    /** Хеш пароля записи по id (пусто, если не задан или записи нет). */
+    public static function passwordHash(int $id): string
+    {
+        $hash = Db::run("SELECT `password_hash` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
+
+        return is_string($hash) ? $hash : '';
+    }
+
+    /**
+     * Поля записи для индексатора (IndexNow): slug, тип, статус, видимость и даты.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function indexRow(int $id): ?array
+    {
+        $row = Db::run(
+            'SELECT `slug`, `type`, `status`, `visibility`, `published_at`, `deleted_at` FROM `posts` WHERE `id` = ? LIMIT 1',
+            [$id]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /** Сколько вопросов ждёт модерации в админке. */
+    public static function countPendingQuestions(): int
+    {
+        return (int) Db::run(
+            "SELECT COUNT(*) FROM `posts` WHERE `type` = 'question' AND `status` = 'pending' AND `deleted_at` IS NULL"
+        )->fetchColumn();
+    }
+
     /** Пост для редактирования в админке (включая неопубликованные).
      * @return array<string, mixed>|null */
     public static function findForEdit(int $id): ?array
@@ -108,11 +161,12 @@ final class PostAdminQuery
          * total берётся из того же результата через COUNT(*) OVER (), поэтому список
          * и счётчик не могут разойтись.
          *
+         * @param list<int> $sectionIds разделы, где пользователь — модератор
          * @return array{0: array<int, array<string, mixed>>, 1: int}
          */
-    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null): array
+    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = []): array
     {
-        [$where, $params] = self::adminWhere($type, $query, $status, $authorId);
+        [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds);
 
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ',
@@ -138,22 +192,21 @@ final class PostAdminQuery
     }
 
     /** Счётчики по статусам — для вкладок списка.
+     * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array<string, int> */
-    public static function adminCounts(string $type = 'post', ?int $authorId = null): array
+    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = []): array
     {
         $sql = "SELECT COUNT(*) AS `all`,
-                    COALESCE(SUM(`status` = 'draft'), 0) AS `draft`,
-                    COALESCE(SUM(`status` = 'pending'), 0) AS `pending`,
-                    COALESCE(SUM(`status` = 'published' AND (`published_at` IS NULL OR `published_at` <= NOW())), 0) AS `published`,
-                    COALESCE(SUM(`status` = 'published' AND `published_at` > NOW()), 0) AS `scheduled`
-             FROM `posts`
-             WHERE `type` = ? AND `deleted_at` IS NULL";
+                    COALESCE(SUM(p.`status` = 'draft'), 0) AS `draft`,
+                    COALESCE(SUM(p.`status` = 'pending'), 0) AS `pending`,
+                    COALESCE(SUM(p.`status` = 'published' AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())), 0) AS `published`,
+                    COALESCE(SUM(p.`status` = 'published' AND p.`published_at` > NOW()), 0) AS `scheduled`
+             FROM `posts` p
+             WHERE p.`type` = ? AND p.`deleted_at` IS NULL";
         $params = [$type];
-        if ($authorId !== null) {
-            $sql .= ' AND (`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ?))';
-            $params[] = $authorId;
-            $params[] = $authorId;
-        }
+        [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
+        $sql .= $scopeSql;
+        $params = array_merge($params, $scopeParams);
         $row = Db::run($sql, $params)->fetch();
 
         return [
@@ -162,21 +215,22 @@ final class PostAdminQuery
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
             'pending' => (int) ($row['pending'] ?? 0),
-            'deleted' => self::countTrashed($type, $authorId),
+            'deleted' => self::countTrashed($type, $authorId, $sectionIds),
         ];
     }
 
-    /** @return array{0:string,1:array<int, int|string>} */
-    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null): array
+    /**
+     * @param list<int> $sectionIds разделы, где пользователь — модератор
+     * @return array{0:string,1:array<int, int|string>}
+     */
+    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null, array $sectionIds = []): array
     {
         $where = 'WHERE p.`type` = ?' . ($status === 'deleted' ? ' AND p.`deleted_at` IS NOT NULL' : ' AND p.`deleted_at` IS NULL');
         $params = [$type];
 
-        if ($authorId !== null) {
-            $where .= ' AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))';
-            $params[] = $authorId;
-            $params[] = $authorId;
-        }
+        [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
+        $where .= $scopeSql;
+        $params = array_merge($params, $scopeParams);
 
         if ($status === 'pending') {
             $where .= ' AND p.`status` = ?';
@@ -205,19 +259,50 @@ final class PostAdminQuery
     }
 
     /**
+     * Фильтр по автору с учётом разделов, где пользователь — модератор.
+     *
+     * @param list<int> $sectionIds
+     * @return array{0:string,1:list<int>}
+     */
+    private static function authorScope(string $alias, ?int $authorId, array $sectionIds): array
+    {
+        if ($authorId === null) {
+            return ['', []];
+        }
+
+        $sql = " AND ({$alias}.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = {$alias}.`id` AND pa.`user_id` = ?)";
+        $params = [$authorId, $authorId];
+
+        $sectionIds = array_values(array_unique(array_filter(
+            array_map('intval', $sectionIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($sectionIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($sectionIds), '?'));
+            $sql .= " OR EXISTS (SELECT 1 FROM `term_relationships` tr
+                        JOIN `taxonomies` t ON t.`id` = tr.`taxonomy_id`
+                        WHERE tr.`post_id` = {$alias}.`id`
+                          AND t.`taxonomy` = 'category'
+                          AND t.`id` IN ({$placeholders}))";
+            $params = array_merge($params, $sectionIds);
+        }
+
+        return [$sql . ')', $params];
+    }
+
+    /**
      * Корзина: записи с deleted_at, с автором и обложкой.
      *
+     * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post'): array
+    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = []): array
     {
         $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
-        if ($authorId !== null) {
-            $where .= ' AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))';
-            $params[] = $authorId;
-            $params[] = $authorId;
-        }
+        [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
+        $where .= $scopeSql;
+        $params = array_merge($params, $scopeParams);
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR . ',
                     COUNT(*) OVER () AS `total` '
@@ -231,21 +316,20 @@ final class PostAdminQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countTrashed($type, $authorId);
+            $total = self::countTrashed($type, $authorId, $sectionIds);
         }
 
         return [$posts, $total];
     }
 
-    public static function countTrashed(string $type = 'post', ?int $authorId = null): int
+    /** @param list<int> $sectionIds разделы, где пользователь — модератор */
+    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = []): int
     {
-        $sql = 'SELECT COUNT(*) FROM `posts` WHERE `deleted_at` IS NOT NULL AND `type` = ?';
+        $sql = 'SELECT COUNT(*) FROM `posts` p WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
-        if ($authorId !== null) {
-            $sql .= ' AND (`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = `posts`.`id` AND pa.`user_id` = ?))';
-            $params[] = $authorId;
-            $params[] = $authorId;
-        }
+        [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
+        $sql .= $scopeSql;
+        $params = array_merge($params, $scopeParams);
 
         return (int) Db::run($sql, $params)->fetchColumn();
     }
@@ -264,5 +348,53 @@ final class PostAdminQuery
             'type' => (string) $row['type'],
             'author_id' => (int) $row['author_id'],
         ];
+    }
+
+    /**
+     * Заблокировать строку поста для обновления (SELECT ... FOR UPDATE).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function lockRow(int $id): ?array
+    {
+        $row = Db::run('SELECT `type`, `deleted_at` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetch();
+
+        return $row === false ? null : (array) $row;
+    }
+
+    /** Заблокировать версию поста (SELECT `version` ... FOR UPDATE). */
+    public static function lockVersion(int $id): int
+    {
+        $version = Db::run('SELECT `version` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetchColumn();
+
+        return (int) $version;
+    }
+
+    /** Перевести вопрос в черновик (отклонение). */
+    public static function setQuestionStatusDraft(int $id): void
+    {
+        Db::run(
+            "UPDATE `posts` SET `status` = 'draft', `updated_at` = NOW(), `version` = `version` + 1
+             WHERE `id` = ? AND `type` = 'question'",
+            [$id]
+        );
+    }
+
+    /** Удалить вопрос из корзины (без восстановления). */
+    public static function deleteQuestionTrashed(int $id): void
+    {
+        Db::run(
+            "DELETE FROM `posts` WHERE `id` = ? AND `type` = 'question' AND `deleted_at` IS NOT NULL",
+            [$id]
+        );
+    }
+
+    /** Установить обложку поста. */
+    public static function setCover(int $postId, int $mediaId): void
+    {
+        Db::run(
+            "UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
+            [$mediaId, $postId]
+        );
     }
 }

@@ -7,6 +7,7 @@ namespace App\Controllers\Auth;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
+use App\Models\HlebRequestAdapter;
 use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -72,7 +73,7 @@ final class RegisterController extends Controller
             $this->backWithError('form', $this->t('error.not_robot'), '/register');
         }
 
-        $form = RegisterRequest::fromRequest($this->request(), Captcha::fieldName());
+        $form = RegisterRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
 
         // Не больше 5 регистраций с одного адреса за час.
         if (!Throttle::attempt('register:' . Throttle::ip(), 5, 3600)) {

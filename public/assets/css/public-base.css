@@ -292,3 +292,81 @@
     width: 100%;
     text-align: left;
 }
+
+/* Страница автора: вкладки «Публикации» / «Комментарии» и список комментариев.
+   Разметка общая (themes/default/blog/parts/author-*.twig) и переиспользуется
+   всеми темами, поэтому цвета берутся от currentColor и токена акцента темы —
+   так вкладки читаемы и в светлой, и в тёмной схеме. */
+.author-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 20px 0 16px;
+    border-bottom: 1px solid rgba(127, 127, 127, .3);
+}
+.author-tab {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 8px 14px;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: inherit;
+    font-size: 14px;
+    text-decoration: none;
+    opacity: .68;
+}
+.author-tab:hover {
+    color: inherit;
+    text-decoration: none;
+    opacity: 1;
+}
+.author-tab.is-active {
+    border-bottom-color: var(--theme-accent, currentColor);
+    font-weight: 600;
+    opacity: 1;
+}
+.author-tab-count {
+    font-size: 12px;
+    opacity: .8;
+}
+
+.author-comments {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.author-comment {
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(127, 127, 127, .25);
+}
+.author-comment:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+.author-comment-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+.author-comment-post {
+    color: inherit;
+    opacity: .68;
+    text-decoration: none;
+}
+a.author-comment-post:hover {
+    color: inherit;
+    opacity: 1;
+    text-decoration: underline;
+}
+.author-comment-date {
+    color: inherit;
+    opacity: .55;
+}
+.author-comment-text {
+    margin: 0;
+    white-space: pre-line;
+}

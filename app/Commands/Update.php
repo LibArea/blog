@@ -10,7 +10,7 @@ use Hleb\Base\Task;
 /**
  * Обновление движка из ZIP-архива.
  *
- *   php console update path/to/myblog-hleb2-0.7.9-github.zip
+ *   php console update path/to/myblog-hleb2-0.8.0-github.zip
  *
  * Перед заменой файлов создаётся страховочная копия базы и uploads. При
  * ошибке записи файлов или миграций изменённые файлы возвращаются, а база —

@@ -78,6 +78,7 @@ final class PostTypes
             'search' => false,
             'sitemap' => false,
             'comments' => false,
+            'moderation' => false,
             'capability' => 'content.edit',
             'admin_url' => null,
             'priority' => 100,
@@ -86,7 +87,7 @@ final class PostTypes
         $type['label'] = trim((string) $type['label']) !== '' ? (string) $type['label'] : $key;
         $type['priority'] = (int) $type['priority'];
 
-        foreach (['public', 'feed', 'search', 'sitemap', 'comments'] as $flag) {
+        foreach (['public', 'feed', 'search', 'sitemap', 'comments', 'moderation'] as $flag) {
             $type[$flag] = is_bool($type[$flag])
                 ? $type[$flag]
                 : filter_var($type[$flag], FILTER_VALIDATE_BOOL);
@@ -307,6 +308,12 @@ final class PostTypes
         return (bool) (self::get($type)['comments'] ?? false);
     }
 
+    /** Нужна ли предварительная модерация записей типа. */
+    public static function moderation(string $type): bool
+    {
+        return (bool) (self::get($type)['moderation'] ?? false);
+    }
+
     /**
      * Подменить набор типов (тесты).
      *
@@ -320,5 +327,45 @@ final class PostTypes
     public static function forget(): void
     {
         self::$types = null;
+    }
+
+    /**
+     * Объектное представление типа записи (аддитивная прослойка).
+     *
+     * Не меняет существующий массивный API: сам тип по-прежнему задаётся
+     * массивом и отдаётся массивом (all()/get()). Новый код может получать
+     * типизированный объект вместо чтения «магических ключей».
+     *
+     * @param array<string, mixed> $config нормализованное описание типа
+     */
+    public static function fromArray(string $type, array $config): TypeDefinition
+    {
+        return TypeDefinition::fromArray($type, $config);
+    }
+
+    /**
+     * Объектное представление одного типа; null — тип не существует.
+     */
+    public static function definition(string $type): ?TypeDefinition
+    {
+        $config = self::get($type);
+
+        return $config === null ? null : TypeDefinition::fromArray($type, $config);
+    }
+
+    /**
+     * Объектные представления всех известных типов.
+     *
+     * @return array<string, TypeDefinition>
+     */
+    public static function definitions(): array
+    {
+        $definitions = [];
+
+        foreach (self::all() as $key => $config) {
+            $definitions[$key] = TypeDefinition::fromArray($key, $config);
+        }
+
+        return $definitions;
     }
 }

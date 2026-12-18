@@ -4,7 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Models\Db;
+use App\Models\Comment;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Post;
+use App\Models\PostAuthor;
+use App\Models\PostMeta;
+use App\Models\Settings;
+use App\Models\Taxonomy;
+use App\Models\User;
 use App\Services\System\Version;
 use PharData;
 use RuntimeException;
@@ -44,25 +52,17 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-        $posts = $this->rows('SELECT * FROM `posts` ORDER BY `id` ASC');
-        $terms = $this->rows('SELECT * FROM `taxonomies` ORDER BY `id` ASC');
-        $links = $this->rows('SELECT `post_id`, `taxonomy_id` FROM `term_relationships`');
-        $comments = $this->rows(
-            'SELECT `id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`,
-                    `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`
-             FROM `comments` ORDER BY `id` ASC'
-        );
-        $users = $this->rows(
-            'SELECT `id`, `username`, `email`, `role`, `is_active`, `notify_replies`, `notify_activity`,
-                    `show_author_page`, `avatar_id`, `created_at`, `last_login_at`, `registered_via`
-             FROM `users` ORDER BY `id` ASC'
-        );
-        $media = $this->rows('SELECT * FROM `media` ORDER BY `id` ASC');
-        $menu = $this->rows('SELECT * FROM `menu_items` ORDER BY `id` ASC');
-        $postMeta = $this->rows('SELECT `post_id`, `meta_key`, `meta_value` FROM `post_meta` ORDER BY `id` ASC');
-        $postAuthors = $this->rows(
-            'SELECT `post_id`, `user_id`, `role` FROM `post_authors` ORDER BY `post_id`, `user_id`'
-        );
+$posts = Post::allForExport();
+        $terms = Taxonomy::allForExport();
+        $links = Taxonomy::relationshipsForExport();
+        $comments = Comment::allForExport();
+        $users = User::allForExport();
+        $media = Media::allForExport();
+        $menu = MenuItem::allForExport();
+        $postMeta = PostMeta::allForExport();
+        $postAuthors = PostAuthor::allForExport();
+
+        [$settings, $omitted] = $this->settings();
 
         [$settings, $omitted] = $this->settings();
 
@@ -178,21 +178,20 @@ final class ContentExport
      *
      * @return array{0: array<string, string>, 1: list<string>}
      */
-    private function settings(): array
+private function settings(): array
     {
-        $rows = $this->rows('SELECT `setting_key`, `setting_value` FROM `settings` ORDER BY `setting_key` ASC');
+        $rows = Settings::all();
 
         $settings = [];
         $omitted = [];
 
-        foreach ($rows as $row) {
-            $key = (string) $row['setting_key'];
+        foreach ($rows as $key => $value) {
             if (self::isSecretSetting($key)) {
                 $omitted[] = $key;
 
                 continue;
             }
-            $settings[$key] = (string) ($row['setting_value'] ?? '');
+            $settings[$key] = (string) $value;
         }
 
         return [$settings, $omitted];
@@ -203,15 +202,7 @@ final class ContentExport
     {
         return preg_match(self::SECRET_SETTING, $key) === 1;
     }
-    /** @return array<int, array<string, mixed>> */
-    private function rows(string $sql): array
-    {
-        $statement = Db::run($sql);
-
-        return $statement->fetchAll();
-    }
-
-    private function safeVersion(): string
+private function safeVersion(): string
     {
         $clean = (string) preg_replace('/[^0-9A-Za-z._-]/', '', Version::current());
 

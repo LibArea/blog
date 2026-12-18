@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Models\Db;
 use App\Models\Settings;
+use App\Models\PostAdminQuery;
 use App\Services\Content\PostTypes;
 use App\Services\Http\Url;
 
@@ -211,10 +211,7 @@ final class IndexNow
     private static function postRow(int $id): ?array
     {
         try {
-            $row = Db::run(
-                'SELECT `slug`, `type`, `status`, `visibility`, `published_at`, `deleted_at` FROM `posts` WHERE `id` = ? LIMIT 1',
-                [$id]
-            )->fetch();
+            $row = PostAdminQuery::indexRow($id);
         } catch (\Throwable) {
             return null;
         }

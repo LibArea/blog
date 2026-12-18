@@ -1,0 +1,12 @@
+<div class="mb-3">
+                    <label class="form-label" for="media_max_mb">{{ __('settings.media_max_mb') }}</label>
+                    <input type="number" id="media_max_mb" name="media_max_mb" class="form-control"
+                           min="1" max="64" value="{{ values['media.max_mb']|e('html') }}">
+                    <div class="form-text">{{ __('settings.media_max_mb_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="media_quality">{{ __('settings.media_quality') }}</label>
+                    <input type="number" id="media_quality" name="media_quality" class="form-control"
+                           min="40" max="95" value="{{ values['media.quality']|e('html') }}">
+                    <div class="form-text">{{ __('settings.media_quality_hint') }}</div>
+                </div>

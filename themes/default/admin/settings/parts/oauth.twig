@@ -1,0 +1,26 @@
+<p class="text-secondary small">{{ __('settings.oauth_intro') }}</p>
+                {% for provider in oauthProviders %}
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">{{ provider.label|e('html') }}</div>
+                        <div class="card-body">
+                            <div class="small text-secondary mb-3">
+                                {{ __('settings.oauth_callback_hint') }} <code>{{ provider.callback|e('html') }}</code>
+                            </div>
+                            {% for field in provider.fields %}
+                                {% if field.type == 'bool' %}
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" id="oauth_{{ provider.id }}_{{ field.name }}" name="oauth[{{ provider.id }}][{{ field.name }}]" value="1" {{ field.value == '1' ? 'checked' : '' }}>
+                                        <label class="form-check-label" for="oauth_{{ provider.id }}_{{ field.name }}">{{ field.label|e('html') }}</label>
+                                        {% if field.help %}<div class="form-text">{{ field.help|e('html') }}</div>{% endif %}
+                                    </div>
+                                {% else %}
+                                    <div class="mb-3">
+                                        <label class="form-label" for="oauth_{{ provider.id }}_{{ field.name }}">{{ field.label|e('html') }}</label>
+                                        <input type="text" id="oauth_{{ provider.id }}_{{ field.name }}" name="oauth[{{ provider.id }}][{{ field.name }}]" class="form-control" value="{{ field.value|e('html') }}" placeholder="{{ field.placeholder|e('html') }}" autocomplete="off">
+                                        {% if field.help %}<div class="form-text">{{ field.help|e('html') }}</div>{% endif %}
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endfor %}

@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Hleb\Base\Model;
-
 /**
  * Пользователи блога: создание, роли, баны, пароль.
  *
  * Выборки — UserQuery.
  */
-final class User extends Model
+final class User
 {
     private const TABLE = 'users';
 
@@ -198,6 +196,51 @@ final class User extends Model
     }
 
     /**
+     * Все пользователи с полями экспорта, в исходном порядке.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForExport(): array
+    {
+        $rows = Db::run(
+            "SELECT `id`, `username`, `email`, `role`, `is_active`, `notify_replies`, `notify_activity`,
+                    `show_author_page`, `avatar_id`, `created_at`, `last_login_at`, `registered_via`
+             FROM `" . self::TABLE . "` ORDER BY `id` ASC"
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Создать пользователя при импорте: пароль «пустышка» и даты из архива.
+     * Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function importCreate(array $data): int
+    {
+        Db::run(
+            "INSERT INTO `" . self::TABLE . "`
+             (`username`, `email`, `password`, `role`, `is_active`,
+              `show_author_page`, `notify_replies`, `notify_activity`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+            [
+                $data['username'],
+                $data['email'],
+                password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                $data['role'] ?? 'user',
+                (int) ($data['is_active'] ?? 1),
+                (int) ($data['show_author_page'] ?? 1),
+                (int) ($data['notify_replies'] ?? 1),
+                (int) ($data['notify_activity'] ?? 1),
+                $data['created_at'] ?? date('Y-m-d H:i:s'),
+            ]
+        );
+
+        return Db::lastId();
+    }
+
+    /**
      * Создать пользователя, возвращает id.
      *
      * @param array<string, mixed> $data
@@ -219,7 +262,24 @@ final class User extends Model
             ]
         );
 
-        return (int) \Hleb\Static\DB::getPdoInstance()->lastInsertId();
+        return Db::lastId();
+    }
+
+    /**
+     * id пользователя, у которого файл является аватаром (или 0).
+     */
+    public static function findByAvatarId(int $mediaId): int
+    {
+        if ($mediaId < 1) {
+            return 0;
+        }
+
+        $row = Db::run(
+            "SELECT `id` FROM `" . self::TABLE . "` WHERE `avatar_id` = ? LIMIT 1",
+            [$mediaId]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? (int) $row['id'] : 0;
     }
 
     /**
