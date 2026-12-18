@@ -233,6 +233,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `auth.register.errors` | ошибки полей регистрации до создания: `($errors, $request)`, массив сообщений |
 | `auth.profile.errors` | ошибки полей профиля: `($errors, $request, $user)` |
 | `author.posts` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
+| `feed.visibility` | условие выборки записей в публичных лентах и списках: `($condition, $viewer, $context)`, см. «Видимость записей в лентах» ниже |
 | `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
 
 Пример добавления ссылки в публичное меню и кнопки в шапку/подвал/карточку:
@@ -282,6 +283,44 @@ $this->addFilter('author.posts', static function (callable $default, array $auth
 
 Функция обязана вернуть `[строки, всего]`: строки — те же поля, что у
 `PostQuery::latestByAuthorPage()`. Невалидное значение фильтра игнорируется.
+
+`feed.visibility` получает условие видимости записей для зрителя и может его
+расширить. `$condition` — `['sql' => string, 'params' => array]` (SQL-фрагмент с
+алиасом `p`, без `WHERE` и без ограничения типа), `$viewer` — массив
+пользователя или `null` для гостя, `$context['scope']` — `feed`, `category`,
+`tag`, `author`, `search`, `archive` или `type`. Хук вызывается для главной
+ленты (`LatestFeed`), категорий и тегов, страницы автора, поиска, архива и
+списков типов; RSS/JSON, sitemap и API условие не используют — там только
+публичные записи. Невалидное значение фильтра игнорируется.
+
+```php
+use App\Services\Feed\FeedVisibility;
+use App\Services\Hooks\Hooks;
+
+$this->addFilter(Hooks::FILTER_FEED_VISIBILITY, static function (array $condition, ?array $viewer, array $context): array {
+    if ($viewer === null || ($context['scope'] ?? '') !== FeedVisibility::SCOPE_FEED) {
+        return $condition;
+    }
+
+    // Пример: в общую ленту добавляются записи «только для подписчиков»
+    // авторов, на которых подписан читатель (id — из своей таблицы подписок).
+    $authorIds = [/* ... */];
+    if ($authorIds === []) {
+        return $condition;
+    }
+
+    $marks = implode(', ', array_fill(0, count($authorIds), '?'));
+    $condition['sql'] = '(' . $condition['sql']
+        . " OR (p.`visibility` = 'members' AND p.`author_id` IN ($marks)))";
+    $condition['params'] = [...$condition['params'], ...$authorIds];
+
+    return $condition;
+});
+```
+
+Число плейсхолдеров `?` в `sql` должно совпадать с числом элементов `params`:
+условие подставляется в SQL как есть. Свои записи в чужой ленте плагин также
+может показать, расширив условие по `p.author_id`.
 
 В шаблонах доступны `do_action('hook')` и `apply_filters('hook', value)`.
 
@@ -636,6 +675,29 @@ FeedRegistry::register(new HotFeed());
 Тема показывает переключатель, если лент больше одной: переменные `feeds`
 (id → подпись) и `active_feed` уже передаются на главную. В теме `default`
 переключатель встроен; остальные темы могут отрисовать его по желанию.
+
+Встроенная лента `LatestFeed` берёт условие из `FeedVisibility::condition($viewer, 'feed')`:
+гостю видны публичные и парольные записи (парольная — с пометкой после
+заголовка, без анонса и обложки до открытия), авторизованному — ещё и «только
+зарегистрированным», автору/соавтору/администратору — доступные ему приватные.
+Свой провайдер может использовать то же условие и общий запрос:
+
+```php
+use App\Models\PostQuery;
+use App\Services\Feed\FeedVisibility;
+
+public function page(int $limit, int $offset): array
+{
+    $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+
+    return PostQuery::visibleFeedPage($condition, $limit, $offset);
+}
+```
+
+Подробнее о расширении отбора — хук `feed.visibility` в разделе «Точки
+расширения». Пометку видимости после заголовка выводит
+`themes/default/blog/parts/visibility.twig` (её подключают шаблоны всех тем по
+полям `post.visibility_marker` и `post.visibility_label_key`).
 ## Контроллер плагина
 
 Для публичных страниц плагина есть базовый класс

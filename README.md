@@ -97,7 +97,8 @@ will not do anything again. Configuration lives in `.env`, which must never be c
 
 The administrator is created in the setup wizard — you choose the login and password.
 Access to `/admin` is checked by `AdminMiddleware` against role capabilities: the administrator
-sees everything, an editor sees content, a moderator sees comments and messages.
+sees everything, an editor sees content, a moderator sees comments and messages, and a section
+moderator also sees the posts, types and moderation queue of their categories.
 
 The `/admin` landing page is an overview: counters for posts, comments, users, media and messages,
 a 14-day activity chart, upcoming publications, the latest comments and a status block
@@ -115,13 +116,30 @@ discussion, people, appearance and system.
   re-sent; existing accounts are treated as confirmed.
 - Comments can be closed for an individual post: old ones stay visible, new ones are rejected.
 - Reactions: a like or emoji reactions for posts and comments, enabled separately; guests optional.
+- Post and page visibility: Public, Unlisted, Members only, Private and password-protected;
+  see “Post visibility and feeds”.
+- Reader questions (`/questions`): a question form, the question list and pages; enabled and published
+  in the “Communication → Questions” tab, the moderation queue lives in the admin panel.
+- Custom post types: the `config/post_types.php` registry and plugin types, a generic admin at
+  `/admin/type/{type}` with categories, cover, SEO, revisions, autosave and a moderation queue
+  (`moderation: true`, “Pending review” status).
+- Section moderators: a user is appointed moderator of a category in the user or category form
+  and manages posts and the moderation queue of their sections only.
 - Webmention (IndieWeb): inbound and outbound mentions, moderation in admin, a “Web mentions”
   block under the post; Fediverse/Mastodon support via `rel="me"`.
+- Cookie consent: the `consent.js`/`consent.css` banner and a “Cookie settings” link in the footer;
+  Yandex Metrica and Google Analytics 4 are loaded only after consent (the “Analytics” tab).
+- Closing the site (the “Access” tab): open access, registered users only or a shared password;
+  a closed site sends `noindex`.
 - Two-factor authentication (TOTP + recovery codes) with a per-role policy: admins get a
   reminder by default, mandatory 2FA is opt-in in the settings.
 - In-site notifications (a bell in the header): replies to your comments, comments on your
   posts, comment approval, webmentions, plus moderation queue and backup/maintenance failures
   for admins. No emails, configurable per user, old records cleaned up automatically.
+- Contact form: the `/contact` page with anti-spam (honeypot, rate limit, heuristics) and
+  the “Messages” section in the admin panel; admins get an in-site notification, no emails are sent.
+- Related posts: a shared category weighs more than a shared tag, the list is topped up with fresh posts.
+- Subscription without emails: the `/subscribe` page with RSS and JSON Feed links, including per category.
 - Admin panel: posts (CRUD), comments (moderation and text editing), categories and tags (CRUD, tag suggestions
   with usage counts), media library (alt, link copying, bulk delete), site settings, plugins.
 - Media: shared picker with “Recent”/“All files” tabs, search and in-window upload; cover picking, inserting an
@@ -131,27 +149,62 @@ discussion, people, appearance and system.
   of the feed, categories, tags and archive, with a “Pinned” label next to the title.
 - Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
-with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
-plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted). An existing plugin is not\noverwritten.
+  with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
+  plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted).
+  An existing plugin is not overwritten. Bundled plugins: `footer-note`, `frontend-posts`
+  (publishing from the front end), `karma` (points and the “karma” feed), `series` (article series),
+  `share-buttons` (share buttons).
+- SEO tools: IndexNow, the Yandex Webmaster API (sitemap, diagnostics, recrawl), Yandex Speller
+  spell-checking in the post editor.
+- ZIP updates: upload a new version archive in the admin panel (“Status”) or run `php console update <zip>`
+  with a backup and rollback of files and database on failure.
 - Security: strict session cookies (HttpOnly, SameSite=Lax, Secure in production), CSP,
   X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS (over HTTPS), CSRF tokens.
+
+## Post visibility and feeds
+
+Every post and page has a visibility field (`posts.visibility`):
+
+- **Public** (`public`) — in feeds and reachable by direct link;
+- **Unlisted** (`unlisted`) — reachable by URL but never appears in listings;
+- **Members only** (`members`) — visible to signed-in readers;
+- **Private** (`private`) — visible to the author, co-authors and holders of the type capability or `content.edit`;
+- **Password protected** (`password`) — the password is stored as a hash, the post is opened via the form at
+  `/{slug}/unlock` (the unlock is remembered in the session).
+
+Public feeds and listings (home, categories, tags, author page, search, archive, type lists) depend on
+the viewer: a guest sees public and password-protected posts; a signed-in reader also sees “Members only”;
+the author, co-authors and the administrator see the private posts they are allowed to. In a feed,
+a password-protected post is shown as its title with a “Password protected” marker after the title
+(like WP/Habr) and without its excerpt, cover or content until it is unlocked. Posts visible only to a
+privileged viewer carry “Members only” or “Private” markers in the feed.
+
+The selection condition is built by `App\Services\Feed\FeedVisibility` and can be extended with the
+`feed.visibility` hook — for example, a subscriptions plugin can add posts from subscriptions to the main
+feed. Custom home feeds are registered through `FeedProvider`/`FeedRegistry` (`?sort=<id>`).
+RSS/JSON, the sitemap, the API, IndexNow, Webmention and the comment sidebar still include public posts
+only. Signed-in listing responses are not cached (`Cache-Control: private, no-store`), and listings with
+non-public (other than password-protected) posts receive `X-Robots-Tag: noindex, nofollow`.
 
 ## Project structure
 
 ```
 app/
-  Controllers/   Home, Auth, Blog, Admin/*, Seo
+  Controllers/   Home, Auth/*, Account/*, Content/*, Admin/*, Questions, Contact, Subscribe, Seo, Webmention, Notifications, ...
   Middlewares/   AdminMiddleware
-  Models/        Post (+ PostQuery, PostAdminQuery, PostContent), User (+ UserQuery), Settings, Taxonomy, Comment, Media, MenuItem
-  Services/      Themes/*, Auth/*, Hooks/HookManager, Plugins/*, EditorJsRenderer, Images/*, Installer
+  Models/        Post (+ PostQuery, PostAdminQuery, PostContent, PostArchive, PostSearch), User (+ UserQuery),
+                 Settings, Taxonomy, Comment, Media, MenuItem, Subscription, Notification, SectionModerator, ...
+  Services/      Feed/*, Content/*, Themes/*, Auth/*, Security/*, Hooks/*, Plugins/*, Cache/*, Seo/*,
+                 Images/*, Mail/*, Analytics/*, EditorJs*, Installer, ...
   Bootstrap/     container, events (security, plugin loading), .env loader
 themes/{slug}/   themes: public templates, theme.json, preview, assets/
 themes/default/  base theme: auth, errors, admin panel (fallback)
-plugins/         plugins (example: footer-note)
+plugins/         plugins: footer-note, frontend-posts, karma, series, share-buttons
 public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
-config/          main.php, database.php, system.php (DB credentials — in .env)
+config/          main.php, database.php, system.php, post_types.php, capabilities.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
 routes/map.php   routes (public ones + the /admin group with middleware)
+docs/            architecture.md, plugins.md, themes.md, post-types.md, database.md, security.md, admin-guide.md, import.md
 ```
 
 ## Comments: threading and replies
@@ -198,7 +251,7 @@ accepted only for published posts and approved comments; deleting a post or comm
 
 ## Captcha
 
-Settings → Captcha. Two providers are supported:
+Settings → Anti-spam (the “Captcha” block). Two providers are supported:
 
 - **Google reCAPTCHA v2** — site key and secret key from the Google console;
 - **Yandex SmartCaptcha** — client key and server key from Yandex Cloud.
@@ -411,19 +464,27 @@ service keys are not exported; images are not duplicated. In the admin panel use
 
 Readiness is checked by `php console doctor` or the “Status” page in the admin panel.
 
-## Tests
+## Tests and checks
 
 ```bash
-composer test      # PHPUnit
-composer stan      # PHPStan, level 8
+composer test             # PHPUnit
+composer stan             # PHPStan, level 8
+composer lint             # php-cs-fixer, dry run
+composer db-layer         # no SQL in app/Services
+composer framework-layer  # Hleb only in adapters
+composer controller-layer # controllers read the request via $this->request(), no duplicate CSRF checks
+composer check            # lint, stan, test and layer checks at once
+php bin/lang-scan.php --check  # used translation keys are translated, ru/en key sets match
 ```
 
 Unit tests need no database. Integration tests (`tests/Integration`) start the built-in PHP
 server on a separate database: the project is copied to a temporary directory, installed via
-the wizard, then login, dashboard, tag suggestions, media picker, the “Scheduled” filter,
-revision diff, comment editing and `/healthz` are checked. A local MySQL is required; the tests
-are skipped without it. Settings come from `.env` and can be overridden with `TEST_DB_HOST`,
-`TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASS`.
+the wizard, then login and dashboard, admin access, the API, backups and secrets, section
+moderation and the moderation queue, themes, hooks, the `frontend-posts` and `share-buttons`
+plugins and `/healthz` are checked. A local MySQL is required; the tests are skipped without it.
+Settings come from `.env` and can be overridden with `TEST_DB_HOST`, `TEST_DB_PORT`,
+`TEST_DB_USER`, `TEST_DB_PASS`.
+
 ## Publishing the repository
 
 - `.env` and `storage/*` are not committed (see `.gitignore`);
@@ -434,22 +495,22 @@ are skipped without it. Settings come from `.env` and can be overridden with `TE
 
 ## Settings
 
-`/admin/settings` is split into tabs, each with its own form:
+`/admin/settings` is grouped into tabs (`App\Services\Admin\SettingsTabs`), each tab has its own form.
+Design settings live in the Themes section (`/admin/themes`, anchor `#design`), and Captcha is inside
+the Anti-spam tab:
 
-| Tab           | What is configured                                              | What it affects                                    |
-|---------------|-----------------------------------------------------------------|----------------------------------------------------|
-| Site          | name, description, posts per page, registration                 | titles, feed, pagination                           |
-| Appearance    | theme, accent colour, heading font, column width, header, greeting, cover, reading progress | look of the public site |
-| Comments      | on/off, pre-moderation, guests, minimum length                  | post page form, submission handling, per-post closing |
-| Reactions     | on/off per posts and comments, mode, kinds, guests               | buttons on posts and comments                   |
-| Media         | upload size limit, WebP quality                                 | size checks and compression on upload              |
-| SEO           | `<title>` template (`{title}`, `{site}`), default description   | meta tags of every page                            |
-| Captcha       | provider and keys                                               | captcha display and verification                   |
-| Mail          | transport, SMTP, sender, notifications                          | password reset and comment emails                  |
-| Service       | maintenance mode, demo mode                                     | guests see a stub page, the admin sees the site    |
+| Group | Tabs | What is configured |
+|---|---|---|
+| Site | Site, Media | name, description, posts per page, default language, registration; file size limit and WebP quality |
+| Communication | Comments, Questions, Reactions, Anti-spam | comment mode, enabling and publishing questions, reactions, the comment filter (honeypot, limits, stop words) and captcha (reCAPTCHA v2 / Yandex SmartCaptcha) |
+| Promotion | SEO, Analytics | `<title>` template (`{title}`, `{site}`), default description and social image, minimum posts for tag indexing, IndexNow, Webmaster, Speller; Yandex Metrica and Google Analytics 4, the policy page |
+| Integrations | Mail, Webmention, Plugins | transport, SMTP, sender and notifications; inbound/outbound mentions and `rel="me"`; trusted keys and the plugin signature requirement |
+| System | Access, Login & security, ID sign-in, Backup, Service | site access mode and `noindex`; 2FA policy per role; OAuth providers; S3 backup storage; maintenance, demo mode and backup hints |
 
-Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `media.*`, `seo.*`,
-`captcha.*`, `mail.*` and `service.*` keys; the defaults live in `App\Models\Settings::DEFAULTS`.
+Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `questions.*`, `reactions.*`,
+`antispam.*`, `captcha.*`, `media.*`, `seo.*`, `analytics.*`, `mail.*`, `webmention.*`, `plugins.*`,
+`oauth.*`, `backup.*`, `consent.*`, `legal.*` and `service.*` keys; the defaults live in
+`App\Models\Settings::DEFAULTS`.
 
 ## Security
 
@@ -474,14 +535,26 @@ The full trust model, the protection table and the deliberate trade-offs are in
 
 ## Themes and appearance
 
-Themes live in `themes/{slug}/` and contain `theme.json` (name, version, description) and Twig templates.
-A theme changes the public part only: the admin panel, login and error pages stay the same
-until their templates are overridden inside the theme. The active theme is stored in the `site.theme` setting.
+Themes live in `themes/{slug}/` and contain `theme.json` (name, version, description, tokens and
+supported settings), `preview.svg` and Twig templates. The active theme is stored in the `site.theme` setting.
+A theme changes the public part only: the admin panel, login and error pages always come from
+`themes/default` (see “Service pages are not themeable”).
+
+Static files are resolved by the `theme_asset('theme.css')` helper: it looks along the theme inheritance
+chain (active theme → parent → `themes/default` → shared `public/assets`). The parent is set by the
+`parent` field in `theme.json`, so a theme can override only the templates and files it needs.
+
+Bundled themes: `default` (“Blog” — one column, large typography), `journal` (“Newspaper” — dense
+two-column layout with covers, a sidebar and table of contents), `habra` (“Habra” — a two-column post
+layout), `notebook` (“Notebook” — a single-column diary with a large header and dark mode) and
+`minimal` (“Minimal” — a plain list feed by year, date on the left).
 
 - **Fallback:** if a theme lacks a template (admin panel, auth pages, errors), it is taken from
   `themes/default/`. A new theme therefore only needs to override the public part — usually
   `layout`, `index` and `blog/post`.
-- **Switching:** Settings → Appearance, a dropdown of installed themes (read from `themes/`).
+- **Switching:** Admin → Themes (`/admin/themes`), theme cards with previews; design settings are there too (`#design`).
+- **Theme preview:** put `preview.svg` (or `.png`, `.jpg`, `.webp`) into the theme folder or set the
+  `preview` field in `theme.json`; without an image the admin shows a placeholder.
 - **Appearance settings** (applied by themes that support them): accent colour, heading font
   (serif/sans), column width (narrow/normal/wide), show cover, reading progress bar.
 - **Header and home page:** header variant (name on the left with the menu on the right; centred
@@ -509,9 +582,9 @@ dark mode) and `minimal` (plain feed in the spirit of shipachev.com: posts by ye
 on the left). Public pages use the active theme; admin, auth and error templates always
 come from `themes/default`.
 
-To build your own theme, copy any theme to `themes/name` and change `theme.json` and the
-styles. Templates missing from your theme (admin, auth, errors) are inherited
-from `themes/default`.
+To build your own theme, copy any theme to `themes/name` and change `theme.json`, templates
+and `assets/`. Admin, auth and error pages are taken from `themes/default` — there is no need
+to copy them into a new theme.
 
 ### Service pages are not themeable
 
@@ -535,6 +608,20 @@ permission table.
 Security is covered in [docs/security.md](docs/security.md): the trust model, the
 mechanisms behind SQL-injection, XSS, CSRF and upload protection, and the deliberate
 trade-offs that should not be “fixed” without understanding why they exist.
+
+## Pages
+
+Standalone texts outside the feed: “About”, “Rules”, “Contacts”, “Privacy”.
+
+- Admin → Pages: create, edit with the same editor, move to trash.
+- URL is `/{slug}`: the engine looks for a post first, then for a page. The slug is built from
+  the title unless you set your own.
+- Pages do not appear in the feed, archive or RSS. They have no comments and no related posts.
+- The “Show in sitemap” checkbox: when cleared, the page leaves the sitemap but stays reachable
+  by its URL — handy for service texts.
+- The “Add to site menu” checkbox: creates a navigation item immediately. When the title or slug
+  changes the item is updated, and unchecking or deleting the page removes it.
+- Draft status: the page returns 404 until it is published.
 
 ## Posts: search, filters, bulk actions
 
@@ -565,6 +652,10 @@ Bulk publishing fills in `published_at` when it was empty.
 `/admin/users`: search by name, email and exact IP, role changes (`user` / `moderator` / `editor` / `admin`),
 ban with duration and reason, unban, and soft deletion (the account is hidden and sign-in is blocked).
 A banned user cannot sign in, and a failed attempt does not reveal whether the account is banned.
+A moderator enters `/admin` and sees the overview with their sections — comments and messages
+(and a section moderator also sees the posts, types and moderation queue of their categories):
+other menu items are hidden and direct section URLs are closed. A link to moderation is also in the site header.
+
 Operator mistakes are guarded against: you cannot ban or delete yourself, nor remove the role from
 the last administrator. The time, IP and registration source of the last sign-in are stored in
 `users.last_login_at` / `last_login_ip` / `registered_via`.
@@ -609,12 +700,29 @@ rate-limited.
 ## Plugins
 
 A plugin is a `plugins/{slug}/` directory with a `plugin.json` manifest and a class extending
-`App\Services\Plugins\AbstractPlugin`. A plugin may declare its own routes (`/plugin/{slug}/...`),
-assets, a settings page in the admin panel, and extension points: the `post.content` and `post.title`
-filters; the `head.end`, `footer.end`, `post.saved`, `comment.created`, `admin.head`, `admin.footer`,
-`admin.post_edit.toolbar` and `admin.plugins.card_actions` actions. Twig provides `do_action()`,
-`apply_filters()` and `plugin_asset()`. See `plugins/footer-note` for an example and
-[docs/plugins.md](docs/plugins.md) for the full API reference.
+`App\Services\Plugins\AbstractPlugin`. The manifest (schema 1) describes the name, version,
+compatibility (`requires.api`/`requires.app`), routes, assets, capabilities, settings page and menu
+item; the plugin API is versioned (`PluginManager::API_VERSION = 1.0.0`), and the compatibility rules
+are in [docs/plugins.md](docs/plugins.md). A plugin may declare its own routes (`/plugin/{slug}/...`
+or its own prefix), shortcodes, assets and a settings page in the admin panel.
+
+Extension points — the Hook API (actions/filters):
+
+- filters: `post.content`, `post.title`, `post.excerpt`, `seo.description`, `nav.items`,
+  `post.new_url`, `post.edit_url`, `author.posts`, `feed.visibility`, `auth.register.errors`,
+  `auth.profile.errors`, `comment.spam_check`, `editor.block.data`, `editor.block.render`,
+  shortcodes `shortcode.{name}`;
+- actions: `head.end`, `header.start/actions/end`, `footer.before/end/links`, `post.saved`,
+  `post.deleted`, `comment.created`, `comment.status_changed`, `comment.deleted`, `reaction.toggled`,
+  `user.registered`, `user.login`, `user.logout`, `auth.*`, `term.saved`, `term.deleted`,
+  `media.uploaded`, `media.deleted`, `settings.saved`, `post.content.before/after`,
+  `post.card.before/after`, `listing.header.before/after`, `author.profile.*`, `plugin.activated/deactivated`,
+  `admin.head`, `admin.footer`, `admin.nav.end`, `admin.dashboard.after`, `admin.post_edit.box`,
+  `admin.post_edit.toolbar`, `admin.plugins.card_actions`.
+
+Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `footer-note`
+(a simple example), `frontend-posts`, `karma`, `series` and `share-buttons`; the full API reference is
+in [docs/plugins.md](docs/plugins.md).
 
 ## Frontend: Bootstrap 5 + EditorJS (fully local)
 
@@ -622,8 +730,10 @@ filters; the `head.end`, `footer.end`, `post.saved`, `comment.created`, `admin.h
   `public/assets/js/vendor/bootstrap/bootstrap.bundle.min.js`. No external CDNs.
 - Every page (public and admin) is built from Bootstrap components
   (navbar, container/row/col, card, table, form-control, btn, badge, alert, pagination, nav-pills).
-- Custom styles are a thin layer in `public/assets/css/brand.css` (brand CSS variables plus small
-  refinements: content typography, comments, the editor).
+- The public part uses the shared base `public/assets/css/public-base.css`, utilities
+  `utilities.css`, theme styles from `themes/{slug}/assets/` (included via `theme_asset()`) and theme
+  variables via `/theme.css`; the admin uses `admin-theme.css`. `brand.css` remains for brand variables
+  and small refinements.
 - **EditorJS** and all of its tools are local: `public/assets/js/vendor/editorjs/*.js`
   (header, paragraph, list, quote, code, checklist, table, image, delimiter).
   Tool CSS is extracted into `public/assets/css/editor-tools.css`.
@@ -631,7 +741,8 @@ filters; the `head.end`, `footer.end`, `post.saved`, `comment.created`, `admin.h
 - The admin panel is responsive: below 992px the sidebar becomes an offcanvas (hamburger in the header),
   at 992px and above it is the familiar 235px fixed sidebar; tables scroll inside `.table-responsive`.
 - The CSP no longer allows external CDNs: `script-src 'self'` (in debug mode `'unsafe-inline'`
-  is permitted for the framework’s debug panel).
+  is permitted for the framework’s debug panel). The nonce is provided by `csp-nonce.js`, and inline
+  page scripts are extracted into files (`consent.js`, `analytics.js`, `admin-*.js`).
 
 ## Images: WebP and responsive sizes
 
