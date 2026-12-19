@@ -33,10 +33,11 @@
                 <div class="alert alert-danger">{{ error|e('html') }}</div>
             {% endif %}
             {% if not is_logged_in %}
-                <a class="btn btn-primary" href="/login">{{ __('post.paid_login') }}</a>
+                <a class="btn btn-primary" href="{{ route('login') }}">{{ __('post.paid_login') }}</a>
             {% elseif gateway_label is not empty %}
-                <form method="post" action="/pay/post/{{ post.id }}">
+                <form method="post" action="{{ route('pay.start', {id: post.id}, 'post') }}">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                    <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
                     <button type="submit" class="btn btn-primary">{{ __('post.paid_buy', {gateway: gateway_label}) }}</button>
                 </form>
             {% else %}

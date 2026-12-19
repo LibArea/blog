@@ -4,7 +4,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h4 mb-0">{{ title }}</h1>
     {% if auth.can(type_capability(type)) or auth.can('content.create') %}
-        <a href="/admin/type/{{ type }}/create" class="btn btn-primary btn-sm">
+        <a href="{{ route('admin.type.create', {type: type}) }}" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg me-1"></i>{{ __('post.new') }}
         </a>
     {% endif %}
@@ -21,7 +21,7 @@
     } %}
         <li class="nav-item">
             <a class="nav-link {{ status == key ? 'active' : 'bg-body-secondary' }}"
-               href="/admin/type/{{ type }}?status={{ key }}{% if query %}&q={{ query|url_encode }}{% endif %}">
+               href="{{ route('admin.type.index', {type: type}) }}?status={{ key }}{% if query %}&q={{ query|url_encode }}{% endif %}">
                 {{ label }}
                 {% if counts[key] is defined %}<span class="badge text-bg-light ms-1">{{ counts[key] }}</span>{% endif %}
             </a>
@@ -29,7 +29,7 @@
     {% endfor %}
 </ul>
 
-<form method="get" action="/admin/type/{{ type }}" class="d-flex gap-2 mb-3">
+<form method="get" action="{{ route('admin.type.index', {type: type}) }}" class="d-flex gap-2 mb-3">
     <input type="hidden" name="status" value="{{ status }}">
     <input type="search" name="q" value="{{ query|e('html') }}" class="form-control" placeholder="{{ __('search.title') }}">
     <button type="submit" class="btn btn-outline-secondary">{{ __('search.submit') }}</button>
@@ -51,7 +51,7 @@
             {% for post in posts %}
                 <tr>
                     <td>
-                        <a href="/admin/type/{{ type }}/{{ post.id }}/edit" class="fw-semibold">
+                        <a href="{{ route('admin.type.edit', {type: type, id: post.id}) }}" class="fw-semibold">
                             {{ post.title|default(__('post.untitled'))|e('html') }}
                         </a>
                         <div class="small text-secondary">/{{ post.slug|e('html') }}</div>
@@ -74,26 +74,26 @@
                         {{ (post.published_at ?: post.created_at)|date_locale('short') }}
                     </td>
                     <td class="text-end text-nowrap">
-                        <a href="/admin/type/{{ type }}/{{ post.id }}/edit" class="btn btn-sm btn-outline-secondary">{{ __('common.edit') }}</a>
+                        <a href="{{ route('admin.type.edit', {type: type, id: post.id}) }}" class="btn btn-sm btn-outline-secondary">{{ __('common.edit') }}</a>
                         {% if not post.deleted_at and post.status == 'pending' %}
-                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/approve" class="d-inline">
+                            <form method="post" action="{{ route('admin.type.approve', {type: type, id: post.id}, 'post') }}" class="d-inline">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="version" value="{{ post.version|e('html') }}">
                                 <button class="btn btn-sm btn-outline-success">{{ __('admin.question_approve') }}</button>
                             </form>
-                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/reject" class="d-inline">
+                            <form method="post" action="{{ route('admin.type.reject', {type: type, id: post.id}, 'post') }}" class="d-inline">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="version" value="{{ post.version|e('html') }}">
                                 <button class="btn btn-sm btn-outline-warning">{{ __('admin.question_reject') }}</button>
                             </form>
                         {% endif %}
                         {% if post.deleted_at %}
-                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/restore" class="d-inline">
+                            <form method="post" action="{{ route('admin.type.restore', {type: type, id: post.id}, 'post') }}" class="d-inline">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <button class="btn btn-sm btn-outline-primary">{{ __('admin.restore') }}</button>
                             </form>
                         {% else %}
-                            <form method="post" action="/admin/type/{{ type }}/{{ post.id }}/delete" class="d-inline"
+                            <form method="post" action="{{ route('admin.type.delete', {type: type, id: post.id}, 'post') }}" class="d-inline"
                                   data-confirm="{{ __('admin.delete_confirm') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <button class="btn btn-sm btn-outline-danger">{{ __('admin.delete') }}</button>
@@ -109,11 +109,11 @@
     {% if last_page > 1 %}
         <nav class="d-flex gap-2">
             {% if page > 1 %}
-                <a class="btn btn-sm btn-outline-secondary" href="/admin/type/{{ type }}?page={{ page - 1 }}&status={{ status }}{% if query %}&q={{ query|url_encode }}{% endif %}">←</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.type.index', {type: type}) }}?page={{ page - 1 }}&status={{ status }}{% if query %}&q={{ query|url_encode }}{% endif %}">←</a>
             {% endif %}
             <span class="small text-secondary align-self-center">{{ __('pager.page_x_of_y', {page: page, last_page: last_page}) }}</span>
             {% if page < last_page %}
-                <a class="btn btn-sm btn-outline-secondary" href="/admin/type/{{ type }}?page={{ page + 1 }}&status={{ status }}{% if query %}&q={{ query|url_encode }}{% endif %}">→</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.type.index', {type: type}) }}?page={{ page + 1 }}&status={{ status }}{% if query %}&q={{ query|url_encode }}{% endif %}">→</a>
             {% endif %}
         </nav>
     {% endif %}

@@ -29,7 +29,7 @@ final class TypeActionsController extends Controller
         $this->authorizePost($post);
         Post::softDelete($id);
         Session::setFlash('admin', $this->t('admin.type_deleted'));
-        Redirect::to('/admin/type/' . $type);
+        Redirect::to(route('admin.type.index', ['type' => $type]));
     }
 
     public function restore(string $type, int $id): void
@@ -41,7 +41,7 @@ final class TypeActionsController extends Controller
         $this->authorizePost($row);
         Post::restore($id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to('/admin/type/' . $type . '?status=deleted');
+        Redirect::to(route('admin.type.index', ['type' => $type]) . '?status=deleted');
     }
 
     /** Опубликовать запись из очереди модерации. */
@@ -58,7 +58,7 @@ final class TypeActionsController extends Controller
 
     private function moderate(string $type, int $id, string $status, string $messageKey): void
     {
-        $back = '/admin/type/' . $type . '?status=pending';
+        $back = route('admin.type.index', ['type' => $type]) . '?status=pending';
         $this->type($type);
         $post = $this->find($type, $id);
         $this->authorizeModeration($post);

@@ -36,6 +36,14 @@
         ? image_path(post.cover_path, 1024)
         : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
     <link rel="canonical" href="{{ canonical_url() }}">
+    {% if seo.alternates is defined and seo.alternates is not empty %}
+        {% for code, url in seo.alternates %}
+    <link rel="alternate" hreflang="{{ code|e('html') }}" href="{{ url|e('html') }}">
+        {% endfor %}
+        {% if seo.x_default is defined and seo.x_default %}
+    <link rel="alternate" hreflang="x-default" href="{{ seo.x_default|e('html') }}">
+        {% endif %}
+    {% endif %}
     <meta property="og:site_name" content="{{ site_name|e('html') }}">
     <meta property="og:locale" content="{{ content_locale_intl|e('html') }}">
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
@@ -61,7 +69,7 @@
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
-    <link rel="stylesheet" href="/theme.css?v={{ theme_css_version() }}">
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
@@ -94,7 +102,7 @@
                     {% include 'blog/parts/notifications-bell.twig' %}
                     {% include 'blog/parts/user-menu.twig' %}
                 {% else %}
-                    <a href="/login">{{ __('nav.login') }}</a>
+                    <a href="{{ route('login') }}">{{ __('nav.login') }}</a>
                 {% endif %}
             </span>
         </div>

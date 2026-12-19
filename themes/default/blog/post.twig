@@ -10,6 +10,8 @@
 
     <h1 class="m-title">{{ post_title|default(post.title)|e('html') }}</h1>
 
+    {% include 'blog/parts/language-switcher.twig' %}
+
     {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ post.id ~ '/edit') : '', post) %}
     {% if post.id and post_edit_url is not empty %}
         <div class="m-post-actions">

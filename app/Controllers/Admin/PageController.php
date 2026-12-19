@@ -11,7 +11,11 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\PostSlug;
+use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\PageCache;
+use App\Services\I18n\ContentI18n;
 use App\Services\Content\PostTypes;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -38,12 +42,17 @@ final class PageController extends Controller
         $managesAll = ContentPolicy::canManageType('page', $userId);
         $authorId = $managesAll ? null : $userId;
         $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
-        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds);
+        $localeFilter = $this->adminLocaleFilter();
+        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
+        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale);
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
             'active' => 'pages',
             'pages' => $pages,
+            'localeFilter' => $localeFilter,
+            'contentLocales' => ContentI18n::contentLocales(),
+            'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
             'csrf' => Csrf::token(),
         ]);
     }
@@ -84,6 +93,7 @@ final class PageController extends Controller
                 'version' => '2.28.2',
             ], JSON_UNESCAPED_UNICODE) : '',
             ...$this->contentFormContext(),
+            ...$this->translationContext(),
         ]);
     }
 
@@ -96,7 +106,7 @@ final class PageController extends Controller
     {
         $this->authorizeCreate('page');
 
-        if (!$this->allowCreateRate('page', '/admin/pages/create')) {
+        if (!$this->allowCreateRate('page', route('admin.pages.create'))) {
             return;
         }
 
@@ -113,9 +123,10 @@ final class PageController extends Controller
             return $id;
         });
 
+        $this->invalidatePostGroup($id);
         Audit::log('page.create', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_created'));
-        Redirect::to('/admin/pages/' . $id . '/edit');
+        Redirect::to(route('admin.pages.edit', ['id' => $id]));
     }
 
 
@@ -139,6 +150,7 @@ final class PageController extends Controller
             'page' => $page,
             'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
             ...$this->contentFormContext($id),
+            ...$this->translationContext($page),
         ]);
     }
 
@@ -174,7 +186,7 @@ final class PageController extends Controller
             if (!Post::updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
             }
-            PostSlug::remember($id, $oldSlug, (string) $data['slug']);
+            PostSlug::remember($id, $oldSlug, (string) $data['slug'], (string) ($data['locale'] ?? $page['locale'] ?? ''));
             $forms->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
             PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
 
@@ -183,23 +195,68 @@ final class PageController extends Controller
 
         if (!$updated) {
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to('/admin/pages/' . $id . '/edit');
+            Redirect::to(route('admin.pages.edit', ['id' => $id]));
 
             return;
         }
 
+        $this->invalidatePostGroup($id);
         Audit::log('page.update', 'post', $id);
         $savedMessage = $this->t('admin.page_saved');
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
         }
         Session::setFlash('admin', $savedMessage);
-        Redirect::to('/admin/pages/' . $id . '/edit');
+        Redirect::to(route('admin.pages.edit', ['id' => $id]));
     }
 
 
 
 
+
+    /** Сбросить кэш всех переводов страницы. */
+    private function invalidatePostGroup(int $id): void
+    {
+        $row = PostAdminQuery::findForEdit($id);
+        if ($row !== null) {
+            PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($row)));
+        }
+    }
+
+    /** Создать черновик перевода страницы (POST). */
+    public function pageTranslate(int $id): void
+    {
+        $page = PostAdminQuery::findForEdit($id);
+        if ($page === null || (string) ($page['type'] ?? '') !== 'page') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        $this->authorizePost($page);
+        $this->authorizeCreate('page');
+
+        $locale = trim((string) $this->request()->post('locale')->asString());
+        if (!ContentI18n::enabled()) {
+            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
+            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+
+            return;
+        }
+
+        try {
+            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) (new AuthService())->id());
+        } catch (\InvalidArgumentException) {
+            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+
+            return;
+        }
+
+        if ($result['id'] < 1) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        Audit::log('page.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
+        Session::setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
+        Redirect::to(route('admin.pages.edit', ['id' => $result['id']]));
+    }
 
     /** Удалить страницу (в корзину). */
     public function pageDestroy(int $id): void
@@ -218,7 +275,7 @@ final class PageController extends Controller
         Post::softDelete($id);
         Audit::log('page.delete', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_deleted'));
-        Redirect::to('/admin/pages');
+        Redirect::to(route('admin.pages.index'));
     }
 
 

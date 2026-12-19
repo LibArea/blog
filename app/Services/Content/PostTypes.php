@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Settings;
-
 /**
  * Реестр типов записей: единственная точка, где ядро спрашивает
  * «что это за тип и как он себя ведёт».
@@ -148,7 +146,7 @@ final class PostTypes
 
         $flag = $config['settings_flag'] ?? null;
         if (is_string($flag) && $flag !== '') {
-            return Settings::flag($flag);
+            return \App\Repositories\SettingsLocator::get()->flag($flag);
         }
 
         return (bool) $config['public'];

@@ -91,7 +91,7 @@ final class RevisionController extends Controller
 
     public function restoreRevision(int $id, int $revisionId): void
     {
-        $back = '/admin/posts/' . $id . '/edit';
+        $back = route('admin.posts.edit', ['id' => $id]);
 
         $post = PostAdminQuery::findForEdit($id);
         $revision = PostRevision::find($revisionId);
@@ -110,7 +110,7 @@ final class RevisionController extends Controller
     /** Откат к версии записи произвольного типа (/admin/type/{type}/...). */
     public function typeRestoreRevision(string $type, int $id, int $revisionId): void
     {
-        $back = '/admin/type/' . $type . '/' . $id . '/edit';
+        $back = route('admin.type.edit', ['type' => $type, 'id' => $id]);
 
         $post = PostAdminQuery::findForEdit($id);
         $revision = PostRevision::find($revisionId);

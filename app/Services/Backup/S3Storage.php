@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Backup;
 
-use App\Models\Settings;
 use App\Services\Backup\S3\S3Client;
 use RuntimeException;
 use Throwable;
@@ -33,7 +32,7 @@ final class S3Storage
     public static function configured(): bool
     {
         try {
-            if (!Settings::flag('backup.s3_enabled')) {
+            if (!\App\Repositories\SettingsLocator::get()->flag('backup.s3_enabled')) {
                 return false;
             }
         } catch (Throwable) {
@@ -47,11 +46,11 @@ final class S3Storage
     public static function requiredSettings(): bool
     {
         try {
-            return trim((string) Settings::get('backup.s3_endpoint', '')) !== ''
-                && trim((string) Settings::get('backup.s3_region', '')) !== ''
-                && trim((string) Settings::get('backup.s3_bucket', '')) !== ''
-                && trim((string) Settings::get('backup.s3_access_key', '')) !== ''
-                && trim((string) Settings::get('backup.s3_secret_key', '')) !== '';
+            return trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_endpoint', '')) !== ''
+                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_region', '')) !== ''
+                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_bucket', '')) !== ''
+                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_access_key', '')) !== ''
+                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_secret_key', '')) !== '';
         } catch (Throwable) {
             return false;
         }
@@ -65,12 +64,12 @@ final class S3Storage
         }
 
         return new S3Client(
-            (string) Settings::get('backup.s3_endpoint', ''),
-            (string) Settings::get('backup.s3_region', ''),
-            (string) Settings::get('backup.s3_bucket', ''),
-            (string) Settings::get('backup.s3_access_key', ''),
-            (string) Settings::get('backup.s3_secret_key', ''),
-            (string) Settings::get('backup.s3_prefix', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_endpoint', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_region', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_bucket', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_access_key', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_secret_key', ''),
+            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_prefix', ''),
         );
     }
 
@@ -103,7 +102,7 @@ final class S3Storage
         // Ротация в хранилище ведётся отдельно от локальной. Свежий объект
         // исключаем из кандидатов на удаление и оставляем до keep − 1 старых.
         try {
-            $removed = $this->prune($client, (int) Settings::number('backup.s3_keep', 1, 365), $uploaded);
+            $removed = $this->prune($client, (int) \App\Repositories\SettingsLocator::get()->number('backup.s3_keep', 1, 365), $uploaded);
         } catch (Throwable $e) {
             return [
                 'ok' => true,

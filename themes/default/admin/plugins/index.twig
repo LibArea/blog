@@ -36,7 +36,7 @@
                             <td class="text-end">
                                 {{ do_action('admin.plugins.card_actions', p.slug) }}
                                 {% if p.settings %}
-                                    <a href="/admin/plugins/{{ p.slug|e('html') }}"
+                                    <a href="{{ route('admin.plugins.show', {slug: p.slug|e('html')}) }}"
                                        class="btn btn-sm btn-link p-0 text-secondary me-3"
                                        title="{{ __('admin.plugin_settings') }}"><i class="bi bi-gear"></i></a>
                                 {% endif %}
@@ -57,7 +57,7 @@
                                         <i class="bi bi-trash"></i> {{ __('admin.plugin_delete') }}
                                     </span>
                                 {% else %}
-                                    <form method="post" action="/admin/plugins/delete" class="d-inline ms-3"
+                                    <form method="post" action="{{ route('admin.plugins.delete', {}, 'post') }}" class="d-inline ms-3"
                                           data-confirm="{{ __('admin.plugin_delete_confirm', {slug: p.slug})|e('html') }}">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <input type="hidden" name="slug" value="{{ p.slug|e('html') }}">
@@ -83,7 +83,7 @@
     <div class="card-header fw-semibold">{{ __('admin.plugin_install_title') }}</div>
     <div class="card-body">
         <p class="small text-secondary mb-3">{{ __('admin.plugin_install_hint') }}</p>
-        <form method="post" action="/admin/plugins/install" enctype="multipart/form-data" class="row g-2 align-items-end">
+        <form method="post" action="{{ route('admin.plugins.install', {}, 'post') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <div class="col-12 col-md-8">
                 <label class="form-label small" for="plugin_zip">{{ __('admin.plugin_install_file') }}</label>

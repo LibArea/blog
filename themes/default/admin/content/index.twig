@@ -16,7 +16,7 @@
             <ul class="list-group list-group-flush">
                 {% for item in report.without_cover %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="{{ route('admin.posts.edit', {id: item.id}) }}">{{ item.title|e('html') }}</a>
                         <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
@@ -35,7 +35,7 @@
             <ul class="list-group list-group-flush">
                 {% for item in report.without_excerpt %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="{{ route('admin.posts.edit', {id: item.id}) }}">{{ item.title|e('html') }}</a>
                         <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
@@ -54,7 +54,7 @@
             <ul class="list-group list-group-flush">
                 {% for item in report.without_category %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="{{ route('admin.posts.edit', {id: item.id}) }}">{{ item.title|e('html') }}</a>
                         <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
@@ -73,7 +73,7 @@
             <ul class="list-group list-group-flush">
                 {% for item in report.images_without_alt %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                        <a href="{{ route('admin.posts.edit', {id: item.id}) }}">{{ item.title|e('html') }}</a>
                         <span class="small text-secondary">{{ __('admin.content_alt_count', {'count': item.count}) }}</span>
                     </li>
                 {% endfor %}
@@ -93,7 +93,7 @@
                     <li class="list-group-item">
                         <div class="d-flex justify-content-between align-items-start gap-3">
                             <div>
-                                <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
+                                <a href="{{ route('admin.posts.edit', {id: item.id}) }}">{{ item.title|e('html') }}</a>
                                 <div class="small text-secondary text-break">{{ item.url|e('html') }} — {{ item.reason|e('html') }}</div>
                             </div>
                         </div>

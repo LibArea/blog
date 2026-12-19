@@ -43,7 +43,7 @@ final class Plugin extends AbstractPlugin
 
         $id = (int) ($user['id'] ?? 0);
         if ($id > 0 && (Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user))) {
-            return '/publish';
+            return route('plugin.frontend-posts.index');
         }
 
         return is_string($url) ? $url : '';
@@ -67,15 +67,16 @@ final class Plugin extends AbstractPlugin
             return $list;
         }
 
+        $url = route('plugin.frontend-posts.index');
         foreach ($list as $item) {
-            if (is_array($item) && (string) ($item['url'] ?? '') === '/publish') {
+            if (is_array($item) && (string) ($item['url'] ?? '') === $url) {
                 return $list;
             }
         }
 
         $list[] = [
             'label' => TranslatorService::instance()->t('plugin.frontend-posts.nav_write'),
-            'url' => '/publish',
+            'url' => $url,
             'target' => '_self',
         ];
 
@@ -90,7 +91,7 @@ final class Plugin extends AbstractPlugin
     public function cardEditLink(mixed $post): void
     {
         $url = $this->postEditUrl('', $post);
-        if ($url === '' || !str_starts_with($url, '/publish/edit/')) {
+        if ($url === '') {
             return;
         }
 
@@ -134,6 +135,6 @@ final class Plugin extends AbstractPlugin
             PostAuthor::isCoAuthor($postId, $userId)
         );
 
-        return $canManage ? '/publish/edit/' . $postId : $fallback;
+        return $canManage ? route('plugin.frontend-posts.edit', ['id' => $postId]) : $fallback;
     }
 }

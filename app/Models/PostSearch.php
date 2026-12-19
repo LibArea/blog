@@ -52,6 +52,10 @@ final class PostSearch
             $params = $types;
         }
 
+        [$localeSql, $localeParams] = PostQuery::localeCondition();
+        $where .= $localeSql;
+        $params = [...$params, ...$localeParams];
+
         if (self::useFulltext($query)) {
             $where .= " AND MATCH(p.`search_text`) AGAINST (?)";
             $params[] = $query;

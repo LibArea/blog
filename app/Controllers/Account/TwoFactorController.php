@@ -6,7 +6,6 @@ namespace App\Controllers\Account;
 
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
-use App\Models\Settings;
 use App\Models\User;
 use App\Services\Auth\Requests\RawValue;
 use App\Services\Security\Audit;
@@ -34,7 +33,7 @@ final class TwoFactorController extends Controller
     {
         $user = $this->requireUser();
         if (!$this->service()->totpAllowedFor($user)) {
-            Redirect::to('/account');
+            Redirect::to(route('account.index'));
         }
 
         $secret = Totp::generateSecret();
@@ -43,7 +42,7 @@ final class TwoFactorController extends Controller
         Session::set('totp_setup_secret', $secret);
         Session::set('totp_setup_recovery', array_column($recovery, 'plain'));
 
-        $siteName = (string) Settings::value('site.name');
+        $siteName = (string) $this->container->typedSettings()->value('site.name');
         $label = (string) ($user['username'] ?? 'admin');
         $otpauth = Totp::otpauthUri($label, $siteName, $secret);
 
@@ -71,16 +70,16 @@ final class TwoFactorController extends Controller
         $code = trim((string) $this->request()->post('code')->asString());
 
         if ($secret === '' || !is_array($recoveryPlain) || $recoveryPlain === []) {
-            Redirect::to('/account');
+            Redirect::to(route('account.index'));
         }
 
         // Смена второго фактора из захваченной сессии невозможна без пароля.
         if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
-            $this->backWithError('form', $this->t('auth.current_password_wrong'), '/account/totp/setup');
+            $this->backWithError('form', $this->t('auth.current_password_wrong'), route('account.totp.setup'));
         }
 
         if (!Totp::verify($secret, $code)) {
-            $this->backWithError('form', $this->t('auth.totp_invalid'), '/account/totp/setup');
+            $this->backWithError('form', $this->t('auth.totp_invalid'), route('account.totp.setup'));
         }
 
         // Сохраняем только хеши recovery-кодов (password_hash с солью).
@@ -96,7 +95,7 @@ final class TwoFactorController extends Controller
         Audit::log('auth.totp_enabled', 'user', (int) $user['id']);
         Session::setFlash('form_success', $this->t('auth.totp_enabled_ok'));
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -112,12 +111,12 @@ final class TwoFactorController extends Controller
 
         $user = $this->requireUser();
         if (!User::totpEnabled($user)) {
-            Redirect::to('/account');
+            Redirect::to(route('account.index'));
         }
 
         // Одного кода мало: отключение из чужой сессии требует и пароля.
         if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
-            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
+            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
         }
 
         $code = trim((string) $this->request()->post('code')->asString());
@@ -138,13 +137,13 @@ final class TwoFactorController extends Controller
         }
 
         if (!$confirmed) {
-            $this->backWithError('account_error', $this->t('auth.totp_invalid'), '/account');
+            $this->backWithError('account_error', $this->t('auth.totp_invalid'), route('account.index'));
         }
 
         User::disableTotp((int) $user['id']);
         Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
         Session::setFlash('form_success', $this->t('auth.totp_disabled_ok'));
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 }

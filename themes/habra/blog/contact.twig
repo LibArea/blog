@@ -13,7 +13,7 @@
     <div class="h-alert h-alert-error">{{ error|e('html') }}</div>
 {% endif %}
 
-<form method="post" action="/contact" class="h-form">
+<form method="post" action="{{ content_route('contact.submit', {}, 'post') }}" class="h-form">
     <input type="hidden" name="csrf" value="" data-csrf="cookie">
     <input type="hidden" name="contact_started" value="{{ 'now'|date('U') }}">
 

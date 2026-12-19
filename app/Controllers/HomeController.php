@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\I18n\LocaleResolver;
 use App\Services\I18n\Locales;
@@ -32,7 +31,7 @@ class HomeController extends Controller
     public function index(): string
     {
         $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $viewer = FeedVisibility::viewer();
 
         // Ленту выбирает провайдер; неизвестный id — встроенная «свежая».
@@ -110,7 +109,7 @@ class HomeController extends Controller
             Redirect::to($referer);
         }
 
-        Redirect::to('/');
+        Redirect::to(content_route('homepage'));
 
         exit;
     }

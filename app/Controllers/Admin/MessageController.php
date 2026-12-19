@@ -54,7 +54,7 @@ final class MessageController extends Controller
         ContactMessage::markRead($id);
         Audit::log('contact.read', 'contact_message', $id);
 
-        Redirect::to('/admin/messages');
+        Redirect::to(route('admin.messages.index'));
     }
 
     public function readAll(): void
@@ -64,7 +64,7 @@ final class MessageController extends Controller
         Audit::log('contact.read_all', 'contact_message', null, ['count' => $count]);
 
         Session::setFlash('admin', $this->t('admin.messages_all_read', ['count' => $count]));
-        Redirect::to('/admin/messages');
+        Redirect::to(route('admin.messages.index'));
     }
 
     public function delete(): void
@@ -80,6 +80,6 @@ final class MessageController extends Controller
         ContactMessage::delete($id);
         Audit::log('contact.delete', 'contact_message', $id);
 
-        Redirect::to('/admin/messages');
+        Redirect::to(route('admin.messages.index'));
     }
 }

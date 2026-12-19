@@ -14,6 +14,7 @@ use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\I18n\ContentI18n;
 use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
@@ -41,19 +42,23 @@ final class PostController extends Controller
         $status = $params['status'];
         $authorId = $params['authorId'];
         $sectionIds = $params['sectionIds'];
+        $localeFilter = $this->adminLocaleFilter();
+        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
 
         // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds);
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds, $locale);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale);
         }
 
         $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
         foreach ($scheduledUpcoming as &$scheduledRow) {
-            $base = PostTypes::adminUrl((string) ($scheduledRow['type'] ?? 'post')) ?? '/admin/posts';
-            $scheduledRow['admin_url'] = rtrim($base, '/') . '/' . (int) $scheduledRow['id'] . '/edit';
+            $type = (string) ($scheduledRow['type'] ?? 'post');
+            $scheduledRow['admin_url'] = $type === 'post'
+                ? route('admin.posts.edit', ['id' => (int) $scheduledRow['id']])
+                : route('admin.type.edit', ['type' => $type, 'id' => (int) $scheduledRow['id']]);
         }
         unset($scheduledRow);
 
@@ -63,7 +68,10 @@ final class PostController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds),
+            'localeFilter' => $localeFilter,
+            'contentLocales' => ContentI18n::contentLocales(),
+            'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
+            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds, $locale),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),
@@ -82,10 +90,11 @@ final class PostController extends Controller
             'title' => $this->t('admin.post_new_title'),
             'active' => 'posts',
             'post' => null,
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'categories' => Taxonomy::all(Taxonomy::CATEGORY, ContentI18n::defaultLocale()),
             'mediaList' => Media::all(200),
             'currentCover' => 0,
             ...$this->contentFormContext(),
+            ...$this->translationContext(),
         ]);
     }
 
@@ -94,7 +103,7 @@ final class PostController extends Controller
     {
         $this->authorizeCreate('post');
 
-        if (!$this->allowCreateRate('post', '/admin/posts/create')) {
+        if (!$this->allowCreateRate('post', route('admin.posts.create'))) {
             return;
         }
 
@@ -111,7 +120,7 @@ final class PostController extends Controller
 
         Session::setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
-        Redirect::to('/admin/posts/' . $id . '/edit');
+        Redirect::to(route('admin.posts.edit', ['id' => $id]));
     }
 
     /** Форма редактирования поста. */
@@ -126,7 +135,7 @@ final class PostController extends Controller
         $this->authorizePost($post);
 
         $currentCategory = null;
-        $allCategories = Taxonomy::all(Taxonomy::CATEGORY);
+        $allCategories = Taxonomy::all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
 
         // Возвращаем в форму категорию и теги (MPTT/плоские связи).
         $postTaxIds = $this->forms()->postTaxonomyIds($id);
@@ -148,8 +157,9 @@ final class PostController extends Controller
             'currentCover' => (int) ($post['cover_id'] ?? 0),
             'revisions' => PostRevision::forPost($id, 10),
             'autosave' => PostAutosave::get($id, (new AuthService())->id()),
-            'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
+            'preview_url' => Post::previewUrl($id),
             ...$this->contentFormContext($id),
+            ...$this->translationContext($post),
         ]);
     }
 
@@ -185,7 +195,7 @@ final class PostController extends Controller
             // чтобы его можно было сравнить с новой версией и восстановить.
             $service->saveConflictAutosave($id, $data, $userId);
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to('/admin/posts/' . $id . '/edit');
+            Redirect::to(route('admin.posts.edit', ['id' => $id]));
 
             return;
         }
@@ -207,7 +217,42 @@ final class PostController extends Controller
         }
         Session::setFlash('admin', $savedMessage);
         $forms->flashSchedule($data);
-        Redirect::to('/admin/posts/' . $id . '/edit');
+        Redirect::to(route('admin.posts.edit', ['id' => $id]));
+    }
+
+    /** Создать черновик перевода записи (POST). */
+    public function translate(int $id): void
+    {
+        $post = PostAdminQuery::findForEdit($id);
+        if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        $this->authorizePost($post);
+        $this->authorizeCreate('post');
+
+        $locale = trim((string) $this->request()->post('locale')->asString());
+        if (!\App\Services\I18n\ContentI18n::enabled()) {
+            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
+            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+
+            return;
+        }
+
+        try {
+            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) (new AuthService())->id());
+        } catch (\InvalidArgumentException) {
+            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+
+            return;
+        }
+
+        if ($result['id'] < 1) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        Audit::log('post.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
+        Session::setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
+        Redirect::to(route('admin.posts.edit', ['id' => $result['id']]));
     }
 
     /** Автосохранение черновика из редактора (JSON). */

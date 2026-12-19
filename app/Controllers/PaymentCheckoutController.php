@@ -13,6 +13,8 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Content\PostAccess;
 use App\Services\Http\Url;
+use App\Services\I18n\ContentLocale;
+use App\Services\I18n\Locales;
 use App\Services\Payments\PaymentGateways;
 use App\Services\Payments\PaymentService;
 use App\Services\Security\Throttle;
@@ -39,18 +41,23 @@ final class PaymentCheckoutController extends Controller
         FrontSession::start();
         PageCache::disable();
 
+        $locale = trim((string) $this->request()->post('content_locale')->asString());
+        if ($locale !== '' && Locales::has($locale)) {
+            ContentLocale::set($locale);
+        }
+
         $post = PostQuery::findPublishedByIdAnyVisibility($id);
         if ($post === null
             || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $back = '/' . ltrim((string) ($post['slug'] ?? ''), '/');
+        $back = Url::post((string) ($post['slug'] ?? ''));
 
         $userId = (int) (new AuthService())->id();
         if ($userId < 1) {
             Session::setFlash('payment_error', $this->errorMessage('auth_required'));
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             return;
         }
@@ -79,7 +86,7 @@ final class PaymentCheckoutController extends Controller
         try {
             $created = $gateway->createPayment(
                 $order,
-                Url::absolute('/pay/order/' . $orderId),
+                Url::absolute(route('pay.order', ['id' => $orderId])),
                 'order-' . $orderId . '-' . bin2hex(random_bytes(8))
             );
         } catch (\Throwable $e) {
@@ -129,12 +136,12 @@ final class PaymentCheckoutController extends Controller
         }
 
         if ($invId !== null && $invId > 0) {
-            Redirect::to('/pay/order/' . $invId);
+            Redirect::to(route('pay.order', ['id' => $invId]));
 
             return;
         }
 
-        Redirect::to('/');
+        Redirect::to(content_route('homepage'));
     }
 
     /** Страница статуса заказа (GET /pay/order/{id}). */
@@ -146,7 +153,7 @@ final class PaymentCheckoutController extends Controller
         $userId = (int) (new AuthService())->id();
         if ($userId < 1) {
             Session::setFlash('payment_error', $this->errorMessage('auth_required'));
-            Redirect::to('/login');
+            Redirect::to(route('login'));
         }
 
         $order = PaymentOrder::find($id);
@@ -162,7 +169,7 @@ final class PaymentCheckoutController extends Controller
             && (int) ($order['resource_id'] ?? 0) > 0) {
             $post = PostQuery::findPublishedByIdAnyVisibility((int) $order['resource_id']);
             if ($post !== null) {
-                $postUrl = '/' . ltrim((string) $post['slug'], '/');
+                $postUrl = Url::post((string) $post['slug']);
             }
         }
 

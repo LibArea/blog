@@ -31,8 +31,8 @@
 <div id="autosave-status" class="text-secondary small mb-2 d-none"></div>
 
 <form id="post-form" method="post"
-      action="{{ post is null ? '/admin/type/' ~ type : '/admin/type/' ~ type ~ '/' ~ post.id }}"
-      data-autosave-url="{{ post is null ? '' : '/admin/type/' ~ type ~ '/' ~ post.id ~ '/autosave' }}">
+      action="{{ post is null ? route('admin.type.store', {type: type}, 'post') : route('admin.type.update', {type: type, id: post.id}, 'post') }}"
+      data-autosave-url="{{ post is null ? '' : route('admin.type.autosave', {type: type, id: post.id}, 'post') }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ post.version|default(1) }}">
     <input type="hidden" name="content_json" id="content-json" value="">
@@ -101,7 +101,7 @@
 
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
-                        <a href="/admin/type/{{ type }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
+                        <a href="{{ route('admin.type.index', {type: type}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
                     {% endif %}
                 </div>
             </div>
@@ -147,14 +147,14 @@
                             {% endfor %}
                         </select>
                     </noscript>
-                    <div class="form-text">{{ __('admin.post_cover_hint') }} <a href="/admin/media" target="_blank" rel="noopener">{{ __('admin.media') }}</a>.</div>
+                    <div class="form-text">{{ __('admin.post_cover_hint') }} <a href="{{ route('admin.media.index') }}" target="_blank" rel="noopener">{{ __('admin.media') }}</a>.</div>
                 </div>
             </div>
 
             <div class="card mb-3">
                 <div class="card-header fw-semibold">{{ __('admin.tags') }}</div>
                 <div class="card-body">
-                    <div class="position-relative" data-tags-autocomplete data-fetch-url="/admin/tags/suggest">
+                    <div class="position-relative" data-tags-autocomplete data-fetch-url="{{ route('admin.tags.suggest') }}">
                         <input type="text" id="tags" name="tags" class="form-control" autocomplete="off"
                                value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="{{ __('admin.post_tags_placeholder') }}">
                     </div>
@@ -204,12 +204,12 @@
                                         </span>
                                         <div class="d-flex align-items-center gap-2">
                                             <button type="button" class="btn btn-sm btn-link p-0"
-                                                    data-revision-preview="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/preview"
+                                                    data-revision-preview="{{ route('admin.type.revision.preview', {type: type, id: post.id, revisionId: rev.id}) }}"
                                                     data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
                                                 {{ __('admin.revision_view') }}
                                             </button>
                                             <button type="button" class="btn btn-sm btn-link p-0"
-                                                    data-revision-diff="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/diff"
+                                                    data-revision-diff="{{ route('admin.type.revision.diff', {type: type, id: post.id, revisionId: rev.id}) }}"
                                                     data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
                                                 {{ __('admin.revision_diff') }}
                                             </button>
@@ -235,7 +235,7 @@
 {% if post is not null and revisions is not empty %}
     {% for rev in revisions %}
         <form method="post" id="revision-restore-{{ rev.id }}" class="d-none"
-              action="/admin/type/{{ type }}/{{ post.id }}/revisions/{{ rev.id }}/restore"
+              action="{{ route('admin.type.revision.restore', {type: type, id: post.id, revisionId: rev.id}, 'post') }}"
               data-confirm="{{ __('post.revisions.restore_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <input type="hidden" name="version" value="{{ post.version|default(1) }}">

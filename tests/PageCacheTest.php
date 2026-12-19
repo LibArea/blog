@@ -21,6 +21,8 @@ final class PageCacheTest extends TestCase
         $this->dir = sys_get_temp_dir() . '/page-cache-' . bin2hex(random_bytes(4));
         mkdir($this->dir, 0775, true);
         PageCache::useDir($this->dir);
+        PageCache::resetTags();
+        PageCache::setPost(0);
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['QUERY_STRING'] = '';
         $this->cookies = $_COOKIE;
@@ -34,6 +36,8 @@ final class PageCacheTest extends TestCase
         }
         @rmdir($this->dir);
         PageCache::useDir(null);
+        PageCache::resetTags();
+        PageCache::setPost(0);
         $_COOKIE = $this->cookies;
     }
 
@@ -78,6 +82,73 @@ final class PageCacheTest extends TestCase
 
         $this->assertSame(0, PageCache::forget(['/contact']));
         $this->assertNotNull($this->read('/archive'));
+    }
+
+    public function testForgetTagsRemovesOnlyMatchingPages(): void
+    {
+        $this->cache('/archive', 'archive');
+        $this->cache('/', 'home');
+        $this->cache('/category/php', 'category php', ['term:5']);
+        $this->cache('/tag/php', 'tag php', ['post:42']);
+
+        $this->assertSame(1, PageCache::forgetTags(['term:5']));
+        $this->assertNull($this->read('/category/php'));
+        $this->assertNotNull($this->read('/archive'));
+        $this->assertNotNull($this->read('/'));
+        $this->assertNotNull($this->read('/tag/php'));
+
+        $this->assertSame(1, PageCache::forgetTags(['post:42']));
+        $this->assertNull($this->read('/tag/php'));
+        $this->assertNotNull($this->read('/archive'));
+    }
+
+    public function testBasePathTagsInvalidateOnlySection(): void
+    {
+        $this->cache('/', 'home');
+        $this->cache('/archive', 'archive');
+
+        $this->assertSame(1, PageCache::forgetTags(['listing:home']));
+        $this->assertNull($this->read('/'));
+        $this->assertNotNull($this->read('/archive'));
+    }
+
+    public function testPathSlugTagsInvalidateTermPages(): void
+    {
+        $this->cache('/category/php', 'category php');
+        $this->cache('/categories', 'categories list');
+
+        $this->assertSame(1, PageCache::forgetTags(['term:category:php']));
+        $this->assertNull($this->read('/category/php'));
+        $this->assertNotNull($this->read('/categories'));
+    }
+
+    public function testSetPostAddsPostTag(): void
+    {
+        $_SERVER['REQUEST_URI'] = '/post';
+        $_SERVER['HTTP_HOST'] = 'cache.test';
+        PageCache::setPost(77);
+        PageCache::write(PageCache::key(), 'post');
+
+        $this->assertSame(77, PageCache::postIdFor(PageCache::key()));
+        $this->assertSame(1, PageCache::forgetTags(['post:77']));
+        $this->assertNull($this->read('/post'));
+    }
+
+    public function testUnknownTagKeepsPages(): void
+    {
+        $this->cache('/archive', 'archive');
+
+        $this->assertSame(0, PageCache::forgetTags(['term:999']));
+        $this->assertNotNull($this->read('/archive'));
+    }
+
+    public function testTagInvalidationWithoutIndexFlushesPages(): void
+    {
+        $this->cache('/', 'home');
+        @unlink($this->dir . '/index.json');
+
+        $this->assertSame(0, PageCache::forgetTags(['listing:home']));
+        $this->assertNull($this->read('/'));
     }
 
     public function testFlushRemovesEverything(): void
@@ -174,10 +245,14 @@ final class PageCacheTest extends TestCase
         return $this->dir . '/' . $this->keyOf($uri) . '.html';
     }
 
-    private function cache(string $uri, string $html): void
+    /** @param array<int, string> $tags */
+    private function cache(string $uri, string $html, array $tags = []): void
     {
         $_SERVER['REQUEST_URI'] = $uri;
         $_SERVER['HTTP_HOST'] = 'cache.test';
+        if ($tags !== []) {
+            PageCache::addTags($tags);
+        }
         PageCache::write(PageCache::key(), $html);
     }
 

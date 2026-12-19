@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
@@ -27,15 +26,20 @@ final class SeoController extends Controller
 
         $lastPostUpdate = PostQuery::lastPublishedUpdate();
 
-        $urls = [
-            ['loc' => Url::absolute(Url::content('/')), 'lastmod' => $lastPostUpdate, 'priority' => '1.0', 'changefreq' => 'daily'],
-            ['loc' => Url::absolute(Url::content('/archive')), 'lastmod' => $lastPostUpdate, 'priority' => '0.5', 'changefreq' => 'weekly'],
-            ['loc' => Url::absolute(Url::content('/categories')), 'priority' => '0.5', 'changefreq' => 'weekly'],
-        ];
+        $urls = [];
+        $locales = \App\Services\I18n\ContentI18n::enabled()
+            ? \App\Services\I18n\ContentI18n::contentLocales()
+            : [ContentLocale::current()];
+        foreach ($locales as $locale) {
+            $urls[] = ['loc' => Url::absolute(Url::content('/', $locale)), 'lastmod' => $lastPostUpdate, 'priority' => '1.0', 'changefreq' => 'daily'];
+            $urls[] = ['loc' => Url::absolute(Url::content('/archive', $locale)), 'lastmod' => $lastPostUpdate, 'priority' => '0.5', 'changefreq' => 'weekly'];
+            $urls[] = ['loc' => Url::absolute(Url::content('/categories', $locale)), 'priority' => '0.5', 'changefreq' => 'weekly'];
+        }
 
         foreach (PostQuery::sitemapEntries() as $row) {
+            $locale = (string) ($row['locale'] ?? $locales[0]);
             $urls[] = [
-                'loc' => Url::absolute(\App\Services\Content\PostTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'])),
+                'loc' => Url::absolute(\App\Services\Content\PostTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
                 'lastmod' => $row['updated_at'] ?? $row['published_at'] ?? null,
                 'priority' => '0.8',
                 'changefreq' => 'monthly',
@@ -43,36 +47,40 @@ final class SeoController extends Controller
         }
 
         $categoryUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::CATEGORY);
-        foreach (Taxonomy::all(Taxonomy::CATEGORY) as $category) {
-            // Пустые категории не индексируются — и в карту сайта не попадают.
-            if ((int) ($category['cnt'] ?? 0) < 1) {
-                continue;
-            }
+        foreach ($locales as $locale) {
+            foreach (Taxonomy::allForAdmin(Taxonomy::CATEGORY, $locale) as $category) {
+                // Пустые категории не индексируются — и в карту сайта не попадают.
+                if ((int) ($category['cnt'] ?? 0) < 1) {
+                    continue;
+                }
 
-            $slug = (string) $category['slug'];
-            $urls[] = [
-                'loc' => Url::absolute(Url::term('category', $slug)),
-                'lastmod' => $categoryUpdated[$slug] ?? null,
-                'priority' => '0.4',
-                'changefreq' => 'weekly',
-            ];
+                $slug = (string) $category['slug'];
+                $urls[] = [
+                    'loc' => Url::absolute(Url::term('category', $slug, $locale)),
+                    'lastmod' => $categoryUpdated[$slug] ?? null,
+                    'priority' => '0.4',
+                    'changefreq' => 'weekly',
+                ];
+            }
         }
 
-        $minTagPosts = Settings::number('seo.tags_min_posts', 0, 50);
+        $minTagPosts = $this->container->typedSettings()->number('seo.tags_min_posts', 0, 50);
         $tagUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::TAG);
-        foreach (Taxonomy::all(Taxonomy::TAG) as $tag) {
-            // Тонкие теги отдаются с noindex — в карте сайта им места нет.
-            if ($minTagPosts > 0 && (int) ($tag['cnt'] ?? 0) < $minTagPosts) {
-                continue;
-            }
+        foreach ($locales as $locale) {
+            foreach (Taxonomy::allForAdmin(Taxonomy::TAG, $locale) as $tag) {
+                // Тонкие теги отдаются с noindex — в карте сайта им места нет.
+                if ($minTagPosts > 0 && (int) ($tag['cnt'] ?? 0) < $minTagPosts) {
+                    continue;
+                }
 
-            $slug = (string) $tag['slug'];
-            $urls[] = [
-                'loc' => Url::absolute(Url::term('tag', $slug)),
-                'lastmod' => $tagUpdated[$slug] ?? null,
-                'priority' => '0.3',
-                'changefreq' => 'weekly',
-            ];
+                $slug = (string) $tag['slug'];
+                $urls[] = [
+                    'loc' => Url::absolute(Url::term('tag', $slug, $locale)),
+                    'lastmod' => $tagUpdated[$slug] ?? null,
+                    'priority' => '0.3',
+                    'changefreq' => 'weekly',
+                ];
+            }
         }
 
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
@@ -98,10 +106,10 @@ final class SeoController extends Controller
         return $this->rssChannel(
             PostQuery::latestPublished(20),
             [
-                'title' => (string) Settings::value('site.name'),
+                'title' => (string) $this->container->typedSettings()->value('site.name'),
                 'link' => Url::absolute(Url::content('/')),
-                'description' => (string) Settings::value('site.description'),
-                'self' => Url::absolute(Url::content('/feed')),
+                'description' => (string) $this->container->typedSettings()->value('site.description'),
+                'self' => Url::absolute(Url::content(route('feed'))),
             ]
         );
     }
@@ -118,16 +126,16 @@ final class SeoController extends Controller
 
         $this->response()->setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
 
-        $site = (string) Settings::value('site.name');
+        $site = (string) $this->container->typedSettings()->value('site.name');
         $feedTitle = $site !== '' ? $site . ' — ' . (string) $category['name'] : (string) $category['name'];
 
         return $this->rssChannel(
-            Taxonomy::posts(Taxonomy::CATEGORY, $slug, 20),
+            Taxonomy::posts(Taxonomy::CATEGORY, $slug, 20, 0, (int) $category['id']),
             [
                 'title' => $feedTitle,
                 'link' => Url::absolute(Url::term('category', $slug)),
-                'description' => (string) ($category['description'] ?: Settings::value('site.description')),
-                'self' => Url::absolute(Url::content('/category/' . rawurlencode($slug) . '/feed')),
+                'description' => (string) ($category['description'] ?: $this->container->typedSettings()->value('site.description')),
+                'self' => Url::absolute(Url::content(route('category.feed', ['slug' => rawurlencode($slug)]))),
             ]
         );
     }
@@ -141,8 +149,8 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/feed+json; charset=utf-8');
 
-        $site = (string) Settings::value('site.name');
-        $description = (string) Settings::value('site.description');
+        $site = (string) $this->container->typedSettings()->value('site.name');
+        $description = (string) $this->container->typedSettings()->value('site.description');
         $posts = PostQuery::latestPublished(20);
 
         $items = [];
@@ -188,7 +196,7 @@ final class SeoController extends Controller
             'version' => 'https://jsonfeed.org/version/1.1',
             'title' => $site,
             'home_page_url' => Url::absolute(Url::content('/')),
-            'feed_url' => Url::absolute(Url::content('/feed.json')),
+            'feed_url' => Url::absolute(Url::content(route('feed.json'))),
             'language' => ContentLocale::current(),
             'description' => $description,
             'items' => $items,
@@ -283,7 +291,7 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'text/plain; charset=utf-8');
 
-        if (Settings::flag('service.demo') || Settings::flag('service.maintenance')) {
+        if ($this->container->typedSettings()->flag('service.demo') || $this->container->typedSettings()->flag('service.maintenance')) {
             return "User-agent: *\nDisallow: /\n";
         }
 
@@ -296,7 +304,7 @@ final class SeoController extends Controller
             . "Disallow: /search\n"
             . "Allow: /\n"
             . "\n"
-            . 'Sitemap: ' . Url::absolute(Url::content('/sitemap.xml')) . "\n";
+            . 'Sitemap: ' . Url::absolute(Url::content(route('sitemap'))) . "\n";
     }
 
     private function e(string $value): string

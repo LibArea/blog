@@ -8,6 +8,7 @@ use App\Services\Hooks\Hooks;
 
 use App\Services\Http\Url;
 use App\Services\Plugins\AbstractPlugin;
+use App\Services\Plugins\PluginAssets;
 use App\Services\Plugins\PluginSettings;
 use App\Services\Plugins\PluginText;
 
@@ -109,7 +110,7 @@ final class Plugin extends AbstractPlugin
     /** JS для кнопки копирования в буфер обмена. */
     public function scripts(): void
     {
-        echo '<script src="/plugin/share-buttons/assets/share.js"></script>';
+        echo '<script src="' . htmlspecialchars(PluginAssets::url($this->slug(), 'js/share.js', $this->meta), ENT_QUOTES, 'UTF-8') . '"></script>';
     }
 
     private function slug(): string

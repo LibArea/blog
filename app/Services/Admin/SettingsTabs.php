@@ -22,6 +22,7 @@ final class SettingsTabs
             'label' => 'settings.group_site',
             'tabs' => [
                 'site' => 'settings.tab_site',
+                'languages' => 'settings.tab_languages',
                 'media' => 'settings.tab_media',
             ],
         ],

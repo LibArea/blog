@@ -15,7 +15,7 @@
     <aside class="series-box" aria-label="{{ labels.heading|e('html') }}">
         <div class="series-box__head">
             <span class="series-box__label">{{ labels.heading|e('html') }}</span>
-            <a class="series-box__title" href="{{ content_url('/series/' ~ slug)|e('html') }}">{{ title|e('html') }}</a>
+            <a class="series-box__title" href="{{ content_url(route('plugin.series.show', {slug: slug}))|e('html') }}">{{ title|e('html') }}</a>
         </div>
         <div class="series-box__part">{{ labels.part|e('html') }}</div>
 

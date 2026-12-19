@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Health;
 
 use App\Models\Db;
-use App\Models\Settings;
 use App\Models\UserQuery;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
@@ -254,7 +253,7 @@ final class Readiness
     private function flag(string $key): bool
     {
         try {
-            return Settings::flag($key);
+            return \App\Repositories\SettingsLocator::get()->flag($key);
         } catch (Throwable) {
             return false;
         }

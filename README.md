@@ -150,8 +150,11 @@ discussion, people, appearance and system.
 - Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
 - Interface localization: Russian and English, chosen in the profile and admin panel, with the profile
   language, cookie and `Accept-Language` taken into account; localized dates, numbers, currencies and
-  pluralization; plugin translations. Content locale is separated from the interface locale; content
-  translations are enabled through `config/content_i18n.php`.
+  pluralization; plugin translations. Content locale is separated from the interface locale.
+- Multilingual content: translations of posts, pages, categories and tags, enabled in
+  Settings → Site → Content languages. Translations share the same slug across languages and differ
+  by the language prefix, with an in-page language switcher, 301 fallback, `hreflang`, and
+  locale-aware search, archive, feeds and sitemap; see “Multilingual content”.
 - Paid posts: price and currency per post, an order and access after payment, payment pages and the
   “Payments” section in the admin panel; payment plugins are `yookassa` and `robokassa` (configured in the admin).
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
@@ -191,6 +194,40 @@ feed. Custom home feeds are registered through `FeedProvider`/`FeedRegistry` (`?
 RSS/JSON, the sitemap, the API, IndexNow, Webmention and the comment sidebar still include public posts
 only. Signed-in listing responses are not cached (`Cache-Control: private, no-store`), and listings with
 non-public (other than password-protected) posts receive `X-Robots-Tag: noindex, nofollow`.
+
+## Multilingual content
+
+Content translations are enabled in **Settings → Site → Content languages**. There you choose the
+content languages; the default language comes from the shared Site language setting and is not
+duplicated. An optional prefix can also be enabled for the default language.
+
+- **URLs.** The default language normally lives without a prefix while other languages use one
+  (`/ru/{slug}`, `/en/{slug}` when the default-language prefix is enabled). Translations of one post
+  share the same `slug`: uniqueness is scoped by language (and, for terms, by taxonomy type and
+  language). The old-slug history table also stores the language.
+- **Posts and pages.** A language is chosen when creating an item. In an existing item's form, the
+  language switcher opens an existing translation or creates a translation draft with the same slug.
+  Content, SEO fields, cover, co-authors, categories and tags are copied; the source item's language
+  never changes when it is saved.
+- **Categories and tags.** Every term has its own language and translation group. The admin offers a
+  language selector, a translation switcher and a related-translations block. When a post is
+  translated, its terms are linked to the translated categories and tags, creating missing term
+  translations automatically.
+- **Public site.** Posts and pages show a switcher for published translations. Published translations
+  emit `hreflang` and `x-default`. If no translation exists for the requested language, a URL with a
+  foreign prefix redirects with `301` to the source item's language to avoid duplicate content.
+- **Search, archive, feeds, sitemap.** Listings, search, archive, categories and tags, RSS/JSON feeds
+  and `sitemap.xml` respect the content language. Prefixed languages also have `/en/feed` and
+  `/en/feed.json`; the sitemap includes URLs of all language versions and translated category/tag
+  URLs.
+- **Admin.** Post, page, category and tag lists show the site's default content language by default;
+  “All languages” reveals every version, and a language badge appears next to the slug. When
+  multilingual content is disabled, language filters and switchers are hidden.
+- **Cache.** Saving one version invalidates the page cache of the whole translation group and related
+  listings; editing a term invalidates all its translations and slugs.
+- **Current limitations.** Menus and the site cover remain shared; comments and reactions belong to a
+  specific post version, so different language versions have separate discussions. These parts are
+  not translated automatically with the group.
 
 ## Project structure
 
@@ -290,10 +327,10 @@ can be tested without SMTP.
 
 ## SEO: sitemap, RSS, robots
 
-- `/sitemap.xml` — home page, archive, categories, tags and all published posts with `lastmod`;
-- `/feed` — RSS 2.0 with the latest 20 posts;
-- `/feed.json` — JSON Feed 1.1 with the same posts;
-- `/category/{slug}/feed` — RSS for a specific category, with auto-discovery on the category page;
+- `/sitemap.xml` — home page, archive, categories, tags and all published posts with `lastmod`; with translations enabled, URLs of every language version are included;
+- `/feed` — RSS 2.0 with the latest 20 posts; a prefixed language has `/en/feed` and so on;
+- `/feed.json` — JSON Feed 1.1 with the same posts; a prefixed language has `/en/feed.json`;
+- `/category/{slug}/feed` — RSS for a specific category, with auto-discovery on the category page; translated categories are also available under the language prefix;
 - `/robots.txt` — generated by the application: disallows `/admin`, `/install.php`, `/login`,
   `/register`, `/search` and points to the sitemap. In demo and maintenance mode it returns a full `Disallow: /`;
 - in `<head>` — canonical, OpenGraph, Twitter Card and `link rel=alternate` for RSS and JSON Feed.
@@ -509,7 +546,7 @@ the Anti-spam tab:
 
 | Group | Tabs | What is configured |
 |---|---|---|
-| Site | Site, Media | name, description, posts per page, default language, registration; file size limit and WebP quality |
+| Site | Site, Media, Content languages | name, description, posts per page, default language, registration; file size limit and WebP quality; enabling and choosing content languages, default-language prefix |
 | Communication | Comments, Questions, Reactions, Anti-spam | comment mode, enabling and publishing questions, reactions, the comment filter (honeypot, limits, stop words) and captcha (reCAPTCHA v2 / Yandex SmartCaptcha) |
 | Promotion | SEO, Analytics | `<title>` template (`{title}`, `{site}`), default description and social image, minimum posts for tag indexing, IndexNow, Webmaster, Speller; Yandex Metrica and Google Analytics 4, the policy page |
 | Integrations | Mail, Webmention, Plugins | transport, SMTP, sender and notifications; inbound/outbound mentions and `rel="me"`; trusted keys and the plugin signature requirement |
@@ -517,7 +554,7 @@ the Anti-spam tab:
 
 Storage is the `settings` table with `site.*`, `design.*`, `comments.*`, `questions.*`, `reactions.*`,
 `antispam.*`, `captcha.*`, `media.*`, `seo.*`, `analytics.*`, `mail.*`, `webmention.*`, `plugins.*`,
-`oauth.*`, `backup.*`, `consent.*`, `legal.*` and `service.*` keys; the defaults live in
+`oauth.*`, `backup.*`, `consent.*`, `legal.*`, `service.*` and `content_i18n.*` keys; the defaults live in
 `App\Models\Settings::DEFAULTS`.
 
 ## Security

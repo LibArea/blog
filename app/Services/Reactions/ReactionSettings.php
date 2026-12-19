@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Reactions;
 
 use App\Models\Reaction;
-use App\Models\Settings;
 
 /**
  * Режим реакций отдельно для постов и комментариев.
@@ -31,15 +30,15 @@ final class ReactionSettings
     /** Текущий режим цели. */
     public static function mode(string $type): string
     {
-        $configured = trim((string) Settings::get(self::settingKey($type), ''));
+        $configured = trim((string) \App\Repositories\SettingsLocator::get()->get(self::settingKey($type), ''));
 
         if ($configured !== '') {
             return self::normalize($configured);
         }
 
         return self::resolveLegacy(
-            Settings::flag($type === 'comment' ? 'reactions.comments' : 'reactions.posts'),
-            (string) Settings::get('reactions.mode', self::LIKES)
+            \App\Repositories\SettingsLocator::get()->flag($type === 'comment' ? 'reactions.comments' : 'reactions.posts'),
+            (string) \App\Repositories\SettingsLocator::get()->get('reactions.mode', self::LIKES)
         );
     }
 
@@ -56,7 +55,7 @@ final class ReactionSettings
      */
     public static function kinds(string $type): array
     {
-        return self::kindsForMode(self::mode($type), (string) Settings::get('reactions.kinds', 'like'));
+        return self::kindsForMode(self::mode($type), (string) \App\Repositories\SettingsLocator::get()->get('reactions.kinds', 'like'));
     }
 
     /** Допустимое значение режима. */

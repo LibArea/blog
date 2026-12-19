@@ -91,7 +91,7 @@ final class QuestionController extends Controller
                 // Текст вопроса виден модератору сразу: публичная страница для
                 // pending/закрытого режима недоступна.
                 'question_html' => PostContent::contentHtml($row),
-                'preview_url' => '/preview/' . $id . '/' . Post::previewToken($id),
+                'preview_url' => Post::previewUrl($id),
             ]);
         }
 
@@ -130,7 +130,7 @@ final class QuestionController extends Controller
         Audit::log('question.approve', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_approved'));
 
-        Redirect::to('/admin/questions');
+        Redirect::to(route('admin.questions.index'));
     }
 
     /** Снять с публикации и вернуть в черновики. */
@@ -143,7 +143,7 @@ final class QuestionController extends Controller
         Audit::log('question.reject', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_rejected'));
 
-        Redirect::to('/admin/questions');
+        Redirect::to(route('admin.questions.index'));
     }
 
     /**
@@ -173,7 +173,7 @@ final class QuestionController extends Controller
         Audit::log('question.answer', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_answered'));
 
-        Redirect::to('/admin/questions');
+        Redirect::to(route('admin.questions.index'));
     }
 
     /** Удалить вопрос в корзину. */
@@ -186,7 +186,7 @@ final class QuestionController extends Controller
         Audit::log('question.delete', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_deleted'));
 
-        Redirect::to('/admin/questions');
+        Redirect::to(route('admin.questions.index'));
     }
 
     /** Вернуть вопрос из корзины. */
@@ -199,7 +199,7 @@ final class QuestionController extends Controller
         Audit::log('question.restore', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_restored'));
 
-        Redirect::to('/admin/questions?deleted=1');
+        Redirect::to(route('admin.questions.index') . '?deleted=1');
     }
 
     /**
@@ -229,7 +229,7 @@ final class QuestionController extends Controller
 
         if (!$deleted) {
             Session::setFlash('admin_error', $this->t('admin.question_purge_failed'));
-            Redirect::to('/admin/questions?deleted=1');
+            Redirect::to(route('admin.questions.index') . '?deleted=1');
 
             return;
         }
@@ -237,7 +237,7 @@ final class QuestionController extends Controller
         Audit::log('question.purge', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_purged'));
 
-        Redirect::to('/admin/questions?deleted=1');
+        Redirect::to(route('admin.questions.index') . '?deleted=1');
     }
 
     /** Проверка: запись существует и это действительно вопрос. */

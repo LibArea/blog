@@ -8,19 +8,19 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
-            <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
+            <a href="{{ route('admin.posts.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
         {% endif %}
         {% if (auth.can(type_capability('page')) or auth.can('content.create')) %}
-            <a href="/admin/pages/create" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
+            <a href="{{ route('admin.pages.create') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
         {% endif %}
         {% if auth.can('media.manage') %}
-            <a href="/admin/media" class="btn btn-outline-secondary btn-sm"><i class="bi bi-images me-1"></i>{{ __('dashboard.quick_media') }}</a>
+            <a href="{{ route('admin.media.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-images me-1"></i>{{ __('dashboard.quick_media') }}</a>
         {% endif %}
         {% if auth.can('settings.manage') %}
-            <a href="/admin/settings" class="btn btn-outline-secondary btn-sm"><i class="bi bi-gear me-1"></i>{{ __('dashboard.quick_settings') }}</a>
+            <a href="{{ route('admin.settings.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-gear me-1"></i>{{ __('dashboard.quick_settings') }}</a>
         {% endif %}
         {% if auth.can('system.manage') %}
-            <a href="/admin/status" class="btn btn-outline-secondary btn-sm"><i class="bi bi-heart-pulse me-1"></i>{{ __('dashboard.quick_status') }}</a>
+            <a href="{{ route('admin.status.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-heart-pulse me-1"></i>{{ __('dashboard.quick_status') }}</a>
         {% endif %}
     </div>
 </div>
@@ -32,15 +32,15 @@
             <div class="small">{{ __('dashboard.analytics_policy_text') }}</div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="/admin/settings?tab=analytics" class="btn btn-sm btn-warning">{{ __('dashboard.analytics_policy_settings') }}</a>
-            <a href="/admin/pages/create?preset=privacy" class="btn btn-sm btn-outline-secondary">{{ __('dashboard.analytics_policy_create') }}</a>
+            <a href="{{ route('admin.settings.index') }}?tab=analytics" class="btn btn-sm btn-warning">{{ __('dashboard.analytics_policy_settings') }}</a>
+            <a href="{{ route('admin.pages.create') }}?preset=privacy" class="btn btn-sm btn-outline-secondary">{{ __('dashboard.analytics_policy_create') }}</a>
         </div>
     </div>
 {% endif %}
 <div class="row g-3 mb-4">
     {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/posts" class="dash-stat dash-stat--indigo text-decoration-none">
+        <a href="{{ route('admin.posts.index') }}" class="dash-stat dash-stat--indigo text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-file-earmark-text"></i></div>
             <div class="dash-stat__value">{{ summary.posts.all }}</div>
             <div class="dash-stat__label">{{ __('dashboard.posts') }}</div>
@@ -54,7 +54,7 @@
 
     {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/posts" class="dash-stat dash-stat--sky text-decoration-none">
+        <a href="{{ route('admin.posts.index') }}" class="dash-stat dash-stat--sky text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-eye"></i></div>
             <div class="dash-stat__value">{{ summary.views.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.views') }}</div>
@@ -67,7 +67,7 @@
 
     {% if auth.can('comment.moderate') %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/comments" class="dash-stat dash-stat--amber text-decoration-none">
+        <a href="{{ route('admin.comments.index') }}" class="dash-stat dash-stat--amber text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-chat-dots"></i></div>
             <div class="dash-stat__value">{{ summary.comments.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.comments') }}</div>
@@ -80,7 +80,7 @@
 
     {% if (auth.can(type_capability('question')) or auth.can('content.create')) %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/questions" class="dash-stat dash-stat--violet text-decoration-none">
+        <a href="{{ route('admin.questions.index') }}" class="dash-stat dash-stat--violet text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-patch-question"></i></div>
             <div class="dash-stat__value">{{ summary.questions.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.questions') }}</div>
@@ -92,7 +92,7 @@
     {% endif %}
     {% if auth.can('user.manage') %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/users" class="dash-stat dash-stat--emerald text-decoration-none">
+        <a href="{{ route('admin.users.index') }}" class="dash-stat dash-stat--emerald text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-people"></i></div>
             <div class="dash-stat__value">{{ summary.users.active }}</div>
             <div class="dash-stat__label">{{ __('dashboard.users') }}</div>
@@ -105,7 +105,7 @@
 
     {% if auth.can('media.manage') %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/media" class="dash-stat dash-stat--sky text-decoration-none">
+        <a href="{{ route('admin.media.index') }}" class="dash-stat dash-stat--sky text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-images"></i></div>
             <div class="dash-stat__value">{{ summary.media }}</div>
             <div class="dash-stat__label">{{ __('dashboard.media') }}</div>
@@ -116,7 +116,7 @@
 
     {% if auth.can('message.manage') %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/messages" class="dash-stat dash-stat--rose text-decoration-none">
+        <a href="{{ route('admin.messages.index') }}" class="dash-stat dash-stat--rose text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-envelope"></i></div>
             <div class="dash-stat__value">{{ summary.messages.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.messages') }}</div>
@@ -129,7 +129,7 @@
 
     {% if auth.can('webmention.moderate') %}
     <div class="col-6 col-lg-3">
-        <a href="/admin/webmentions" class="dash-stat dash-stat--violet text-decoration-none">
+        <a href="{{ route('admin.webmentions.index') }}" class="dash-stat dash-stat--violet text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-link-45deg"></i></div>
             <div class="dash-stat__value">{{ summary.webmentions }}</div>
             <div class="dash-stat__label">{{ __('dashboard.webmentions') }}</div>
@@ -167,12 +167,12 @@
 
     <div class="col-12 col-xl-5">
         <div class="card h-100">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center"><span class="fw-semibold">{{ __('dashboard.system') }}</span>{% if auth.can('system.manage') %}<a href="/admin/status" class="small text-decoration-none">{{ __('dashboard.quick_status') }} <i class="bi bi-arrow-right-short"></i></a>{% endif %}</div>
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center"><span class="fw-semibold">{{ __('dashboard.system') }}</span>{% if auth.can('system.manage') %}<a href="{{ route('admin.status.index') }}" class="small text-decoration-none">{{ __('dashboard.quick_status') }} <i class="bi bi-arrow-right-short"></i></a>{% endif %}</div>
             <div class="card-body">
                 {% if system.errors > 0 or system.warnings > 0 %}
                     {% if auth.can('system.manage') %}
                         <a class="alert alert-warning py-2 small mb-3 d-flex justify-content-between align-items-center gap-2 text-decoration-none"
-                           href="/admin/status">
+                           href="{{ route('admin.status.index') }}">
                             <span>{{ __('dashboard.checks_problems', {errors: system.errors, warnings: system.warnings}) }}</span>
                             <span class="text-nowrap">{{ __('dashboard.checks_link') }} <i class="bi bi-arrow-right-short"></i></span>
                         </a>
@@ -219,7 +219,7 @@
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">{{ __('dashboard.recent_comments') }}</span>
-                <a href="/admin/comments" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+                <a href="{{ route('admin.comments.index') }}" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
             </div>
             <div class="list-group list-group-flush">
                 {% for c in recent_comments %}
@@ -249,7 +249,7 @@
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">{{ __('dashboard.recent_posts') }}</span>
-                <a href="/admin/posts" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+                <a href="{{ route('admin.posts.index') }}" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
             </div>
             <div class="list-group list-group-flush">
                 {% for p in recent_posts %}
@@ -288,11 +288,11 @@
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">{{ __('dashboard.recent_messages') }}</span>
-                <a href="/admin/messages" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+                <a href="{{ route('admin.messages.index') }}" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
             </div>
             <div class="list-group list-group-flush">
                 {% for m in recent_messages %}
-                    <a href="/admin/messages" class="list-group-item list-group-item-action">
+                    <a href="{{ route('admin.messages.index') }}" class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between gap-2">
                             <span class="small fw-semibold text-truncate">{{ m.name|e('html') }}</span>
                             {% if not m.is_read %}<span class="badge text-bg-danger align-self-start">{{ __('dashboard.unread') }}</span>{% endif %}

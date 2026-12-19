@@ -1,0 +1,34 @@
+{% if translationsEnabled is defined and translationsEnabled and item is not null %}
+<div class="card mt-3" id="translations">
+    <div class="card-header fw-semibold">{{ __('admin.translations_card') }}</div>
+    <div class="card-body">
+        <p class="text-secondary small">{{ __('admin.translations_hint') }}</p>
+        <ul class="list-group list-group-flush mb-3">
+            {% for code in contentLocales %}
+                {% set tr = translationsByLocale[code]|default(null) %}
+                {% if tr is not null and tr.id != item.id %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span>
+                            {{ languages[code]|default(code)|e('html') }}
+                            <span class="text-secondary ms-1">{{ tr.title|e('html') }}</span>
+                            {% if tr.status != 'published' %}<span class="badge text-bg-secondary ms-1">{{ __('admin.translations_draft') }}</span>{% endif %}
+                        </span>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route(type == 'post' ? 'admin.posts.edit' : 'admin.pages.edit', {id: tr.id}) }}">{{ __('admin.translations_open') }}</a>
+                    </li>
+                {% elseif tr is null and code != contentLocale %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span>{{ languages[code]|default(code)|e('html') }}</span>
+                        <form method="post" action="{{ route(type == 'post' ? 'admin.posts.translate' : 'admin.pages.translate', {id: item.id}, 'post') }}" class="m-0" data-translate-locale="{{ code|e('html') }}">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="locale" value="{{ code|e('html') }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-plus-lg me-1"></i>{{ __('admin.translations_create') }}
+                            </button>
+                        </form>
+                    </li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}

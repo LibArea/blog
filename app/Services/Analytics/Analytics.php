@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Analytics;
 
-use App\Models\Settings;
-
 /**
  * Включённые счётчики аналитики, их CSP-домены и HTML-маркер для шапки.
  *
@@ -23,7 +21,7 @@ final class Analytics
 
         foreach (AnalyticsRegistry::all() as $provider) {
             try {
-                $counterId = trim((string) Settings::get($provider->settingKey(), ''));
+                $counterId = trim((string) \App\Repositories\SettingsLocator::get()->get($provider->settingKey(), ''));
             } catch (\Throwable) {
                 continue;
             }
@@ -58,7 +56,7 @@ final class Analytics
 
         foreach (AnalyticsRegistry::all() as $provider) {
             try {
-                $counterId = trim((string) Settings::get($provider->settingKey(), ''));
+                $counterId = trim((string) \App\Repositories\SettingsLocator::get()->get($provider->settingKey(), ''));
             } catch (\Throwable) {
                 continue;
             }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Settings;
 use App\Services\Content\PluginTypes;
 use App\Services\Content\PostTypes;
 use App\Services\Plugins\PluginInstaller;
@@ -71,7 +70,7 @@ final class PluginListController extends Controller
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
             Session::setFlash('admin_error', $this->t('admin.plugin_not_uploaded'));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
 
             return;
         }
@@ -79,7 +78,7 @@ final class PluginListController extends Controller
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
             Session::setFlash('admin_error', $this->t('admin.plugin_zip_bad'));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
 
             return;
         }
@@ -88,7 +87,7 @@ final class PluginListController extends Controller
 
         if ($result['status'] === 'error') {
             Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.plugin_zip_bad')));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
         }
 
         Session::setFlash('admin', $this->t('admin.plugin_installed', [
@@ -100,7 +99,7 @@ final class PluginListController extends Controller
             Session::setFlash('admin_error', $this->t('admin.plugin_unsigned'));
         }
 
-        Redirect::to('/admin/plugins');
+        Redirect::to(route('admin.plugins.index'));
     }
 
     /**
@@ -123,25 +122,25 @@ final class PluginListController extends Controller
 
         if ($slug === '' || !isset($manager->all()[$slug])) {
             Session::setFlash('admin_error', $this->t('admin.plugin_not_found'));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
         }
 
         if ($manager->isActive($slug)) {
             Session::setFlash('admin_error', $this->t('admin.plugin_delete_active'));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
         }
 
         $result = (new PluginInstaller(dirname(__DIR__, 3) . '/plugins'))->delete($slug);
 
         if ($result['status'] === 'error') {
             Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.plugin_delete_failed')));
-            Redirect::to('/admin/plugins');
+            Redirect::to(route('admin.plugins.index'));
         }
 
-        Settings::removePrefix('plugin.' . $slug . '.');
+        $this->container->typedSettings()->removePrefix('plugin.' . $slug . '.');
 
         Session::setFlash('admin', $this->t('admin.plugin_deleted', ['slug' => $slug]));
-        Redirect::to('/admin/plugins');
+        Redirect::to(route('admin.plugins.index'));
     }
 
     /** Включить плагин (POST). */
@@ -156,7 +155,7 @@ final class PluginListController extends Controller
             Session::setFlash('admin_error', $this->t('admin.plugin_activate_failed'));
         }
 
-        Redirect::to('/admin/plugins');
+        Redirect::to(route('admin.plugins.index'));
     }
 
 
@@ -177,6 +176,6 @@ final class PluginListController extends Controller
             Session::setFlash('admin', $this->t('admin.plugin_disabled_msg', ['slug' => $slug]));
         }
 
-        Redirect::to('/admin/plugins');
+        Redirect::to(route('admin.plugins.index'));
     }
 }

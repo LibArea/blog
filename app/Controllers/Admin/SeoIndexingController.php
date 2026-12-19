@@ -101,6 +101,6 @@ final class SeoIndexingController extends Controller
 
         Audit::log('settings.indexing', 'settings', null, ['action' => $action, 'ok' => $ok]);
         Session::setFlash($ok ? 'admin' : 'admin_error', $message);
-        Redirect::to('/admin/settings?tab=seo');
+        Redirect::to(route('admin.settings.index') . '?tab=seo');
     }
 }

@@ -9,7 +9,6 @@ use App\Models\ContactMessage;
 use App\Models\Notification;
 use App\Models\PostAutosave;
 use App\Models\RateLimit;
-use App\Models\Settings;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Cache\PageCache;
@@ -127,7 +126,7 @@ final class Maintenance
     private function dispatchWebmentions(int $budget = 0): array
     {
         try {
-            if (!Settings::flag('webmention.outgoing')) {
+            if (!\App\Repositories\SettingsLocator::get()->flag('webmention.outgoing')) {
                 return ['sent' => 0, 'errors' => 0];
             }
 
@@ -284,7 +283,7 @@ final class Maintenance
      */
     public function token(): string
     {
-        $token = (string) Settings::get('service.cron_token', '');
+        $token = (string) \App\Repositories\SettingsLocator::get()->get('service.cron_token', '');
 
         if (preg_match('/^[a-f0-9]{32}$/', $token) === 1) {
             return $token;
@@ -293,7 +292,7 @@ final class Maintenance
         $token = bin2hex(random_bytes(16));
 
         try {
-            Settings::set('service.cron_token', $token);
+            \App\Repositories\SettingsLocator::get()->set('service.cron_token', $token);
         } catch (Throwable) {
             // Без записи в настройки токен будет новым при каждом запросе.
         }

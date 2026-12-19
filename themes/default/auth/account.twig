@@ -12,7 +12,7 @@
     {% if not email_verified %}
         <div class="alert alert-warning">
             <p class="mb-2">{{ __('auth.verify_needed') }}</p>
-            <form method="post" action="/account/verify/resend" class="mb-0">
+            <form method="post" action="{{ route('account.verify.resend', {}, 'post') }}" class="mb-0">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <button class="btn btn-sm btn-outline-dark" type="submit">{{ __('auth.verify_resend') }}</button>
             </form>
@@ -30,7 +30,7 @@
                         <svg class="icon" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 1c-3 0-5 1.6-5 3.6V14h10v-1.4C13 10.6 11 9 8 9z"/></svg>
                     </span>
                 {% endif %}
-                <form method="post" action="/account/avatar" enctype="multipart/form-data" class="mb-0">
+                <form method="post" action="{{ route('account.avatar', {}, 'post') }}" enctype="multipart/form-data" class="mb-0">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <div class="input-group input-group-sm">
                         <input class="form-control" type="file" name="avatar" accept="image/*" required>
@@ -39,7 +39,7 @@
                 </form>
             </div>
             {% if avatar_path %}
-                <form method="post" action="/account/avatar/remove" class="mb-0">
+                <form method="post" action="{{ route('account.avatar.remove', {}, 'post') }}" class="mb-0">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <button class="btn btn-sm btn-outline-danger" type="submit">{{ __('auth.avatar_remove') }}</button>
                 </form>
@@ -50,7 +50,7 @@
     <details class="account-section" open>
         <summary>{{ __('auth.profile_title') }}</summary>
         <div class="account-section__body">
-            <form method="post" action="/account/profile">
+            <form method="post" action="{{ route('account.profile', {}, 'post') }}">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <div class="mb-3">
                     <label class="form-label" for="username">{{ __('auth.username') }}</label>
@@ -125,7 +125,7 @@
     <details class="account-section">
         <summary>{{ __('auth.security_title') }}</summary>
         <div class="account-section__body">
-            <form method="post" action="/account/password" class="mb-4">
+            <form method="post" action="{{ route('account.password', {}, 'post') }}" class="mb-4">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <div class="mb-3">
                     {% include 'auth/parts/password-field.twig' with {
@@ -155,7 +155,7 @@
             {% endif %}
             {% if totp_enabled %}
                 <p class="text-success small mb-3">{{ __('auth.totp_status_enabled') }}</p>
-                <form method="post" action="/account/totp/disable" class="mb-0">
+                <form method="post" action="{{ route('account.totp.disable', {}, 'post') }}" class="mb-0">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <div class="mb-2 maxw-320">
                         {% include 'auth/parts/password-field.twig' with {
@@ -174,7 +174,7 @@
                 </form>
             {% elseif totp_available %}
                 <p class="text-secondary small mb-3">{{ __('auth.totp_setup_hint') }}</p>
-                <a class="btn btn-primary" href="/account/totp/setup">{{ __('auth.totp_enable') }}</a>
+                <a class="btn btn-primary" href="{{ route('account.totp.setup') }}">{{ __('auth.totp_enable') }}</a>
             {% endif %}
         </div>
     </details>
@@ -182,7 +182,7 @@
     <details class="account-section">
         <summary>{{ __('auth.author_page_title') }}</summary>
         <div class="account-section__body">
-            <form method="post" action="/account/author-page">
+            <form method="post" action="{{ route('account.author-page', {}, 'post') }}">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="show_author_page" name="show_author_page" value="1"
@@ -207,7 +207,7 @@
                                 <div class="fw-semibold">{{ link.label|e('html') }}</div>
                                 {% if link.email %}<div class="small text-secondary">{{ link.email|e('html') }}</div>{% endif %}
                             </div>
-                            <form method="post" action="/account/oauth/{{ link.provider|e('html') }}/unlink" class="mb-0">
+                            <form method="post" action="{{ route('account.oauth.unlink', {provider: link.provider|e('html')}, 'post') }}" class="mb-0">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('auth.oauth_unlink') }}</button>
                             </form>
@@ -218,7 +218,7 @@
             {% if oauth_available is not empty %}
                 <div class="d-flex flex-wrap gap-2">
                     {% for provider in oauth_available %}
-                        <a class="btn btn-sm btn-outline-secondary" href="/oauth/{{ provider.id|e('html') }}">{{ __('auth.oauth_link_button', {provider: provider.label}) }}</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('oauth.start', {provider: provider.id|e('html')}) }}">{{ __('auth.oauth_link_button', {provider: provider.label}) }}</a>
                     {% endfor %}
                 </div>
             {% elseif oauth_linked is empty %}
@@ -238,8 +238,8 @@
             </dl>
 
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-outline-secondary" href="/account/comments">{{ __('auth.my_comments') }}</a>
-                <form method="post" action="/logout" class="mb-0">
+                <a class="btn btn-outline-secondary" href="{{ route('account.comments') }}">{{ __('auth.my_comments') }}</a>
+                <form method="post" action="{{ route('logout', {}, 'post') }}" class="mb-0">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <button type="submit" class="btn btn-outline-secondary">{{ __('auth.logout') }}</button>
                 </form>
@@ -247,6 +247,6 @@
         </div>
     </details>
 {% else %}
-    <div class="alert alert-secondary">{{ __('auth.not_logged_in') }} <a href="/login" class="alert-link">{{ __('nav.login') }}</a></div>
+    <div class="alert alert-secondary">{{ __('auth.not_logged_in') }} <a href="{{ route('login') }}" class="alert-link">{{ __('nav.login') }}</a></div>
 {% endif %}
 {% endblock %}

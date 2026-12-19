@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
-use App\Models\Settings;
 use App\Services\Filesystem\DirectoryMove;
 use App\Services\Security\Audit;
 use FilesystemIterator;
@@ -128,7 +127,7 @@ final class PluginInstaller
     private static function requireSignature(): bool
     {
         try {
-            return (bool) Settings::get('plugins.require_signature', false);
+            return (bool) \App\Repositories\SettingsLocator::get()->get('plugins.require_signature', false);
         } catch (\Throwable) {
             return false;
         }
@@ -143,7 +142,7 @@ final class PluginInstaller
     private static function trustedKeys(): array
     {
         try {
-            $raw = (string) Settings::get('plugins.trusted_keys', '');
+            $raw = (string) \App\Repositories\SettingsLocator::get()->get('plugins.trusted_keys', '');
         } catch (\Throwable) {
             // Установка вне запроса (юнит-тесты): ключей нет.
             return [];

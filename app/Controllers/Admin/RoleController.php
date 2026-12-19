@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Gate;
@@ -36,7 +35,7 @@ final class RoleController extends Controller
 
         // Прежние переключатели сохраняем: не-администратор не может менять
         // права, которых нет у него самого.
-        $current = json_decode((string) Settings::get(Gate::OVERRIDES_KEY, ''), true);
+        $current = json_decode((string) $this->container->typedSettings()->get(Gate::OVERRIDES_KEY, ''), true);
         $overrides = is_array($current) ? $current : [];
 
         foreach ($roles as $role) {
@@ -50,11 +49,11 @@ final class RoleController extends Controller
             }
         }
 
-        Settings::set(Gate::OVERRIDES_KEY, json_encode($overrides, JSON_UNESCAPED_UNICODE) ?: '{}');
+        $this->container->typedSettings()->set(Gate::OVERRIDES_KEY, json_encode($overrides, JSON_UNESCAPED_UNICODE) ?: '{}');
         Gate::clearCache();
         Audit::log('user.role_caps', 'settings', null, $overrides);
         Session::setFlash('admin', $this->t('admin.role_caps_saved'));
-        Redirect::to('/admin/users#role-caps');
+        Redirect::to(route('admin.users.index') . '#role-caps');
     }
 
     /** Создать или обновить пользовательскую роль. */
@@ -78,7 +77,7 @@ final class RoleController extends Controller
             Session::setFlash('admin_error', $this->t('admin.role_bad'));
         }
 
-        Redirect::to('/admin/users#custom-roles');
+        Redirect::to(route('admin.users.index') . '#custom-roles');
     }
 
     /** Удалить пользовательскую роль без назначенных пользователей. */
@@ -94,6 +93,6 @@ final class RoleController extends Controller
             Session::setFlash('admin', $this->t('admin.role_deleted'));
         }
 
-        Redirect::to('/admin/users#custom-roles');
+        Redirect::to(route('admin.users.index') . '#custom-roles');
     }
 }

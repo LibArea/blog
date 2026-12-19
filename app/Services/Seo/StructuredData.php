@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Models\Settings;
 use App\Services\Images\ImageProcessor;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\TranslatorService;
@@ -23,7 +22,7 @@ final class StructuredData
     public static function json(?array $post = null, ?array $listing = null): string
     {
         $base = Url::base();
-        $siteName = trim(Settings::value('site.name')) ?: 'Блог';
+        $siteName = trim(\App\Repositories\SettingsLocator::get()->value('site.name')) ?: 'Блог';
         $orgId = $base . '/#organization';
         $websiteId = $base . '/#website';
 
@@ -33,7 +32,7 @@ final class StructuredData
             'name' => $siteName,
             'url' => $base,
         ];
-        $logo = trim(Settings::value('seo.og_image'));
+        $logo = trim(\App\Repositories\SettingsLocator::get()->value('seo.og_image'));
         if ($logo !== '') {
             $organization['logo'] = Url::absolute($logo);
         }
@@ -49,7 +48,7 @@ final class StructuredData
                 '@type' => 'SearchAction',
                 'target' => [
                     '@type' => 'EntryPoint',
-                    'urlTemplate' => Url::absolute(Url::content('/search')) . '?q={search_term_string}',
+                    'urlTemplate' => Url::absolute(Url::content(route('search'))) . '?q={search_term_string}',
                 ],
                 'query-input' => 'required name=search_term_string',
             ],

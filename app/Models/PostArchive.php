@@ -14,25 +14,22 @@ final class PostArchive
      * @return array<int, array<string, mixed>> */
     public static function months(?array $condition = null): array
     {
+        [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $rows = Db::run(
-                "SELECT YEAR(published_at) AS `year`, MONTH(published_at) AS `month`, COUNT(*) AS `cnt`
-                 FROM `posts`
-                 WHERE " . PostQuery::PUBLIC_WHERE_PLAIN . "
-                 GROUP BY YEAR(published_at), MONTH(published_at)
-                 ORDER BY `year` DESC, `month` DESC"
-            )->fetchAll();
-
-            return (array) $rows;
+            $where = PostQuery::PUBLIC_WHERE . $localeSql;
+            $params = $localeParams;
+        } else {
+            $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
+            $params = [...$condition['params'], ...$localeParams];
         }
 
         $rows = Db::run(
             "SELECT YEAR(p.`published_at`) AS `year`, MONTH(p.`published_at`) AS `month`, COUNT(*) AS `cnt`
              FROM `posts` p
-             WHERE p.`type` = 'post' AND " . $condition['sql'] . "
+             WHERE " . $where . "
              GROUP BY YEAR(p.`published_at`), MONTH(p.`published_at`)
              ORDER BY `year` DESC, `month` DESC",
-            $condition['params']
+            $params
         )->fetchAll();
 
         return (array) $rows;
@@ -43,12 +40,13 @@ final class PostArchive
      * @return array<int, array<string, mixed>> */
     public static function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
+        [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $where = PostQuery::PUBLIC_WHERE;
-            $params = [];
+            $where = PostQuery::PUBLIC_WHERE . $localeSql;
+            $params = $localeParams;
         } else {
-            $where = "p.`type` = 'post' AND " . $condition['sql'];
-            $params = $condition['params'];
+            $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
+            $params = [...$condition['params'], ...$localeParams];
         }
 
         $rows = Db::run(
@@ -96,7 +94,7 @@ final class PostArchive
         $placeholders = implode(', ', array_fill(0, count($types), '?'));
 
         $rows = Db::run(
-            "SELECT `type`, `slug`, `updated_at`, `published_at` FROM `posts`
+            "SELECT `type`, `locale`, `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` IN (" . $placeholders . ")
                AND `status` = 'published'
                AND `visibility` = 'public'

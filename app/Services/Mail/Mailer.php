@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Mail;
 
-use App\Models\Settings;
 use App\Services\Http\Url;
 
 /**
@@ -20,9 +19,9 @@ final class Mailer
     /** Настроена ли отправка настолько, чтобы пробовать. */
     public static function configured(): bool
     {
-        return match (Settings::value('mail.transport')) {
-            'smtp' => Settings::value('mail.host') !== '' && Settings::value('mail.from') !== '',
-            'mail' => Settings::value('mail.from') !== '',
+        return match (\App\Repositories\SettingsLocator::get()->value('mail.transport')) {
+            'smtp' => \App\Repositories\SettingsLocator::get()->value('mail.host') !== '' && \App\Repositories\SettingsLocator::get()->value('mail.from') !== '',
+            'mail' => \App\Repositories\SettingsLocator::get()->value('mail.from') !== '',
             'log' => true,
             default => false,
         };
@@ -30,7 +29,7 @@ final class Mailer
 
     public static function fromAddress(): string
     {
-        $from = Settings::value('mail.from');
+        $from = \App\Repositories\SettingsLocator::get()->value('mail.from');
 
         return $from !== '' ? $from : 'no-reply@' . (Url::appHost() ?: 'localhost');
     }
@@ -44,7 +43,7 @@ final class Mailer
             return false;
         }
 
-        return match (Settings::value('mail.transport')) {
+        return match (\App\Repositories\SettingsLocator::get()->value('mail.transport')) {
             'smtp' => self::sendSmtp($to, $subject, $html),
             'mail' => self::sendNative($to, $subject, $html),
             'log' => self::writeLog($to, $subject, $html),
@@ -83,11 +82,11 @@ final class Mailer
 
     private static function sendSmtp(string $to, string $subject, string $html): bool
     {
-        $host = Settings::value('mail.host');
-        $port = Settings::number('mail.port', 1, 65535);
-        $secure = Settings::value('mail.secure');
-        $user = Settings::value('mail.user');
-        $pass = Settings::value('mail.pass');
+        $host = \App\Repositories\SettingsLocator::get()->value('mail.host');
+        $port = \App\Repositories\SettingsLocator::get()->number('mail.port', 1, 65535);
+        $secure = \App\Repositories\SettingsLocator::get()->value('mail.secure');
+        $user = \App\Repositories\SettingsLocator::get()->value('mail.user');
+        $pass = \App\Repositories\SettingsLocator::get()->value('mail.pass');
 
         $prefix = $secure === 'ssl' ? 'ssl://' : 'tcp://';
         $socket = @stream_socket_client(
@@ -186,7 +185,7 @@ final class Mailer
 
     private static function fromHeader(): string
     {
-        $name = Settings::value('mail.from_name');
+        $name = \App\Repositories\SettingsLocator::get()->value('mail.from_name');
         $email = self::fromAddress();
 
         return $name !== ''

@@ -33,21 +33,21 @@ final class MediaActionsController extends Controller
         if ($item !== null) {
             if (!$this->canManageMedia($item)) {
                 Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-                Redirect::to('/admin/media');
+                Redirect::to(route('admin.media.index'));
 
                 return;
             }
 
             if (Media::usedAsAvatar($id) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
-                Redirect::to('/admin/media');
+                Redirect::to(route('admin.media.index'));
 
                 return;
             }
 
             if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_in_use'));
-                Redirect::to('/admin/media');
+                Redirect::to(route('admin.media.index'));
 
                 return;
             }
@@ -59,7 +59,7 @@ final class MediaActionsController extends Controller
             Session::setFlash('admin', $this->t('admin.file_deleted'));
         }
 
-        Redirect::to('/admin/media');
+        Redirect::to(route('admin.media.index'));
     }
 
     /** Обновить alt-текст медиафайла. */
@@ -70,14 +70,14 @@ final class MediaActionsController extends Controller
         $item = $id > 0 ? Media::find($id) : null;
 
         if ($item === null) {
-            Redirect::to('/admin/media');
+            Redirect::to(route('admin.media.index'));
 
             return;
         }
 
         if (!$this->canManageMedia($item)) {
             Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-            Redirect::to('/admin/media');
+            Redirect::to(route('admin.media.index'));
 
             return;
         }
@@ -87,7 +87,7 @@ final class MediaActionsController extends Controller
             Session::setFlash('admin', $this->t('admin.media_alt_saved'));
         }
 
-        Redirect::to('/admin/media');
+        Redirect::to(route('admin.media.index'));
     }
 
     /** Удалить несколько медиафайлов сразу (используемые пропускаются). */
@@ -111,7 +111,7 @@ final class MediaActionsController extends Controller
             }
             if (Media::usedAsAvatar($id) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
-                Redirect::to('/admin/media');
+                Redirect::to(route('admin.media.index'));
             }
 
             if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
@@ -132,7 +132,7 @@ final class MediaActionsController extends Controller
             Session::setFlash('admin_error', $this->t('admin.media_bulk_skipped', ['count' => $skipped]));
         }
 
-        Redirect::to('/admin/media');
+        Redirect::to(route('admin.media.index'));
     }
 
     /** Назначить медиафайл обложкой записи. */
@@ -146,14 +146,14 @@ final class MediaActionsController extends Controller
 
         if ($media === null || $post === null) {
             Session::setFlash('admin_error', $this->t('error.404.title'));
-            Redirect::to('/admin/media');
+            Redirect::to(route('admin.media.index'));
 
             return;
         }
 
         if (!$this->canManageMedia($media)) {
             Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-            Redirect::to('/admin/media');
+            Redirect::to(route('admin.media.index'));
 
             return;
         }
@@ -162,6 +162,6 @@ final class MediaActionsController extends Controller
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));
-        Redirect::to('/admin/media');
+        Redirect::to(route('admin.media.index'));
     }
 }

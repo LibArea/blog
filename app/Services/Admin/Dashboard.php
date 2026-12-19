@@ -10,7 +10,6 @@ use App\Models\Media;
 use App\Models\PostAdminQuery;
 use App\Models\PostQuery;
 use App\Models\PostViewDaily;
-use App\Models\Settings;
 use App\Models\UserQuery;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
@@ -186,7 +185,7 @@ final class Dashboard
     private function withAdminUrl(array $rows): array
     {
         foreach ($rows as &$row) {
-            $base = \App\Services\Content\PostTypes::adminUrl((string) ($row['type'] ?? 'post')) ?? '/admin/posts';
+            $base = \App\Services\Content\PostTypes::adminUrl((string) ($row['type'] ?? 'post')) ?? route('admin.posts.index');
             $row['admin_url'] = rtrim($base, '/') . '/' . (int) ($row['id'] ?? 0) . '/edit';
         }
         unset($row);
@@ -242,7 +241,7 @@ final class Dashboard
             'schema_date' => Version::schemaDate(Version::schema()),
             'backup_at' => (new BackupService($root))->lastBackupAt(),
             'backup_s3' => S3Storage::configured(),
-            'backup_s3_keep' => S3Storage::configured() ? (int) Settings::get('backup.s3_keep', '7') : 0,
+            'backup_s3_keep' => S3Storage::configured() ? (int) \App\Repositories\SettingsLocator::get()->get('backup.s3_keep', '7') : 0,
             'cron_at' => (new Maintenance())->lastRunAt(),
             'errors' => $errors,
             'warnings' => $warnings,

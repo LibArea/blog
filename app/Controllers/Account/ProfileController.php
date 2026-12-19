@@ -116,7 +116,7 @@ final class ProfileController extends Controller
             Session::setFlash('account_error', $this->t('oauth.error_not_linked'));
         }
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -131,7 +131,7 @@ final class ProfileController extends Controller
         Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
         Session::setFlash('account_success', $this->t('auth.author_page_saved'));
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -143,13 +143,13 @@ final class ProfileController extends Controller
 
         // Проверка текущего пароля при смене email — не даём увести вход.
         if (!Throttle::attempt('profile:' . Throttle::ip(), 10, 600)) {
-            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
         $form = AccountRequest::fromRequest(new HlebRequestAdapter($this->request()));
 
         if (($error = $form->firstError()) !== null) {
-            $this->backWithError('account_error', $error['message'], '/account');
+            $this->backWithError('account_error', $error['message'], route('account.index'));
         }
 
         $oldEmail = (string) ($user['email'] ?? '');
@@ -157,11 +157,11 @@ final class ProfileController extends Controller
 
         if ($emailChanged) {
             if (!User::verifyPassword($user, $form->currentPassword())) {
-                $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
+                $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
             }
 
             if (UserQuery::emailExists($form->email(), (int) $user['id'])) {
-                $this->backWithError('account_error', $this->t('auth.email_exists'), '/account');
+                $this->backWithError('account_error', $this->t('auth.email_exists'), route('account.index'));
             }
         }
 
@@ -171,13 +171,13 @@ final class ProfileController extends Controller
             $this->backWithError(
                 'account_error',
                 implode(' ', array_map(fn (string $key): string => $this->t($key), $profileErrors)),
-                '/account'
+                route('account.index')
             );
         }
 
         $pluginErrors = $this->container->hooks()->applyFilters(Hooks::FILTER_AUTH_PROFILE_ERRORS, [], $this->request(), $user);
         if (is_array($pluginErrors) && $pluginErrors !== []) {
-            $this->backWithError('account_error', implode(' ', array_map('strval', $pluginErrors)), '/account');
+            $this->backWithError('account_error', implode(' ', array_map('strval', $pluginErrors)), route('account.index'));
         }
 
         User::updateProfile((int) $user['id'], $form->username(), $form->email());
@@ -210,7 +210,7 @@ final class ProfileController extends Controller
 
         Session::set('user_name', $form->username());
         Session::setFlash('account_success', $this->t('auth.profile_saved'));
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -221,24 +221,24 @@ final class ProfileController extends Controller
         $user = $this->requireUser();
 
         if (!Throttle::attempt('password:' . Throttle::ip(), 5, 600)) {
-            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
         $form = PasswordChangeRequest::fromRequest(new HlebRequestAdapter($this->request()));
 
         if (!User::verifyPassword($user, $form->current())) {
-            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), '/account');
+            $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
         }
 
         if (($error = $form->firstError((string) ($user['email'] ?? ''), (string) ($user['username'] ?? ''))) !== null) {
-            $this->backWithError('account_error', $error['message'], '/account');
+            $this->backWithError('account_error', $error['message'], route('account.index'));
         }
 
         User::setPassword((int) $user['id'], $form->password());
         $this->service()->rememberPasswordHash((int) $user['id']);
         Audit::log('user.password', 'user', (int) $user['id']);
         Session::setFlash('account_success', $this->t('auth.password_changed'));
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /** Загрузить аватар из профиля (POST, multipart). */
@@ -248,13 +248,13 @@ final class ProfileController extends Controller
 
         $file = $this->request()->getFiles('avatar');
         if (!is_array($file)) {
-            $this->backWithError('account_error', $this->t('auth.avatar_missing'), '/account');
+            $this->backWithError('account_error', $this->t('auth.avatar_missing'), route('account.index'));
         }
 
         try {
             $image = (new ImageProcessor())->storeAvatar($file, (int) $user['id']);
         } catch (\Throwable $e) {
-            $this->backWithError('account_error', $e->getMessage(), '/account');
+            $this->backWithError('account_error', $e->getMessage(), route('account.index'));
         }
 
         $mediaId = Media::create([
@@ -277,7 +277,7 @@ final class ProfileController extends Controller
         $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $mediaId, $image);
         Audit::log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
         Session::setFlash('account_success', $this->t('auth.avatar_saved'));
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /** Снять аватар (POST). */
@@ -294,7 +294,7 @@ final class ProfileController extends Controller
 
         Audit::log('user.avatar_removed', 'user', (int) $user['id']);
         Session::setFlash('account_success', $this->t('auth.avatar_removed'));
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /** Удалить медиафайл аватара, если он больше нигде не используется. */

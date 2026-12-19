@@ -5,23 +5,23 @@
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
     <ul class="nav nav-pills flex-wrap gap-1">
         <li class="nav-item"><a class="nav-link {{ not deleted and status == '' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin/questions">{{ __('admin.questions_all') }} ({{ counts.all }})</a></li>
+                                href="{{ route('admin.questions.index') }}">{{ __('admin.questions_all') }} ({{ counts.all }})</a></li>
         <li class="nav-item"><a class="nav-link {{ not deleted and status == 'pending' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin/questions?status=pending">{{ __('admin.questions_pending') }} ({{ counts.pending }})</a></li>
+                                href="{{ route('admin.questions.index') }}?status=pending">{{ __('admin.questions_pending') }} ({{ counts.pending }})</a></li>
         <li class="nav-item"><a class="nav-link {{ not deleted and status == 'published' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin/questions?status=published">{{ __('admin.questions_published') }} ({{ counts.published }})</a></li>
+                                href="{{ route('admin.questions.index') }}?status=published">{{ __('admin.questions_published') }} ({{ counts.published }})</a></li>
         <li class="nav-item"><a class="nav-link {{ not deleted and status == 'draft' ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin/questions?status=draft">{{ __('admin.questions_drafts') }} ({{ counts.draft }})</a></li>
+                                href="{{ route('admin.questions.index') }}?status=draft">{{ __('admin.questions_drafts') }} ({{ counts.draft }})</a></li>
         <li class="nav-item"><a class="nav-link {{ deleted ? 'active' : 'bg-body-secondary' }}"
-                                href="/admin/questions?deleted=1">{{ __('admin.questions_deleted') }} ({{ counts.deleted }})</a></li>
+                                href="{{ route('admin.questions.index') }}?deleted=1">{{ __('admin.questions_deleted') }} ({{ counts.deleted }})</a></li>
     </ul>
 
-    <form method="get" action="/admin/questions" class="d-flex gap-2 minw-240">
+    <form method="get" action="{{ route('admin.questions.index') }}" class="d-flex gap-2 minw-240">
         {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
         {% if deleted %}<input type="hidden" name="deleted" value="1">{% endif %}
         <input type="search" name="q" value="{{ query|default('')|e('html') }}" class="form-control form-control-sm" placeholder="{{ __('admin.questions_search') }}">
         <button class="btn btn-outline-secondary btn-sm">{{ __('admin.search') }}</button>
-        {% if query|default('') %}<a href="/admin/questions{% if deleted %}?deleted=1{% elseif status %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
+        {% if query|default('') %}<a href="{{ route('admin.questions.index') }}{% if deleted %}?deleted=1{% elseif status %}?status={{ status }}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
     </form>
 </div>
 
@@ -68,11 +68,11 @@
                             </td>
                             <td class="text-end">
                                 {% if deleted %}
-                                    <form method="post" action="/admin/questions/{{ q.id }}/restore" class="d-inline">
+                                    <form method="post" action="{{ route('admin.questions.restore', {id: q.id}, 'post') }}" class="d-inline">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_restore') }}</button>
                                     </form>
-                                    <form method="post" action="/admin/questions/{{ q.id }}/purge" class="d-inline" data-confirm="{{ __('admin.question_purge_confirm') }}">
+                                    <form method="post" action="{{ route('admin.questions.purge', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_purge_confirm') }}">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.question_purge') }}</button>
                                     </form>
@@ -80,18 +80,18 @@
                                     <a href="{{ q.preview_url|default('/questions/' ~ q.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0 me-3" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
 
                                     {% if q.status != 'published' %}
-                                        <form method="post" action="/admin/questions/{{ q.id }}/approve" class="d-inline">
+                                        <form method="post" action="{{ route('admin.questions.approve', {id: q.id}, 'post') }}" class="d-inline">
                                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                             <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_approve') }}</button>
                                         </form>
                                     {% else %}
-                                        <form method="post" action="/admin/questions/{{ q.id }}/reject" class="d-inline">
+                                        <form method="post" action="{{ route('admin.questions.reject', {id: q.id}, 'post') }}" class="d-inline">
                                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                             <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_reject') }}</button>
                                         </form>
                                     {% endif %}
 
-                                    <form method="post" action="/admin/questions/{{ q.id }}/delete" class="d-inline" data-confirm="{{ __('admin.question_delete_confirm') }}">
+                                    <form method="post" action="{{ route('admin.questions.delete', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_delete_confirm') }}">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.delete') }}</button>
                                     </form>
@@ -105,7 +105,7 @@
                                     <div class="small mb-2 question-body border-start ps-3">{{ q.question_html|raw }}</div>
                                 {% endif %}
                                 {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
-                                <form method="post" action="/admin/questions/{{ q.id }}/fields" class="d-flex flex-column gap-2">
+                                <form method="post" action="{{ route('admin.questions.fields', {id: q.id}, 'post') }}" class="d-flex flex-column gap-2">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     {{ typeFields.render(fieldDefs, q.fields|default({}), 'field-' ~ q.id) }}
                                     {% include 'admin/parts/coauthors.twig' with {coAuthorUsers: coAuthorUsers, coAuthorIds: coAuthorIds[q.id]|default([])} only %}
@@ -127,11 +127,11 @@
         <nav class="mt-3">
             <ul class="pagination justify-content-center mb-0">
                 <li class="page-item {{ pager.page <= 1 ? 'disabled' : '' }}">
-                    <a class="page-link" href="/admin/questions?page={{ pager.page - 1 }}{{ querySuffix }}">{{ __('pager.prev') }}</a>
+                    <a class="page-link" href="{{ route('admin.questions.index') }}?page={{ pager.page - 1 }}{{ querySuffix }}">{{ __('pager.prev') }}</a>
                 </li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: pager.page, last_page: pager.last_page}) }}</span></li>
                 <li class="page-item {{ pager.page >= pager.last_page ? 'disabled' : '' }}">
-                    <a class="page-link" href="/admin/questions?page={{ pager.page + 1 }}{{ querySuffix }}">{{ __('pager.next') }}</a>
+                    <a class="page-link" href="{{ route('admin.questions.index') }}?page={{ pager.page + 1 }}{{ querySuffix }}">{{ __('pager.next') }}</a>
                 </li>
             </ul>
         </nav>

@@ -8,7 +8,6 @@ use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Models\OAuthIdentity;
 use App\Models\Session;
-use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
@@ -58,7 +57,7 @@ final class OAuthService
 
     public static function redirectUri(string $providerId): string
     {
-        return Url::absoluteFromApp('/oauth/' . rawurlencode($providerId) . '/callback');
+        return route_absolute('oauth.callback', ['provider' => $providerId]);
     }
 
     public static function codeChallenge(string $verifier): string
@@ -82,7 +81,7 @@ final class OAuthService
         Session::set(self::PENDING_KEY, null);
 
         $linkMode = $pending !== null && (int) ($pending['link_user_id'] ?? 0) > 0;
-        $errorRedirect = $linkMode ? '/account' : '/login';
+        $errorRedirect = $linkMode ? route('account.index') : route('login');
         $errorFlash = $linkMode ? 'account_error' : 'form';
 
         if ($provider === null || !$provider->isEnabled()) {
@@ -208,22 +207,22 @@ final class OAuthService
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
         $user = UserQuery::findById($userId);
         if ($user === null) {
-            return self::result('error', '/login', 'form', $t('oauth.error_account_blocked'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
         }
 
         $existing = OAuthIdentity::findByProvider($providerId, $identity['id']);
         if ($existing !== null) {
             if ((int) $existing['user_id'] !== $userId) {
-                return self::result('error', '/account', 'account_error', $t('oauth.error_identity_taken'));
+                return self::result('error', route('account.index'), 'account_error', $t('oauth.error_identity_taken'));
             }
 
             OAuthIdentity::touchLogin((int) $existing['id']);
 
-            return self::result('ok', '/account', 'account_success', $t('oauth.already_linked'));
+            return self::result('ok', route('account.index'), 'account_success', $t('oauth.already_linked'));
         }
 
         if (!OAuthIdentity::link($userId, $providerId, $identity['id'], $identity['email'])) {
-            return self::result('error', '/account', 'account_error', $t('oauth.error_generic'));
+            return self::result('error', route('account.index'), 'account_error', $t('oauth.error_generic'));
         }
 
         $row = OAuthIdentity::findForUser($userId, $providerId);
@@ -231,7 +230,7 @@ final class OAuthService
             OAuthIdentity::touchLogin((int) $row['id']);
         }
 
-        return self::result('ok', '/account', 'account_success', $t('oauth.linked'));
+        return self::result('ok', route('account.index'), 'account_success', $t('oauth.linked'));
     }
 
     /**
@@ -247,7 +246,7 @@ final class OAuthService
         if ($existing !== null) {
             $user = UserQuery::findById((int) $existing['user_id']);
             if ($user === null) {
-                return self::result('error', '/login', 'form', $t('oauth.error_account_blocked'));
+                return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
             }
 
             return self::loginUser($user, (int) $existing['id']);
@@ -255,7 +254,7 @@ final class OAuthService
 
         $email = $identity['email'];
         if ($email === null || trim($email) === '') {
-            return self::result('error', '/login', 'form', $t('oauth.error_no_email'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_no_email'));
         }
 
         $user = UserQuery::findByEmail($email);
@@ -270,18 +269,18 @@ final class OAuthService
 
                 return self::result(
                     'error',
-                    '/login',
+                    route('login'),
                     'form',
                     $t('oauth.pending_login', ['provider' => $t($provider->label())])
                 );
             }
 
             if (!User::isActive($user) || UserQuery::isBanned((int) $user['id'])) {
-                return self::result('error', '/login', 'form', $t('oauth.error_account_blocked'));
+                return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
             }
 
             if (!OAuthIdentity::link((int) $user['id'], $providerId, $identity['id'], $email)) {
-                return self::result('error', '/login', 'form', $t('oauth.error_identity_taken'));
+                return self::result('error', route('login'), 'form', $t('oauth.error_identity_taken'));
             }
 
             $row = OAuthIdentity::findByProvider($providerId, $identity['id']);
@@ -289,16 +288,16 @@ final class OAuthService
             return self::loginUser($user, $row !== null ? (int) $row['id'] : null);
         }
 
-        if (!(bool) Settings::get('site.registration_enabled', true)) {
-            return self::result('error', '/login', 'form', $t('oauth.error_registration_disabled'));
+        if (!(bool) \App\Repositories\SettingsLocator::get()->get('site.registration_enabled', true)) {
+            return self::result('error', route('login'), 'form', $t('oauth.error_registration_disabled'));
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return self::result('error', '/login', 'form', $t('oauth.error_email_invalid'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_email_invalid'));
         }
 
         if (UserQuery::emailExists($email)) {
-            return self::result('error', '/login', 'form', $t('oauth.error_email_taken'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_email_taken'));
         }
 
         $username = self::uniqueUsername($identity['name'], $email);
@@ -325,12 +324,12 @@ final class OAuthService
         } catch (\Throwable $e) {
             OAuthHttp::log($providerId . ': registration failed: ' . $e->getMessage());
 
-            return self::result('error', '/login', 'form', $t('oauth.error_generic'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_generic'));
         }
 
         $newUser = UserQuery::findById($userId);
         if ($newUser === null) {
-            return self::result('error', '/login', 'form', $t('oauth.error_generic'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_generic'));
         }
 
         if (!$identity['email_verified']) {
@@ -362,14 +361,14 @@ final class OAuthService
         $userId = (int) ($user['id'] ?? 0);
 
         if ($userId < 1 || !User::isActive($user) || UserQuery::isBanned($userId)) {
-            return self::result('error', '/login', 'form', $t('oauth.error_account_blocked'));
+            return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
         }
 
         $auth = new AuthService();
         if ($auth->totpRequiredFor($user)) {
             Session::set(AuthService::SESSION_PENDING_2FA, $userId);
 
-            return self::result('need_2fa', '/login/2fa', '', '');
+            return self::result('need_2fa', route('login.2fa'), '', '');
         }
 
         if ($identityId !== null) {
@@ -378,7 +377,7 @@ final class OAuthService
         User::touchLogin($userId, $_SERVER['REMOTE_ADDR'] ?? null);
         $auth->login($user);
 
-        return self::result('ok', '/account', '', '');
+        return self::result('ok', route('account.index'), '', '');
     }
 
     private static function uniqueUsername(?string $name, string $email): string

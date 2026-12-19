@@ -22,7 +22,7 @@
 
                 {% for item in items %}
                     <div class="border rounded p-3 mb-3">
-                        <form method="post" action="/admin/menu/{{ item.id }}" class="row g-2 align-items-end">
+                        <form method="post" action="{{ route('admin.menu.update', {id: item.id}, 'post') }}" class="row g-2 align-items-end">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <div class="col-md-4">
                                 <label class="form-label small text-secondary mb-1" for="label-{{ item.id }}">{{ __('admin.menu_label') }}</label>
@@ -48,19 +48,19 @@
                         </form>
 
                         <div class="d-flex flex-wrap gap-2 mt-2">
-                            <form method="post" action="/admin/menu/{{ item.id }}/move">
+                            <form method="post" action="{{ route('admin.menu.move', {id: item.id}, 'post') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="direction" value="up">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('admin.menu_up') }}"
                                         {{ loop.first ? 'disabled' : '' }}>↑</button>
                             </form>
-                            <form method="post" action="/admin/menu/{{ item.id }}/move">
+                            <form method="post" action="{{ route('admin.menu.move', {id: item.id}, 'post') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="direction" value="down">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('admin.menu_down') }}"
                                         {{ loop.last ? 'disabled' : '' }}>↓</button>
                             </form>
-                            <form method="post" action="/admin/menu/{{ item.id }}/delete"
+                            <form method="post" action="{{ route('admin.menu.delete', {id: item.id}, 'post') }}"
                                   data-confirm="{{ __('admin.menu_delete_confirm', {label: item.label|e('html_attr')}) }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">{{ __('admin.delete') }}</button>
@@ -77,7 +77,7 @@
             <div class="card-body">
                 <h2 class="h6 text-uppercase text-secondary mb-3">{{ __('admin.menu_add') }}</h2>
 
-                <form method="post" action="/admin/menu">
+                <form method="post" action="{{ route('admin.menu.store', {}, 'post') }}">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
 
                     <div class="mb-3">

@@ -10,6 +10,8 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostRevision;
 use App\Models\PostSlug;
+use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
 use App\Services\Webmention\WebmentionOutgoingService;
 
@@ -82,12 +84,13 @@ final class PostUpdater
             'published_at' => $has('published_at') ? $data['published_at'] : null,
         ];
 
-        $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId): bool {
+        $locale = (string) ($post['locale'] ?? '');
+        $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId, $locale): bool {
             if (!Post::updatePost($id, $updateData, $expectedVersion)) {
                 return false;
             }
 
-            PostSlug::remember($id, $oldSlug, $data['slug']);
+            PostSlug::remember($id, $oldSlug, $data['slug'], $locale);
             PostTaxonomies::sync($id, $data['category_id'], $data['tags']);
 
             $saved = PostAdminQuery::findForEdit($id);
@@ -106,6 +109,11 @@ final class PostUpdater
                 'slug' => (string) ($post['slug'] ?? ''),
                 'status' => (string) ($post['status'] ?? 'draft'),
             ];
+        }
+
+        $saved = PostAdminQuery::findForEdit($id);
+        if ($saved !== null) {
+            PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($saved)));
         }
 
         BaseContainer::instance()->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);

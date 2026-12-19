@@ -20,7 +20,7 @@
         {% endif %}
     </p>
     {% if unread > 0 %}
-        <form method="post" action="/notifications/read-all" class="mb-0">
+        <form method="post" action="{{ route('notifications.read-all', {}, 'post') }}" class="mb-0">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('notify.read_all') }}</button>
         </form>
@@ -43,11 +43,11 @@
                     </div>
                     <div class="text-end text-nowrap">
                         {% if n.url %}
-                            <a class="small" href="/notifications/open/{{ n.id }}">{{ __('notify.open') }}</a>
+                            <a class="small" href="{{ route('notifications.open', {id: n.id}) }}">{{ __('notify.open') }}</a>
                         {% endif %}
                         <div class="small text-secondary">{{ n.created_at|date_locale('short_time') }}</div>
                         {% if not n.read_at %}
-                            <form method="post" action="/notifications/read" class="mt-1 mb-0">
+                            <form method="post" action="{{ route('notifications.read', {}, 'post') }}" class="mt-1 mb-0">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="id" value="{{ n.id }}">
                                 <button type="submit" class="btn btn-sm btn-link p-0" title="{{ __('notify.mark_read') }}">
@@ -64,9 +64,9 @@
 
     {% if pager.last_page > 1 %}
         <nav class="h-pager d-flex gap-3 align-items-center">
-            {% if pager.page > 1 %}<a href="/notifications?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            {% if pager.page > 1 %}<a href="{{ route('notifications.index') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
             <span class="small text-secondary">{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="/notifications?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="{{ route('notifications.index') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% endif %}

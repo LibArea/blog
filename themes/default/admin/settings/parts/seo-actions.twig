@@ -1,14 +1,14 @@
 <hr class="my-4">
             <h2 class="h6 mb-2">{{ __('settings.seo_actions_heading') }}</h2>
             <p class="small text-secondary">{{ __('settings.seo_actions_hint') }}</p>
-            <form method="post" action="/admin/settings/indexing" class="d-flex flex-wrap gap-2 mb-3">
+            <form method="post" action="{{ route('admin.settings.indexing', {}, 'post') }}" class="d-flex flex-wrap gap-2 mb-3">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <button type="submit" name="action" value="webmaster_check" class="btn btn-outline-primary btn-sm">{{ __('settings.seo_action_check') }}</button>
                 <button type="submit" name="action" value="webmaster_sitemap" class="btn btn-outline-primary btn-sm">{{ __('settings.seo_action_sitemap') }}</button>
                 <button type="submit" name="action" value="webmaster_diagnostics" class="btn btn-outline-secondary btn-sm">{{ __('settings.seo_action_diagnostics') }}</button>
                 <button type="submit" name="action" value="indexnow_ping" class="btn btn-outline-secondary btn-sm">{{ __('settings.seo_action_indexnow') }}</button>
             </form>
-            <form method="post" action="/admin/settings/indexing" class="row g-2 align-items-end">
+            <form method="post" action="{{ route('admin.settings.indexing', {}, 'post') }}" class="row g-2 align-items-end">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <input type="hidden" name="action" value="webmaster_recrawl">
                 <div class="col-sm-8">

@@ -6,7 +6,6 @@ namespace App\Controllers\Auth;
 
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
-use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\Requests\RawValue;
@@ -52,25 +51,25 @@ final class PasswordResetController extends Controller
     {
 
         if (!Throttle::attempt('forgot:' . Throttle::ip(), 3, 3600)) {
-            $this->backWithError('form', $this->t('auth.too_many_forgot'), '/forgot');
+            $this->backWithError('form', $this->t('auth.too_many_forgot'), route('forgot'));
         }
 
         $email = trim((string) $this->request()->post('email')->asString());
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->backWithError('form', $this->t('error.invalid_email'), '/forgot');
+            $this->backWithError('form', $this->t('error.invalid_email'), route('forgot'));
         }
 
         if (!Mailer::configured()) {
-            $this->backWithError('form', $this->t('auth.mail_not_configured'), '/forgot');
+            $this->backWithError('form', $this->t('auth.mail_not_configured'), route('forgot'));
         }
 
         $token = User::createPasswordReset($email);
 
         // Ответ одинаковый: наличие аккаунта не раскрываем.
         if ($token !== null) {
-            $link = Url::absoluteFromApp('/reset/' . $token);
-            $siteName = htmlspecialchars((string) Settings::value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $link = route_absolute('reset', ['token' => $token]);
+            $siteName = htmlspecialchars((string) $this->container->typedSettings()->value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $siteHtml = '«' . $siteName . '»';
             $linkHtml = '<a href="' . htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'
                 . htmlspecialchars($this->t('auth.reset_mail_link'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
@@ -84,7 +83,7 @@ final class PasswordResetController extends Controller
         }
 
         Session::setFlash('form_success', $this->t('auth.reset_sent_hint'));
-        Redirect::to('/forgot');
+        Redirect::to(route('forgot'));
     }
 
     /**
@@ -125,7 +124,7 @@ final class PasswordResetController extends Controller
 
         $email = User::checkPasswordReset($token);
         if ($email === null) {
-            $this->backWithError('form', $this->t('auth.reset_invalid_link'), '/forgot');
+            $this->backWithError('form', $this->t('auth.reset_invalid_link'), route('forgot'));
         }
 
         $password = self::rawString($this->request()->post('password')->value());
@@ -133,16 +132,16 @@ final class PasswordResetController extends Controller
 
         $problem = PasswordPolicy::check($password, (string) $email);
         if ($problem !== null) {
-            $this->backWithError('form', $problem, '/reset/' . $token);
+            $this->backWithError('form', $problem, route('reset', ['token' => $token]));
         }
 
         if ($password !== $confirm) {
-            $this->backWithError('form', $this->t('auth.password_mismatch'), '/reset/' . $token);
+            $this->backWithError('form', $this->t('auth.password_mismatch'), route('reset', ['token' => $token]));
         }
 
         $user = UserQuery::findByEmail((string) $email);
         if ($user === null) {
-            $this->backWithError('form', $this->t('auth.user_not_found'), '/forgot');
+            $this->backWithError('form', $this->t('auth.user_not_found'), route('forgot'));
         }
 
         User::setPassword((int) $user['id'], $password);
@@ -150,6 +149,6 @@ final class PasswordResetController extends Controller
         User::setActive((int) $user['id'], true);
 
         Session::setFlash('form_success', $this->t('auth.password_updated'));
-        Redirect::to('/login');
+        Redirect::to(route('login'));
     }
 }

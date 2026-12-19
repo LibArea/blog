@@ -51,7 +51,7 @@
                 {{ __('status.cron_never') }}
             {% endif %}
         </p>
-        <form method="post" action="/admin/status/cron"
+        <form method="post" action="{{ route('admin.status.cron', {}, 'post') }}"
               data-confirm="{{ __('status.cron_test_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
             <button type="submit" class="btn btn-outline-dark btn-sm">
@@ -70,7 +70,7 @@
                 <li>{{ __('status.cache_twig') }}: {{ cache.twig.files }} · {{ (cache.twig.bytes / 1024)|round|format_number }} {{ __('common.kb') }}</li>
                 <li>{{ __('status.cache_routes') }}: {{ cache.routes.files }} · {{ (cache.routes.bytes / 1024)|round|format_number }} {{ __('common.kb') }}</li>
         </ul>
-        <form method="post" action="/admin/status/cache">
+        <form method="post" action="{{ route('admin.status.cache', {}, 'post') }}">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" id="cache_routes" name="routes" value="1">
@@ -101,7 +101,7 @@
             <dd class="col-sm-8 mb-1"><code>{{ php_version|e('html') }}</code></dd>
         </dl>
         <div class="form-text mt-2">{{ __('status.version_hint') }}</div>
-        <a href="/admin/status/schema" class="btn btn-outline-secondary btn-sm mt-3">{{ __('status.schema_open') }}</a>
+        <a href="{{ route('admin.status.schema') }}" class="btn btn-outline-secondary btn-sm mt-3">{{ __('status.schema_open') }}</a>
     </div>
 </div>
 
@@ -110,7 +110,7 @@
     <div class="card-body">
         <p class="mb-2 small">{{ __('status.update_hint') }}</p>
         <p class="small text-secondary mb-3">{{ __('status.update_current', {version: version}) }}</p>
-        <form method="post" action="/admin/status/update" enctype="multipart/form-data"
+        <form method="post" action="{{ route('admin.status.update', {}, 'post') }}" enctype="multipart/form-data"
               data-confirm="{{ __('status.update_confirm')|e('html') }}">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
             <div class="mb-2">
@@ -131,7 +131,7 @@
     <div class="card-body">
         <p class="mb-3">{{ __('status.backup_hint') }}</p>
 
-        <form method="post" action="/admin/status/backup" class="mb-3">
+        <form method="post" action="{{ route('admin.status.backup', {}, 'post') }}" class="mb-3">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" name="include_env" value="1" id="backup-include-env">
@@ -160,12 +160,12 @@
                             <div class="small text-secondary">{{ b.time|date_locale('short_time') }} · {{ (b.size / 1024)|round|format_number }} {{ __('common.kb') }}</div>
                         </div>
                         <div class="d-flex gap-2">
-                            <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm"
+                            <a href="{{ route('admin.status.backup.download', {file: b.name|e('html')}) }}" class="btn btn-outline-secondary btn-sm"
                                title="{{ __('status.backup_download') }}">
                                 <i class="bi bi-download"></i>
                             </a>
                             {% if backup_s3 is defined and backup_s3 %}
-                                <form method="post" action="/admin/status/backup/s3">
+                                <form method="post" action="{{ route('admin.status.backup.s3', {}, 'post') }}">
                                     <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                                     <input type="hidden" name="file" value="{{ b.name|e('html') }}">
                                     <button type="submit" class="btn btn-outline-secondary btn-sm"
@@ -174,7 +174,7 @@
                                     </button>
                                 </form>
                             {% endif %}
-                            <form method="post" action="/admin/status/restore"
+                            <form method="post" action="{{ route('admin.status.restore', {}, 'post') }}"
                                   data-confirm="{{ __('status.restore_confirm')|e('html') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                                 <input type="hidden" name="file" value="{{ b.name|e('html') }}">
@@ -194,7 +194,7 @@
         <hr class="my-3">
 
         <p class="mb-2 small">{{ __('status.export_hint') }}</p>
-        <a href="/admin/status/export" class="btn btn-outline-secondary btn-sm">
+        <a href="{{ route('admin.status.export') }}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-box-arrow-down me-1"></i> {{ __('status.export_action') }}
         </a>
     </div>

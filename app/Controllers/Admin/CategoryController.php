@@ -22,7 +22,7 @@ final class CategoryController extends Controller
     {
         return $this->termIndex(
             Taxonomy::CATEGORY,
-            '/admin/categories',
+            route('admin.categories.index'),
             'categories',
             $this->t('admin.categories_title'),
             '/category'
@@ -34,7 +34,7 @@ final class CategoryController extends Controller
     {
         return $this->termForm(
             Taxonomy::CATEGORY,
-            '/admin/categories',
+            route('admin.categories.index'),
             'categories',
             $this->t('admin.category_new_title'),
             '/category',
@@ -45,7 +45,7 @@ final class CategoryController extends Controller
     /** Сохранить новую категорию (POST). */
     public function categoryStore(): void
     {
-        $this->termStore(Taxonomy::CATEGORY, '/admin/categories');
+        $this->termStore(Taxonomy::CATEGORY, route('admin.categories.index'));
     }
 
     /** Форма редактирования категории. */
@@ -53,7 +53,7 @@ final class CategoryController extends Controller
     {
         return $this->termForm(
             Taxonomy::CATEGORY,
-            '/admin/categories',
+            route('admin.categories.index'),
             'categories',
             $this->t('admin.category_edit_title'),
             '/category',
@@ -64,12 +64,18 @@ final class CategoryController extends Controller
     /** Обновить категорию (POST). */
     public function categoryUpdate(int $id): void
     {
-        $this->termUpdate(Taxonomy::CATEGORY, '/admin/categories', $id);
+        $this->termUpdate(Taxonomy::CATEGORY, route('admin.categories.index'), $id);
+    }
+
+    /** Создать перевод категории (POST). */
+    public function categoryTranslate(int $id): void
+    {
+        $this->termTranslate(Taxonomy::CATEGORY, $id);
     }
 
     /** Удалить категорию (POST). */
     public function categoryDelete(int $id): void
     {
-        $this->termDelete(Taxonomy::CATEGORY, '/admin/categories', $id);
+        $this->termDelete(Taxonomy::CATEGORY, route('admin.categories.index'), $id);
     }
 }

@@ -7,6 +7,7 @@ namespace App\Bootstrap;
 use App\Bootstrap\Services\RequestIdInterface;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
+use App\Services\Settings\TypedSettings;
 use App\Services\Themes\ThemeManager;
 use App\Services\Themes\ViewFinder;
 use Hleb\Constructor\Attributes\Dependency;
@@ -33,6 +34,9 @@ interface ContainerInterface extends CoreContainerInterface
 
     /** Менеджер плагинов. */
     public function plugins(): PluginManager;
+
+    /** Типизированные настройки сайта. */
+    public function typedSettings(): TypedSettings;
 
     // ... //
 }

@@ -101,6 +101,11 @@ function copyTree(string $src, string $dst, string $rel): int
             continue;
         }
 
+        // Локальный верификационный файл IndexNow не должен попадать в релиз.
+        if ($rel === 'public' && preg_match('/^[a-f0-9]{32}\.txt$/i', $item) === 1) {
+            continue;
+        }
+
         if (@copy($from, $to)) {
             $count++;
         }

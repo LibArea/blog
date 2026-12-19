@@ -6,7 +6,6 @@ namespace App\Services\Seo;
 
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
-use App\Models\Settings;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
 
@@ -56,7 +55,7 @@ final class ListingSeo
     public static function tag(array $term, int $total, int $page = 1): array
     {
         $name = trim((string) ($term['name'] ?? ''));
-        $minimum = Settings::number('seo.tags_min_posts', 0, 50);
+        $minimum = \App\Repositories\SettingsLocator::get()->number('seo.tags_min_posts', 0, 50);
 
         return self::make(
             self::t('seo.tag_title', ['name' => $name]),

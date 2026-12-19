@@ -7,7 +7,7 @@ namespace App\Services\Admin;
 use App\Contracts\Request;
 use App\Models\PostQuery;
 use App\Models\Reaction;
-use App\Models\Settings;
+use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\AnalyticsRegistry;
@@ -164,6 +164,12 @@ final class SettingsService
                 'site.default_lang' => Locales::canonical(
                     trim((string) $this->request->post('default_lang')->asString())
                 ) ?? Locales::default(),
+            ],
+            'languages' => [
+                'content_i18n.enabled' => $flag('content_i18n_enabled'),
+                'content_i18n.url_strategy' => $flag('content_i18n_enabled') === '1' ? 'prefix' : 'none',
+                'content_i18n.default_locale_prefix' => $flag('content_i18n_default_locale_prefix'),
+                'content_i18n.locales' => $this->contentLocaleList(),
             ],
             'comments' => [
                 'comments.enabled' => $flag('comments_enabled'),
@@ -324,8 +330,8 @@ final class SettingsService
             $mode = (string) ($values['site.access_mode'] ?? SiteAccess::MODE_OPEN);
             $newPassword = trim((string) $this->request->post('site_access_password')->value());
             $remove = trim((string) $this->request->post('site_access_password_remove')->asString()) === '1';
-            $currentHash = (string) Settings::get('site.access_password_hash', '');
-            $currentVersion = max(1, (int) Settings::get('site.access_version', '1'));
+            $currentHash = (string) \App\Repositories\SettingsLocator::get()->get('site.access_password_hash', '');
+            $currentVersion = max(1, (int) \App\Repositories\SettingsLocator::get()->get('site.access_version', '1'));
 
             $hash = $currentHash;
             if ($remove) {
@@ -357,6 +363,33 @@ final class SettingsService
         }
 
         return ['status' => 'ok', 'error' => null, 'section' => $section, 'values' => $values];
+    }
+
+    /** Список языков контента из чекбоксов; язык по умолчанию входит всегда. */
+    private function contentLocaleList(): string
+    {
+        $raw = $this->request->post('content_locales')->value();
+        $selected = is_array($raw) ? $raw : [];
+        $enabled = [];
+        foreach ($selected as $value) {
+            if (!is_string($value)) {
+                continue;
+            }
+            $canonical = Locales::canonical($value);
+            if ($canonical !== null) {
+                $enabled[$canonical] = true;
+            }
+        }
+
+        $enabled[ContentI18n::defaultLocale()] = true;
+        $locales = [];
+        foreach (Locales::supported() as $code) {
+            if (isset($enabled[$code])) {
+                $locales[] = $code;
+            }
+        }
+
+        return (string) json_encode($locales !== [] ? $locales : [Locales::default()], JSON_UNESCAPED_UNICODE);
     }
 
     /**

@@ -9,5 +9,5 @@ declare(strict_types=1);
  * публичный, подлинность подтверждается подписью Password2 в контроллере.
  */
 
-Route::get('/result', null)->controller(\Plugins\Robokassa\ResultController::class, 'handle');
-Route::post('/result', null)->controller(\Plugins\Robokassa\ResultController::class, 'handle');
+Route::get('/result', null)->controller(\Plugins\Robokassa\ResultController::class, 'handle')->name('plugin.robokassa.result');
+Route::post('/result', null)->controller(\Plugins\Robokassa\ResultController::class, 'handle')->name('plugin.robokassa.result.post');

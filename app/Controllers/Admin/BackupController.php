@@ -42,7 +42,7 @@ final class BackupController extends Controller
             Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /** Повторно отправить уже созданный локальный архив в S3 (POST). */
@@ -64,7 +64,7 @@ final class BackupController extends Controller
             ]));
         }
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /** Скачать готовый архив (GET). */
@@ -112,7 +112,7 @@ final class BackupController extends Controller
             Session::setFlash('admin_error', $this->t('status.restore_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /**
@@ -127,7 +127,7 @@ final class BackupController extends Controller
 
         if (!$result['ok']) {
             Session::setFlash('admin_error', $this->t('status.export_failed', ['error' => $result['error']]));
-            Redirect::to('/admin/status');
+            Redirect::to(route('admin.status.index'));
 
             return '';
         }

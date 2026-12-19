@@ -75,7 +75,7 @@ final class SystemController extends Controller
             'cron_last' => $maintenance->lastRunAt(),
             'backups' => $backups,
             'backup_s3' => S3Storage::configured(),
-            'backup_s3_keep' => S3Storage::configured() ? (int) \App\Models\Settings::get('backup.s3_keep', '7') : 0,
+            'backup_s3_keep' => S3Storage::configured() ? (int) $this->container->typedSettings()->get('backup.s3_keep', '7') : 0,
             'cache' => CacheCleaner::stats(),
         ]);
     }
@@ -102,7 +102,7 @@ final class SystemController extends Controller
         $backup = (new BackupService($root))->create(9999);
         if (!$backup['ok']) {
             Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $backup['error']]));
-            Redirect::to('/admin/status/schema');
+            Redirect::to(route('admin.status.schema'));
 
             return;
         }
@@ -118,7 +118,7 @@ final class SystemController extends Controller
             $result['ok'] ? 'admin' : 'admin_error',
             $result['output'] !== '' ? $result['output'] : $this->t('status.schema_nothing')
         );
-        Redirect::to('/admin/status/schema');
+        Redirect::to(route('admin.status.schema'));
     }
 
     /** Очистить файловый кэш (POST). */
@@ -137,7 +137,7 @@ final class SystemController extends Controller
             'mb' => number_format($result['bytes'] / 1048576, 1, '.', ' '),
         ]));
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /**
@@ -172,7 +172,7 @@ final class SystemController extends Controller
             'outbox' => $report['outbox'],
         ]));
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /** Журнал действий в админке. */
@@ -214,14 +214,14 @@ final class SystemController extends Controller
             || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
             Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to('/admin/status');
+            Redirect::to(route('admin.status.index'));
 
             return;
         }
 
         if (strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION)) !== 'zip') {
             Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to('/admin/status');
+            Redirect::to(route('admin.status.index'));
 
             return;
         }
@@ -232,7 +232,7 @@ final class SystemController extends Controller
                 @unlink($tmp);
             }
             Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to('/admin/status');
+            Redirect::to(route('admin.status.index'));
 
             return;
         }
@@ -263,7 +263,7 @@ final class SystemController extends Controller
             Session::setFlash('admin_error', $this->t('status.update_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to('/admin/status');
+        Redirect::to(route('admin.status.index'));
     }
 
     /** Картинка-превью темы для выбора оформления (GET). */

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 
@@ -51,7 +50,7 @@ final class Gate
     private static function overrides(): array
     {
         try {
-            $raw = Settings::get(self::OVERRIDES_KEY, '');
+            $raw = \App\Repositories\SettingsLocator::get()->get(self::OVERRIDES_KEY, '');
         } catch (\Throwable) {
             return [];
         }

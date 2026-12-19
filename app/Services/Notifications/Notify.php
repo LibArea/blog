@@ -11,6 +11,7 @@ use App\Models\PostAuthor;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\UserQuery;
+use App\Services\Http\Url;
 use App\Services\Security\Gate;
 
 /**
@@ -39,7 +40,7 @@ final class Notify
             }
 
             $actorId = (int) ($comment['user_id'] ?? 0);
-            $url = '/' . ltrim($slug, '/') . '#comment-' . $commentId;
+            $url = Url::post($slug) . '#comment-' . $commentId;
             $title = (string) ($post['title'] ?? '');
             $data = [
                 'title' => $title,
@@ -115,7 +116,7 @@ final class Notify
                 Notification::bumpAggregate(
                     $userId,
                     Notification::PENDING_COMMENTS,
-                    '/admin/comments?status=pending',
+                    route('admin.comments.index') . '?status=pending',
                     ['title' => $title]
                 );
             }
@@ -145,7 +146,7 @@ final class Notify
                 Notification::add(
                     $authorId,
                     Notification::APPROVED,
-                    '/' . ltrim((string) ($post['slug'] ?? ''), '/') . '#comment-' . $commentId,
+                    Url::post((string) ($post['slug'] ?? '')) . '#comment-' . $commentId,
                     ['title' => (string) ($post['title'] ?? '')],
                     null,
                     'comment',
@@ -167,7 +168,7 @@ final class Notify
                 Notification::bumpAggregate(
                     $userId,
                     Notification::PENDING_WEBMENTIONS,
-                    '/admin/webmentions?status=pending',
+                    route('admin.webmentions.index') . '?status=pending',
                     ['title' => $postTitle]
                 );
             }
@@ -189,7 +190,7 @@ final class Notify
 
             $name = $authorName !== null && $authorName !== '' ? $authorName : $source;
             $slug = trim((string) ($post['slug'] ?? ''), '/');
-            $url = $slug !== '' ? '/' . $slug . '#mentions' : '/notifications';
+            $url = $slug !== '' ? Url::post($slug) . '#mentions' : route('notifications.index');
 
             Notification::add(
                 $authorId,
@@ -217,7 +218,7 @@ final class Notify
     {
         $this->safe(function () use ($type, $data): void {
             foreach (UserQuery::idsByRole(['admin']) as $userId) {
-                Notification::bumpAggregate($userId, $type, '/admin/status', $data);
+                Notification::bumpAggregate($userId, $type, route('admin.status.index'), $data);
             }
         });
     }
@@ -254,7 +255,7 @@ final class Notify
             $data = ['title' => mb_substr($title, 0, 200), 'count' => 1];
 
             foreach (UserQuery::idsByRole(['admin', 'editor']) as $userId) {
-                Notification::bumpAggregate($userId, Notification::QUESTION_PENDING, '/admin/questions?status=pending', $data);
+                Notification::bumpAggregate($userId, Notification::QUESTION_PENDING, route('admin.questions.index') . '?status=pending', $data);
             }
         });
     }
@@ -283,7 +284,7 @@ final class Notify
                     continue;
                 }
 
-                Notification::add($userId, Notification::CONTACT_MESSAGE, '/admin/messages', $data, null, 'contact', $id);
+                Notification::add($userId, Notification::CONTACT_MESSAGE, route('admin.messages.index'), $data, null, 'contact', $id);
             }
         });
     }

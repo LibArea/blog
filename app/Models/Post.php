@@ -171,25 +171,28 @@ final class Post
     /** Готовая ссылка предпросмотра черновика /preview/{id}/{token}. */
     public static function previewUrl(int $id): string
     {
-        return '/preview/' . $id . '/' . self::previewToken($id);
+        return route('preview', ['id' => $id, 'token' => self::previewToken($id)]);
     }
 
     /**
-     * Занят ли slug (исключая заданный id).
+     * Занят ли slug в указанном языке (исключая заданный id).
      *
-     * Посты в корзине тоже учитываются: индекс `slug` в таблице уникальный,
-     * и «свободный» по проверке slug уронил бы вставку на дубликате.
+     * Посты в корзине тоже учитываются: уникальный индекс `locale, slug`
+     * не даст вставить дубликат. Одинаковый slug в другом языке разрешён.
      */
-    public static function slugExists(string $slug, ?int $excludeId = null): bool
+    public static function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null): bool
     {
+        $locale = \App\Services\I18n\Locales::canonical((string) ($locale ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
+
         $row = $excludeId !== null
             ? Db::run(
-                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `id` <> ? LIMIT 1",
-                [$slug, $excludeId]
+                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `locale` = ? AND `id` <> ? LIMIT 1",
+                [$slug, $locale, $excludeId]
             )->fetch()
             : Db::run(
-                "SELECT `id` FROM `posts` WHERE `slug` = ? LIMIT 1",
-                [$slug]
+                "SELECT `id` FROM `posts` WHERE `slug` = ? AND `locale` = ? LIMIT 1",
+                [$slug, $locale]
             )->fetch();
 
         if (is_array($row) && $row !== []) {
@@ -198,16 +201,16 @@ final class Post
 
         // Старый адрес другой записи тоже не занимаем: по нему стоит 301.
         // Свой прежний адрес владелец может вернуть.
-        return PostSlug::exists($slug, $excludeId);
+        return PostSlug::exists($slug, $excludeId, $locale);
     }
 
     /**
-     * Свободный и допустимый slug записи.
+     * Свободный и допустимый slug записи в указанном языке.
      *
      * Транслитерирует источник, обходит системные пути и подбирает читаемый
      * суффикс вместо случайного, чтобы адрес оставался предсказуемым.
      */
-    public static function uniqueSlug(string $source, ?int $excludeId = null): string
+    public static function uniqueSlug(string $source, ?int $excludeId = null, ?string $locale = null): string
     {
         $base = self::makeSlug($source);
 
@@ -218,7 +221,7 @@ final class Post
         $candidate = $base;
         $suffix = 1;
 
-        while (self::slugExists($candidate, $excludeId)) {
+        while (self::slugExists($candidate, $excludeId, $locale)) {
             $suffix++;
             if ($suffix > 50) {
                 return $base . '-' . bin2hex(random_bytes(2));
@@ -240,14 +243,22 @@ final class Post
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
         $status = (string) ($data['status'] ?? 'draft');
+        $locale = \App\Services\I18n\Locales::canonical((string) ($data['locale'] ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
+        $group = trim((string) ($data['translation_group'] ?? ''));
+        if ($group === '') {
+            $group = self::newTranslationGroup();
+        }
 
         Db::run(
             "INSERT INTO `posts`
-             (`type`, `status`, `visibility`, `password_hash`, `price`, `currency`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+             (`type`, `locale`, `translation_group`, `status`, `visibility`, `password_hash`, `price`, `currency`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
+                $locale,
+                $group,
                 $status,
                 \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
                 $data['password_hash'] ?? null,
@@ -274,6 +285,26 @@ final class Post
         return Db::lastId();
     }
 
+    /** Новая группа переводов: общий идентификатор равноправных версий. */
+    public static function newTranslationGroup(): string
+    {
+        return bin2hex(random_bytes(16));
+    }
+
+    /** Назначить группу перевода существующей записи, если её ещё нет. */
+    public static function ensureTranslationGroup(int $id): string
+    {
+        $current = Db::run('SELECT `translation_group` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+        if (is_string($current) && $current !== '') {
+            return $current;
+        }
+
+        $group = self::newTranslationGroup();
+        Db::run('UPDATE `posts` SET `translation_group` = ? WHERE `id` = ?', [$group, $id]);
+
+        return $group;
+    }
+
     /**
      * Обновить запись. При переданной $expectedVersion сохранение проходит,
      * только если в базе всё ещё эта версия (защита от перезаписи из другой вкладки).
@@ -286,8 +317,16 @@ final class Post
         $contentJson = $data['content_json'] ?? null;
         $status = (string) ($data['status'] ?? 'draft');
 
+        $locale = isset($data['locale'])
+            ? (\App\Services\I18n\Locales::canonical((string) $data['locale']) ?? null)
+            : null;
+        $group = isset($data['translation_group']) && trim((string) $data['translation_group']) !== ''
+            ? trim((string) $data['translation_group'])
+            : null;
+
         $sql = "UPDATE `posts` SET
-                `type` = ?, `status` = ?, `visibility` = COALESCE(?, `visibility`),
+                `type` = ?, `locale` = COALESCE(?, `locale`), `translation_group` = COALESCE(?, `translation_group`),
+                `status` = ?, `visibility` = COALESCE(?, `visibility`),
                 `password_hash` = IF(?, ?, `password_hash`),
                 `price` = COALESCE(?, `price`), `currency` = COALESCE(?, `currency`),
                 `title` = ?, `slug` = ?, `excerpt` = ?,
@@ -298,6 +337,8 @@ final class Post
 
         $params = [
             $data['type'] ?? 'post',
+            $locale,
+            $group,
             $status,
             isset($data['visibility']) ? \App\Services\Content\PostAccess::normalizeVisibility((string) $data['visibility']) : null,
             array_key_exists('password_hash', $data) ? 1 : 0,

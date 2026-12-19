@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Consent;
 
-use App\Models\Settings;
 use App\Services\Admin\LegalPages;
 use App\Services\Analytics\Analytics;
 use App\Services\I18n\TranslatorService;
@@ -25,7 +24,7 @@ final class Consent
     public static function enabled(): bool
     {
         try {
-            return Settings::flag('consent.enabled');
+            return \App\Repositories\SettingsLocator::get()->flag('consent.enabled');
         } catch (\Throwable) {
             return false;
         }
@@ -34,7 +33,7 @@ final class Consent
     public static function version(): string
     {
         try {
-            $version = trim((string) Settings::get('consent.version', '1'));
+            $version = trim((string) \App\Repositories\SettingsLocator::get()->get('consent.version', '1'));
         } catch (\Throwable) {
             $version = '1';
         }

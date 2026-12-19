@@ -7,7 +7,6 @@ namespace App\Controllers\Account;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\Comment;
-use App\Models\Settings;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
@@ -59,25 +58,25 @@ final class CommentsController extends Controller
 
         $comment = Comment::findOwned($id, (int) $user['id']);
         if ($comment === null) {
-            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
+            $this->backWithError('account_error', $this->t('auth.comment_not_found'), route('account.comments'));
         }
 
         if (!$this->commentWithinWindow($comment)) {
-            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
+            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), route('account.comments'));
         }
 
         $result = (new CommentActions(new CommentPolicy($user)))->edit(
             $comment,
             (string) $this->request()->post('content')->asString(),
-            Settings::number('comments.min_length', 1, 500)
+            $this->container->typedSettings()->number('comments.min_length', 1, 500)
         );
 
         if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
+            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), route('account.comments'));
         }
 
         Session::setFlash('account_success', $this->t('auth.comment_updated'));
-        Redirect::to('/account/comments');
+        Redirect::to(route('account.comments'));
     }
 
     /** Удалить свой комментарий (POST). */
@@ -87,21 +86,21 @@ final class CommentsController extends Controller
 
         $comment = Comment::findOwned($id, (int) $user['id']);
         if ($comment === null) {
-            $this->backWithError('account_error', $this->t('auth.comment_not_found'), '/account/comments');
+            $this->backWithError('account_error', $this->t('auth.comment_not_found'), route('account.comments'));
         }
 
         if (!$this->commentWithinWindow($comment)) {
-            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), '/account/comments');
+            $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), route('account.comments'));
         }
 
         $result = (new CommentActions(new CommentPolicy($user)))->delete($comment);
 
         if ($result['status'] === 'error') {
-            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), '/account/comments');
+            $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), route('account.comments'));
         }
 
         Session::setFlash('account_success', $this->t('auth.comment_deleted'));
-        Redirect::to('/account/comments');
+        Redirect::to(route('account.comments'));
     }
 
     /** Можно ли ещё править комментарий по времени создания.

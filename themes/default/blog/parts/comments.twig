@@ -20,8 +20,9 @@
                     data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __('comment.reply') }}</button>
         {% endif %}
         {% if c.can_subscribe|default(false) %}
-            <form method="post" action="/comment/{{ c.id }}/subscribe" class="comment-follow-form">
+            <form method="post" action="{{ route('comment.subscribe', {id: c.id}, 'post') }}" class="comment-follow-form">
                 <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
                 <button type="submit" class="comment-follow{{ c.viewer_subscribed|default(false) ? ' is-active' : '' }}"
                         aria-pressed="{{ c.viewer_subscribed|default(false) ? 'true' : 'false' }}"
                         title="{{ __('comment.follow_title') }}">{{ c.viewer_subscribed|default(false) ? __('comment.unfollow') : __('comment.follow') }}</button>
@@ -132,10 +133,11 @@
         <p class="m-note">{{ __('comment.disabled') }}</p>
     {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
         <p class="m-note">{{ __('comment.login_required_min') }}
-                <a href="/login">{{ __('nav.login') }}</a> {{ __('common.or') }} <a href="/register">{{ __('nav.register') }}</a>.</p>
+                <a href="{{ route('login') }}">{{ __('nav.login') }}</a> {{ __('common.or') }} <a href="{{ route('register') }}">{{ __('nav.register') }}</a>.</p>
     {% else %}
-        <form method="post" action="/comment" class="m-form">
+        <form method="post" action="{{ route('comment.store', {}, 'post') }}" class="m-form">
             <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
             <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
             <input type="hidden" name="parent_id" id="comment-parent" value="">
             <input type="hidden" name="comment_started" value="{{ 'now'|date('U') }}">

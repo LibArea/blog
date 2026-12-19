@@ -15,6 +15,8 @@ use App\Models\Session;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Content\PostAccess;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\Locales;
 use App\Services\Security\Csrf;
 
 /**
@@ -59,7 +61,7 @@ final class PostFormService
     {
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             Session::setFlash('admin_error', ($this->t)('error.session_expired'));
-            Redirect::to('/admin');
+            Redirect::to(route('admin.dashboard'));
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
@@ -68,7 +70,7 @@ final class PostFormService
         $status = $this->rawPost('status');
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
-            $this->failContent($title, $id, $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
+            $this->failContent($title, $id, $id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
         }
         $tagsRaw = trim($this->rawPost('tags'));
         $categoryId = $this->request->post('category_id')->asPositiveInt();
@@ -76,23 +78,25 @@ final class PostFormService
 
         if ($title === '') {
             Session::setFlash('admin_error', ($this->t)('admin.title_required'));
-            Redirect::to($id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
+            Redirect::to($id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
         }
 
-        // Slug из заголовка, если не задан; системные пути и уникальность.
-        $slug = Post::uniqueSlug($slug !== '' ? $slug : $title, $id);
+        $locale = $this->localeValue($id);
+
+        // Slug из заголовка, если не задан; системные пути и уникальность в языке.
+        $slug = Post::uniqueSlug($slug !== '' ? $slug : $title, $id, $locale);
 
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
         $publishedAt = $this->publishedAt($status);
         $visibility = $this->visibilityFields(
             $id,
-            $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit'
+            $id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id])
         );
 
         $price = PostAccess::parsePriceInput($this->rawPost('price'));
         if ($price === null || ($price > 0 && $price < PostAccess::MIN_PRICE)) {
             Session::setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
-            Redirect::to($id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
+            Redirect::to($id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
             throw new \RuntimeException('Редирект не выполнен.');
         }
         $currency = PostAccess::normalizeCurrency($this->rawPost('currency'));
@@ -105,6 +109,7 @@ final class PostFormService
 
         return [
             'type' => 'post',
+            'locale' => $locale,
             'status' => $status,
             'visibility' => $visibility['visibility'],
             'password_hash' => $visibility['password_hash'],
@@ -123,6 +128,34 @@ final class PostFormService
             'is_pinned' => $this->request->post('is_pinned')->asString() === '1' ? 1 : 0,
             'comments_closed' => $this->request->post('comments_closed')->asString() === '1' ? 1 : 0,
         ];
+    }
+
+    /**
+     * Язык записи из формы: только из включённых языков контента.
+     *
+     * У существующей записи язык неизменяем: переключение языка в админке
+     * открывает или создаёт отдельный перевод, а не переписывает locale
+     * исходного материала.
+     */
+    private function localeValue(?int $id): string
+    {
+        $allowed = ContentI18n::contentLocales();
+
+        if ($id !== null) {
+            $existing = Locales::canonical((string) (PostAdminQuery::findForEdit($id)['locale'] ?? ''));
+            if ($existing !== null && in_array($existing, $allowed, true)) {
+                return $existing;
+            }
+
+            return ContentI18n::defaultLocale();
+        }
+
+        $posted = Locales::canonical($this->rawPost('locale'));
+        if ($posted !== null && in_array($posted, $allowed, true)) {
+            return $posted;
+        }
+
+        return ContentI18n::defaultLocale();
     }
 
     /**
@@ -191,8 +224,9 @@ final class PostFormService
     /** Синхронизация категории и тегов поста.
      * @param array<int, string> $tags
      */
-    public function syncTaxonomies(int $postId, ?int $categoryId, array $tags): void
+    public function syncTaxonomies(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
     {
+        $locale = \App\Services\I18n\Locales::canonical((string) ($locale ?? '')) ?? ContentI18n::defaultLocale();
         Taxonomy::detachAll($postId);
 
         // Теги: создать при отсутствии и привязать (без дублей по одному id).
@@ -205,9 +239,9 @@ final class PostFormService
             if ($tagName === '') {
                 continue;
             }
-            $tag = Taxonomy::findBySlug(Taxonomy::TAG, Post::makeSlug($tagName));
+            $tag = Taxonomy::findBySlugExact(Taxonomy::TAG, Post::makeSlug($tagName), $locale);
             if ($tag === null) {
-                $tid = Taxonomy::createTaxonomy(Taxonomy::TAG, $tagName);
+                $tid = Taxonomy::createTaxonomy(Taxonomy::TAG, $tagName, null, null, null, null, null, $locale);
             } else {
                 $tid = (int) $tag['id'];
             }
@@ -228,34 +262,36 @@ final class PostFormService
     {
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             Session::setFlash('admin_error', ($this->t)('error.session_expired'));
-            Redirect::to('/admin/pages');
+            Redirect::to(route('admin.pages.index'));
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $title = trim($this->rawPost('title'));
         if ($title === '') {
             Session::setFlash('admin_error', ($this->t)('admin.page_need_title'));
-            Redirect::to($id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
+            Redirect::to($id === null ? route('admin.pages.create') : route('admin.pages.edit', ['id' => $id]));
         }
 
+        $locale = $this->localeValue($id);
         $slugText = trim($this->rawPost('slug'));
-        $slug = Post::uniqueSlug($slugText !== '' ? $slugText : $title, $id);
+        $slug = Post::uniqueSlug($slugText !== '' ? $slugText : $title, $id, $locale);
 
         $status = $this->rawPost('status');
         $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
         $visibility = $this->visibilityFields(
             $id,
-            $id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit'
+            $id === null ? route('admin.pages.create') : route('admin.pages.edit', ['id' => $id])
         );
 
         $seoTitle = trim($this->rawPost('seo_title'));
         $seoDescription = trim($this->rawPost('seo_description'));
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
-            $this->failContent($title, $id, $id === null ? '/admin/pages/create' : '/admin/pages/' . $id . '/edit');
+            $this->failContent($title, $id, $id === null ? route('admin.pages.create') : route('admin.pages.edit', ['id' => $id]));
         }
 
         return [
+            'locale' => $locale,
             'title' => mb_substr($title, 0, 200),
             'slug' => $slug,
             'excerpt' => null,
@@ -288,8 +324,8 @@ final class PostFormService
     public function validateTypedData(string $type, ?int $id = null): array
     {
         $back = $id === null
-            ? '/admin/type/' . $type . '/create'
-            : '/admin/type/' . $type . '/' . $id . '/edit';
+            ? route('admin.type.create', ['type' => $type])
+            : route('admin.type.edit', ['type' => $type, 'id' => $id]);
 
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             Session::setFlash('admin_error', ($this->t)('error.session_expired'));

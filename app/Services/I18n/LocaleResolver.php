@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\I18n;
 
-use App\Models\Settings;
 use App\Models\UserMeta;
 use App\Services\Auth\AuthService;
 
@@ -123,7 +122,7 @@ final class LocaleResolver
     public static function defaultLocale(): string
     {
         try {
-            $default = Settings::value('site.default_lang');
+            $default = \App\Repositories\SettingsLocator::get()->value('site.default_lang');
         } catch (\Throwable) {
             $default = '';
         }

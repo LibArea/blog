@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Access;
 
 use App\Models\Session;
-use App\Models\Settings;
 
 /**
  * Режим доступа ко всему публичному сайту: open, members или password.
@@ -46,7 +45,7 @@ final class SiteAccess
     public static function mode(): string
     {
         try {
-            $mode = trim((string) Settings::get('site.access_mode', self::MODE_OPEN));
+            $mode = trim((string) \App\Repositories\SettingsLocator::get()->get('site.access_mode', self::MODE_OPEN));
         } catch (\Throwable) {
             return self::MODE_OPEN;
         }
@@ -64,7 +63,7 @@ final class SiteAccess
     public static function passwordHash(): string
     {
         try {
-            return trim((string) Settings::get('site.access_password_hash', ''));
+            return trim((string) \App\Repositories\SettingsLocator::get()->get('site.access_password_hash', ''));
         } catch (\Throwable) {
             return '';
         }
@@ -73,7 +72,7 @@ final class SiteAccess
     public static function version(): int
     {
         try {
-            return max(1, (int) Settings::get('site.access_version', '1'));
+            return max(1, (int) \App\Repositories\SettingsLocator::get()->get('site.access_version', '1'));
         } catch (\Throwable) {
             return 1;
         }
@@ -83,7 +82,7 @@ final class SiteAccess
     public static function noindex(): bool
     {
         try {
-            if (Settings::flag('site.noindex')) {
+            if (\App\Repositories\SettingsLocator::get()->flag('site.noindex')) {
                 return true;
             }
         } catch (\Throwable) {

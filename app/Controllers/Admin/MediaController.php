@@ -103,7 +103,7 @@ final class MediaController extends Controller
             'pages' => $pages,
             'total' => $total,
             'csrf' => Csrf::token(),
-            'upload_url' => '/admin/media/upload',
+            'upload_url' => route('admin.media.upload', [], 'post'),
         ]);
 
         BinaryResponse::send($json, 'application/json; charset=utf-8', ['Cache-Control' => 'no-store']);

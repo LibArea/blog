@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Plugins;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\Settings;
 
 /**
  * Настройки одного плагина.
@@ -65,7 +64,7 @@ final class PluginSettings
      */
     public function values(): array
     {
-        $stored = Settings::all();
+        $stored = \App\Repositories\SettingsLocator::get()->all();
         $values = [];
 
         foreach ($this->fields as $name => $field) {
@@ -86,7 +85,7 @@ final class PluginSettings
             return $default;
         }
 
-        $value = Settings::get($this->key($name));
+        $value = \App\Repositories\SettingsLocator::get()->get($this->key($name));
 
         return $value === null ? $this->cast($field, $field['default']) : $this->cast($field, $value);
     }
@@ -105,7 +104,7 @@ final class PluginSettings
         foreach ($this->fields as $name => $field) {
             $raw = $input[$name] ?? null;
             $value = $this->sanitize($field, $raw);
-            Settings::set($this->key($name), $this->toStorage($field, $value));
+            \App\Repositories\SettingsLocator::get()->set($this->key($name), $this->toStorage($field, $value));
             $saved[$name] = $value;
         }
 
@@ -116,7 +115,7 @@ final class PluginSettings
     public function reset(): void
     {
         foreach (array_keys($this->fields) as $name) {
-            Settings::set($this->key($name), $this->toStorage($this->fields[$name], $this->fields[$name]['default']));
+            \App\Repositories\SettingsLocator::get()->set($this->key($name), $this->toStorage($this->fields[$name], $this->fields[$name]['default']));
         }
     }
 

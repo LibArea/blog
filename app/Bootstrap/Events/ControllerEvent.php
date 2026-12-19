@@ -69,7 +69,7 @@ final class ControllerEvent extends Event
         });
 
         if ($this->maintenanceBlocked()) {
-            \Hleb\Static\Redirect::to('/maintenance');
+            \Hleb\Static\Redirect::to(route('maintenance'));
         }
 
         if ($this->enforceSiteAccess()) {
@@ -327,7 +327,7 @@ final class ControllerEvent extends Event
             return true;
         }
 
-        Redirect::to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? '/access' : '/login');
+        Redirect::to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? route('site.access') : route('login'));
 
         return true;
     }
@@ -339,7 +339,7 @@ final class ControllerEvent extends Event
     private function maintenanceBlocked(): bool
     {
         try {
-            if (!\App\Models\Settings::flag('service.maintenance')) {
+            if (!\App\Repositories\SettingsLocator::get()->flag('service.maintenance')) {
                 return false;
             }
         } catch (\Throwable) {
@@ -422,7 +422,7 @@ final class ControllerEvent extends Event
 
         // Демо-стенд не должен попадать в поиск.
         try {
-            if (\App\Models\Settings::flag('service.demo')) {
+            if (\App\Repositories\SettingsLocator::get()->flag('service.demo')) {
                 header('X-Robots-Tag: noindex, nofollow');
             }
         } catch (\Throwable) {

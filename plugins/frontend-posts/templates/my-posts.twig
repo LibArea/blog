@@ -19,7 +19,7 @@
                 {% if not logged_in %}
                     <h2 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
-                    <a class="fp-btn fp-btn--primary" href="/login">{{ labels.login|e('html') }}</a>
+                    <a class="fp-btn fp-btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
                 {% else %}
                     <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
@@ -72,8 +72,8 @@
                                     {% if item.preview_url %}
                                         <a href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
                                     {% endif %}
-                                    <a href="/publish/edit/{{ item.id }}">{{ labels.edit|e('html') }}</a>
-                                    <form method="post" action="/publish/edit/{{ item.id }}/delete" class="fp-inline-form"
+                                    <a href="{{ route('plugin.frontend-posts.edit', {id: item.id}) }}">{{ labels.edit|e('html') }}</a>
+                                    <form method="post" action="{{ route('plugin.frontend-posts.delete', {id: item.id}, 'post') }}" class="fp-inline-form"
                                           data-confirm="{{ labels.delete_confirm|e('html') }}">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <button type="submit" class="fp-link-btn fp-link-btn--danger">{{ labels.delete|e('html') }}</button>
@@ -88,13 +88,13 @@
             {% if pager.pages > 1 %}
                 <nav class="fp-pager" aria-label="{{ labels.posts_title|e('html') }}">
                     {% if pager.page > 1 %}
-                        <a href="/publish/posts?page={{ pager.page - 1 }}">{{ labels.pager_prev|e('html') }}</a>
+                        <a href="{{ route('plugin.frontend-posts.posts') }}?page={{ pager.page - 1 }}">{{ labels.pager_prev|e('html') }}</a>
                     {% else %}
                         <span></span>
                     {% endif %}
                     <span class="fp-pager-info">{{ t('plugin.frontend-posts.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
                     {% if pager.page < pager.pages %}
-                        <a href="/publish/posts?page={{ pager.page + 1 }}">{{ labels.pager_next|e('html') }}</a>
+                        <a href="{{ route('plugin.frontend-posts.posts') }}?page={{ pager.page + 1 }}">{{ labels.pager_next|e('html') }}</a>
                     {% else %}
                         <span></span>
                     {% endif %}

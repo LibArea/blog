@@ -7,8 +7,11 @@ namespace App\Controllers\Admin\Concerns;
 use App\Models\Post;
 use App\Models\Taxonomy;
 use App\Models\UserQuery;
+use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\Locales;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -29,12 +32,21 @@ trait TermAdminHelpers
     /** Список терминов таксономии. */
     private function termIndex(string $type, string $base, string $active, string $title, string $publicBase): string
     {
+        $localeFilter = $this->adminLocaleFilter();
+        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
+
         return $this->adminRender('admin/taxonomy/index', [
             'title' => $title,
             'active' => $active,
             'base' => $base,
+            'localeFilter' => $localeFilter,
+            'contentLocales' => ContentI18n::contentLocales(),
+            'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
+            'create_route' => $type === Taxonomy::TAG ? 'admin.tags.create' : 'admin.categories.create',
+            'edit_route' => $type === Taxonomy::TAG ? 'admin.tags.edit' : 'admin.categories.edit',
+            'delete_route' => $type === Taxonomy::TAG ? 'admin.tags.delete' : 'admin.categories.delete',
             'public_base' => $publicBase,
-            'items' => Taxonomy::all($type),
+            'items' => Taxonomy::allForAdmin($type, $locale),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -54,10 +66,15 @@ trait TermAdminHelpers
             'title' => $formTitle,
             'active' => $active,
             'base' => $base,
+            'store_route' => $type === Taxonomy::TAG ? 'admin.tags.store' : 'admin.categories.store',
+            'update_route' => $type === Taxonomy::TAG ? 'admin.tags.update' : 'admin.categories.update',
+            'translate_route' => $type === Taxonomy::TAG ? 'admin.tags.translate' : 'admin.categories.translate',
+            'edit_route' => $type === Taxonomy::TAG ? 'admin.tags.edit' : 'admin.categories.edit',
             'public_base' => $publicBase,
             'term' => $term,
             'colors' => Taxonomy::COLORS,
             'csrf' => Csrf::token(),
+            ...$this->termTranslationContext($type, $term),
         ];
 
         // Модераторов раздела назначает только тот, у кого есть право
@@ -77,7 +94,7 @@ trait TermAdminHelpers
     /** Создать термин. */
     private function termStore(string $type, string $base): void
     {
-        $data = $this->validateTermData($base, null);
+        $data = $this->validateTermData($type, null);
         $termId = Taxonomy::createTaxonomy(
             $type,
             $data['name'],
@@ -85,12 +102,13 @@ trait TermAdminHelpers
             $data['description'],
             $data['seo_title'],
             $data['seo_description'],
-            $data['color']
+            $data['color'],
+            $data['locale']
         );
 
-        Taxonomy::setLogo($termId, $this->extractTermLogo('', $base . '/' . $termId . '/edit'));
+        Taxonomy::setLogo($termId, $this->extractTermLogo('', $this->termEditUrl($type, $termId)));
 
-        $this->forgetTermPages($type, null, $data['slug']);
+        $this->forgetTermPages($type, null, $data['slug'], $termId);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $termId, $type, 'created');
 
         Session::setFlash('admin', $this->t('admin.term_created'));
@@ -105,7 +123,7 @@ trait TermAdminHelpers
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $data = $this->validateTermData($base, $id);
+        $data = $this->validateTermData($type, $id);
         Taxonomy::updateTerm(
             $id,
             $data['name'],
@@ -116,7 +134,7 @@ trait TermAdminHelpers
             $data['color']
         );
 
-        Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $base . '/' . $id . '/edit'));
+        Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $this->termEditUrl($type, $id)));
 
         // Модераторы раздела: назначать может только пользователь с правом
         // управления пользователями, иначе поле формы игнорируется.
@@ -133,7 +151,7 @@ trait TermAdminHelpers
             Audit::log('category.moderators', 'taxonomy', $id, ['user_ids' => $selected]);
         }
 
-        $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug']);
+        $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug'], $id);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $id, $type, 'updated');
 
         Session::setFlash('admin', $this->t('admin.term_saved'));
@@ -148,8 +166,9 @@ trait TermAdminHelpers
             if (!empty($term['logo_path'])) {
                 ImageProcessor::deleteFiles((string) $term['logo_path']);
             }
+            $group = (string) ($term['translation_group'] ?? '');
             Taxonomy::deleteTerm($id);
-            $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null);
+            $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null, $id, $group);
             $this->container->hooks()->doAction(Hooks::TERM_DELETED, $id, $type);
             Session::setFlash('admin', $this->t('admin.term_deleted'));
         }
@@ -207,28 +226,121 @@ trait TermAdminHelpers
      * Главная и список категорий показывают термины в ленте и в навигации,
      * поэтому старый цвет жил бы там до истечения TTL.
      */
-    private function forgetTermPages(string $type, ?string $oldSlug, ?string $newSlug): void
+    private function termCreateUrl(string $type): string
     {
-        $prefix = $type === Taxonomy::TAG ? '/tag/' : '/category/';
-        $paths = ['/', $type === Taxonomy::TAG ? '/archive' : '/categories'];
+        return route($type === Taxonomy::TAG ? 'admin.tags.create' : 'admin.categories.create');
+    }
 
-        foreach ([$oldSlug, $newSlug] as $slug) {
-            if ($slug !== null && $slug !== '') {
-                $paths[] = $prefix . $slug;
-            }
+    private function termEditUrl(string $type, int $id): string
+    {
+        return route($type === Taxonomy::TAG ? 'admin.tags.edit' : 'admin.categories.edit', ['id' => $id]);
+    }
+
+    private function forgetTermPages(string $type, ?string $oldSlug, ?string $newSlug, ?int $id = null, ?string $group = null): void
+    {
+        $rows = [];
+        $term = $id !== null ? Taxonomy::find($id) : null;
+        $group = $group ?? (string) ($term['translation_group'] ?? '');
+        if ($group !== '') {
+            $rows = Taxonomy::translationsForGroup($group, $type);
+        }
+        if ($term !== null) {
+            $rows[] = ['id' => (int) $term['id'], 'slug' => (string) $term['slug']];
+        } elseif ($id !== null) {
+            $rows[] = ['id' => $id, 'slug' => (string) ($oldSlug ?? $newSlug ?? '')];
+        }
+        PageCache::forgetTags(CacheInvalidator::forTermGroup($type, $rows, $oldSlug, $newSlug));
+    }
+
+    /**
+     * Контекст языков и переводов для формы термина.
+     *
+     * @param array<string, mixed>|null $term
+     * @return array<string, mixed>
+     */
+    private function termTranslationContext(string $type, ?array $term): array
+    {
+        $enabled = ContentI18n::enabled();
+        $locales = ContentI18n::contentLocales();
+        $default = ContentI18n::defaultLocale();
+        $locale = Locales::canonical((string) ($term['locale'] ?? '')) ?? $default;
+        $group = (string) ($term['translation_group'] ?? '');
+        $translations = $enabled && $group !== '' && $term !== null
+            ? Taxonomy::translationsForGroup($group, $type)
+            : [];
+        $byLocale = [];
+        foreach ($translations as $translation) {
+            $byLocale[(string) $translation['locale']] = $translation;
         }
 
-        PageCache::forget($paths);
+        return [
+            'translationsEnabled' => $enabled && count($locales) > 1,
+            'contentLocales' => $locales,
+            'contentDefaultLocale' => $default,
+            'contentLocale' => $locale,
+            'translationsByLocale' => $byLocale,
+        ];
+    }
+
+    /** Создать черновик перевода термина (POST). */
+    private function termTranslate(string $type, int $id): void
+    {
+        $term = Taxonomy::find($id);
+        if ($term === null || $term['taxonomy'] !== $type) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+        $back = $this->termEditUrl($type, $id);
+        if (!ContentI18n::enabled()) {
+            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
+        if ($locale === null || !in_array($locale, ContentI18n::contentLocales(), true)) {
+            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $group = Taxonomy::ensureTranslationGroup($id);
+        $existing = Taxonomy::translationInGroup($group, $type, $locale);
+        if ($existing !== null) {
+            Session::setFlash('admin', $this->t('admin.translation_exists'));
+            Redirect::to($this->termEditUrl($type, (int) $existing['id']));
+
+            return;
+        }
+
+        $newId = Taxonomy::createTaxonomy(
+            $type,
+            (string) $term['name'],
+            (string) $term['slug'],
+            $term['description'] ?? null,
+            $term['seo_title'] ?? null,
+            $term['seo_description'] ?? null,
+            $term['color'] ?? null,
+            $locale,
+            $group
+        );
+        Audit::log('taxonomy.translate', 'taxonomy', $newId, ['source_id' => $id, 'locale' => $locale]);
+        $this->forgetTermPages($type, (string) $term['slug'], (string) $term['slug'], $newId, $group);
+        $this->container->hooks()->doAction(Hooks::TERM_SAVED, $newId, $type, 'created');
+        Session::setFlash('admin', $this->t('admin.translation_created'));
+        Redirect::to($this->termEditUrl($type, $newId));
     }
 
     /**
      * Валидация данных термина таксономии из POST.
      *
-     * @return array{name:string,slug:string,description:?string,seo_title:?string,seo_description:?string,color:?string}
+     * @return array{name:string,slug:string,description:?string,seo_title:?string,seo_description:?string,color:?string,locale:string}
      */
-    private function validateTermData(string $base, ?int $id): array
+    private function validateTermData(string $type, ?int $id): array
     {
-        $formPath = $id === null ? $base . '/create' : $base . '/' . $id . '/edit';
+        $formPath = $id === null ? $this->termCreateUrl($type) : $this->termEditUrl($type, $id);
+        $existing = $id !== null ? Taxonomy::find($id) : null;
 
         $name = trim((string) $this->request()->post('name')->asString());
         $slug = trim((string) $this->request()->post('slug')->asString());
@@ -237,13 +349,26 @@ trait TermAdminHelpers
         $seoDescription = trim((string) $this->request()->post('seo_description')->asString());
         $color = Taxonomy::normalizeColor((string) $this->request()->post('color')->asString());
 
+        $allowedLocales = ContentI18n::contentLocales();
+        if ($existing !== null) {
+            $locale = Locales::canonical((string) ($existing['locale'] ?? '')) ?? ContentI18n::defaultLocale();
+            if (!in_array($locale, $allowedLocales, true)) {
+                $locale = ContentI18n::defaultLocale();
+            }
+        } else {
+            $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
+            if ($locale === null || !in_array($locale, $allowedLocales, true)) {
+                $locale = ContentI18n::defaultLocale();
+            }
+        }
+
         if (mb_strlen($name) < 2) {
             Session::setFlash('admin_error', $this->t('admin.name_min_length'));
             Redirect::to($formPath);
         }
 
         $slug = Post::makeSlug($slug !== '' ? $slug : $name);
-        if (Taxonomy::slugExists($slug, $id)) {
+        if (Taxonomy::slugExists($slug, $id, $locale, $type)) {
             Session::setFlash('admin_error', $this->t('admin.slug_taken'));
             Redirect::to($formPath);
         }
@@ -255,6 +380,7 @@ trait TermAdminHelpers
             'seo_title' => $seoTitle === '' ? null : mb_substr($seoTitle, 0, 191),
             'seo_description' => $seoDescription === '' ? null : mb_substr($seoDescription, 0, 255),
             'color' => $color,
+            'locale' => $locale,
         ];
     }
 }

@@ -31,7 +31,7 @@ trait AccountHelpers
         $user = $this->service()->user();
 
         if ($user === null) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             // Redirect завершает запрос; исключение нужно только для анализа типов.
             throw new \RuntimeException('Требуется авторизация.');

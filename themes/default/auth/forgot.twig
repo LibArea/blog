@@ -18,7 +18,7 @@
                     {{ __('auth.forgot_hint') }}
                 </p>
 
-                <form method="post" action="/forgot">
+                <form method="post" action="{{ route('forgot.submit', {}, 'post') }}">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
 
                     <div class="mb-3">
@@ -30,7 +30,7 @@
                 </form>
 
                 <p class="text-secondary small mt-3 mb-0">
-                    {{ __('auth.remembered') }} <a href="/login">{{ __('nav.login') }}</a>.
+                    {{ __('auth.remembered') }} <a href="{{ route('login') }}">{{ __('nav.login') }}</a>.
                 </p>
             </div>
         </div>

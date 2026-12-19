@@ -191,11 +191,11 @@ final class Notification
         $url = trim($url);
 
         if ($url === '' || $url[0] !== '/' || str_starts_with($url, '//')) {
-            return '/notifications';
+            return route('notifications.index');
         }
 
         if (preg_match('~[\x00-\x1F\x7F\\\\]~', $url) === 1) {
-            return '/notifications';
+            return route('notifications.index');
         }
 
         return $url;

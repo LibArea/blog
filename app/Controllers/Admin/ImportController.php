@@ -47,7 +47,7 @@ final class ImportController extends Controller
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))
         ) {
             Session::setFlash('admin_error', $this->t('admin.import_no_file'));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
@@ -56,14 +56,14 @@ final class ImportController extends Controller
         $extension = pathinfo($name, PATHINFO_EXTENSION);
         if (!in_array($extension, ['zip', 'json'], true)) {
             Session::setFlash('admin_error', $this->t('admin.import_bad_ext'));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
 
         if ((int) ($file['size'] ?? 0) > ContentImport::MAX_BYTES) {
             Session::setFlash('admin_error', $this->t('admin.import_too_big', ['mb' => 64]));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
@@ -77,7 +77,7 @@ final class ImportController extends Controller
 
         if (!$result['ok']) {
             Session::setFlash('admin_error', $this->t('admin.import_export_error', ['error' => $this->t($result['error'])]));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
@@ -109,7 +109,7 @@ final class ImportController extends Controller
 
         Session::setFlash('admin', $report);
 
-        Redirect::to('/admin/import');
+        Redirect::to(route('admin.import.index'));
     }
     /** Загрузить WXR и выполнить импорт (POST). */
     public function upload(): void
@@ -120,7 +120,7 @@ final class ImportController extends Controller
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))
         ) {
             Session::setFlash('admin_error', $this->t('admin.import_no_file'));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
@@ -128,14 +128,14 @@ final class ImportController extends Controller
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'xml') {
             Session::setFlash('admin_error', $this->t('admin.import_bad_ext'));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
 
         if ((int) ($file['size'] ?? 0) > WordPressWxr::MAX_BYTES) {
             Session::setFlash('admin_error', $this->t('admin.import_too_big', ['mb' => 64]));
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
 
             return;
         }
@@ -143,14 +143,14 @@ final class ImportController extends Controller
         $auth = new AuthService();
         $adminId = (int) ($auth->user()['id'] ?? 0);
         if ($adminId <= 0) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
         }
 
         try {
             $stats = (new WordPressImporter($adminId))->importFile((string) $file['tmp_name']);
         } catch (\Throwable $e) {
             Session::setFlash('admin_error', $this->t('admin.import_error') . ' ' . $e->getMessage());
-            Redirect::to('/admin/import');
+            Redirect::to(route('admin.import.index'));
             return;
         }
 
@@ -173,6 +173,6 @@ final class ImportController extends Controller
             Session::setFlash('admin_error', $this->t('admin.import_report_errors') . ' ' . implode('; ', $stats['errors']));
         }
 
-        Redirect::to('/admin/import');
+        Redirect::to(route('admin.import.index'));
     }
 }

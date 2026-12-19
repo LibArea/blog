@@ -7,7 +7,6 @@ namespace App\Services\Comments;
 use App\Services\Hooks\Hooks;
 use App\Models\Comment;
 use App\Models\PostQuery;
-use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
@@ -52,7 +51,7 @@ final class CommentService
     {
         $slug = trim((string) $this->request->post('slug')->asString());
 
-        if (!Settings::flag('comments.enabled')) {
+        if (!\App\Repositories\SettingsLocator::get()->flag('comments.enabled')) {
             return ['status' => 'error', 'error' => ($this->t)('comment.disabled'), 'slug' => $slug, 'moderation' => false];
         }
         $result = ['status' => 'silent', 'error' => null, 'slug' => $slug, 'moderation' => false];
@@ -63,7 +62,7 @@ final class CommentService
 
         // Скрытое поле-ловушка: заполнено — точно бот.
         $honeypot = trim((string) $this->request->post('website')->asString());
-        if (Settings::flag('antispam.honeypot') && $honeypot !== '') {
+        if (\App\Repositories\SettingsLocator::get()->flag('antispam.honeypot') && $honeypot !== '') {
             return $result;
         }
 
@@ -76,14 +75,14 @@ final class CommentService
         }
 
         // Лимит частоты: настраивается в разделе «Антиспам».
-        $rateCount = Settings::number('antispam.rate_count', 1, 100);
-        $rateWindow = Settings::number('antispam.rate_window', 60, 86400);
+        $rateCount = \App\Repositories\SettingsLocator::get()->number('antispam.rate_count', 1, 100);
+        $rateWindow = \App\Repositories\SettingsLocator::get()->number('antispam.rate_window', 60, 86400);
         if (!Throttle::attempt('comment:' . Throttle::ip(), $rateCount, $rateWindow)) {
             return ['status' => 'error', 'error' => ($this->t)('comment.too_many')] + $result;
         }
 
         $content = trim((string) $this->request->post('content')->asString());
-        $minLength = Settings::number('comments.min_length', 1, 500);
+        $minLength = \App\Repositories\SettingsLocator::get()->number('comments.min_length', 1, 500);
         if (mb_strlen($content) < $minLength) {
             return ['status' => 'error', 'error' => ($this->t)('comment.too_short')] + $result;
         }
@@ -99,7 +98,7 @@ final class CommentService
         }
 
 
-        if ($user === null && !Settings::flag('comments.guests_allowed')) {
+        if ($user === null && !\App\Repositories\SettingsLocator::get()->flag('comments.guests_allowed')) {
             return ['status' => 'error', 'error' => ($this->t)('comment.reg_only')] + $result;
         }
 
@@ -151,7 +150,7 @@ final class CommentService
         // Премодерация нужна для гостей: у авторизованных есть аккаунт,
         // их проще забанить, чем проверять каждое сообщение вручную.
         $moderation = $spam['verdict'] !== SpamChecker::HAM
-            || ($user === null && Settings::flag('comments.moderation'));
+            || ($user === null && \App\Repositories\SettingsLocator::get()->flag('comments.moderation'));
         $status = $spam['verdict'] === SpamChecker::SPAM
             ? Comment::STATUS_SPAM
             : ($moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED);
@@ -249,7 +248,7 @@ final class CommentService
         }
 
         // Обычный (плоский) режим — вся переписка одним списком.
-        if (Settings::value('comments.mode') === 'flat') {
+        if (\App\Repositories\SettingsLocator::get()->value('comments.mode') === 'flat') {
             return 0;
         }
 
@@ -263,7 +262,7 @@ final class CommentService
             return 0;
         }
 
-        $maxDepth = Settings::number('comments.max_depth', 1, 5);
+        $maxDepth = \App\Repositories\SettingsLocator::get()->number('comments.max_depth', 1, 5);
         $parentDepth = Comment::depth($parentId);
 
         // Ответ глубже лимита крепим к последнему разрешённому уровню
@@ -316,7 +315,7 @@ final class CommentService
         }
 
         try {
-            $link = Url::absoluteFromApp('/' . $post['slug'] . '#comment-' . $commentId);
+            $link = Url::absoluteFromApp(Url::post((string) $post['slug']) . '#comment-' . $commentId);
             $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
@@ -354,11 +353,11 @@ final class CommentService
      */
     private function notifyAdmin(array $post, string $author, string $content, string $authorEmail = '', ?int $authorId = null): void
     {
-        if (!Settings::flag('mail.notify_comments')) {
+        if (!\App\Repositories\SettingsLocator::get()->flag('mail.notify_comments')) {
             return;
         }
 
-        $to = Settings::value('mail.notify_email');
+        $to = \App\Repositories\SettingsLocator::get()->value('mail.notify_email');
         if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
             return;
         }
@@ -371,7 +370,7 @@ final class CommentService
         }
 
         try {
-            $link = Url::absolute('/admin/comments');
+            $link = Url::absolute(route('admin.comments.index'));
             $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));

@@ -31,7 +31,7 @@ final class OAuthController extends Controller
         $url = OAuthService::startUrl($provider, $userId);
         if ($url === null) {
             Session::setFlash($userId !== null ? 'account_error' : 'form', $this->t('oauth.error_disabled'));
-            Redirect::to($userId !== null ? '/account' : '/login');
+            Redirect::to($userId !== null ? route('account.index') : route('login'));
 
             return;
         }

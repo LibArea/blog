@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Settings;
 use App\Services\Plugins\CapabilityRegistry;
 use App\Services\Plugins\PluginManager;
 use App\Services\Security\Gate;

@@ -232,7 +232,7 @@ final class ImageProcessor
     private static function quality(): int
     {
         try {
-            return \App\Models\Settings::number('media.quality', 40, 95);
+            return \App\Repositories\SettingsLocator::get()->number('media.quality', 40, 95);
         } catch (\Throwable) {
             return self::DEFAULT_QUALITY;
         }

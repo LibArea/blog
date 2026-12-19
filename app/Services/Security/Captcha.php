@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Settings;
-
 /**
  * Капча: Google reCAPTCHA v2 и Яндекс SmartCaptcha.
  *
@@ -21,7 +19,7 @@ final class Captcha
 
     public static function provider(): string
     {
-        $provider = Settings::value('captcha.provider');
+        $provider = \App\Repositories\SettingsLocator::get()->value('captcha.provider');
 
         return in_array($provider, self::PROVIDERS, true) ? $provider : 'none';
     }
@@ -29,8 +27,8 @@ final class Captcha
     public static function siteKey(): string
     {
         return match (self::provider()) {
-            'recaptcha' => Settings::value('captcha.recaptcha_site'),
-            'smartcaptcha' => Settings::value('captcha.smartcaptcha_site'),
+            'recaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.recaptcha_site'),
+            'smartcaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.smartcaptcha_site'),
             default => '',
         };
     }
@@ -38,8 +36,8 @@ final class Captcha
     public static function secretKey(): string
     {
         return match (self::provider()) {
-            'recaptcha' => Settings::value('captcha.recaptcha_secret'),
-            'smartcaptcha' => Settings::value('captcha.smartcaptcha_secret'),
+            'recaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.recaptcha_secret'),
+            'smartcaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.smartcaptcha_secret'),
             default => '',
         };
     }
@@ -58,11 +56,11 @@ final class Captcha
         }
 
         return match ($form) {
-            'register' => Settings::flag('captcha.on_register'),
-            'login' => Settings::flag('captcha.on_login'),
-            'comment' => Settings::flag('captcha.on_comment'),
-            'contact' => Settings::flag('captcha.on_contact'),
-            'questions' => Settings::flag('captcha.on_questions'),
+            'register' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_register'),
+            'login' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_login'),
+            'comment' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_comment'),
+            'contact' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_contact'),
+            'questions' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_questions'),
             default => false,
         };
     }

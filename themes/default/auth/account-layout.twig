@@ -11,13 +11,13 @@
 
         <ul class="nav nav-pills account-tabs mb-3">
             <li class="nav-item">
-                <a class="nav-link {{ account_path == '/account' or account_path starts with '/account/totp' ? 'active' : '' }}" href="/account">{{ __('auth.tab_profile') }}</a>
+                <a class="nav-link {{ account_path == '/account' or account_path starts with '/account/totp' ? 'active' : '' }}" href="{{ route('account.index') }}">{{ __('auth.tab_profile') }}</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {{ account_path == '/account/comments' ? 'active' : '' }}" href="/account/comments">{{ __('auth.tab_comments') }}</a>
+                <a class="nav-link {{ account_path == '/account/comments' ? 'active' : '' }}" href="{{ route('account.comments') }}">{{ __('auth.tab_comments') }}</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {{ account_path == '/notifications' ? 'active' : '' }}" href="/notifications">
+                <a class="nav-link {{ account_path == '/notifications' ? 'active' : '' }}" href="{{ route('notifications.index') }}">
                     {{ __('nav.notifications') }}
                     {% set unread = unread_notifications_count() %}
                     {% if unread > 0 %}<span class="badge text-bg-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}

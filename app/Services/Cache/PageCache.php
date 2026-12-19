@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Cache;
 
+use App\Services\I18n\ContentLocale;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -15,8 +16,9 @@ use App\Services\I18n\TranslatorService;
  *   - у посетителя нет cookie сессии (значит, он не авторизован);
  *   - ответ — HTML со статусом 200.
  *
- * Инвалидация: точечная — `forget()` по путям страниц (пост, его категории и теги, главная);
- * полная `flush()` остаётся для админки и случаев, когда неизвестно, что именно затронуто.
+ * Инвалидация: точечная — `forgetTags()` по тегам сущностей (пост, термин, автор, раздел)
+ * и `forget()` по путям страниц; полная `flush()` остаётся для админки и случаев,
+ * когда неизвестно, что именно затронуто.
  * TTL — страховка на случай пропущенной инвалидации.
  */
 final class PageCache
@@ -58,6 +60,34 @@ final class PageCache
 
     /** Запись, чья страница сейчас рендерится: ей засчитывается просмотр. */
     private static ?int $postId = null;
+
+    /** @var array<string, true> теги, добавленные текущим контроллером */
+    private static array $requestTags = [];
+
+    /**
+     * Добавить теги к сохраняемой странице.
+     *
+     * @param array<int, string> $tags
+     */
+    public static function addTags(array $tags): void
+    {
+        foreach ($tags as $tag) {
+            $tag = trim($tag);
+            if ($tag !== '') {
+                self::$requestTags[$tag] = true;
+            }
+        }
+    }
+
+    public static function addTag(string $tag): void
+    {
+        self::addTags([$tag]);
+    }
+
+    public static function resetTags(): void
+    {
+        self::$requestTags = [];
+    }
 
     /** Отметить запись текущего рендера (вызывается публичной страницей записи). */
     public static function setPost(int $postId): void
@@ -258,12 +288,16 @@ final class PageCache
     {
         // Слишком длинный query — почти наверняка мусор от сканеров.
         if (strlen((string) ($_SERVER['QUERY_STRING'] ?? '')) > 200) {
+            self::$requestTags = [];
+
             return;
         }
 
         // Страховка на случай вызова в обход allowed(): неизвестные параметры
         // в адресе не должны попадать в кэш ни под каким ключом.
         if (!self::cacheableQuery()) {
+            self::$requestTags = [];
+
             return;
         }
 
@@ -279,6 +313,7 @@ final class PageCache
         $file = self::path($key);
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $stored = self::normalize($html);
+        $tags = self::collectTags();
 
         if (@file_put_contents($tmp, $stored) !== false) {
             @rename($tmp, $file);
@@ -290,16 +325,104 @@ final class PageCache
                 @unlink(self::metaPath($key));
             }
 
-            // Индекс путь → ключ нужен для точечной инвалидации: ключ — это sha1.
+            // Индекс хранит путь и теги страницы: ключ — это sha1.
             $index = self::readIndex();
-            $index[$key] = self::currentPath();
+            $index[$key] = ['path' => self::currentPath(), 'tags' => $tags];
             self::writeIndex($index);
         } else {
             @unlink($tmp);
         }
+
+        self::$requestTags = [];
     }
 
-    /** @return array<string, string> ключ файла => путь страницы */
+    /**
+     * Теги страницы: автоматические (язык, тема, раздел по пути, post id)
+     * и явно добавленные контроллером.
+     *
+     * @return list<string>
+     */
+    private static function collectTags(): array
+    {
+        $tags = [];
+
+        try {
+            $locale = TranslatorService::instance()->locale();
+            if ($locale !== '') {
+                $tags[] = CacheTags::locale($locale);
+            }
+        } catch (\Throwable) {
+            // Вне приложения тег локали не обязателен.
+        }
+
+        try {
+            $locale = ContentLocale::current();
+            if ($locale !== '') {
+                $tags[] = CacheTags::contentLocale($locale);
+            }
+        } catch (\Throwable) {
+        }
+
+        $path = self::currentPath();
+        foreach (self::pathTags($path) as $tag) {
+            $tags[] = $tag;
+        }
+
+        if (self::$postId !== null) {
+            $tags[] = CacheTags::post(self::$postId);
+        }
+
+        foreach (array_keys(self::$requestTags) as $tag) {
+            $tags[] = $tag;
+        }
+
+        $theme = '';
+        try {
+            $theme = \App\Bootstrap\BaseContainer::instance()->themes()->active();
+        } catch (\Throwable) {
+            // Вне запроса (юнит-тесты) контейнера нет.
+        }
+        if ($theme !== '') {
+            $tags[] = CacheTags::theme($theme);
+        }
+
+        return array_values(array_unique($tags));
+    }
+
+    /** @return list<string> */
+    private static function pathTags(string $path): array
+    {
+        if ($path === '/') {
+            return [CacheTags::HOME];
+        }
+        if ($path === '/archive' || str_starts_with($path, '/archive/')) {
+            return [CacheTags::ARCHIVE];
+        }
+        if ($path === '/categories') {
+            return [CacheTags::CATEGORIES];
+        }
+        if ($path === '/search') {
+            return [CacheTags::SEARCH];
+        }
+        if ($path === '/questions' || str_starts_with($path, '/questions/ask')) {
+            return [CacheTags::QUESTIONS];
+        }
+        if (preg_match('#^/category/([^/]+)$#', $path, $m) === 1) {
+            return [CacheTags::termSlug('category', rawurldecode($m[1]))];
+        }
+        if (preg_match('#^/tag/([^/]+)$#', $path, $m) === 1) {
+            return [CacheTags::termSlug('tag', rawurldecode($m[1]))];
+        }
+        if (preg_match('#^/author/([^/]+)$#', $path, $m) === 1) {
+            return [CacheTags::author(rawurldecode($m[1]))];
+        }
+
+        return [];
+    }
+
+    /**
+     * @return array<string, array{path:string, tags:list<string>}> ключ файла => запись индекса
+     */
     private static function readIndex(): array
     {
         $raw = @file_get_contents(self::indexPath());
@@ -310,16 +433,31 @@ final class PageCache
         }
 
         $index = [];
-        foreach ($data as $key => $path) {
-            if (is_string($key) && is_string($path)) {
-                $index[$key] = $path;
+        foreach ($data as $key => $entry) {
+            if (!is_string($key)) {
+                continue;
             }
+            if (is_string($entry)) {
+                // Старый формат индекса: ключ => путь.
+                $index[$key] = ['path' => $entry, 'tags' => []];
+                continue;
+            }
+            if (!is_array($entry) || !is_string($entry['path'] ?? null)) {
+                continue;
+            }
+            $tags = [];
+            foreach ((array) ($entry['tags'] ?? []) as $tag) {
+                if (is_string($tag) && $tag !== '') {
+                    $tags[] = $tag;
+                }
+            }
+            $index[$key] = ['path' => $entry['path'], 'tags' => array_values(array_unique($tags))];
         }
 
         return $index;
     }
 
-    /** @param array<string, string> $index */
+    /** @param array<string, array{path:string, tags:list<string>}> $index */
     private static function writeIndex(array $index): void
     {
         $dir = self::dir();
@@ -440,8 +578,67 @@ final class PageCache
 
         $removed = 0;
 
-        foreach ($index as $key => $path) {
-            if (!self::matches($path, $prefixes)) {
+        foreach ($index as $key => $entry) {
+            if (!self::matches($entry['path'], $prefixes)) {
+                continue;
+            }
+
+            @unlink(self::path($key));
+            @unlink(self::metaPath($key));
+            unset($index[$key]);
+            $removed++;
+        }
+
+        if ($removed > 0) {
+            self::writeIndex($index);
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Точечная инвалидация по тегам: удалить страницы, помеченные любым из тегов.
+     *
+     * @param array<int, string> $tags
+     * @return int число удалённых страниц
+     */
+    public static function forgetTags(array $tags): int
+    {
+        $wanted = [];
+        foreach ($tags as $tag) {
+            $tag = trim((string) $tag);
+            if ($tag !== '') {
+                $wanted[$tag] = true;
+            }
+        }
+
+        if ($wanted === []) {
+            return 0;
+        }
+
+        $index = self::readIndex();
+
+        // Индекс потерян, а страницы есть — какими тегами они помечены, неизвестно.
+        if ($index === []) {
+            if ((glob(self::dir() . '/*.html') ?: []) !== []) {
+                self::flush();
+            }
+
+            return 0;
+        }
+
+        $removed = 0;
+
+        foreach ($index as $key => $entry) {
+            $matched = false;
+            foreach ($entry['tags'] as $tag) {
+                if (isset($wanted[$tag])) {
+                    $matched = true;
+                    break;
+                }
+            }
+
+            if (!$matched) {
                 continue;
             }
 

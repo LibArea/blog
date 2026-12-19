@@ -7,11 +7,11 @@ namespace App\Services\Cache;
 use App\Models\Taxonomy;
 
 /**
- * Какие страницы кэша устаревают после изменения данных.
+ * Какие теги страничного кэша устаревают после изменения данных.
  *
- * Отдельный класс без побочных эффектов: списки путей считаются здесь,
- * удаление делает PageCache::forget(). Так правила инвалидации можно
- * проверить тестами, не поднимая сервер.
+ * Отдельный класс без побочных эффектов: список тегов считается здесь,
+ * удаление делает PageCache::forgetTags(). Правила проверяются тестами
+ * без поднятия сервера.
  */
 final class CacheInvalidator
 {
@@ -22,29 +22,32 @@ final class CacheInvalidator
      * @param array<int, array<string, mixed>> $terms термины поста (Taxonomy::forPostAllTypes)
      * @return array<int, string>
      */
-    public static function forComment(string $slug, array $terms = []): array
+    public static function forComment(?int $postId, array $terms = []): array
     {
-        $paths = ['/', '/archive'];
+        $tags = [CacheTags::HOME, CacheTags::ARCHIVE];
 
-        $slug = trim($slug, '/');
-        if ($slug !== '') {
-            $paths[] = '/' . $slug;
+        if ($postId !== null && $postId > 0) {
+            $tags[] = CacheTags::post($postId);
         }
 
         if ($terms !== []) {
-            $paths[] = '/categories';
+            $tags[] = CacheTags::CATEGORIES;
         }
 
         foreach ($terms as $term) {
-            $termSlug = (string) ($term['slug'] ?? '');
-            if ($termSlug === '') {
-                continue;
+            $termId = (int) ($term['id'] ?? 0);
+            if ($termId > 0) {
+                $tags[] = CacheTags::term($termId);
             }
 
-            $paths[] = ((string) ($term['taxonomy'] ?? '') === Taxonomy::TAG ? '/tag/' : '/category/') . $termSlug;
+            $taxonomy = (string) ($term['taxonomy'] ?? '');
+            $slug = trim((string) ($term['slug'] ?? ''), '/');
+            if ($slug !== '' && in_array($taxonomy, [Taxonomy::CATEGORY, Taxonomy::TAG], true)) {
+                $tags[] = CacheTags::termSlug($taxonomy, $slug);
+            }
         }
 
-        return array_values(array_unique($paths));
+        return array_values(array_unique($tags));
     }
 
     /**
@@ -52,15 +55,100 @@ final class CacheInvalidator
      *
      * @return array<int, string>
      */
-    public static function forReaction(string $slug): array
+    public static function forReaction(?int $postId): array
     {
-        $paths = ['/', '/archive'];
+        $tags = [CacheTags::HOME, CacheTags::ARCHIVE];
 
-        $slug = trim($slug, '/');
-        if ($slug !== '') {
-            $paths[] = '/' . $slug;
+        if ($postId !== null && $postId > 0) {
+            $tags[] = CacheTags::post($postId);
         }
 
-        return $paths;
+        return $tags;
+    }
+
+    /**
+     * Термин: главная, список раздела (категории или архив), страница термина
+     * под старым и новым слагом.
+     *
+     * @return array<int, string>
+     */
+    public static function forTerm(string $type, ?int $id = null, ?string $oldSlug = null, ?string $newSlug = null): array
+    {
+        $tags = [
+            CacheTags::HOME,
+            $type === Taxonomy::TAG ? CacheTags::ARCHIVE : CacheTags::CATEGORIES,
+        ];
+
+        if ($id !== null && $id > 0) {
+            $tags[] = CacheTags::term($id);
+        }
+
+        foreach ([$oldSlug, $newSlug] as $slug) {
+            $slug = trim((string) $slug, '/');
+            if ($slug !== '') {
+                $tags[] = CacheTags::termSlug($type, $slug);
+            }
+        }
+
+        return array_values(array_unique($tags));
+    }
+
+    /**
+     * Все переводы термина: страницы каждого перевода и списки терминов.
+     *
+     * @param array<int, array<string, mixed>> $terms строки с id и slug
+     * @return array<int, string>
+     */
+    public static function forTermGroup(string $type, array $terms, ?string $oldSlug = null, ?string $newSlug = null): array
+    {
+        $tags = [
+            CacheTags::HOME,
+            $type === Taxonomy::TAG ? CacheTags::ARCHIVE : CacheTags::CATEGORIES,
+        ];
+
+        foreach ($terms as $term) {
+            $id = (int) ($term['id'] ?? 0);
+            if ($id > 0) {
+                $tags[] = CacheTags::term($id);
+            }
+            $slug = trim((string) ($term['slug'] ?? ''), '/');
+            if ($slug !== '') {
+                $tags[] = CacheTags::termSlug($type, $slug);
+            }
+        }
+
+        foreach ([$oldSlug, $newSlug] as $slug) {
+            $slug = trim((string) $slug, '/');
+            if ($slug !== '') {
+                $tags[] = CacheTags::termSlug($type, $slug);
+            }
+        }
+
+        return array_values(array_unique($tags));
+    }
+
+    /**
+     * Все версии записи из одной группы переводов: их страницы и общие списки.
+     *
+     * @param array<int, int> $postIds id записей группы
+     * @return array<int, string>
+     */
+    public static function forPostGroup(array $postIds): array
+    {
+        $tags = [
+            CacheTags::HOME,
+            CacheTags::ARCHIVE,
+            CacheTags::CATEGORIES,
+            CacheTags::SEARCH,
+        ];
+
+        foreach ($postIds as $postId) {
+            $postId = (int) $postId;
+            if ($postId > 0) {
+                $tags[] = CacheTags::post($postId);
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 }

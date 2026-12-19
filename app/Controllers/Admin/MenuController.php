@@ -54,7 +54,7 @@ final class MenuController extends Controller
             Session::setFlash('admin', $this->t('admin.menu_added'));
         }
 
-        Redirect::to('/admin/menu');
+        Redirect::to(route('admin.menu.index'));
     }
 
 
@@ -82,7 +82,7 @@ final class MenuController extends Controller
             Session::setFlash('admin', $this->t('admin.menu_saved'));
         }
 
-        Redirect::to('/admin/menu');
+        Redirect::to(route('admin.menu.index'));
     }
 
 
@@ -99,7 +99,7 @@ final class MenuController extends Controller
         Audit::log('menu.delete', 'menu', $id);
         Session::setFlash('admin', $this->t('admin.menu_deleted'));
 
-        Redirect::to('/admin/menu');
+        Redirect::to(route('admin.menu.index'));
     }
 
 
@@ -115,6 +115,6 @@ final class MenuController extends Controller
         $direction = trim((string) $this->request()->post('direction')->asString()) === 'up' ? -1 : 1;
         MenuItem::move($id, $direction);
 
-        Redirect::to('/admin/menu');
+        Redirect::to(route('admin.menu.index'));
     }
 }

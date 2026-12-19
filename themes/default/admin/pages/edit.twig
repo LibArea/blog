@@ -7,7 +7,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h4 mb-0">{{ page is null ? __('admin.page_create_title') : __('admin.page_edit_title') }}</h1>
-    <a href="/admin/pages" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{{ route('admin.pages.index') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
 </div>
 
 {% if preset|default('') == 'privacy' %}
@@ -40,6 +40,26 @@
             <div class="card mb-3">
                 <div class="card-header fw-semibold">{{ __('admin.page_publish_card') }}</div>
                 <div class="card-body">
+                    {% if translationsEnabled is defined and translationsEnabled and contentLocales|length > 1 %}
+                        <label class="form-label" for="{{ page is null ? 'locale' : 'locale-switcher' }}">{{ __('admin.content_locale') }}</label>
+                        {% if page is null %}
+                            <select id="locale" name="locale" class="form-select mb-3">
+                                {% for code in contentLocales %}
+                                    <option value="{{ code|e('html') }}" {{ contentLocale|default(contentDefaultLocale) == code ? 'selected' : '' }}>{{ languages[code]|default(code)|e('html') }}</option>
+                                {% endfor %}
+                            </select>
+                        {% else %}
+                            <select id="locale-switcher" class="form-select mb-3" data-current="{{ contentLocale|e('html') }}">
+                                {% for code in contentLocales %}
+                                    {% set tr = translationsByLocale[code]|default(null) %}
+                                    <option value="{{ code|e('html') }}"
+                                            {{ contentLocale == code ? 'selected' : '' }}
+                                            data-edit-url="{{ tr is not null and tr.id != page.id ? route('admin.pages.edit', {id: tr.id})|e('html') : '' }}">{{ languages[code]|default(code)|e('html') }}{% if tr is not null and tr.id != page.id and tr.status != 'published' %} ({{ __('admin.translations_draft') }}){% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        {% endif %}
+                    {% endif %}
+
                     <label class="form-label" for="status">{{ __('post.status') }}</label>
                     <select id="status" name="status" class="form-select mb-3">
                         <option value="published" {{ page is null or page.status == 'published' ? 'selected' : '' }}>{{ __('admin.status_published') }}</option>
@@ -137,7 +157,11 @@
 </form>
 
 {% if page is not null %}
-    <form method="post" action="/admin/pages/{{ page.id }}/delete" class="mt-3"
+    {% set item = page %}
+    {% set type = 'page' %}
+    {% include 'admin/parts/translations-card.twig' %}
+
+    <form method="post" action="{{ route('admin.pages.delete', {id: page.id}, 'post') }}" class="mt-3"
           data-confirm="{{ __('admin.page_delete_confirm') }}">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         <button type="submit" class="btn btn-link text-danger p-0"><i class="bi bi-trash me-1"></i> {{ __('admin.post_delete') }}</button>
@@ -157,6 +181,25 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
+    {% if page is not null and translationsEnabled is defined and translationsEnabled %}
+    <script nonce="{{ csp_nonce() }}">
+        (function () {
+            const select = document.getElementById('locale-switcher');
+            if (!select) return;
+            select.addEventListener('change', function () {
+                const option = this.options[this.selectedIndex];
+                const editUrl = option ? (option.dataset.editUrl || '') : '';
+                if (editUrl) {
+                    window.location.href = editUrl;
+                    return;
+                }
+                if (this.value === this.dataset.current) return;
+                const form = document.querySelector('form[data-translate-locale="' + this.value + '"]');
+                if (form) form.submit();
+            });
+        })();
+    </script>
+    {% endif %}
     <script nonce="{{ csp_nonce() }}">
         (function () {
             const select = document.querySelector('[data-visibility-select]');

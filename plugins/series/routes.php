@@ -9,4 +9,4 @@ declare(strict_types=1);
  * поэтому require_once здесь не нужен.
  */
 
-Route::get('/{slug}', null)->controller(\Plugins\Series\SeriesController::class, 'show');
+Route::get('/{slug}', null)->controller(\Plugins\Series\SeriesController::class, 'show')->name('plugin.series.show');

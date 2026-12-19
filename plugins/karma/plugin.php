@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Karma;
 
 use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Hooks\Hooks;
@@ -63,7 +64,7 @@ final class Plugin extends AbstractPlugin
         );
 
         if ($result !== null) {
-            PageCache::forget(['/author/' . $result['user_id']]);
+            PageCache::forgetTags([CacheTags::author((int) $result['user_id'])]);
         }
     }
 

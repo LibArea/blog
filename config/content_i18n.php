@@ -27,6 +27,8 @@ return [
 
     'default_locale' => null,
 
+    'locales' => ['ru', 'en'],
+
     'translatable' => [
         'types' => ['post', 'page', 'question'],
         'taxonomies' => ['category', 'tag'],
@@ -46,6 +48,9 @@ return [
             '/admin', '/api', '/plugin', '/lang', '/theme-asset', '/theme.css',
             '/feed', '/feed.json', '/sitemap.xml', '/robots.txt', '/webmention',
             '/healthz', '/cron', '/preview', '/maintenance', '/assets', '/uploads',
+            '/login', '/logout', '/register', '/forgot', '/reset', '/verify-email',
+            '/account', '/notifications', '/oauth', '/pay', '/access', '/publish',
+            '/series', '/comment', '/reactions', '/media',
         ],
     ],
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Models\PostQuery;
-use App\Models\Settings;
 use App\Services\Security\Captcha;
 
 /**
@@ -19,15 +18,15 @@ final class LegalPages
     /** @return array{id:int, title:string, slug:string}|null */
     public static function privacyPage(): ?array
     {
-        $id = (int) Settings::get('legal.privacy_page', 0);
+        $id = (int) \App\Repositories\SettingsLocator::get()->get('legal.privacy_page', 0);
 
         return $id > 0 ? PostQuery::publishedPage($id) : null;
     }
 
     public static function analyticsEnabled(): bool
     {
-        return trim((string) Settings::get('analytics.metrika_id', '')) !== ''
-            || trim((string) Settings::get('analytics.google_id', '')) !== '';
+        return trim((string) \App\Repositories\SettingsLocator::get()->get('analytics.metrika_id', '')) !== ''
+            || trim((string) \App\Repositories\SettingsLocator::get()->get('analytics.google_id', '')) !== '';
     }
 
     public static function captchaEnabled(): bool

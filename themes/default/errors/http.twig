@@ -38,7 +38,7 @@
         {% if code == 404 %}
             <p class="hint">{{ __('error.404.text') }}</p>
         {% endif %}
-        <form class="search" method="get" action="/search" role="search">
+        <form class="search" method="get" action="{{ content_route('search') }}" role="search">
             <input type="search" name="q" placeholder="{{ __('search.aria') }}" aria-label="{{ __('search.aria') }}">
             <button type="submit">{{ __('search.submit') }}</button>
         </form>

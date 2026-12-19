@@ -70,7 +70,7 @@ use Hleb\Static\Session;
         if ($this->request()->post('action')->asString() === 'reset') {
             $store->reset();
             Session::setFlash('admin', $this->t('admin.plugin_settings_reset', ['name' => (string) $manifest['name']]));
-            Redirect::to('/admin/plugins/' . $slug);
+            Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
         }
 
         $input = [];
@@ -80,7 +80,7 @@ use Hleb\Static\Session;
 
         $store->save($input);
         Session::setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => (string) $manifest['name']]));
-        Redirect::to('/admin/plugins/' . $slug);
+        Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
     }
 
     /**

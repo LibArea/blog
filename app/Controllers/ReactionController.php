@@ -7,7 +7,6 @@ namespace App\Controllers;
 use App\Models\Comment;
 use App\Models\PostQuery;
 use App\Models\Reaction;
-use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -62,7 +61,7 @@ final class ReactionController extends Controller
         }
 
         if ($userId === null) {
-            if (!Settings::flag('reactions.guests')) {
+            if (!$this->container->typedSettings()->flag('reactions.guests')) {
                 $this->fail('reaction.guests_only', 403, $headers);
             }
             if (!Throttle::attempt('reaction:' . Throttle::ip(), 60, 600)) {
@@ -113,7 +112,7 @@ final class ReactionController extends Controller
      */
     public static function allowedKinds(string $mode): array
     {
-        return ReactionSettings::kindsForMode($mode, (string) Settings::get('reactions.kinds', 'like'));
+        return ReactionSettings::kindsForMode($mode, \App\Repositories\SettingsLocator::get()->string('reactions.kinds', 'like'));
     }
 
     /**
@@ -128,9 +127,7 @@ final class ReactionController extends Controller
             $postId = (int) ($comment['post_id'] ?? 0);
         }
 
-        $post = $postId > 0 ? PostQuery::findPublishedAnyVisibilityById($postId) : null;
-
-        PageCache::forget(CacheInvalidator::forReaction((string) ($post['slug'] ?? '')));
+        PageCache::forgetTags(CacheInvalidator::forReaction($postId > 0 ? $postId : null));
     }
 
     /** @param array<string, mixed>|null $viewer */

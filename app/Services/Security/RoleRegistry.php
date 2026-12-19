@@ -6,7 +6,6 @@ namespace App\Services\Security;
 
 use App\Models\User;
 use App\Models\UserQuery;
-use App\Models\Settings;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -33,7 +32,7 @@ final class RoleRegistry
     public static function custom(): array
     {
         try {
-            $raw = (string) Settings::get(self::CUSTOM_KEY, '');
+            $raw = (string) \App\Repositories\SettingsLocator::get()->get(self::CUSTOM_KEY, '');
         } catch (\Throwable) {
             return [];
         }
@@ -230,7 +229,7 @@ final class RoleRegistry
             'capabilities' => array_keys($caps),
         ];
 
-        Settings::set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
+        \App\Repositories\SettingsLocator::get()->set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
         self::clearCache();
 
         return true;
@@ -248,7 +247,7 @@ final class RoleRegistry
         }
 
         unset($roles[$slug]);
-        Settings::set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
+        \App\Repositories\SettingsLocator::get()->set(self::CUSTOM_KEY, json_encode($roles, JSON_UNESCAPED_UNICODE) ?: '{}');
         self::clearCache();
 
         return true;

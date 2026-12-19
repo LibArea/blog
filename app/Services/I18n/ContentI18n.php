@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\Services\I18n;
 
+use App\Repositories\SettingsLocator;
+
 /**
- * Конфигурация будущего перевода контента (config/content_i18n.php).
+ * Конфигурация перевода контента (config/content_i18n.php и настройки админки).
  *
- * Класс только читает настройки и отвечает на вопросы о модели переводов:
+ * Класс читает настройки и отвечает на вопросы о модели переводов:
  * какие типы и таксономии переводятся, какая стратегия URL, включён ли
- * fallback. Никаких запросов к БД и фреймворку здесь нет.
+ * fallback. В тестах конфиг подменяется через useConfig() без обращения к БД.
  */
 final class ContentI18n
 {
     /** @var array<string, mixed>|null */
     private static ?array $config = null;
+
+    private static bool $settingsEnabled = true;
 
     /** @return array<string, mixed> */
     public static function config(): array
@@ -30,7 +34,43 @@ final class ContentI18n
 
     public static function enabled(): bool
     {
-        return (bool) (self::config()['enabled'] ?? false);
+        return self::settingBool('content_i18n.enabled', (bool) (self::config()['enabled'] ?? false));
+    }
+
+    /**
+     * Языки, доступные для перевода контента.
+     *
+     * @return list<string>
+     */
+    public static function contentLocales(): array
+    {
+        $configured = self::config()['locales'] ?? null;
+        $raw = self::setting('content_i18n.locales', $configured);
+        if (is_string($raw)) {
+            $raw = trim($raw) !== '' ? json_decode($raw, true) : null;
+        }
+
+        $source = is_array($raw) && $raw !== [] ? $raw : Locales::supported();
+        $locales = [];
+        foreach ($source as $item) {
+            if (!is_string($item)) {
+                continue;
+            }
+            $canonical = Locales::canonical($item);
+            if ($canonical !== null && !in_array($canonical, $locales, true)) {
+                $locales[] = $canonical;
+            }
+        }
+        if ($locales === []) {
+            $locales = Locales::supported();
+        }
+
+        $default = self::defaultLocale();
+        if (!in_array($default, $locales, true)) {
+            array_unshift($locales, $default);
+        }
+
+        return $locales;
     }
 
     public static function defaultLocale(): string
@@ -82,7 +122,8 @@ final class ContentI18n
 
     public static function urlStrategy(): string
     {
-        $strategy = strtolower(trim((string) (self::section('url')['strategy'] ?? 'none')));
+        $default = (string) (self::section('url')['strategy'] ?? 'none');
+        $strategy = strtolower(trim((string) self::setting('content_i18n.url_strategy', $default)));
 
         return in_array($strategy, ['none', 'prefix'], true) ? $strategy : 'none';
     }
@@ -94,7 +135,9 @@ final class ContentI18n
 
     public static function defaultLocalePrefix(): bool
     {
-        return (bool) (self::section('url')['default_locale_prefix'] ?? false);
+        $default = (bool) (self::section('url')['default_locale_prefix'] ?? false);
+
+        return self::settingBool('content_i18n.default_locale_prefix', $default);
     }
 
     /** @return list<string> */
@@ -105,7 +148,8 @@ final class ContentI18n
 
     public static function hreflangEnabled(): bool
     {
-        return (bool) (self::section('hreflang')['enabled'] ?? false);
+        return (bool) (self::section('hreflang')['enabled'] ?? false)
+            || (self::enabled() && count(self::contentLocales()) > 1);
     }
 
     public static function xDefaultEnabled(): bool
@@ -115,17 +159,51 @@ final class ContentI18n
 
     /**
      * Подменить конфигурацию (тесты); null — снова читать файл.
+     * В тестовом режиме настройки из БД не читаются.
      *
      * @param array<string, mixed>|null $config
      */
     public static function useConfig(?array $config): void
     {
         self::$config = $config;
+        self::$settingsEnabled = false;
     }
 
     public static function clear(): void
     {
         self::$config = null;
+        self::$settingsEnabled = true;
+    }
+
+    /** Пометить кэш маршрутов устаревшим после смены языковых настроек. */
+    public static function refreshRoutesCache(): void
+    {
+        $file = dirname(__DIR__, 3) . '/routes/map.php';
+        if (is_file($file)) {
+            @touch($file);
+        }
+    }
+
+    private static function setting(string $key, mixed $default): mixed
+    {
+        if (!self::$settingsEnabled) {
+            return $default;
+        }
+
+        try {
+            $value = SettingsLocator::get()->get($key, $default);
+
+            return $value ?? $default;
+        } catch (\Throwable) {
+            return $default;
+        }
+    }
+
+    private static function settingBool(string $key, bool $default): bool
+    {
+        $value = self::setting($key, $default ? '1' : '0');
+
+        return is_bool($value) ? $value : filter_var($value, FILTER_VALIDATE_BOOL);
     }
 
     /** @return array<string, mixed> */

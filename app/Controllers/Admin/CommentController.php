@@ -8,7 +8,6 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Comment;
 use App\Models\HlebRequestAdapter;
-use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -54,7 +53,7 @@ final class CommentController extends Controller
     public function commentsDeleted(): string
     {
         if (!Gate::allowsCurrent('comment.view_deleted')) {
-            Redirect::to('/admin/comments');
+            Redirect::to(route('admin.comments.index'));
         }
 
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
@@ -76,7 +75,7 @@ final class CommentController extends Controller
     public function commentRestore(): void
     {
         if (!Gate::allowsCurrent('comment.view_deleted')) {
-            Redirect::to('/admin/comments');
+            Redirect::to(route('admin.comments.index'));
         }
 
 
@@ -88,7 +87,7 @@ final class CommentController extends Controller
             Session::setFlash('admin', $this->t('admin.comment_restored'));
         }
 
-        Redirect::to('/admin/comments/deleted');
+        Redirect::to(route('admin.comments.deleted'));
     }
 
     /** Изменить статус комментария (approve/pending/spam). */
@@ -124,7 +123,7 @@ final class CommentController extends Controller
             Session::setFlash('admin', $this->t('admin.comment_status_updated'));
         }
 
-        Redirect::to('/admin/comments');
+        Redirect::to(route('admin.comments.index'));
     }
 
 
@@ -135,7 +134,7 @@ final class CommentController extends Controller
         $status = trim((string) $this->request()->post('status')->asString());
         $page = max(1, $this->request()->post('page')->asPositiveInt());
 
-        $back = '/admin/comments';
+        $back = route('admin.comments.index');
         if (in_array($status, Comment::STATUSES, true)) {
             $back .= '?status=' . rawurlencode($status);
             if ($page > 1) {
@@ -153,7 +152,7 @@ final class CommentController extends Controller
             Redirect::to($back);
         }
 
-        $minLength = Settings::number('comments.min_length', 1, 500);
+        $minLength = $this->container->typedSettings()->number('comments.min_length', 1, 500);
         if (mb_strlen($content) < $minLength) {
             Session::setFlash('admin_error', $this->t('admin.comment_edit_short'));
             Redirect::to($back);
@@ -182,6 +181,6 @@ final class CommentController extends Controller
             Session::setFlash('admin', $this->t('admin.comment_deleted'));
         }
 
-        Redirect::to('/admin/comments');
+        Redirect::to(route('admin.comments.index'));
     }
 }

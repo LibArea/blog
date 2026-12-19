@@ -7,13 +7,13 @@ namespace App\Services\Themes;
 use App\Bootstrap\BaseContainer;
 use App\Models\RuntimeConfig;
 use App\Models\Session;
-use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\LocaleFormatter;
 use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
+use App\Services\Settings\TypedSettings;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
 use Twig\TwigFilter;
@@ -43,6 +43,15 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
     /** @var TranslatorService|null */
     private static ?TranslatorService $translator = null;
+
+    public function __construct(private readonly ?TypedSettings $settings = null)
+    {
+    }
+
+    private function typedSettings(): TypedSettings
+    {
+        return $this->settings ?? BaseContainer::instance()->typedSettings();
+    }
 
     public static function translator(): TranslatorService
     {
@@ -165,11 +174,13 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
     public function getFunctions(): array
     {
+        $settings = $this->typedSettings();
+
         return [
-            new TwigFunction('setting', static fn (string $key, mixed $default = null) => Settings::get($key, $default)),
+            new TwigFunction('setting', static fn (string $key, mixed $default = null) => $settings->get($key, $default)),
             new TwigFunction('config', static fn (string $key, mixed $default = null) => RuntimeConfig::main($key) ?? $default),
             new TwigFunction('app_name', static fn (): string => app_name()),
-            new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
+            new TwigFunction('registration_enabled', static fn () => $settings->bool('site.registration_enabled')),
             // Доступные провайдеры внешнего входа: id и переведённое название.
             new TwigFunction('oauth_providers', static function (): array {
                 $items = [];
@@ -329,6 +340,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
             new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),
+            new TwigFunction('route', static fn (string $name, array $params = [], string $method = 'get'): string => route($name, $params, $method)),
+            new TwigFunction('content_route', static fn (string $name, array $params = [], string $method = 'get', ?string $locale = null): string => content_route($name, $params, $method, $locale)),
             new TwigFunction('content_url', static fn (string $path = '/', ?string $locale = null): string => \App\Services\Http\Url::content($path, $locale)),
             new TwigFunction('content_locale', static fn (): string => ContentLocale::current()),
         new TwigFunction('seo_schema', static fn (?array $post = null, ?array $listing = null): string => \App\Services\Seo\StructuredData::json($post, $listing), ['is_safe' => ['html']]),

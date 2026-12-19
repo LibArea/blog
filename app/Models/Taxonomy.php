@@ -13,7 +13,7 @@ final class Taxonomy
 {
     private const TAXONOMY = 'taxonomies';
 
-    private const COLUMNS = '`id`, `taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`, `logo_path`, `created_at`';
+    private const COLUMNS = '`id`, `taxonomy`, `locale`, `translation_group`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`, `logo_path`, `created_at`';
 
     public const CATEGORY = 'category';
     public const TAG = 'tag';
@@ -33,42 +33,152 @@ final class Taxonomy
     }
 
     /**
+     * Термин относится к языку, отличному от запрошенного (fallback).
+     *
+     * @param array<string, mixed> $term
+     */
+    public static function isFallbackLocale(array $term): bool
+    {
+        if (!self::localeEnabled() || !\App\Services\I18n\ContentI18n::isTranslatableTaxonomy((string) ($term['taxonomy'] ?? ''))) {
+            return false;
+        }
+
+        $locale = self::normalizeLocale(isset($term['locale']) ? (string) $term['locale'] : null);
+
+        return $locale !== \App\Services\I18n\ContentLocale::current();
+    }
+
+    /**
+     * SQL-условие языка термина: текущий язык и fallback для непереведённых.
+     *
+     * @return array{0:string,1:list<string>}
+     */
+    private static function termLocaleCondition(string $alias = 't', ?string $locale = null, bool $withFallback = true): array
+    {
+        if (!self::localeEnabled()) {
+            return ['', []];
+        }
+
+        $current = $locale !== null && $locale !== ''
+            ? self::normalizeLocale($locale)
+            : \App\Services\I18n\ContentLocale::current();
+        $default = \App\Services\I18n\ContentI18n::defaultLocale();
+        if ($current === $default || !$withFallback || !\App\Services\I18n\ContentI18n::fallbackEnabled()) {
+            return [' AND ' . $alias . '.`locale` = ?', [$current]];
+        }
+
+        return [
+            ' AND (' . $alias . '.`locale` = ? OR (' . $alias . '.`locale` = ?'
+            . ' AND (' . $alias . '.`translation_group` IS NULL'
+            . ' OR NOT EXISTS (SELECT 1 FROM `taxonomies` tr2 WHERE tr2.`translation_group` = ' . $alias . '.`translation_group`'
+            . ' AND tr2.`taxonomy` = ' . $alias . '.`taxonomy` AND tr2.`locale` = ?))))',
+            [$current, $default, $current],
+        ];
+    }
+
+    /**
      * Все элементы таксономии с количеством опубликованных постов.
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function all(string $taxonomy): array
+    public static function all(string $taxonomy, ?string $locale = null): array
     {
+        [$localeSql, $localeParams] = self::termLocaleCondition('t', $locale, true);
+        [$postLocaleSql, $postLocaleParams] = PostQuery::localeCondition('p');
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name, t.slug, t.description, t.color, t.logo_path, COUNT(p.id) AS cnt
+            "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path, COUNT(p.id) AS cnt
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
                 AND p.`type` = 'post' AND p.`status` = 'published'
                 AND p.`visibility` = 'public'
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                AND p.`deleted_at` IS NULL
-             WHERE t.`taxonomy` = ?
-             GROUP BY t.id, t.taxonomy, t.name, t.slug, t.description, t.color, t.logo_path
+                AND p.`deleted_at` IS NULL" . $postLocaleSql . "
+             WHERE t.`taxonomy` = ?" . $localeSql . "
+             GROUP BY t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path
              ORDER BY t.`name` ASC",
-            [$taxonomy]
+            [...$postLocaleParams, $taxonomy, ...$localeParams]
         )->fetchAll();
 
         return $rows;
     }
 
     /**
-     * Найти элемент таксономии по slug.
+     * Все термины для админки: без языка или с фильтром по конкретному языку.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function allForAdmin(string $taxonomy, ?string $locale = null): array
+    {
+        $where = 'WHERE t.`taxonomy` = ?';
+        $params = [$taxonomy];
+        if ($locale !== null && $locale !== '') {
+            $where .= ' AND t.`locale` = ?';
+            $params[] = self::normalizeLocale($locale);
+        }
+
+        $rows = Db::run(
+            "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path,
+                    (SELECT COUNT(*) FROM `term_relationships` tr
+                       JOIN `posts` p ON p.`id` = tr.`post_id`
+                      WHERE tr.`taxonomy_id` = t.`id` AND p.`type` = 'post'
+                        AND p.`status` = 'published' AND p.`visibility` = 'public'
+                        AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                        AND p.`deleted_at` IS NULL) AS cnt
+             FROM `" . self::TAXONOMY . "` t
+             " . $where . "
+             ORDER BY t.`name` ASC, t.`id` ASC",
+            $params
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Найти элемент таксономии по slug с учётом языка и fallback.
      *
      * @return array<string, mixed>|null
      */
-    public static function findBySlug(string $taxonomy, string $slug): ?array
+    public static function findBySlug(string $taxonomy, string $slug, ?string $locale = null): ?array
     {
-        $row = Db::run(
-            "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
-             WHERE `taxonomy` = ? AND `slug` = ? LIMIT 1",
-            [$taxonomy, $slug]
-        )->fetch();
+        $localized = self::localeEnabled() && \App\Services\I18n\ContentI18n::isTranslatableTaxonomy($taxonomy);
+        if (!$localized) {
+            return self::findBySlugExact($taxonomy, $slug, null);
+        }
+
+        $current = $locale !== null && $locale !== ''
+            ? self::normalizeLocale($locale)
+            : \App\Services\I18n\ContentLocale::current();
+        $found = self::findBySlugExact($taxonomy, $slug, $current);
+        if ($found !== null) {
+            return $found;
+        }
+
+        $default = \App\Services\I18n\ContentI18n::defaultLocale();
+        if ($current !== $default && \App\Services\I18n\ContentI18n::fallbackEnabled()) {
+            return self::findBySlugExact($taxonomy, $slug, $default);
+        }
+
+        return null;
+    }
+
+    /**
+     * Найти термин точно в указанной локали (null — без фильтра языка).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findBySlugExact(string $taxonomy, string $slug, ?string $locale = null): ?array
+    {
+        $sql = "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
+                WHERE `taxonomy` = ? AND `slug` = ?";
+        $params = [$taxonomy, $slug];
+        if ($locale !== null && $locale !== '') {
+            $sql .= ' AND `locale` = ?';
+            $params[] = self::normalizeLocale($locale);
+        }
+        $sql .= ' LIMIT 1';
+
+        $row = Db::run($sql, $params)->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -78,8 +188,17 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function posts(string $taxonomy, string $slug, int $limit, int $offset = 0): array
+    public static function posts(string $taxonomy, string $slug, int $limit, int $offset = 0, ?int $termId = null): array
     {
+        [$localeSql, $localeParams] = PostQuery::localeCondition('p');
+        if ($termId !== null && $termId > 0) {
+            $termSql = 't.`id` = ?';
+            $termParams = [$termId];
+        } else {
+            $termSql = 't.`taxonomy` = ? AND t.`slug` = ?';
+            $termParams = [$taxonomy, $slug];
+        }
+
         $rows = Db::run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . "
              FROM `posts` p
@@ -87,14 +206,14 @@ final class Taxonomy
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE t.`taxonomy` = ? AND t.`slug` = ?
+             WHERE " . $termSql . "
                AND p.`type` = 'post' AND p.`status` = 'published'
                AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+               AND p.`deleted_at` IS NULL" . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$taxonomy, $slug, $limit, $offset]
+            [...$termParams, ...$localeParams, $limit, $offset]
         )->fetchAll();
 
         return $rows;
@@ -111,7 +230,7 @@ final class Taxonomy
      *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null): array
+    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null, ?int $termId = null): array
     {
         if ($condition !== null) {
             $visibilityWhere = "p.`type` = 'post' AND " . $condition['sql'];
@@ -124,6 +243,17 @@ final class Taxonomy
             $conditionParams = [];
         }
 
+        [$localeSql, $localeParams] = PostQuery::localeCondition('p');
+        $visibilityWhere .= $localeSql;
+        $conditionParams = [...$conditionParams, ...$localeParams];
+        if ($termId !== null && $termId > 0) {
+            $termSql = 't.`id` = ?';
+            $termParams = [$termId];
+        } else {
+            $termSql = 't.`taxonomy` = ? AND t.`slug` = ?';
+            $termParams = [$taxonomy, $slug];
+        }
+
         $rows = Db::run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total`
@@ -132,11 +262,11 @@ final class Taxonomy
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE t.`taxonomy` = ? AND t.`slug` = ?
+             WHERE " . $termSql . "
                AND " . $visibilityWhere . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$taxonomy, $slug, ...$conditionParams, $limit, $offset]
+            [...$termParams, ...$conditionParams, $limit, $offset]
         )->fetchAll();
 
         $total = 0;
@@ -156,9 +286,9 @@ final class Taxonomy
                 "SELECT COUNT(*) FROM `posts` p
                  JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
                  JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
-                 WHERE t.`taxonomy` = ? AND t.`slug` = ?
+                 WHERE " . $termSql . "
                    AND " . $visibilityWhere,
-                [$taxonomy, $slug, ...$conditionParams]
+                [...$termParams, ...$conditionParams]
             )->fetchColumn();
         }
 
@@ -223,7 +353,7 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function suggestTags(string $query, int $limit = 8): array
+    public static function suggestTags(string $query, int $limit = 8, ?string $locale = null): array
     {
         $query = trim($query);
         if ($query === '') {
@@ -232,6 +362,7 @@ final class Taxonomy
 
         $like = '%' . addcslashes($query, "\\%_") . '%';
         $limit = Paginator::clampLimit($limit, 8, 20);
+        [$localeSql, $localeParams] = self::termLocaleCondition('t', $locale, false);
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = Db::run(
@@ -243,12 +374,12 @@ final class Taxonomy
                 AND p.`visibility` = 'public'
                 AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
                 AND p.`deleted_at` IS NULL
-             WHERE t.`taxonomy` = ?
+             WHERE t.`taxonomy` = ?" . $localeSql . "
                AND (t.`name` LIKE ? ESCAPE '\\\\' OR t.`slug` LIKE ? ESCAPE '\\\\')
              GROUP BY t.`id`, t.`name`, t.`slug`
              ORDER BY `cnt` DESC, t.`name` ASC
              LIMIT ?",
-            [self::TAG, $like, $like, $limit]
+            [self::TAG, ...$localeParams, $like, $like, $limit]
         )->fetchAll();
 
         return $rows;
@@ -301,14 +432,23 @@ final class Taxonomy
         ?string $seoTitle = null,
         ?string $seoDescription = null,
         ?string $color = null,
+        ?string $locale = null,
+        ?string $translationGroup = null,
     ): int {
         $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Post::makeSlug($name);
+        $locale = self::normalizeLocale($locale);
+        $group = trim((string) ($translationGroup ?? ''));
+        if ($group === '') {
+            $group = self::newTranslationGroup();
+        }
 
         Db::run(
-            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `locale`, `translation_group`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $taxonomy,
+                $locale,
+                $group,
                 $name,
                 $slug,
                 $description,
@@ -319,6 +459,105 @@ final class Taxonomy
         );
 
         return Db::lastId();
+    }
+
+    public static function newTranslationGroup(): string
+    {
+        return bin2hex(random_bytes(16));
+    }
+
+    /** Назначить группу перевода существующему термину, если её ещё нет. */
+    public static function ensureTranslationGroup(int $id): string
+    {
+        $current = Db::run(
+            'SELECT `translation_group` FROM `' . self::TAXONOMY . '` WHERE `id` = ? LIMIT 1',
+            [$id]
+        )->fetchColumn();
+        if (is_string($current) && $current !== '') {
+            return $current;
+        }
+
+        $group = self::newTranslationGroup();
+        Db::run(
+            'UPDATE `' . self::TAXONOMY . '` SET `translation_group` = ? WHERE `id` = ?',
+            [$group, $id]
+        );
+
+        return $group;
+    }
+
+    /**
+     * Все переводы группы терминов одного типа таксономии.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function translationsForGroup(string $group, string $taxonomy): array
+    {
+        if (trim($group) === '') {
+            return [];
+        }
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `taxonomy`, `locale`, `translation_group`, `name`, `slug`
+             FROM `" . self::TAXONOMY . "`
+             WHERE `translation_group` = ? AND `taxonomy` = ?
+             ORDER BY `locale` ASC, `id` ASC",
+            [$group, $taxonomy]
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Перевод термина той же группы на указанный язык.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function translationInGroup(string $group, string $taxonomy, string $locale): ?array
+    {
+        if (trim($group) === '') {
+            return null;
+        }
+
+        $row = Db::run(
+            "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
+             WHERE `translation_group` = ? AND `taxonomy` = ? AND `locale` = ?
+             ORDER BY `id` ASC LIMIT 1",
+            [$group, $taxonomy, self::normalizeLocale($locale)]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Id всех терминов группы переводов (для инвалидации кэша).
+     *
+     * @return list<int>
+     */
+    public static function translationGroupIds(string $group, string $taxonomy): array
+    {
+        if (trim($group) === '') {
+            return [];
+        }
+        $rows = Db::run(
+            "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `translation_group` = ? AND `taxonomy` = ?",
+            [$group, $taxonomy]
+        )->fetchAll();
+
+        return array_values(array_map(static fn (array $row): int => (int) $row['id'], (array) $rows));
+    }
+
+    private static function localeEnabled(): bool
+    {
+        return \App\Services\I18n\ContentI18n::enabled()
+            && count(\App\Services\I18n\ContentI18n::contentLocales()) > 1;
+    }
+
+    private static function normalizeLocale(?string $locale): string
+    {
+        return \App\Services\I18n\Locales::canonical((string) ($locale ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
     }
 
     /**
@@ -333,20 +572,22 @@ final class Taxonomy
         return is_array($row) && $row !== [] ? $row : null;
     }
 
-    /** Занят ли slug (исключая заданный id). */
-    public static function slugExists(string $slug, ?int $excludeId = null): bool
+    /** Занят ли slug в этом типе таксономии и языке (исключая заданный id). */
+    public static function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null, ?string $taxonomy = null): bool
     {
-        if ($excludeId !== null) {
-            $row = Db::run(
-                "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? AND `id` <> ? LIMIT 1",
-                [$slug, $excludeId]
-            )->fetch();
-        } else {
-            $row = Db::run(
-                "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? LIMIT 1",
-                [$slug]
-            )->fetch();
+        $sql = "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? AND `locale` = ?";
+        $params = [$slug, self::normalizeLocale($locale)];
+        if ($taxonomy !== null && $taxonomy !== '') {
+            $sql .= ' AND `taxonomy` = ?';
+            $params[] = $taxonomy;
         }
+        if ($excludeId !== null) {
+            $sql .= ' AND `id` <> ?';
+            $params[] = $excludeId;
+        }
+        $sql .= ' LIMIT 1';
+
+        $row = Db::run($sql, $params)->fetch();
 
         return is_array($row) && $row !== [];
     }
@@ -464,7 +705,7 @@ final class Taxonomy
     public static function forPostAllTypes(int $postId): array
     {
         $rows = Db::run(
-            "SELECT t.id, t.taxonomy, t.name, t.slug, t.color
+            "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.seo_title, t.seo_description, t.color
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              WHERE tr.`post_id` = ?

@@ -9,8 +9,9 @@ use App\Models\Post;
 use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\PostQuery;
-use App\Models\Settings;
 use App\Services\Auth\AuthService;
+use App\Services\Cache\CacheTags;
+use App\Services\Cache\PageCache;
 use App\Services\Content\PostTypes;
 use App\Services\Notifications\Notify;
 use App\Services\Pagination\Paginator;
@@ -49,7 +50,7 @@ final class QuestionsController extends Controller
     /** Включён ли сбор вопросов вообще. */
     private function enabled(): bool
     {
-        return Settings::flag('questions.enabled');
+        return $this->container->typedSettings()->flag('questions.enabled');
     }
 
     /** Список опубликованных вопросов. */
@@ -69,6 +70,7 @@ final class QuestionsController extends Controller
         );
 
         $posts = PostContent::decorate($posts);
+        PageCache::addTag(CacheTags::QUESTIONS);
 
         return $this->container->viewFinder()->render('questions/index', [
             'title' => $this->t('questions.title'),
@@ -91,7 +93,12 @@ final class QuestionsController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
+        if (PostQuery::isFallbackLocale($question)) {
+            Redirect::to(PostTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
+        }
+
         $question = PostContent::decorate([$question])[0];
+        PageCache::addTag(CacheTags::post((int) $question['id']));
 
         return $this->container->viewFinder()->render('questions/post', [
             'title' => (string) $question['title'],
@@ -143,11 +150,11 @@ final class QuestionsController extends Controller
 
         $honeypot = trim((string) $request->post('website')->asString());
         if ($honeypot !== '') {
-            Redirect::to('/questions/ask?sent=1');
+            Redirect::to(content_route('questions.ask') . '?sent=1');
         }
 
         if (!Throttle::attempt('questions:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
-            Redirect::to('/questions/ask?error=too_many');
+            Redirect::to(content_route('questions.ask') . '?error=too_many');
             return;
         }
 
@@ -161,18 +168,18 @@ final class QuestionsController extends Controller
 
         if ($user === null) {
             if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                Redirect::to('/questions/ask?error=contacts');
+                Redirect::to(content_route('questions.ask') . '?error=contacts');
                 return;
             }
         }
         if (mb_strlen($title) < 5 || mb_strlen($text) < self::MIN_LENGTH) {
-            Redirect::to('/questions/ask?error=short');
+            Redirect::to(content_route('questions.ask') . '?error=short');
             return;
         }
 
         if ($user === null && Captcha::enabledFor('questions')
             && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
-            Redirect::to('/questions/ask?error=captcha');
+            Redirect::to(content_route('questions.ask') . '?error=captcha');
             return;
         }
 
@@ -189,7 +196,7 @@ final class QuestionsController extends Controller
 
         if ($spam['verdict'] === SpamChecker::SPAM) {
             // Спам не сохраняем и не подсказываем боту, что его поймали.
-            Redirect::to('/questions/ask?sent=1');
+            Redirect::to(content_route('questions.ask') . '?sent=1');
             return;
         }
 
@@ -219,7 +226,7 @@ final class QuestionsController extends Controller
 
         Session::setFlash('questions', $this->t('questions.thanks'));
 
-        Redirect::to('/questions/ask?sent=1');
+        Redirect::to(content_route('questions.ask') . '?sent=1');
     }
 
     /** Публичный список и страницы вопросов существуют только при включённой публичности. */

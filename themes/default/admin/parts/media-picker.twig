@@ -1,5 +1,5 @@
 <div class="modal fade" id="media-picker" tabindex="-1" aria-labelledby="media-picker-title" aria-hidden="true"
-     data-fetch-url="/admin/media/picker" data-upload-url="/admin/media/upload" data-csrf="{{ csrf_token() }}">
+     data-fetch-url="{{ route('admin.media.picker') }}" data-upload-url="{{ route('admin.media.upload', {}, 'post') }}" data-csrf="{{ csrf_token() }}">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">

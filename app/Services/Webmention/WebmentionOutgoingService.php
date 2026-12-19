@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Webmention;
 
-use App\Models\Settings;
 use App\Models\Webmention;
 use App\Models\PostContent;
 use App\Models\PostQuery;
@@ -81,7 +80,7 @@ final class WebmentionOutgoingService
      */
     public function enqueueForPost(array $post): int
     {
-        if (!Settings::flag('webmention.outgoing') || !Settings::flag('webmention.enabled')) {
+        if (!\App\Repositories\SettingsLocator::get()->flag('webmention.outgoing') || !\App\Repositories\SettingsLocator::get()->flag('webmention.enabled')) {
             return 0;
         }
         if ((string) ($post['status'] ?? '') !== 'published') {

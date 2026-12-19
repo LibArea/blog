@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Themes;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\Settings;
 
 /**
  * CSS-переменные активной темы отдельным файлом.
@@ -20,7 +19,7 @@ final class ThemeVars
     public static function css(): string
     {
         $vars = [
-            '--m-accent-base' => self::clean((string) Settings::get('design.accent', '#4f46e5')),
+            '--m-accent-base' => self::clean((string) \App\Repositories\SettingsLocator::get()->get('design.accent', '#4f46e5')),
         ];
 
         try {
@@ -45,7 +44,7 @@ final class ThemeVars
     /** Версия CSS для ссылки: меняется вместе с настройками оформления. */
     public static function version(): string
     {
-        $accent = (string) Settings::get('design.accent', '#4f46e5');
+        $accent = (string) \App\Repositories\SettingsLocator::get()->get('design.accent', '#4f46e5');
         $tokens = '';
 
         try {

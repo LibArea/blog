@@ -44,14 +44,14 @@
                             <div class="d-flex gap-2 flex-wrap align-items-start">
                                 <details class="flex-grow-1">
                                     <summary class="small">{{ __('auth.comment_edit') }}</summary>
-                                    <form method="post" action="/account/comments/{{ c.id }}/edit" class="mt-2">
+                                    <form method="post" action="{{ route('account.comments.edit', {id: c.id}, 'post') }}" class="mt-2">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <textarea class="form-control mb-2" name="content" rows="3" required>{{ c.content|e('html') }}</textarea>
                                         <button class="btn btn-sm btn-primary" type="submit">{{ __('auth.comment_save') }}</button>
                                     </form>
                                 </details>
 
-                                <form method="post" action="/account/comments/{{ c.id }}/delete"
+                                <form method="post" action="{{ route('account.comments.delete', {id: c.id}, 'post') }}"
                                       data-confirm="{{ __('auth.comment_delete_confirm')|e('html_attr') }}">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     <button class="btn btn-sm btn-outline-danger" type="submit"
@@ -70,17 +70,17 @@
             {% if last_page > 1 %}
                 <nav class="d-flex justify-content-between align-items-center mb-3">
                     {% if page > 1 %}
-                        <a class="btn btn-sm btn-outline-secondary" href="/account/comments?page={{ page - 1 }}">{{ __('pager.prev') }}</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('account.comments') }}?page={{ page - 1 }}">{{ __('pager.prev') }}</a>
                     {% else %}
                         <span></span>
                     {% endif %}
                     <span class="text-secondary small">{{ page }} / {{ last_page }}</span>
                     {% if page < last_page %}
-                        <a class="btn btn-sm btn-outline-secondary" href="/account/comments?page={{ page + 1 }}">{{ __('pager.next') }}</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('account.comments') }}?page={{ page + 1 }}">{{ __('pager.next') }}</a>
                     {% endif %}
                 </nav>
             {% endif %}
         {% endif %}
 
-        <a href="/account" class="btn btn-outline-secondary btn-sm">{{ __('auth.back_to_account') }}</a>
+        <a href="{{ route('account.index') }}" class="btn btn-outline-secondary btn-sm">{{ __('auth.back_to_account') }}</a>
 {% endblock %}

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
-use App\Models\Settings;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
@@ -204,7 +203,7 @@ final class PluginManager
     public static function enabledSlugs(): array
     {
         try {
-            $raw = Settings::get(self::SETTING_KEY, null);
+            $raw = \App\Repositories\SettingsLocator::get()->get(self::SETTING_KEY, null);
         } catch (\Throwable) {
             // БД недоступна (например, сборка кэша маршрутов в консоли):
             // берём последний сохранённый список, а не роняем весь сайт.
@@ -421,7 +420,7 @@ final class PluginManager
     {
         $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
 
-        Settings::set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
+        \App\Repositories\SettingsLocator::get()->set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
         self::writeEnabledCache($slugs);
 
         // Включение плагина может менять главную (ленты), меню и шаблоны:

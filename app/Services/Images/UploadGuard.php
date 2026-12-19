@@ -33,7 +33,7 @@ final class UploadGuard
     private static function limitMegabytes(): int
     {
         try {
-            return \App\Models\Settings::number('media.max_mb', 1, 64);
+            return \App\Repositories\SettingsLocator::get()->number('media.max_mb', 1, 64);
         } catch (\Throwable) {
             return (int) (self::MAX_BYTES / 1024 / 1024);
         }

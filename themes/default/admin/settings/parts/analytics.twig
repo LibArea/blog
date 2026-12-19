@@ -5,11 +5,11 @@
                         <div class="fw-semibold mb-1">{{ __('settings.analytics_policy_warning_title') }}</div>
                         <div class="small mb-2">{{ __('settings.analytics_policy_warning') }}</div>
                         <div class="d-flex flex-wrap gap-2">
-                            <a href="/admin/pages/create?preset=privacy" class="btn btn-sm btn-warning">
+                            <a href="{{ route('admin.pages.create') }}?preset=privacy" class="btn btn-sm btn-warning">
                                 {{ __('settings.analytics_policy_create') }}
                             </a>
                             {% if privacyPage %}
-                                <a href="/admin/pages/{{ privacyPage.id }}/edit" class="btn btn-sm btn-outline-secondary">
+                                <a href="{{ route('admin.pages.edit', {id: privacyPage.id}) }}" class="btn btn-sm btn-outline-secondary">
                                     {{ __('settings.analytics_policy_edit') }}
                                 </a>
                             {% endif %}

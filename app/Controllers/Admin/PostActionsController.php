@@ -41,7 +41,7 @@ final class PostActionsController extends Controller
 
         if ($ids === []) {
             Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
-            Redirect::to('/admin/posts');
+            Redirect::to(route('admin.posts.index'));
         }
 
         $done = 0;
@@ -63,7 +63,7 @@ final class PostActionsController extends Controller
 
         $back = trim((string) $this->request()->post('back')->asString());
 
-        Redirect::to($back !== '' && str_starts_with($back, '/admin') ? $back : '/admin/posts');
+        Redirect::to($back !== '' && str_starts_with($back, route('admin.dashboard')) ? $back : route('admin.posts.index'));
     }
 
     /** Мягкое удаление поста (POST). */
@@ -76,7 +76,7 @@ final class PostActionsController extends Controller
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::POST_DELETED, $id);
         Session::setFlash('admin', $this->t('admin.post_moved_trash'));
-        Redirect::to('/admin');
+        Redirect::to(route('admin.dashboard'));
     }
 
     /** Восстановить мягко удалённый пост (POST). */
@@ -87,7 +87,7 @@ final class PostActionsController extends Controller
         Post::restore($id);
         Audit::log('post.restore', 'post', $id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to('/admin?status=deleted');
+        Redirect::to(route('admin.posts.index') . '?status=deleted');
     }
 
     /** Экспорт записи в Markdown (GET). */

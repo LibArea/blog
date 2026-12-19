@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Models\Db;
+use App\Repositories\SettingsLocator;
 use App\Services\Content\PostTypes;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentI18n;
@@ -10,6 +12,9 @@ use App\Services\I18n\DateFormatter;
 use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
  * Подготовка к переводу контента: конфиг, язык контента, построитель URL
@@ -27,7 +32,9 @@ final class I18nContentPrepTest extends TestCase
 
     protected function tearDown(): void
     {
-        ContentI18n::useConfig(null);
+        Db::setAdapter(null);
+        SettingsLocator::reset();
+        ContentI18n::clear();
         ContentLocale::clear();
         Locales::clear();
         TranslatorService::instance()->setLocale('ru');
@@ -101,6 +108,78 @@ final class I18nContentPrepTest extends TestCase
 
         $this->assertSame('/ru/search', Url::content('/search', 'ru'));
         $this->assertSame('/en/search', Url::content('/search', 'en'));
+    }
+
+    public function testAdminSettingsOverrideContentConfig(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForPrefix('SELECT `setting_key`', [
+            ['setting_key' => 'site.default_lang', 'setting_value' => 'ru'],
+            ['setting_key' => 'content_i18n.enabled', 'setting_value' => '1'],
+            ['setting_key' => 'content_i18n.url_strategy', 'setting_value' => 'prefix'],
+            ['setting_key' => 'content_i18n.default_locale_prefix', 'setting_value' => '0'],
+            ['setting_key' => 'content_i18n.locales', 'setting_value' => '["ru","en"]'],
+        ]);
+        Db::setAdapter($mock);
+        SettingsLocator::reset();
+        ContentI18n::clear();
+        ContentLocale::clear();
+
+        $this->assertTrue(ContentI18n::enabled());
+        $this->assertSame('prefix', ContentI18n::urlStrategy());
+        $this->assertFalse(ContentI18n::defaultLocalePrefix());
+        $this->assertSame(['ru', 'en'], ContentI18n::contentLocales());
+        $this->assertSame(['en'], ContentLocale::prefixedLocales());
+    }
+
+    public function testPrefixedLocalesExcludeDefaultLocale(): void
+    {
+        $this->assertSame([], ContentLocale::prefixedLocales());
+        $this->assertSame('search', ContentLocale::routeName('search'));
+
+        ContentI18n::useConfig([
+            'enabled' => true,
+            'default_locale' => 'ru',
+            'url' => [
+                'strategy' => 'prefix',
+                'default_locale_prefix' => false,
+                'ignore_prefixes' => ['/admin'],
+            ],
+        ]);
+
+        $this->assertSame(['en'], ContentLocale::prefixedLocales());
+        $this->assertSame('en.search', ContentLocale::routeName('search', 'en'));
+        $this->assertSame('search', ContentLocale::routeName('search', 'ru'));
+        $this->assertSame('en.category.show', ContentLocale::routeName('category.show', 'en'));
+
+        ContentLocale::set('en');
+        $this->assertSame('en.search', ContentLocale::routeName('search'));
+        ContentLocale::set('ru');
+        $this->assertSame('search', ContentLocale::routeName('search'));
+    }
+
+    public function testContentRouteRespectsLocalePrefix(): void
+    {
+        $this->assertSame('/search', content_route('search'));
+
+        ContentI18n::useConfig([
+            'enabled' => true,
+            'default_locale' => 'ru',
+            'url' => [
+                'strategy' => 'prefix',
+                'default_locale_prefix' => false,
+                'ignore_prefixes' => ['/admin'],
+            ],
+        ]);
+
+        $this->assertSame('/search', content_route('search', [], 'get', 'ru'));
+        $this->assertSame('/en/search', content_route('search', [], 'get', 'en'));
+        $this->assertSame('/en', content_route('homepage', [], 'get', 'en'));
+        $this->assertSame('/en/hello', content_route('post', ['slug' => 'hello'], 'get', 'en'));
+        $this->assertSame('/en/contact', content_route('contact.submit', [], 'post', 'en'));
+
+        ContentLocale::set('en');
+        $this->assertSame('/en/search', content_route('search'));
     }
 
     public function testParsePathDetectsLocalePrefixOnlyWhenEnabled(): void

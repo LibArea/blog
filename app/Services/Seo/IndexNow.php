@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Models\Settings;
 use App\Models\PostAdminQuery;
 use App\Services\Content\PostTypes;
 use App\Services\Http\Url;
@@ -25,7 +24,7 @@ final class IndexNow
     public static function enabled(): bool
     {
         try {
-            return Settings::flag('seo.indexnow_enabled');
+            return \App\Repositories\SettingsLocator::get()->flag('seo.indexnow_enabled');
         } catch (\Throwable) {
             return false;
         }
@@ -35,7 +34,7 @@ final class IndexNow
     {
         $key = '';
         try {
-            $key = trim((string) Settings::get('seo.indexnow_key', ''));
+            $key = trim((string) \App\Repositories\SettingsLocator::get()->get('seo.indexnow_key', ''));
         } catch (\Throwable) {
             // База недоступна — ниже создадим временный ключ без сохранения.
         }
@@ -43,7 +42,7 @@ final class IndexNow
         if (!self::validKey($key)) {
             $key = self::generateKey();
             try {
-                Settings::set('seo.indexnow_key', $key);
+                \App\Repositories\SettingsLocator::get()->set('seo.indexnow_key', $key);
             } catch (\Throwable) {
                 // Ключ всё равно вернём, файл попробуем записать.
             }
@@ -76,7 +75,7 @@ final class IndexNow
 
         $existing = '';
         try {
-            $existing = trim((string) Settings::get('seo.indexnow_key', ''));
+            $existing = trim((string) \App\Repositories\SettingsLocator::get()->get('seo.indexnow_key', ''));
         } catch (\Throwable) {
             // нет базы — ниже сгенерируем новый
         }

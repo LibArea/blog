@@ -3,12 +3,12 @@
 {% block content %}
 <h1 class="h4 mb-3">{{ __('admin.media_title') }}</h1>
 
-<form method="get" action="/admin/media" class="d-flex flex-wrap gap-2 mb-3 maxw-520">
+<form method="get" action="{{ route('admin.media.index') }}" class="d-flex flex-wrap gap-2 mb-3 maxw-520">
     <input type="search" name="q" class="form-control" value="{{ query|default('')|e('html') }}"
            placeholder="{{ __('admin.media_search') }}" aria-label="{{ __('admin.media_search') }}">
     <button type="submit" class="btn btn-outline-secondary">{{ __('search.submit') }}</button>
     {% if query is not empty %}
-        <a href="/admin/media" class="btn btn-link">{{ __('admin.media_search_reset') }}</a>
+        <a href="{{ route('admin.media.index') }}" class="btn btn-link">{{ __('admin.media_search_reset') }}</a>
     {% endif %}
 </form>
 
@@ -29,7 +29,7 @@
 {% endif %}
 
 {% if media %}
-    <form method="post" action="/admin/media/bulk-delete" id="media-bulk" class="d-flex flex-wrap gap-2 align-items-center mb-3"
+    <form method="post" action="{{ route('admin.media.bulk-delete', {}, 'post') }}" id="media-bulk" class="d-flex flex-wrap gap-2 align-items-center mb-3"
           data-confirm="{{ __('admin.media_delete') }}">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         <label class="form-check-label small text-secondary" for="media-select-all">
@@ -53,7 +53,7 @@
                             {% if m.width and m.height %}<span class="d-block">{{ m.width }}×{{ m.height }}{% if m.bytes %} · {{ (m.bytes / 1024)|round|format_number }} {{ __('common.kb') }}{% endif %}</span>{% endif %}
                         </div>
 
-                        <form method="post" action="/admin/media/alt" class="d-flex gap-1 mb-2">
+                        <form method="post" action="{{ route('admin.media.alt', {}, 'post') }}" class="d-flex gap-1 mb-2">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <input type="hidden" name="id" value="{{ m.id }}">
                             <input type="text" name="alt" class="form-control form-control-sm" maxlength="255"
@@ -76,7 +76,7 @@
                             <button type="button" class="btn btn-sm btn-outline-secondary"
                                     data-cover-id="{{ m.id }}" data-bs-toggle="modal" data-bs-target="#media-cover"
                                     title="{{ __('admin.media_make_cover') }}"><i class="bi bi-image"></i></button>
-                            <form method="post" action="/admin/media/delete" class="d-inline"
+                            <form method="post" action="{{ route('admin.media.delete', {}, 'post') }}" class="d-inline"
                                   data-confirm="{{ __('admin.media_delete') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="id" value="{{ m.id }}">
@@ -92,16 +92,16 @@
     {% if hasMore %}
         <nav class="mt-3">
             <ul class="pagination justify-content-center mb-0">
-                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="/admin/media?page={{ page - 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a></li>
+                <li class="page-item {{ page <= 1 ? 'disabled' : '' }}"><a class="page-link" href="{{ route('admin.media.index') }}?page={{ page - 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.prev') }}</a></li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.media_page', {page: page}) }}</span></li>
-                <li class="page-item"><a class="page-link" href="/admin/media?page={{ page + 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a></li>
+                <li class="page-item"><a class="page-link" href="{{ route('admin.media.index') }}?page={{ page + 1 }}{% if query is not empty %}&q={{ query|url_encode }}{% endif %}">{{ __('pager.next') }}</a></li>
             </ul>
         </nav>
     {% endif %}
 
     <div class="modal fade" id="media-cover" tabindex="-1" aria-labelledby="media-cover-title" aria-hidden="true">
         <div class="modal-dialog">
-            <form class="modal-content" method="post" action="/admin/media/cover">
+            <form class="modal-content" method="post" action="{{ route('admin.media.cover', {}, 'post') }}">
                 <div class="modal-header">
                     <h2 class="modal-title h6" id="media-cover-title">{{ __('admin.media_make_cover') }}</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('admin.media_picker_close') }}"></button>

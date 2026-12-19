@@ -25,7 +25,7 @@
                 {% if not logged_in %}
                     <h2 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
-                    <a class="fp-btn fp-btn--primary" href="/login">{{ labels.login|e('html') }}</a>
+                    <a class="fp-btn fp-btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
                 {% else %}
                     <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
@@ -54,7 +54,7 @@
             {% endif %}
 
             <form id="post-form" class="fp-form" method="post"
-                  action="{{ mode == 'edit' ? '/publish/edit/' ~ post_id : '/publish' }}" novalidate>
+                  action="{{ mode == 'edit' ? route('plugin.frontend-posts.update', {id: post_id}, 'post') : route('plugin.frontend-posts.store', {}, 'post') }}" novalidate>
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 {% if mode == 'edit' %}
                     <input type="hidden" name="version" value="{{ post_version }}">
@@ -76,7 +76,7 @@
                             <div id="editorjs" class="editorjs fp-editor"
                                  data-csp-nonce="{{ csp_nonce() }}"
                                  data-can-media="{{ can_media ? '1' : '0' }}"
-                                 data-upload-url="/media/upload"
+                                 data-upload-url="{{ route('media.upload', {}, 'post') }}"
                                  data-lang="{{ current_locale|e('html') }}"></div>
                         </section>
 
@@ -90,7 +90,7 @@
                         <section class="fp-my" aria-labelledby="fp-my-title">
                             <div class="fp-my-head">
                                 <h2 class="fp-my-heading" id="fp-my-title">{{ labels.my_title|e('html') }}</h2>
-                                <a class="fp-my-all" href="/publish/posts">{{ labels.my_all|e('html') }}</a>
+                                <a class="fp-my-all" href="{{ route('plugin.frontend-posts.posts') }}">{{ labels.my_all|e('html') }}</a>
                             </div>
                             {% if my_posts is empty %}
                                 <p class="fp-muted">{{ labels.my_empty|e('html') }}</p>
@@ -121,7 +121,7 @@
                                                 {% if item.preview_url %}
                                                     <a href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
                                                 {% endif %}
-                                                <a href="/publish/edit/{{ item.id }}">{{ labels.edit|e('html') }}</a>
+                                                <a href="{{ route('plugin.frontend-posts.edit', {id: item.id}) }}">{{ labels.edit|e('html') }}</a>
                                             </div>
                                         </li>
                                     {% endfor %}
@@ -157,7 +157,7 @@
                                     <img id="fp-cover-img" src="{{ cover_url|e('html') }}" alt="" class="fp-cover-img{{ cover_url is empty ? ' fp-hidden' : '' }}">
                                     <span class="fp-cover-empty">{{ labels.cover_upload|e('html') }}</span>
                                 </div>
-                                <input type="file" id="cover-file" accept="image/*" class="fp-file-input" data-upload-url="/media/upload">
+                                <input type="file" id="cover-file" accept="image/*" class="fp-file-input" data-upload-url="{{ route('media.upload', {}, 'post') }}">
                                 <div class="fp-cover-actions">
                                     <label class="fp-btn fp-btn--small fp-cover-pick" for="cover-file">{{ labels.cover_upload|e('html') }}</label>
                                     <button type="button" class="fp-btn fp-btn--small" id="fp-cover-clear"{{ cover_url is empty ? ' hidden' : '' }}>{{ labels.cover_remove|e('html') }}</button>
@@ -216,7 +216,7 @@
             </form>
 
             {% if mode == 'edit' %}
-                <form method="post" action="/publish/edit/{{ post_id }}/delete" class="fp-delete-form"
+                <form method="post" action="{{ route('plugin.frontend-posts.delete', {id: post_id}, 'post') }}" class="fp-delete-form"
                       data-confirm="{{ labels.delete_confirm|e('html') }}">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <button type="submit" class="fp-btn fp-btn--danger">{{ labels.delete|e('html') }}</button>

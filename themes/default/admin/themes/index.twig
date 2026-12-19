@@ -10,7 +10,7 @@
 
 <div class="card mb-4">
     <div class="card-body">
-        <form method="post" action="/admin/themes/install" enctype="multipart/form-data">
+        <form method="post" action="{{ route('admin.themes.install', {}, 'post') }}" enctype="multipart/form-data">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <label class="form-label" for="theme_zip">{{ __('admin.theme_install') }}</label>
             <div class="d-flex flex-wrap align-items-start gap-2">
@@ -60,14 +60,14 @@
 
                     <div class="d-flex flex-wrap gap-2">
                         {% if item.slug != activeTheme and item.errors is empty %}
-                            <form method="post" action="/admin/themes/activate">
+                            <form method="post" action="{{ route('admin.themes.activate', {}, 'post') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="slug" value="{{ item.slug|e('html') }}">
                                 <button type="submit" class="btn btn-sm btn-outline-primary">{{ __('admin.theme_activate') }}</button>
                             </form>
                         {% endif %}
                         {% if item.slug != 'default' and item.slug != activeTheme %}
-                            <form method="post" action="/admin/themes/delete"
+                            <form method="post" action="{{ route('admin.themes.delete', {}, 'post') }}"
                                   data-confirm="{{ __('admin.theme_delete_confirm', {name: item.name})|e('html') }}">
                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                 <input type="hidden" name="slug" value="{{ item.slug|e('html') }}">
@@ -84,7 +84,7 @@
     <div class="card-body">
         <h2 class="h5 mb-1">{{ __('admin.appearance_design') }}</h2>
         <p class="text-secondary small mb-3">{{ __('admin.appearance_design_hint') }}</p>
-        <form method="post" action="/admin/themes/design" enctype="multipart/form-data">
+        <form method="post" action="{{ route('admin.themes.design', {}, 'post') }}" enctype="multipart/form-data">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         {% if supports.accent or supports.font or supports.width %}
         <div class="row g-3 mb-3">
@@ -202,7 +202,7 @@
         <button type="submit" class="btn btn-primary mt-3">{{ __('admin.save') }}</button>
         </form>
 
-        <form method="post" action="/admin/themes/design/reset" class="mt-2"
+        <form method="post" action="{{ route('admin.themes.design.reset', {}, 'post') }}" class="mt-2"
               data-confirm="{{ __('admin.design_reset_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <button type="submit" class="btn btn-link btn-sm text-secondary px-0">{{ __('admin.design_reset') }}</button>

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Profile;
 
-use App\Models\Settings;
 use App\Models\UserMeta;
 
 /**
@@ -73,7 +72,7 @@ final class ProfileFields
     /** @return array<string, array{key:string,label:string,type:string,options:list<string>,required:bool,public:bool}> */
     public static function schema(): array
     {
-        $raw = (string) Settings::get(self::SETTINGS_KEY, '');
+        $raw = (string) \App\Repositories\SettingsLocator::get()->get(self::SETTINGS_KEY, '');
         if ($raw === '') {
             return [];
         }
@@ -199,7 +198,7 @@ final class ProfileFields
     /** @param array<string, array<string, mixed>> $fields */
     private static function store(array $fields): void
     {
-        Settings::set(
+        \App\Repositories\SettingsLocator::get()->set(
             self::SETTINGS_KEY,
             json_encode(array_values($fields), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]'
         );

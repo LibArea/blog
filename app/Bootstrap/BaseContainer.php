@@ -7,6 +7,7 @@ namespace App\Bootstrap;
 use App\Bootstrap\Services\RequestIdInterface;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
+use App\Services\Settings\TypedSettings;
 use App\Services\Themes\ThemeManager;
 use App\Services\Themes\ViewFinder;
 use Hleb\Constructor\Attributes\Dependency;
@@ -120,6 +121,12 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     final public function plugins(): PluginManager
     {
         return $this->get(PluginManager::class);
+    }
+
+    /** Типизированные настройки сайта. */
+    final public function typedSettings(): TypedSettings
+    {
+        return $this->get(TypedSettings::class);
     }
 
     // ... //

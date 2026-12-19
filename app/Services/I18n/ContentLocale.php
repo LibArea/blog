@@ -149,6 +149,39 @@ final class ContentLocale
         return $prefixed . $suffix;
     }
 
+    /**
+     * Языки, для которых публичные маршруты получают префикс:
+     * все поддерживаемые, кроме языка по умолчанию (при скрытом префиксе).
+     *
+     * @return list<string>
+     */
+    public static function prefixedLocales(): array
+    {
+        if (!ContentI18n::prefixEnabled()) {
+            return [];
+        }
+
+        $locales = [];
+        foreach (ContentI18n::contentLocales() as $code) {
+            if (self::shouldPrefix($code)) {
+                $locales[] = $code;
+            }
+        }
+
+        return $locales;
+    }
+
+    /**
+     * Имя маршрута с учётом языкового префикса:
+     * en.search для английского, search — для языка по умолчанию.
+     */
+    public static function routeName(string $name, ?string $locale = null): string
+    {
+        $locale = Locales::canonical($locale ?? self::current()) ?? self::defaultLocale();
+
+        return self::shouldPrefix($locale) ? $locale . '.' . $name : $name;
+    }
+
     /** Префикс URL для языка: пустая строка, если префикс не нужен. */
     public static function urlPrefix(?string $locale = null): string
     {
@@ -169,7 +202,7 @@ final class ContentLocale
         }
 
         $canonical = Locales::canonical($locale);
-        if ($canonical === null) {
+        if ($canonical === null || !in_array($canonical, ContentI18n::contentLocales(), true)) {
             return false;
         }
 

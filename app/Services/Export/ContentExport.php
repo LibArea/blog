@@ -10,7 +10,6 @@ use App\Models\MenuItem;
 use App\Models\Post;
 use App\Models\PostAuthor;
 use App\Models\PostMeta;
-use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Services\System\Version;
@@ -178,7 +177,7 @@ final class ContentExport
      */
     private function settings(): array
     {
-        $rows = Settings::all();
+        $rows = \App\Repositories\SettingsLocator::get()->all();
 
         $settings = [];
         $omitted = [];

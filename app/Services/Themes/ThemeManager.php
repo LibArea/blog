@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
-use App\Models\Settings;
-
 /**
  * Управление темами: поиск установленных тем, проверка манифеста, выбор активной.
  *
@@ -200,7 +198,7 @@ final class ThemeManager
 
     public function active(): string
     {
-        $configured = trim((string) Settings::get(self::SETTING_KEY, ''));
+        $configured = trim((string) \App\Repositories\SettingsLocator::get()->get(self::SETTING_KEY, ''));
 
         return $this->exists($configured) ? $configured : self::BASE;
     }
@@ -211,7 +209,7 @@ final class ThemeManager
             return false;
         }
 
-        Settings::set(self::SETTING_KEY, $slug);
+        \App\Repositories\SettingsLocator::get()->set(self::SETTING_KEY, $slug);
 
         return true;
     }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Webmention;
 
 use App\Models\PostQuery;
-use App\Models\Settings;
 use App\Models\Webmention;
 use App\Services\Security\Throttle;
 
@@ -42,7 +41,7 @@ final class WebmentionService
     public function handle(string $source, string $target, string $ip = ''): array
     {
         // 1. Приём выключен.
-        if (!Settings::flag('webmention.enabled')) {
+        if (!\App\Repositories\SettingsLocator::get()->flag('webmention.enabled')) {
             return ['status' => 400, 'error' => 'webmention.disabled'];
         }
 
@@ -65,8 +64,8 @@ final class WebmentionService
 
         // 3. Анти-спам: лимит приёма с IP.
         $ip = $ip !== '' ? $ip : Throttle::ip();
-        $rateCount = Settings::number('webmention.rate_count', 1, 200);
-        $rateWindow = Settings::number('webmention.rate_window', 60, 86400);
+        $rateCount = \App\Repositories\SettingsLocator::get()->number('webmention.rate_count', 1, 200);
+        $rateWindow = \App\Repositories\SettingsLocator::get()->number('webmention.rate_window', 60, 86400);
         if (!Throttle::attempt('webmention:' . $ip, $rateCount, $rateWindow)) {
             return ['status' => self::RATE_LIMITED, 'error' => 'webmention.rate_limited'];
         }
@@ -79,7 +78,7 @@ final class WebmentionService
         // 5. Проверка достоверности источника (опционально, формат microformats2).
         $meta = ['type' => 'mention', 'author_name' => null, 'author_url' => null, 'content_text' => null];
 
-        if (Settings::flag('webmention.verify_source')) {
+        if (\App\Repositories\SettingsLocator::get()->flag('webmention.verify_source')) {
             $html = $this->fetch($source);
             if ($html === '') {
                 return ['status' => 400, 'error' => 'webmention.unreachable_source'];
@@ -91,7 +90,7 @@ final class WebmentionService
         }
 
         // 6. Модерация: вкл — pending, выкл — сразу approved.
-        $status = Settings::flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
+        $status = \App\Repositories\SettingsLocator::get()->flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
 
         Webmention::create([
             'post_id' => (int) $post['id'],

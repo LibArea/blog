@@ -7,12 +7,12 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\HlebRequestAdapter;
 use App\Models\Reaction;
-use App\Models\Settings;
 use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
+use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\OAuth\OAuthService;
@@ -35,15 +35,16 @@ final class SettingsController extends Controller
     {
         // Оформление переехало на отдельную страницу.
         if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'captcha') {
-            Redirect::to('/admin/settings?tab=antispam');
+            Redirect::to(route('admin.settings.index') . '?tab=antispam');
         }
 
         if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'design') {
-            Redirect::to('/admin/themes#design');
+            Redirect::to(route('admin.themes.index') . '#design');
         }
 
+        $settings = $this->container->typedSettings();
         $tab = SettingsTabs::normalize((string) ($this->request()->get('tab')?->asString() ?: ''));
-        $values = Settings::withDefaults();
+        $values = $settings->withDefaults();
 
         $oauthProviders = [];
         foreach (OAuthRegistry::all() as $provider) {
@@ -55,7 +56,7 @@ final class SettingsController extends Controller
                     'label' => $this->t($field['label']),
                     'help' => $field['help'] !== '' ? $this->t($field['help']) : '',
                     'placeholder' => $field['placeholder'],
-                    'value' => (string) Settings::get($field['key'], $field['default']),
+                    'value' => (string) $settings->get($field['key'], $field['default']),
                 ];
             }
             $oauthProviders[] = [
@@ -72,10 +73,12 @@ final class SettingsController extends Controller
             'csrf' => Csrf::token(),
             'values' => $values,
             'languages' => Locales::options(),
+            'contentLocales' => ContentI18n::contentLocales(),
+            'contentDefaultLocale' => ContentI18n::defaultLocale(),
             'tab' => $tab,
             'tabLabel' => $this->t(SettingsTabs::labelKey($tab)),
             'settingsGroups' => $this->settingsGroups(),
-            'hashIsSet' => (string) Settings::get('site.access_password_hash', '') !== '',
+            'hashIsSet' => (string) $settings->get('site.access_password_hash', '') !== '',
             'oauthProviders' => $oauthProviders,
             'reactionKinds' => Reaction::KINDS,
             'publishedPages' => LegalPages::publishedPages(),
@@ -128,26 +131,30 @@ final class SettingsController extends Controller
         if ($requestedTab === 'captcha') {
             $requestedTab = 'antispam';
         }
-        $initialBack = '/admin/settings' . (self::isTab($requestedTab) ? '?tab=' . $requestedTab : '');
+        $initialBack = route('admin.settings.index') . (self::isTab($requestedTab) ? '?tab=' . $requestedTab : '');
 
         $result = (new SettingsService(
             new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         ))->collect();
 
-        $back = '/admin/settings' . (self::isTab((string) $result['section']) ? '?tab=' . $result['section'] : '');
+        $back = route('admin.settings.index') . (self::isTab((string) $result['section']) ? '?tab=' . $result['section'] : '');
 
         if ($result['status'] === 'error') {
             Session::setFlash('admin_error', (string) $result['error']);
             Redirect::to($back);
         }
 
-        Settings::setMany($result['values']);
+        $this->container->typedSettings()->setMany($result['values']);
 
         // Счётчики аналитики меняют HTML и CSP — старые страницы не должны
         // отдаваться до истечения TTL.
-        if (in_array($result['section'], ['analytics', 'access'], true)) {
+        if (in_array($result['section'], ['analytics', 'access', 'languages'], true)) {
             PageCache::flush();
+        }
+
+        if ($result['section'] === 'languages') {
+            ContentI18n::refreshRoutesCache();
         }
 
         Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
@@ -161,23 +168,23 @@ final class SettingsController extends Controller
     {
         $to = trim((string) $this->request()->post('email')->asString());
         if ($to === '') {
-            $to = Settings::value('mail.notify_email');
+            $to = $this->container->typedSettings()->value('mail.notify_email');
         }
 
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             Session::setFlash('admin_error', $this->t('admin.invalid_test_email'));
-            Redirect::to('/admin/settings?tab=mail');
+            Redirect::to(route('admin.settings.index') . '?tab=mail');
         }
 
         if (!\App\Services\Mail\Mailer::configured()) {
             Session::setFlash('admin_error', $this->t('admin.mail_not_configured'));
-            Redirect::to('/admin/settings?tab=mail');
+            Redirect::to(route('admin.settings.index') . '?tab=mail');
         }
 
         $ok = \App\Services\Mail\Mailer::send(
             $to,
             $this->t('admin.mail_test_subject'),
-            $this->t('admin.mail_test_body', ['site' => htmlspecialchars((string) Settings::value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')])
+            $this->t('admin.mail_test_body', ['site' => htmlspecialchars($this->container->typedSettings()->value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')])
         );
 
         Session::setFlash(
@@ -185,6 +192,6 @@ final class SettingsController extends Controller
             $ok ? $this->t('admin.mail_test_sent', ['email' => $to]) : $this->t('admin.mail_test_failed')
         );
 
-        Redirect::to('/admin/settings?tab=mail');
+        Redirect::to(route('admin.settings.index') . '?tab=mail');
     }
 }

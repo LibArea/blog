@@ -51,7 +51,7 @@ final class NotificationsController extends Controller
             Notification::markRead((int) $user['id'], $id);
         }
 
-        Redirect::to('/notifications');
+        Redirect::to(route('notifications.index'));
     }
 
     /**
@@ -65,7 +65,7 @@ final class NotificationsController extends Controller
         $notification = Notification::findForUser($userId, $id);
 
         if ($notification === null) {
-            Redirect::to('/notifications');
+            Redirect::to(route('notifications.index'));
         }
 
         Notification::markRead($userId, $id);
@@ -80,7 +80,7 @@ final class NotificationsController extends Controller
 
             if (!$available) {
                 Session::setFlash('account_error', $this->t('notify.target_missing'));
-                Redirect::to('/notifications');
+                Redirect::to(route('notifications.index'));
 
                 return;
             }
@@ -97,7 +97,7 @@ final class NotificationsController extends Controller
 
         Notification::markAllRead((int) $user['id']);
         Session::setFlash('account_success', $this->t('notify.marked_read'));
-        Redirect::to('/notifications');
+        Redirect::to(route('notifications.index'));
     }
 
     /**
@@ -108,7 +108,7 @@ final class NotificationsController extends Controller
         $user = (new AuthService())->user();
 
         if ($user === null) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             throw new \RuntimeException('Требуется авторизация.');
         }

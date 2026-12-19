@@ -17,6 +17,8 @@
 
     {% block record_title %}<h1 class="m-title">{{ (record_title|default(record.title))|e('html') }}</h1>{% endblock %}
 
+    {% include 'blog/parts/language-switcher.twig' %}
+
     {% block record_actions %}{% endblock %}
 
     {% block record_meta %}

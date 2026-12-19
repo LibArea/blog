@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Http\Request;
 use App\Models\Db;
 use App\Services\Admin\PostFormService;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\ContentLocale;
 use App\Services\Security\Csrf;
 use PHPUnit\Framework\TestCase;
 
@@ -17,6 +19,8 @@ final class PostFormServiceTest extends TestCase
     {
         Db::setAdapter(null);
         unset($_COOKIE[Csrf::cookieName()]);
+        ContentI18n::clear();
+        ContentLocale::clear();
     }
 
     private function service(array $post): PostFormService
@@ -222,5 +226,72 @@ final class PostFormServiceTest extends TestCase
 
         $this->assertSame(0, $result['ok']);
         $this->assertSame('admin.content_invalid', $result['message'] ?? null);
+    }
+
+    public function testPageDataAcceptsAllowedLocale(): void
+    {
+        Db::setAdapter(new MockDatabase());
+        ContentI18n::useConfig([
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+            'url' => ['strategy' => 'prefix'],
+        ]);
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => 'About',
+            'slug' => 'about-en',
+            'status' => 'draft',
+            'locale' => 'en',
+        ])->validatePageData();
+
+        $this->assertSame('en', $data['locale']);
+        $this->assertSame('about-en', $data['slug']);
+    }
+
+    public function testPageUpdatePreservesExistingLocale(): void
+    {
+        $db = (new MockDatabase())->rowsForPrefix('SELECT p.`id`', [
+            ['id' => 10, 'locale' => 'ru', 'translation_group' => 'group-1', 'type' => 'page'],
+        ]);
+        Db::setAdapter($db);
+        ContentI18n::useConfig([
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+            'url' => ['strategy' => 'prefix'],
+        ]);
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => 'О компании',
+            'slug' => 'about',
+            'status' => 'draft',
+            'locale' => 'en',
+        ])->validatePageData(10);
+
+        $this->assertSame('ru', $data['locale']);
+    }
+
+    public function testPageDataUsesDefaultLocaleForUnknownLocale(): void
+    {
+        Db::setAdapter(new MockDatabase());
+        ContentI18n::useConfig([
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+            'url' => ['strategy' => 'prefix'],
+        ]);
+        $token = $this->csrfToken();
+
+        $data = $this->service([
+            'csrf' => $token,
+            'title' => 'О компании',
+            'slug' => 'about',
+            'status' => 'draft',
+            'locale' => 'de',
+        ])->validatePageData();
+
+        $this->assertSame('ru', $data['locale']);
     }
 }

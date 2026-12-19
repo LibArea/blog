@@ -29,21 +29,21 @@
             {% if menu_user.show_author_page|default(1) %}
                 <a class="user-menu__item" role="menuitem" href="{{ content_url('/author/' ~ menu_user.username|url_encode)|e('html') }}">{{ __('nav.author_page') }}</a>
             {% endif %}
-            <a class="user-menu__item" role="menuitem" href="/account">{{ __('nav.profile_settings') }}</a>
-            <a class="user-menu__item" role="menuitem" href="/account/comments">{{ __('nav.my_comments') }}</a>
+            <a class="user-menu__item" role="menuitem" href="{{ route('account.index') }}">{{ __('nav.profile_settings') }}</a>
+            <a class="user-menu__item" role="menuitem" href="{{ route('account.comments') }}">{{ __('nav.my_comments') }}</a>
 
             {% if auth.isAdmin() or auth.isModerator() or auth.can('content.edit') %}
                 <span class="user-menu__divider" aria-hidden="true"></span>
                 {% if auth.isAdmin() or auth.can('content.edit') %}
-                    <a class="user-menu__item" role="menuitem" href="/admin">{{ __('nav.admin') }}</a>
+                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.dashboard') }}">{{ __('nav.admin') }}</a>
                 {% endif %}
                 {% if auth.isModerator() or auth.can('comment.moderate') %}
-                    <a class="user-menu__item" role="menuitem" href="/admin/comments">{{ __('nav.moderation') }}</a>
+                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.comments.index') }}">{{ __('nav.moderation') }}</a>
                 {% endif %}
             {% endif %}
 
             <span class="user-menu__divider" aria-hidden="true"></span>
-            <form method="post" action="/logout" class="user-menu__logout">
+            <form method="post" action="{{ route('logout', {}, 'post') }}" class="user-menu__logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                 <button type="submit" role="menuitem">{{ __('nav.logout') }}</button>
             </form>

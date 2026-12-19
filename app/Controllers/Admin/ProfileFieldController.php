@@ -48,7 +48,7 @@ final class ProfileFieldController extends Controller
             $this->t($error === '' ? 'admin.profile_field_saved' : $error)
         );
 
-        Redirect::to('/admin/users/profile-fields');
+        Redirect::to(route('admin.users.profile-fields.index'));
     }
 
     /** Удалить поле профиля и его значения (POST). */
@@ -57,6 +57,6 @@ final class ProfileFieldController extends Controller
         ProfileFields::remove(trim((string) $this->request()->post('key')->asString()));
         Session::setFlash('admin', $this->t('admin.profile_field_deleted'));
 
-        Redirect::to('/admin/users/profile-fields');
+        Redirect::to(route('admin.users.profile-fields.index'));
     }
 }

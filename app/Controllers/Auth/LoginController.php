@@ -32,7 +32,7 @@ final class LoginController extends Controller
         FrontSession::start();
 
         if ($this->service()->check()) {
-            Redirect::to('/');
+            Redirect::to(route('homepage'));
         }
 
         return $this->container->viewFinder()->render('auth/login', [
@@ -53,33 +53,33 @@ final class LoginController extends Controller
         $form = LoginRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
 
         if (($error = $form->firstError()) !== null) {
-            $this->backWithError($error['field'], $error['message'], '/login');
+            $this->backWithError($error['field'], $error['message'], route('login'));
         }
 
         if (Captcha::enabledFor('login') && !Captcha::verify($form->captchaToken())) {
-            $this->backWithError('form', $this->t('error.not_robot'), '/login');
+            $this->backWithError('form', $this->t('error.not_robot'), route('login'));
         }
 
         // Не больше 10 попыток входа с одного адреса за 10 минут.
         $throttleKey = 'login:' . Throttle::ip();
         if (!Throttle::attempt($throttleKey, 10, 600)) {
-            $this->backWithError('form', $this->t('auth.too_many_login'), '/login');
+            $this->backWithError('form', $this->t('auth.too_many_login'), route('login'));
         }
 
         $result = $this->service()->attempt($form->email(), $form->password(), $form->remember());
 
         if (!empty($result['need_2fa'])) {
             Throttle::clear($throttleKey);
-            Redirect::to('/login/2fa');
+            Redirect::to(route('login.2fa'));
         }
 
         if (!$result['ok']) {
-            $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), '/login');
+            $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), route('login'));
         }
 
         Throttle::clear($throttleKey);
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -90,7 +90,7 @@ final class LoginController extends Controller
         FrontSession::start();
 
         if (!$this->service()->hasPendingTwoFactor()) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
         }
 
         return $this->container->viewFinder()->render('auth/two-factor', [
@@ -108,24 +108,24 @@ final class LoginController extends Controller
     {
 
         if (!$this->service()->hasPendingTwoFactor()) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
         }
 
         $code = trim((string) $this->request()->post('code')->asString());
 
         // Ограничение попыток ввода кода.
         if (!Throttle::attempt('2fa:' . Throttle::ip(), 5, 300)) {
-            $this->backWithError('form', $this->t('auth.too_many_login'), '/login/2fa');
+            $this->backWithError('form', $this->t('auth.too_many_login'), route('login.2fa'));
         }
 
         $result = $this->service()->completeTwoFactor($code);
 
         if (!$result['ok']) {
-            $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), '/login/2fa');
+            $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), route('login.2fa'));
         }
 
         Throttle::clear('2fa:' . Throttle::ip());
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -136,6 +136,6 @@ final class LoginController extends Controller
 
         $this->service()->logout();
 
-        Redirect::to('/');
+        Redirect::to(route('homepage'));
     }
 }

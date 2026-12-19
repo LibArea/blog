@@ -5,19 +5,19 @@
 
 <ul class="nav nav-pills flex-wrap gap-1 mb-3">
     <li class="nav-item">
-        <a class="nav-link bg-body-secondary" href="/admin/comments">{{ __('admin.comments_all') }}</a>
+        <a class="nav-link bg-body-secondary" href="{{ route('admin.comments.index') }}">{{ __('admin.comments_all') }}</a>
     </li>
     <li class="nav-item">
-        <a class="nav-link bg-body-secondary" href="/admin/comments?status=pending">{{ __('admin.comments_pending', {count: counts.pending|default(0)}) }}</a>
+        <a class="nav-link bg-body-secondary" href="{{ route('admin.comments.index') }}?status=pending">{{ __('admin.comments_pending', {count: counts.pending|default(0)}) }}</a>
     </li>
     <li class="nav-item">
-        <a class="nav-link bg-body-secondary" href="/admin/comments?status=approved">{{ __('admin.comments_approved', {count: counts.approved|default(0)}) }}</a>
+        <a class="nav-link bg-body-secondary" href="{{ route('admin.comments.index') }}?status=approved">{{ __('admin.comments_approved', {count: counts.approved|default(0)}) }}</a>
     </li>
     <li class="nav-item">
-        <a class="nav-link bg-body-secondary" href="/admin/comments?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
+        <a class="nav-link bg-body-secondary" href="{{ route('admin.comments.index') }}?status=spam">{{ __('admin.comments_spam', {count: counts.spam|default(0)}) }}</a>
     </li>
     <li class="nav-item">
-        <a class="nav-link active" href="/admin/comments/deleted">{{ __('admin.comments_deleted') }}{% if total > 0 %} <span class="badge text-bg-light text-dark ms-1">{{ total }}</span>{% endif %}</a>
+        <a class="nav-link active" href="{{ route('admin.comments.deleted') }}">{{ __('admin.comments_deleted') }}{% if total > 0 %} <span class="badge text-bg-light text-dark ms-1">{{ total }}</span>{% endif %}</a>
     </li>
 </ul>
 
@@ -39,7 +39,7 @@
                         </div>
                     </div>
                     <div class="pre-line mb-2">{{ c.content|e('html') }}</div>
-                    <form method="post" action="/admin/comments/restore" class="d-inline">
+                    <form method="post" action="{{ route('admin.comments.restore', {}, 'post') }}" class="d-inline">
                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                         <input type="hidden" name="id" value="{{ c.id }}">
                         <button type="submit" class="btn btn-sm btn-outline-success">
@@ -53,9 +53,9 @@
 
     {% if total > 50 %}
         <nav class="d-flex gap-2 mt-3">
-            {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="/admin/comments/deleted?page={{ page - 1 }}">←</a>{% endif %}
+            {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.comments.deleted') }}?page={{ page - 1 }}">←</a>{% endif %}
             <span class="text-secondary small align-self-center">{{ page }}</span>
-            {% if page * 50 < total %}<a class="btn btn-sm btn-outline-secondary" href="/admin/comments/deleted?page={{ page + 1 }}">→</a>{% endif %}
+            {% if page * 50 < total %}<a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.comments.deleted') }}?page={{ page + 1 }}">→</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}

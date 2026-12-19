@@ -25,7 +25,7 @@
         <div class="notify-menu__panel" id="notify-panel" role="menu" hidden>
             <div class="notify-menu__head">
                 <span>{{ __('notify.page_title') }}</span>
-                <a href="/notifications">{{ __('notify.all_link') }}</a>
+                <a href="{{ route('notifications.index') }}">{{ __('notify.all_link') }}</a>
             </div>
 
             {% set latest = latest_notifications(5) %}
@@ -35,14 +35,14 @@
                 {% for n in latest %}
                     <a class="notify-menu__item{{ not n.read_at ? ' notify-menu__item--unread' : '' }}"
                        role="menuitem"
-                       href="/notifications/open/{{ n.id }}">
+                       href="{{ route('notifications.open', {id: n.id}) }}">
                         <span class="notify-menu__text">{{ notif.text(n) }}</span>
                         <time class="notify-menu__time">{{ n.created_at|date_locale('short_time') }}</time>
                     </a>
                 {% endfor %}
             {% endif %}
 
-            <a class="notify-menu__foot" href="/notifications">{{ __('notify.open_page') }}</a>
+            <a class="notify-menu__foot" href="{{ route('notifications.index') }}">{{ __('notify.open_page') }}</a>
         </div>
     </div>
 {% endif %}

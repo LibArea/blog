@@ -1,4 +1,4 @@
-<div class="card mb-3" data-coauthors data-suggest-url="/admin/coauthors/suggest">
+<div class="card mb-3" data-coauthors data-suggest-url="{{ route('admin.coauthors.suggest') }}">
     <div class="card-header fw-semibold">{{ __('admin.coauthors') }}</div>
     <div class="card-body">
         {% if coAuthorUsers is not empty %}

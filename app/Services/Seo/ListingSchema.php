@@ -31,7 +31,7 @@ final class ListingSchema
 
         return self::build($seo, $path, self::postItems($posts), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
-            self::crumb(self::t('categories.title'), Url::content('/categories')),
+            self::crumb(self::t('categories.title'), Url::content(route('categories'))),
             self::crumb((string) ($term['name'] ?? ''), $path),
         ], $page);
     }
@@ -47,7 +47,7 @@ final class ListingSchema
     public static function tag(array $term, array $seo, array $posts, int $page = 1): array
     {
         $slug = (string) ($term['slug'] ?? '');
-        $path = Url::content('/tag/' . rawurlencode($slug));
+        $path = Url::content(route('tag.show', ['slug' => rawurlencode($slug)]));
 
         return self::build($seo, $path, self::postItems($posts), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
@@ -65,11 +65,11 @@ final class ListingSchema
     public static function archiveMonth(array $seo, array $posts, int $year, int $month): array
     {
         $label = str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.' . $year;
-        $path = Url::content('/archive/' . $year . '/' . $month);
+        $path = Url::content(route('archive.show', ['year' => $year, 'month' => $month]));
 
         return self::build($seo, $path, self::postItems($posts), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
-            self::crumb(self::t('archive.title'), Url::content('/archive')),
+            self::crumb(self::t('archive.title'), Url::content(route('archive'))),
             self::crumb($label, $path),
         ]);
     }
@@ -82,9 +82,9 @@ final class ListingSchema
      */
     public static function archive(array $seo): array
     {
-        return self::build($seo, Url::content('/archive'), [], [
+        return self::build($seo, Url::content(route('archive')), [], [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
-            self::crumb(self::t('archive.title'), Url::content('/archive')),
+            self::crumb(self::t('archive.title'), Url::content(route('archive'))),
         ]);
     }
 
@@ -106,13 +106,13 @@ final class ListingSchema
 
             $items[] = [
                 'name' => (string) ($term['name'] ?? ''),
-                'url' => Url::absolute(Url::content('/category/' . rawurlencode($slug))),
+                'url' => Url::absolute(Url::content(route('category.show', ['slug' => rawurlencode($slug)]))),
             ];
         }
 
-        return self::build($seo, Url::content('/categories'), $items, [
+        return self::build($seo, Url::content(route('categories')), $items, [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
-            self::crumb(self::t('categories.title'), Url::content('/categories')),
+            self::crumb(self::t('categories.title'), Url::content(route('categories'))),
         ]);
     }
 

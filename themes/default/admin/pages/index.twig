@@ -3,12 +3,22 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h4 mb-0">{{ __('admin.pages_title') }}</h1>
-    <a href="/admin/pages/create" class="btn btn-primary btn-sm">
+    <a href="{{ route('admin.pages.create') }}" class="btn btn-primary btn-sm">
         <i class="bi bi-plus-lg me-1"></i> {{ __('admin.page_new') }}
     </a>
 </div>
 
 <p class="text-secondary small">{{ __('admin.pages_hint') }}</p>
+
+{% if translationsEnabled is defined and translationsEnabled %}
+<div class="d-flex flex-wrap align-items-center gap-1 mb-3 small">
+    <span class="text-secondary me-1">{{ __('admin.filter_locale') }}</span>
+    <a class="btn btn-sm {{ localeFilter == 'all' ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ route('admin.pages.index') }}?locale=all">{{ __('admin.locale_all') }}</a>
+    {% for code in contentLocales %}
+        <a class="btn btn-sm {{ localeFilter == code ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ route('admin.pages.index') }}?locale={{ code|url_encode }}">{{ languages[code]|default(code|upper)|e('html') }}</a>
+    {% endfor %}
+</div>
+{% endif %}
 
 {% if pages %}
     <div class="card">
@@ -28,7 +38,7 @@
                     {% for p in pages %}
                         <tr>
                             <td class="fw-semibold">{{ p.title|e('html') }}</td>
-                            <td class="text-secondary">/{{ p.slug|e('html') }}</td>
+                            <td class="text-secondary">/{{ p.slug|e('html') }} <span class="badge text-bg-light border ms-1">{{ languages[p.locale]|default(p.locale|upper)|e('html') }}</span></td>
                             <td>
                                 {% if p.status == 'published' %}
                                     <span class="badge text-bg-success">{{ __('admin.status_published') }}</span>
@@ -47,7 +57,7 @@
                                 {% if p.in_sitemap %}<i class="bi bi-check2 text-success"></i>{% else %}—{% endif %}
                             </td>
                             <td class="text-end">
-                                <a href="/admin/pages/{{ p.id }}/edit" class="btn btn-sm btn-link p-0 me-3">{{ __('admin.edit') }}</a>
+                                <a href="{{ route('admin.pages.edit', {id: p.id}) }}" class="btn btn-sm btn-link p-0 me-3">{{ __('admin.edit') }}</a>
                                 <a href="{{ content_url('/' ~ p.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
                             </td>
                         </tr>

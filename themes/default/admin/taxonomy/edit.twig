@@ -3,9 +3,31 @@
 {% block content %}
 <h1 class="h4 mb-3">{{ title }}</h1>
 
-<form method="post" action="{{ term is not null ? base ~ '/' ~ term.id : base }}" class="card" enctype="multipart/form-data">
+<form method="post" action="{{ term is not null ? route(update_route, {id: term.id}, 'post') : route(store_route, {}, 'post') }}" class="card" enctype="multipart/form-data">
     <div class="card-body">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+
+        {% if translationsEnabled is defined and translationsEnabled and contentLocales|length > 1 %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ term is null ? 'locale' : 'locale-switcher' }}">{{ __('admin.content_locale') }}</label>
+                {% if term is null %}
+                    <select id="locale" name="locale" class="form-select">
+                        {% for code in contentLocales %}
+                            <option value="{{ code|e('html') }}" {{ contentLocale|default(contentDefaultLocale) == code ? 'selected' : '' }}>{{ languages[code]|default(code|upper)|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    <select id="locale-switcher" class="form-select" data-current="{{ contentLocale|e('html') }}">
+                        {% for code in contentLocales %}
+                            {% set tr = translationsByLocale[code]|default(null) %}
+                            <option value="{{ code|e('html') }}"
+                                    {{ contentLocale == code ? 'selected' : '' }}
+                                    data-edit-url="{{ tr is not null and tr.id != term.id ? route(edit_route, {id: tr.id})|e('html') : '' }}">{{ languages[code]|default(code|upper)|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+            </div>
+        {% endif %}
 
         <div class="mb-3">
             <label class="form-label" for="name">{{ __('admin.tax_name') }}</label>
@@ -115,4 +137,55 @@
         </div>
     </div>
 </form>
+
+{% if term is not null and translationsEnabled is defined and translationsEnabled %}
+<div class="card mt-3" id="translations">
+    <div class="card-header fw-semibold">{{ __('admin.translations_card') }}</div>
+    <div class="card-body">
+        <p class="text-secondary small">{{ __('admin.translations_hint') }}</p>
+        <ul class="list-group list-group-flush mb-0">
+            {% for code in contentLocales %}
+                {% set tr = translationsByLocale[code]|default(null) %}
+                {% if tr is not null and tr.id != term.id %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span>{{ languages[code]|default(code|upper)|e('html') }} <span class="text-secondary ms-1">{{ tr.name|e('html') }}</span></span>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route(edit_route, {id: tr.id}) }}">{{ __('admin.translations_open') }}</a>
+                    </li>
+                {% elseif tr is null and code != contentLocale %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span>{{ languages[code]|default(code|upper)|e('html') }}</span>
+                        <form method="post" action="{{ route(translate_route, {id: term.id}, 'post') }}" class="m-0" data-translate-locale="{{ code|e('html') }}">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="locale" value="{{ code|e('html') }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg me-1"></i>{{ __('admin.translations_create') }}</button>
+                        </form>
+                    </li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if term is not null and translationsEnabled is defined and translationsEnabled %}
+<script nonce="{{ csp_nonce() }}">
+    (function () {
+        const select = document.getElementById('locale-switcher');
+        if (!select) return;
+        select.addEventListener('change', function () {
+            const option = this.options[this.selectedIndex];
+            const editUrl = option ? (option.dataset.editUrl || '') : '';
+            if (editUrl) {
+                window.location.href = editUrl;
+                return;
+            }
+            if (this.value === this.dataset.current) return;
+            const form = document.querySelector('form[data-translate-locale="' + this.value + '"]');
+            if (form) form.submit();
+        });
+    })();
+</script>
+{% endif %}
 {% endblock %}

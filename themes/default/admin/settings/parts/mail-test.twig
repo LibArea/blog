@@ -1,6 +1,6 @@
 <hr class="my-4">
             <h2 class="h6 mb-2">{{ __('settings.mail_test') }}</h2>
-            <form method="post" action="/admin/settings/mail-test" class="d-flex flex-wrap gap-2 align-items-end">
+            <form method="post" action="{{ route('admin.settings.mail-test', {}, 'post') }}" class="d-flex flex-wrap gap-2 align-items-end">
                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                 <div class="flex-grow-1 minw-220">
                     <label class="form-label" for="mail_test_email">{{ __('settings.mail_test_email') }}</label>

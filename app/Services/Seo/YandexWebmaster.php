@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Models\Settings;
 use App\Services\Http\Url;
 
 /**
@@ -22,7 +21,7 @@ final class YandexWebmaster
     public static function token(): string
     {
         try {
-            return trim((string) Settings::get('seo.webmaster_token', ''));
+            return trim((string) \App\Repositories\SettingsLocator::get()->get('seo.webmaster_token', ''));
         } catch (\Throwable) {
             return '';
         }
@@ -36,7 +35,7 @@ final class YandexWebmaster
     public static function hostIdSetting(): string
     {
         try {
-            return trim((string) Settings::get('seo.webmaster_host_id', ''));
+            return trim((string) \App\Repositories\SettingsLocator::get()->get('seo.webmaster_host_id', ''));
         } catch (\Throwable) {
             return '';
         }
@@ -83,7 +82,7 @@ final class YandexWebmaster
             return ['ok' => false, 'error' => $target['error'], 'sitemap_url' => '', 'already' => false];
         }
 
-        $sitemap = Url::absoluteFromApp('/sitemap.xml');
+        $sitemap = route_absolute('sitemap');
         $result = self::request(
             'POST',
             '/user/' . $target['user_id'] . '/hosts/' . rawurlencode($target['host_id']) . '/user-added-sitemaps',

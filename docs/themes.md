@@ -230,7 +230,8 @@ Bootstrap не подключают — только `css/public-base.css` с п
 `sidebar` — содержимое боковой колонки. Они нужны только её шаблонам.
 
 Переменные, доступные в лейауте на каждой странице: `title`, `seo` (массив `title`,
-`description`, `image`), `current_locale`, `auth()`, `menu_items()`, `setting()`.
+`description`, `image`), `current_locale`, `content_locale`, `content_locale_intl`,
+`auth()`, `menu_items()`, `setting()`.
 В записи дополнительно есть `post`, поэтому лейаут сам строит Open Graph и JSON-LD.
 
 ## Переменные по страницам
@@ -255,6 +256,7 @@ Bootstrap не подключают — только `css/public-base.css` с п
 |---|---|
 | `post` | Запись: `id`, `title`, `slug`, `published_at`, `updated_at`, `cover_path`, `excerpt`, `reading`, `is_pinned`, `comments_closed`, `author_name`, `co_authors`, `category_name`, `category_slug` |
 | `post_title` | Заголовок без SEO-подмены |
+| `language_links` | Список опубликованных переводов для переключателя языка: `locale`, `label`, `url`, `current` (пустой, если перевод один или переводы выключены) |
 | `content_html` | HTML содержимого из `content_json` (уже очищенный, выводить `\|raw`) |
 | `toc` | Заголовки для оглавления |
 | `tags` | Метки записи |
@@ -272,7 +274,7 @@ Bootstrap не подключают — только `css/public-base.css` с п
 
 | Шаблон | Переменные |
 |---|---|
-| `blog/page` | `page`, `content_html` |
+| `blog/page` | `page`, `content_html`, `language_links` |
 | `blog/search` | `query`, `results`, `pager` |
 | `blog/archive` | `posts`, `months`, `year`, `month` |
 | `blog/category` | `posts`, `category`, `pager` |
@@ -286,6 +288,9 @@ Bootstrap не подключают — только `css/public-base.css` с п
 | `setting(key, default)` | Значение из `settings`, например `setting('site.name')` |
 | `config(key, default)` | Параметр из `config/` HLEB |
 | `app_name()` | Название сайта |
+| `content_url(path, locale)` | Путь контента с языковым префиксом (для текущего или указанного языка) |
+| `content_route(name, params, method, locale)` | Именованный маршрут контента с учётом языка |
+| `content_locale()` | Текущий язык контента |
 | `asset(path)` | Файл из `public/assets` |
 | `theme_asset(path)` | Файл из `themes/{active}/assets` с версией по `filemtime` |
 | `asset_version(path)` | Метка версии для `?v=` |

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controllers\Content;
 
+use App\Services\Cache\CacheTags;
+use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
@@ -11,12 +13,12 @@ use App\Services\Feed\FeedVisibility;
 use App\Models\PostContent;
 use App\Models\PostMeta;
 use App\Models\PostQuery;
-use App\Models\Settings;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Content\Shortcodes;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
 
 /**
  * Публичные страницы типа записи, объявленного плагином.
@@ -47,7 +49,7 @@ abstract class TypeController extends Controller
         $template = $this->listTemplate($type);
 
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $viewer = FeedVisibility::viewer();
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TYPE);
 
@@ -62,6 +64,7 @@ abstract class TypeController extends Controller
 
         $posts = PostContent::decorate($posts, $viewer);
         $this->protectListing($posts, $viewer);
+        PageCache::addTag(CacheTags::listingType($type));
         $title = $this->label($type);
 
         return $this->container->viewFinder()->render($template, [
@@ -84,7 +87,12 @@ abstract class TypeController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
+        if (PostQuery::isFallbackLocale($post)) {
+            Redirect::to(PostTypes::url($type, (string) $post['slug'], (string) ($post['locale'] ?? '')), 301);
+        }
+
         $post = PostContent::decorate([$post])[0];
+        PageCache::addTag(CacheTags::post((int) $post['id']));
         $hooks = $this->container->hooks();
 
         $content = (new Shortcodes($hooks))->expand(

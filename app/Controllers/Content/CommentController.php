@@ -8,7 +8,6 @@ use App\Models\Comment;
 use App\Models\HlebRequestAdapter;
 use App\Models\Post;
 use App\Models\Subscription;
-use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -28,6 +27,9 @@ use App\Services\Content\ContentNotFoundException;
 use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
+use App\Services\Http\Url;
+use App\Services\I18n\ContentLocale;
+use App\Services\I18n\Locales;
 use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
 use App\Services\Reactions\ActorKey;
@@ -54,6 +56,8 @@ final class CommentController extends Controller
      */
     public function storeComment(): void
     {
+        $this->applyPostedContentLocale();
+
         try {
             $result = (new CommentService(
                 new HlebRequestAdapter($this->request()),
@@ -64,7 +68,7 @@ final class CommentController extends Controller
             throw new Http404NotFoundException($e->getMessage());
         }
 
-        $back = '/' . ltrim($result['slug'], '/') . '#comments';
+        $back = Url::post((string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
             Session::setFlash('comment_error', (string) $result['error']);
@@ -92,9 +96,10 @@ final class CommentController extends Controller
         $slug = ltrim($slug, '/');
         $post = $slug !== '' ? PostQuery::findBySlug($slug) : null;
 
-        $terms = $post !== null ? Taxonomy::forPostAllTypes((int) $post['id']) : [];
+        $postId = $post !== null ? (int) $post['id'] : null;
+        $terms = $postId !== null ? Taxonomy::forPostAllTypes($postId) : [];
 
-        PageCache::forget(CacheInvalidator::forComment($slug, $terms));
+        PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms));
     }
 
     /** Изменить комментарий автором или модератором (POST). */
@@ -112,11 +117,13 @@ final class CommentController extends Controller
     /** Подписаться на ветку комментария или отписаться (POST). */
     public function toggleSubscription(int $id): void
     {
+        $this->applyPostedContentLocale();
+
         $auth = new AuthService();
         $user = $auth->check() ? $auth->user() : null;
 
         if ($user === null) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             return;
         }
@@ -124,7 +131,7 @@ final class CommentController extends Controller
         $comment = Comment::find($id);
         if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to('/');
+            Redirect::to(content_route('homepage'));
 
             return;
         }
@@ -155,11 +162,13 @@ final class CommentController extends Controller
      */
     private function applyCommentAction(int $id, string $action): void
     {
+        $this->applyPostedContentLocale();
+
         $auth = new AuthService();
         $viewer = $auth->check() ? $auth->user() : null;
 
         if ($viewer === null) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             return;
         }
@@ -167,7 +176,7 @@ final class CommentController extends Controller
         $comment = Comment::find($id);
         if ($comment === null || !empty($comment['deleted_at'])) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to('/');
+            Redirect::to(content_route('homepage'));
 
             return;
         }
@@ -183,7 +192,7 @@ final class CommentController extends Controller
             $result = $actions->edit(
                 $comment,
                 (string) $this->request()->post('content')->asString(),
-                Settings::number('comments.min_length', 1, 500)
+                $this->container->typedSettings()->number('comments.min_length', 1, 500)
             );
         }
 
@@ -216,6 +225,14 @@ final class CommentController extends Controller
         $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
         $slug = is_array($post) ? (string) ($post['slug'] ?? '') : '';
 
-        return ($slug !== '' ? '/' . ltrim($slug, '/') : '/') . '#comment-' . (int) ($comment['id'] ?? 0);
+        return ($slug !== '' ? Url::post($slug) : content_route('homepage')) . '#comment-' . (int) ($comment['id'] ?? 0);
+    }
+
+    private function applyPostedContentLocale(): void
+    {
+        $locale = trim((string) $this->request()->post('content_locale')->asString());
+        if ($locale !== '' && Locales::has($locale)) {
+            ContentLocale::set($locale);
+        }
     }
 }

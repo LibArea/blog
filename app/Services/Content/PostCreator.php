@@ -10,6 +10,8 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostRevision;
 use App\Models\PostSlug;
+use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
 use App\Services\Webmention\WebmentionOutgoingService;
 
@@ -88,6 +90,11 @@ final class PostCreator
 
             return $id;
         });
+
+        $created = PostAdminQuery::findForEdit($id);
+        if ($created !== null) {
+            PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($created)));
+        }
 
         BaseContainer::instance()->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
 

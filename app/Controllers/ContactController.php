@@ -90,26 +90,26 @@ use Hleb\Static\Session;
 
         // Ловушка для ботов: скрытое поле заполнено — «успешно» и ничего не сохраняем.
         if ($honeypot !== '') {
-            Redirect::to('/contact?sent=1');
+            Redirect::to(content_route('contact') . '?sent=1');
         }
 
         if (!Throttle::attempt('contact:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
-            Redirect::to('/contact?error=too_many');
+            Redirect::to(content_route('contact') . '?error=too_many');
         }
 
         if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Redirect::to('/contact?error=contacts');
+            Redirect::to(content_route('contact') . '?error=contacts');
         }
 
         if (mb_strlen($text) < ContactMessage::MIN_LENGTH) {
-            Redirect::to('/contact?error=short');
+            Redirect::to(content_route('contact') . '?error=short');
         }
 
         // Капча — как у комментариев: только для гостей, включённая в настройках
         // и настроенная целиком (провайдер и оба ключа).
         if ($user === null && Captcha::enabledFor('contact')
             && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
-            Redirect::to('/contact?error=captcha');
+            Redirect::to(content_route('contact') . '?error=captcha');
         }
 
         $started = $request->post('contact_started')->asPositiveInt();
@@ -123,7 +123,7 @@ use Hleb\Static\Session;
 
         if ($spam['verdict'] === SpamChecker::SPAM) {
             // Спам не сохраняем, но и не подсказываем боту, что его поймали.
-            Redirect::to('/contact?sent=1');
+            Redirect::to(content_route('contact') . '?sent=1');
         }
 
         $id = ContactMessage::create([
@@ -141,6 +141,6 @@ use Hleb\Static\Session;
             (new Notify())->contactMessage($message);
         }
 
-        Redirect::to('/contact?sent=1');
+        Redirect::to(content_route('contact') . '?sent=1');
     }
 }

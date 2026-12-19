@@ -19,7 +19,7 @@
 {% endif %}
 
 {% if not sent %}
-<form method="post" action="/questions/ask" class="m-form">
+<form method="post" action="{{ content_route('questions.ask.submit', {}, 'post') }}" class="m-form">
     <input type="hidden" name="csrf" value="" data-csrf="cookie">
     <input type="hidden" name="question_started" value="{{ 'now'|date('U') }}">
 

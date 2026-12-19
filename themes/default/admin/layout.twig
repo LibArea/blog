@@ -25,84 +25,84 @@
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#adminMenu" aria-label="{{ __('common.close') }}"></button>
         </div>
         <div class="offcanvas-body d-flex flex-column p-3">
-            <div class="admin-brand fs-5 mb-3 d-none d-lg-block"><a href="/admin">{{ site_name|e('html') }}</a></div>
+            <div class="admin-brand fs-5 mb-3 d-none d-lg-block"><a href="{{ route('admin.dashboard') }}">{{ site_name|e('html') }}</a></div>
             <nav class="nav flex-column mb-auto admin-nav">
-                <a class="nav-link {{ active is defined and active == 'dashboard' ? 'active' : '' }}" href="/admin"><i class="bi bi-speedometer2 me-2"></i>{{ __('admin.overview') }}</a>
+                <a class="nav-link {{ active is defined and active == 'dashboard' ? 'active' : '' }}" href="{{ route('admin.dashboard') }}"><i class="bi bi-speedometer2 me-2"></i>{{ __('admin.overview') }}</a>
 
                 {% if (auth.can(type_capability('post')) or auth.can('content.create')) or (auth.can(type_capability('page')) or auth.can('content.create')) or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') or auth.can('payment.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_content') }}</div>
                 {% endif %}
                 {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
-                <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="/admin/posts"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
+                <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="{{ route('admin.posts.index') }}"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
                 {% endif %}
                 {% if (auth.can(type_capability('page')) or auth.can('content.create')) %}
-                <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="/admin/pages"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
+                <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="{{ route('admin.pages.index') }}"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
                 {% endif %}
                 {% for extraType, extraConfig in admin_types() %}
                     {% if auth.can(type_capability(extraType)) or auth.can('content.create') %}
-                        <a class="nav-link {{ active is defined and active == 'type-' ~ extraType ? 'active' : '' }}" href="/admin/type/{{ extraType }}"><i class="bi bi-collection me-2"></i>{% if extraConfig.label matches '/^[a-z0-9._-]+$/i' %}{{ __(extraConfig.label) }}{% else %}{{ extraConfig.label|e('html') }}{% endif %}</a>
+                        <a class="nav-link {{ active is defined and active == 'type-' ~ extraType ? 'active' : '' }}" href="{{ route('admin.type.index', {type: extraType}) }}"><i class="bi bi-collection me-2"></i>{% if extraConfig.label matches '/^[a-z0-9._-]+$/i' %}{{ __(extraConfig.label) }}{% else %}{{ extraConfig.label|e('html') }}{% endif %}</a>
                     {% endif %}
                 {% endfor %}
                 {% if auth.can('media.manage') %}
-                <a class="nav-link {{ active is defined and active == 'media' ? 'active' : '' }}" href="/admin/media"><i class="bi bi-images me-2"></i>{{ __('admin.media') }}</a>
+                <a class="nav-link {{ active is defined and active == 'media' ? 'active' : '' }}" href="{{ route('admin.media.index') }}"><i class="bi bi-images me-2"></i>{{ __('admin.media') }}</a>
                 {% endif %}
                 {% if auth.can('taxonomy.manage') %}
-                <a class="nav-link {{ active is defined and active == 'categories' ? 'active' : '' }}" href="/admin/categories"><i class="bi bi-folder2 me-2"></i>{{ __('admin.categories') }}</a>
-                <a class="nav-link {{ active is defined and active == 'tags' ? 'active' : '' }}" href="/admin/tags"><i class="bi bi-tag me-2"></i>{{ __('admin.tags') }}</a>
+                <a class="nav-link {{ active is defined and active == 'categories' ? 'active' : '' }}" href="{{ route('admin.categories.index') }}"><i class="bi bi-folder2 me-2"></i>{{ __('admin.categories') }}</a>
+                <a class="nav-link {{ active is defined and active == 'tags' ? 'active' : '' }}" href="{{ route('admin.tags.index') }}"><i class="bi bi-tag me-2"></i>{{ __('admin.tags') }}</a>
                 {% endif %}
                 {% if auth.can('menu.manage') %}
-                <a class="nav-link {{ active is defined and active == 'menu' ? 'active' : '' }}" href="/admin/menu"><i class="bi bi-list-ul me-2"></i>{{ __('admin.menu') }}</a>
+                <a class="nav-link {{ active is defined and active == 'menu' ? 'active' : '' }}" href="{{ route('admin.menu.index') }}"><i class="bi bi-list-ul me-2"></i>{{ __('admin.menu') }}</a>
                 {% endif %}
                 {% if auth.can('payment.manage') %}
-                <a class="nav-link {{ active is defined and active == 'payments' ? 'active' : '' }}" href="/admin/payments"><i class="bi bi-credit-card me-2"></i>{{ __('admin.payments') }}</a>
+                <a class="nav-link {{ active is defined and active == 'payments' ? 'active' : '' }}" href="{{ route('admin.payments.index') }}"><i class="bi bi-credit-card me-2"></i>{{ __('admin.payments') }}</a>
                 {% endif %}
 
                 {% if auth.can('comment.moderate') or auth.can('webmention.moderate') or auth.can('message.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_discussion') }}</div>
                 {% endif %}
                 {% if (auth.can(type_capability('question')) or auth.can('content.create')) %}
-                <a class="nav-link {{ active is defined and active == 'questions' ? 'active' : '' }}" href="/admin/questions"><i class="bi bi-patch-question me-2"></i>{{ __('admin.nav_questions') }}{% set qc = pending_questions_count() %}{% if qc > 0 %} <span class="badge text-bg-warning ms-1">{{ qc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'questions' ? 'active' : '' }}" href="{{ route('admin.questions.index') }}"><i class="bi bi-patch-question me-2"></i>{{ __('admin.nav_questions') }}{% set qc = pending_questions_count() %}{% if qc > 0 %} <span class="badge text-bg-warning ms-1">{{ qc }}</span>{% endif %}</a>
                 {% endif %}
                 {% if auth.can('comment.moderate') %}
-                <a class="nav-link {{ active is defined and active == 'comments' ? 'active' : '' }}" href="/admin/comments"><i class="bi bi-chat-dots me-2"></i>{{ __('admin.comments') }}{% set pc = pending_comments_count() %}{% if pc > 0 %} <span class="badge text-bg-warning ms-1">{{ pc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'comments' ? 'active' : '' }}" href="{{ route('admin.comments.index') }}"><i class="bi bi-chat-dots me-2"></i>{{ __('admin.comments') }}{% set pc = pending_comments_count() %}{% if pc > 0 %} <span class="badge text-bg-warning ms-1">{{ pc }}</span>{% endif %}</a>
                 {% endif %}
                 {% if auth.can('webmention.moderate') %}
-                <a class="nav-link {{ active is defined and active == 'webmentions' ? 'active' : '' }}" href="/admin/webmentions"><i class="bi bi-link-45deg me-2"></i>{{ __('admin.webmentions') }}{% set wc = pending_webmentions_count() %}{% if wc > 0 %} <span class="badge text-bg-warning ms-1">{{ wc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'webmentions' ? 'active' : '' }}" href="{{ route('admin.webmentions.index') }}"><i class="bi bi-link-45deg me-2"></i>{{ __('admin.webmentions') }}{% set wc = pending_webmentions_count() %}{% if wc > 0 %} <span class="badge text-bg-warning ms-1">{{ wc }}</span>{% endif %}</a>
                 {% endif %}
                 {% if auth.can('message.manage') %}
-                <a class="nav-link {{ active is defined and active == 'messages' ? 'active' : '' }}" href="/admin/messages"><i class="bi bi-envelope me-2"></i>{{ __('admin.messages') }}{% set mc = unread_contact_count() %}{% if mc > 0 %} <span class="badge text-bg-warning ms-1">{{ mc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'messages' ? 'active' : '' }}" href="{{ route('admin.messages.index') }}"><i class="bi bi-envelope me-2"></i>{{ __('admin.messages') }}{% set mc = unread_contact_count() %}{% if mc > 0 %} <span class="badge text-bg-warning ms-1">{{ mc }}</span>{% endif %}</a>
                 {% endif %}
 
                 {% if auth.can('user.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_people') }}</div>
-                <a class="nav-link {{ active is defined and active == 'users' ? 'active' : '' }}" href="/admin/users"><i class="bi bi-people me-2"></i>{{ __('admin.users') }}{% set bc = banned_users_count() %}{% if bc > 0 %} <span class="badge text-bg-danger ms-1">{{ bc }}</span>{% endif %}</a>
+                <a class="nav-link {{ active is defined and active == 'users' ? 'active' : '' }}" href="{{ route('admin.users.index') }}"><i class="bi bi-people me-2"></i>{{ __('admin.users') }}{% set bc = banned_users_count() %}{% if bc > 0 %} <span class="badge text-bg-danger ms-1">{{ bc }}</span>{% endif %}</a>
                 {% endif %}
 
                 {% if auth.can('theme.manage') or auth.can('plugin.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_design') }}</div>
                 {% endif %}
                 {% if auth.can('theme.manage') %}
-                <a class="nav-link {{ active is defined and active == 'themes' ? 'active' : '' }}" href="/admin/themes"><i class="bi bi-palette me-2"></i>{{ __('admin.themes') }}</a>
+                <a class="nav-link {{ active is defined and active == 'themes' ? 'active' : '' }}" href="{{ route('admin.themes.index') }}"><i class="bi bi-palette me-2"></i>{{ __('admin.themes') }}</a>
                 {% endif %}
                 {% if auth.can('plugin.manage') %}
-                <a class="nav-link {{ active is defined and active == 'plugins' ? 'active' : '' }}" href="/admin/plugins"><i class="bi bi-puzzle me-2"></i>{{ __('admin.plugins') }}</a>
+                <a class="nav-link {{ active is defined and active == 'plugins' ? 'active' : '' }}" href="{{ route('admin.plugins.index') }}"><i class="bi bi-puzzle me-2"></i>{{ __('admin.plugins') }}</a>
                 {% endif %}
 
                 {% if auth.can('settings.manage') or auth.can('import.run') or auth.can('audit.view') or auth.can('system.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_system') }}</div>
                 {% endif %}
                 {% if auth.can('settings.manage') %}
-                <a class="nav-link {{ active is defined and active == 'settings' ? 'active' : '' }}" href="/admin/settings"><i class="bi bi-gear me-2"></i>{{ __('admin.settings') }}</a>
-                <a class="nav-link {{ active is defined and active == 'content' ? 'active' : '' }}" href="/admin/content"><i class="bi bi-clipboard-check me-2"></i>{{ __('admin.content') }}</a>
+                <a class="nav-link {{ active is defined and active == 'settings' ? 'active' : '' }}" href="{{ route('admin.settings.index') }}"><i class="bi bi-gear me-2"></i>{{ __('admin.settings') }}</a>
+                <a class="nav-link {{ active is defined and active == 'content' ? 'active' : '' }}" href="{{ route('admin.content') }}"><i class="bi bi-clipboard-check me-2"></i>{{ __('admin.content') }}</a>
                 {% endif %}
                 {% if auth.can('import.run') %}
-                <a class="nav-link {{ active is defined and active == 'import' ? 'active' : '' }}" href="/admin/import"><i class="bi bi-box-arrow-in-down me-2"></i>{{ __('admin.import_title') }}</a>
+                <a class="nav-link {{ active is defined and active == 'import' ? 'active' : '' }}" href="{{ route('admin.import.index') }}"><i class="bi bi-box-arrow-in-down me-2"></i>{{ __('admin.import_title') }}</a>
                 {% endif %}
                 {% if auth.can('audit.view') %}
-                <a class="nav-link {{ active is defined and active == 'audit' ? 'active' : '' }}" href="/admin/audit"><i class="bi bi-clock-history me-2"></i>{{ __('admin.audit') }}</a>
+                <a class="nav-link {{ active is defined and active == 'audit' ? 'active' : '' }}" href="{{ route('admin.audit') }}"><i class="bi bi-clock-history me-2"></i>{{ __('admin.audit') }}</a>
                 {% endif %}
                 {% if auth.can('system.manage') %}
-                <a class="nav-link {{ active is defined and active == 'status' ? 'active' : '' }}" href="/admin/status"><i class="bi bi-heart-pulse me-2"></i>{{ __('admin.status') }}</a>
+                <a class="nav-link {{ active is defined and active == 'status' ? 'active' : '' }}" href="{{ route('admin.status.index') }}"><i class="bi bi-heart-pulse me-2"></i>{{ __('admin.status') }}</a>
                 {% endif %}
                 {% set plugin_nav = plugin_admin_menu() %}
                 {% if plugin_nav is not empty %}
@@ -123,7 +123,7 @@
                     <i class="bi bi-list"></i>
                 </button>
                 {% if (auth.can(type_capability('post')) or auth.can('content.create')) and (active is not defined or active == 'posts' or active == 'dashboard') %}
-                    <a href="/admin/posts/create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> {{ __('post.new') }}</a>
+                    <a href="{{ route('admin.posts.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> {{ __('post.new') }}</a>
                 {% endif %}
             </div>
             <div class="d-flex align-items-center gap-2">
@@ -132,7 +132,7 @@
                             data-bs-toggle="dropdown" aria-expanded="false">{{ current_locale|upper|e('html') }}</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         {% for code in supported_locales %}
-                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="/lang/{{ code }}">{{ locale_options[code]|default(code|upper)|e('html') }}</a></li>
+                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="{{ route('lang', {code: code}) }}">{{ locale_options[code]|default(code|upper)|e('html') }}</a></li>
                         {% endfor %}
                     </ul>
                 </div>
@@ -140,7 +140,7 @@
                 <a href="{{ content_url('/')|e('html') }}" class="btn btn-outline-secondary btn-sm" title="{{ __('nav.site') }}" target="_blank" rel="noopener">
                     <i class="bi bi-box-arrow-up-right"></i><span class="d-none d-md-inline ms-1">{{ __('nav.site') }}</span>
                 </a>
-                <form method="post" action="/logout" class="d-inline-flex m-0">
+                <form method="post" action="{{ route('logout', {}, 'post') }}" class="d-inline-flex m-0">
                     <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                     <button type="submit" class="btn btn-outline-secondary btn-sm" title="{{ __('nav.logout') }}">
                         <i class="bi bi-box-arrow-right"></i><span class="d-none d-md-inline ms-1">{{ __('nav.logout') }}</span>

@@ -1,0 +1,11 @@
+{% if language_links is defined and language_links is not empty %}
+<nav class="m-lang-switcher" aria-label="{{ __('post.language_switcher') }}">
+    {% for item in language_links %}
+        {% if item.current %}
+            <span class="m-lang-item is-active" aria-current="true">{{ item.label|e('html') }}</span>
+        {% else %}
+            <a class="m-lang-item" href="{{ item.url|e('html') }}" hreflang="{{ item.locale|e('html') }}" lang="{{ item.locale|e('html') }}">{{ item.label|e('html') }}</a>
+        {% endif %}
+    {% endfor %}
+</nav>
+{% endif %}

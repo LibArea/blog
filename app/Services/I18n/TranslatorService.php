@@ -231,7 +231,7 @@ final class TranslatorService
     private function enabledPluginSlugs(): array
     {
         try {
-            $raw = \App\Models\Settings::get('plugins.enabled', '');
+            $raw = \App\Repositories\SettingsLocator::get()->get('plugins.enabled', '');
         } catch (\Throwable) {
             return [];
         }

@@ -6,8 +6,13 @@ namespace App\Bootstrap;
 
 use App\Bootstrap\Services\RequestIdService;
 use App\Bootstrap\Services\RequestIdInterface;
+use App\Contracts\SettingsRepository;
+use App\Repositories\DbSettingsRepository;
+use App\Repositories\RuntimeDatabaseAdapter;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
+use App\Services\Settings\SettingsSchema;
+use App\Services\Settings\TypedSettings;
 use App\Services\Themes\ThemeManager;
 use App\Services\Themes\ViewFinder;
 use Hleb\Base\RollbackInterface;
@@ -42,6 +47,14 @@ final class ContainerFactory extends BaseContainerFactory
             // ThemeManager — один экземпляр, ViewFinder получает его же (без дубля).
             ThemeManager::class => new ThemeManager(),
             ViewFinder::class => new ViewFinder(self::getSingleton(ThemeManager::class)),
+
+            // Настройки: типизированный сервис поверх контракта хранилища.
+            SettingsSchema::class => new SettingsSchema(),
+            SettingsRepository::class => new DbSettingsRepository(new RuntimeDatabaseAdapter()),
+            TypedSettings::class => new TypedSettings(
+                self::getSingleton(SettingsRepository::class),
+                self::getSingleton(SettingsSchema::class),
+            ),
             // ... //
 
             default => null

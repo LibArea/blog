@@ -36,17 +36,102 @@ final class PostQuery
      */
     public static function findPublishedByType(string $type, string $slug): ?array
     {
-        $row = Db::run(
-            self::PUBLIC_SELECT . "
-             WHERE p.`type` = ? AND p.`slug` = ?
-               AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
-             LIMIT 1",
-            [$type, $slug]
-        )->fetch();
+        return self::findPublishedLocalized($type, $slug, false);
+    }
 
-        return $row === false ? null : $row;
+    /**
+     * SQL-условие языка для публичных списков.
+     *
+     * Показывает материалы текущего языка, а при fallback — материалы языка
+     * по умолчанию, у которых перевода на текущий язык ещё нет.
+     *
+     * @return array{0:string,1:list<string>}
+     */
+    public static function localeCondition(string $alias = 'p'): array
+    {
+        if (!\App\Services\I18n\ContentI18n::enabled()) {
+            return ['', []];
+        }
+        if (count(\App\Services\I18n\ContentI18n::contentLocales()) < 2) {
+            return ['', []];
+        }
+
+        $current = \App\Services\I18n\ContentLocale::current();
+        $default = \App\Services\I18n\ContentI18n::defaultLocale();
+        if ($current === $default || !\App\Services\I18n\ContentI18n::fallbackEnabled()) {
+            return [' AND ' . $alias . '.`locale` = ?', [$current]];
+        }
+
+        return [
+            ' AND (' . $alias . '.`locale` = ? OR (' . $alias . '.`locale` = ?'
+            . ' AND (' . $alias . '.`translation_group` IS NULL'
+            . ' OR NOT EXISTS (SELECT 1 FROM `posts` tr WHERE tr.`translation_group` = ' . $alias . '.`translation_group`'
+            . " AND tr.`locale` = ? AND tr.`status` = 'published' AND tr.`deleted_at` IS NULL))))",
+            [$current, $default, $current],
+        ];
+    }
+
+    /**
+     * Запись найдена через fallback и относится к другому языку, чем запрошен.
+     *
+     * @param array<string, mixed> $post
+     */
+    public static function isFallbackLocale(array $post): bool
+    {
+        if (!\App\Services\I18n\ContentI18n::enabled()) {
+            return false;
+        }
+
+        $locale = \App\Services\I18n\Locales::canonical((string) ($post['locale'] ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
+
+        return $locale !== \App\Services\I18n\ContentLocale::current();
+    }
+
+    /**
+     * Найти опубликованную запись по slug с учётом языка контента.
+     *
+     * Если переводы включены, сначала ищется версия на текущем языке,
+     * затем (при fallback) — на языке по умолчанию. Чужие языки не отдаются.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function findPublishedLocalized(string $type, string $slug, bool $anyVisibility): ?array
+    {
+        $localized = \App\Services\I18n\ContentI18n::enabled()
+            && \App\Services\I18n\ContentI18n::isTranslatableType($type);
+
+        $locales = $localized ? [\App\Services\I18n\ContentLocale::current()] : [null];
+        $default = \App\Services\I18n\ContentI18n::defaultLocale();
+        if ($localized
+            && \App\Services\I18n\ContentI18n::fallbackEnabled()
+            && !in_array($default, $locales, true)) {
+            $locales[] = $default;
+        }
+
+        foreach ($locales as $locale) {
+            $sql = self::PUBLIC_SELECT . "
+                 WHERE p.`type` = ? AND p.`slug` = ?
+                   AND p.`status` = 'published'
+                   AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+                   AND p.`deleted_at` IS NULL";
+            $params = [$type, $slug];
+            if (!$anyVisibility) {
+                $sql .= " AND p.`visibility` = 'public'";
+            }
+            if ($locale !== null) {
+                $sql .= ' AND p.`locale` = ?';
+                $params[] = $locale;
+            }
+            $sql .= ' LIMIT 1';
+
+            $row = Db::run($sql, $params)->fetch();
+            if ($row !== false) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -60,17 +145,56 @@ final class PostQuery
      */
     public static function findPublishedAnyVisibility(string $type, string $slug): ?array
     {
-        $row = Db::run(
-            self::PUBLIC_SELECT . "
-             WHERE p.`type` = ? AND p.`slug` = ?
-               AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
-             LIMIT 1",
-            [$type, $slug]
-        )->fetch();
+        return self::findPublishedLocalized($type, $slug, true);
+    }
 
-        return $row === false ? null : $row;
+    /**
+     * Опубликованные переводы той же группы (для hreflang и блока переводов).
+     *
+     * @param array<string, mixed> $post
+     * @return array<int, array<string, mixed>>
+     */
+    public static function translationsForPost(array $post): array
+    {
+        $group = trim((string) ($post['translation_group'] ?? ''));
+        $type = (string) ($post['type'] ?? '');
+        $locale = (string) ($post['locale'] ?? '');
+        if ($group === '' || $type === '' || !\App\Services\I18n\ContentI18n::isTranslatableType($type)) {
+            return [];
+        }
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `locale`, `slug`, `type`, `title`, `status`, `published_at`
+             FROM `posts`
+             WHERE `translation_group` = ? AND `type` = ?
+               AND `status` = 'published' AND `visibility` = 'public'
+               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
+               AND `deleted_at` IS NULL
+             ORDER BY `locale` ASC, `id` ASC",
+            [$group, $type]
+        )->fetchAll();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $code = (string) $row['locale'];
+            if ($code !== '' && !isset($result[$code])) {
+                $result[$code] = $row;
+            }
+        }
+        if ($locale !== '' && !isset($result[$locale])) {
+            $result[$locale] = [
+                'id' => (int) ($post['id'] ?? 0),
+                'locale' => $locale,
+                'slug' => (string) ($post['slug'] ?? ''),
+                'type' => $type,
+                'title' => (string) ($post['title'] ?? ''),
+                'status' => (string) ($post['status'] ?? ''),
+                'published_at' => $post['published_at'] ?? null,
+            ];
+        }
+
+        return array_values($result);
     }
 
     /**
@@ -82,13 +206,17 @@ final class PostQuery
      */
     public static function publishedByTypePage(string $type, int $limit, int $offset = 0, ?array $condition = null): array
     {
+        [$localeSql, $localeParams] = \App\Services\I18n\ContentI18n::isTranslatableType($type)
+            ? self::localeCondition()
+            : ['', []];
+
         if ($condition !== null) {
             $rows = Db::run(
                 self::PUBLIC_SELECT . "
-                 WHERE p.`type` = ? AND " . $condition['sql'] . "
+                 WHERE p.`type` = ? AND " . $condition['sql'] . $localeSql . "
                  ORDER BY p.`published_at` DESC, p.`id` DESC
                  LIMIT ? OFFSET ?",
-                [$type, ...$condition['params'], $limit, $offset]
+                [$type, ...$condition['params'], ...$localeParams, $limit, $offset]
             )->fetchAll();
 
             return (array) $rows;
@@ -100,10 +228,10 @@ final class PostQuery
                AND p.`status` = 'published'
                AND p.`visibility` = 'public'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+               AND p.`deleted_at` IS NULL" . $localeSql . "
              ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$type, $limit, $offset]
+            [$type, ...$localeParams, $limit, $offset]
         )->fetchAll();
 
         return (array) $rows;
@@ -115,20 +243,24 @@ final class PostQuery
      */
     public static function countPublishedByType(string $type, ?array $condition = null): int
     {
+        [$localeSql, $localeParams] = \App\Services\I18n\ContentI18n::isTranslatableType($type)
+            ? self::localeCondition()
+            : ['', []];
+
         if ($condition !== null) {
             return (int) Db::run(
-                "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = ? AND " . $condition['sql'],
-                [$type, ...$condition['params']]
+                "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = ? AND " . $condition['sql'] . $localeSql,
+                [$type, ...$condition['params'], ...$localeParams]
             )->fetchColumn();
         }
 
         return (int) Db::run(
-            "SELECT COUNT(*) FROM `posts`
-             WHERE `type` = ? AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL",
-            [$type]
+            "SELECT COUNT(*) FROM `posts` p
+             WHERE p.`type` = ? AND p.`status` = 'published'
+               AND p.`visibility` = 'public'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL" . $localeSql,
+            [$type, ...$localeParams]
         )->fetchColumn();
     }
     public static function countPublished(): int
@@ -162,9 +294,11 @@ final class PostQuery
      */
     public static function countVisible(array $condition): int
     {
+        [$localeSql, $localeParams] = self::localeCondition();
+
         return (int) Db::run(
-            "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = 'post' AND " . $condition['sql'],
-            $condition['params']
+            "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = 'post' AND " . $condition['sql'] . $localeSql,
+            [...$condition['params'], ...$localeParams]
         )->fetchColumn();
     }
 
@@ -178,20 +312,21 @@ final class PostQuery
      */
     public static function latestPublishedPage(int $limit, int $offset = 0): array
     {
+        [$localeSql, $localeParams] = self::localeCondition();
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
-             WHERE " . self::PUBLIC_WHERE . "
+             WHERE " . self::PUBLIC_WHERE . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$limit, $offset]
+            [...$localeParams, $limit, $offset]
         )->fetchAll();
 
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage(self::PUBLIC_WHERE);
+            $total = self::countPage(self::PUBLIC_WHERE . $localeSql, $localeParams);
         }
 
         return [$posts, $total];
@@ -209,6 +344,8 @@ final class PostQuery
     public static function visibleFeedPage(array $condition, int $limit, int $offset = 0): array
     {
         $where = "p.`type` = 'post' AND " . $condition['sql'];
+        [$localeSql, $localeParams] = self::localeCondition();
+        $where .= $localeSql;
 
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
@@ -217,13 +354,13 @@ final class PostQuery
              WHERE " . $where . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [...$condition['params'], $limit, $offset]
+            [...$condition['params'], ...$localeParams, $limit, $offset]
         )->fetchAll();
 
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage($where, $condition['params']);
+            $total = self::countPage($where, [...$condition['params'], ...$localeParams]);
         }
 
         return [$posts, $total];
@@ -242,6 +379,9 @@ final class PostQuery
             ? "p.`type` = 'post' AND " . $condition['sql']
             : self::PUBLIC_WHERE;
         $conditionParams = $condition !== null ? $condition['params'] : [];
+        [$localeSql, $localeParams] = self::localeCondition();
+        $where .= $localeSql;
+        $conditionParams = [...$conditionParams, ...$localeParams];
 
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
@@ -272,12 +412,13 @@ final class PostQuery
      */
     public static function latestPublished(int $limit, int $offset = 0): array
     {
+        [$localeSql, $localeParams] = self::localeCondition();
         $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE " . self::PUBLIC_WHERE . "
+             WHERE " . self::PUBLIC_WHERE . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [$limit, $offset]
+            [...$localeParams, $limit, $offset]
         )->fetchAll();
 
         return (array) $rows;
@@ -286,14 +427,7 @@ final class PostQuery
     /** @return array<string, mixed>|null */
     public static function findBySlug(string $slug): ?array
     {
-        $row = Db::run(
-            self::PUBLIC_SELECT . "
-             WHERE " . self::PUBLIC_WHERE . " AND p.`slug` = ?
-             LIMIT 1",
-            [$slug]
-        )->fetch();
-
-        return $row === false ? null : $row;
+        return self::findPublishedLocalized('post', $slug, false);
     }
 
     /** Опубликованная запись по id (для реакций и подобных действий).
@@ -474,6 +608,7 @@ final class PostQuery
     public static function related(int $postId, int $limit = 3): array
     {
         $limit = Paginator::clampLimit($limit, 3, 10);
+        [$localeSql, $localeParams] = self::localeCondition();
 
         $related = Db::run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`,
@@ -486,11 +621,11 @@ final class PostQuery
              JOIN `posts` p ON p.`id` = tr2.`post_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE tr1.`post_id` = ?
-               AND " . self::PUBLIC_WHERE . "
+               AND " . self::PUBLIC_WHERE . $localeSql . "
              GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`, m.`path`
              ORDER BY `shared` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
-            [$postId, $limit]
+            [$postId, ...$localeParams, $limit]
         )->fetchAll();
         if (count($related) >= $limit) {
             return $related;
@@ -506,10 +641,10 @@ final class PostQuery
                     m.`path` AS `cover_path`
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE " . self::PUBLIC_WHERE . " AND p.`id` NOT IN ($placeholders)
+             WHERE " . self::PUBLIC_WHERE . $localeSql . " AND p.`id` NOT IN ($placeholders)
              ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
-            array_merge($exclude, [$limit - count($related)])
+            array_merge($localeParams, $exclude, [$limit - count($related)])
         )->fetchAll();
 
         return array_merge($related, $extra);

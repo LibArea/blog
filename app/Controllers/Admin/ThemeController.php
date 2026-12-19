@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Settings;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -33,7 +32,7 @@ final class ThemeController extends Controller
             'items' => $themes->themes(),
             'activeTheme' => $themes->active(),
             'supports' => $themes->supportsMap($themes->active()),
-            'values' => Settings::withDefaults(),
+            'values' => $this->container->typedSettings()->withDefaults(),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -46,7 +45,7 @@ final class ThemeController extends Controller
         if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
             Session::setFlash('admin_error', $this->t('admin.theme_not_uploaded'));
-            Redirect::to('/admin/themes');
+            Redirect::to(route('admin.themes.index'));
 
             return;
         }
@@ -54,7 +53,7 @@ final class ThemeController extends Controller
         $name = (string) ($file['name'] ?? '');
         if (strtolower(pathinfo($name, PATHINFO_EXTENSION)) !== 'zip') {
             Session::setFlash('admin_error', $this->t('admin.theme_zip_bad'));
-            Redirect::to('/admin/themes');
+            Redirect::to(route('admin.themes.index'));
 
             return;
         }
@@ -63,11 +62,11 @@ final class ThemeController extends Controller
 
         if ($result['status'] === 'error') {
             Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.theme_zip_bad')));
-            Redirect::to('/admin/themes');
+            Redirect::to(route('admin.themes.index'));
         }
 
         Session::setFlash('admin', $this->t('admin.theme_installed', ['name' => (string) ($result['slug'] ?? '')]));
-        Redirect::to('/admin/themes');
+        Redirect::to(route('admin.themes.index'));
     }
 
     /** Сохранить настройки вида (POST): акцент, шрифт, ширина, шапка. */
@@ -124,19 +123,20 @@ final class ThemeController extends Controller
             $values['design.show_sidebar'] = $flag('design_show_sidebar');
         }
 
-        Settings::setMany($values);
+        $this->container->typedSettings()->setMany($values);
         $this->saveSiteLogo();
 
         Audit::log('settings.save', 'settings', null, ['section' => 'design']);
 
         Session::setFlash('admin', $this->t('admin.settings_saved'));
-        Redirect::to('/admin/themes#design');
+        Redirect::to(route('admin.themes.index') . '#design');
     }
 
     /** Загрузить, заменить или снять логотип сайта. */
     private function saveSiteLogo(): void
     {
-        $current = (string) Settings::get('site.logo', '');
+        $settings = $this->container->typedSettings();
+        $current = (string) $settings->get('site.logo', '');
         $file = $this->request()->getFiles('site_logo');
         $remove = trim((string) $this->request()->post('remove_site_logo')->asString()) === '1';
 
@@ -145,11 +145,11 @@ final class ThemeController extends Controller
                 $image = (new ImageProcessor())->storeUpload($file, 'uploads/branding');
             } catch (\Throwable $e) {
                 Session::setFlash('admin_error', $e->getMessage());
-                Redirect::to('/admin/themes#design');
+                Redirect::to(route('admin.themes.index') . '#design');
                 return;
             }
 
-            Settings::set('site.logo', (string) $image['path']);
+            $settings->set('site.logo', (string) $image['path']);
             if ($current !== '') {
                 ImageProcessor::deleteFiles($current);
             }
@@ -159,18 +159,18 @@ final class ThemeController extends Controller
 
         if ($remove && $current !== '') {
             ImageProcessor::deleteFiles($current);
-            Settings::set('site.logo', '');
+            $settings->set('site.logo', '');
         }
     }
     /** Сбросить оформление к значениям по умолчанию (POST). */
     public function resetDesign(): void
     {
 
-        $removed = Settings::removePrefix('design.');
+        $removed = $this->container->typedSettings()->removePrefix('design.');
 
         Audit::log('settings.reset', 'settings', null, ['section' => 'design', 'keys' => $removed]);
         Session::setFlash('admin', $this->t('admin.design_reset_done'));
-        Redirect::to('/admin/themes#design');
+        Redirect::to(route('admin.themes.index') . '#design');
     }
     /** Включить тему (POST). */
     public function activate(): void
@@ -181,11 +181,11 @@ final class ThemeController extends Controller
 
         if (!$themes->activate($slug)) {
             Session::setFlash('admin_error', $this->t('admin.theme_bad_manifest'));
-            Redirect::to('/admin/themes');
+            Redirect::to(route('admin.themes.index'));
         }
 
         Session::setFlash('admin', $this->t('admin.theme_activated', ['name' => $slug]));
-        Redirect::to('/admin/themes');
+        Redirect::to(route('admin.themes.index'));
     }
 
     /** Удалить тему (POST). */
@@ -197,10 +197,10 @@ final class ThemeController extends Controller
 
         if ($result['status'] === 'error') {
             Session::setFlash('admin_error', $this->t((string) ($result['error'] ?? 'admin.theme_zip_bad')));
-            Redirect::to('/admin/themes');
+            Redirect::to(route('admin.themes.index'));
         }
 
         Session::setFlash('admin', $this->t('admin.theme_deleted', ['name' => $slug]));
-        Redirect::to('/admin/themes');
+        Redirect::to(route('admin.themes.index'));
     }
 }

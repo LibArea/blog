@@ -73,9 +73,6 @@ final class AdminMiddleware extends Middleware
         '/questions' => 'question',
     ];
 
-    /** Раздел, куда ведёт редирект, если у роли нет прав ни на один раздел. */
-    private const FALLBACK_PATH = '/admin/comments';
-
     /** Подсказки поля «Соавторы»: доступны тем, кто может редактировать записи. */
     private const COAUTHOR_SUGGEST_PATH = '/coauthors/suggest';
 
@@ -84,14 +81,14 @@ final class AdminMiddleware extends Middleware
         $auth = new AuthService();
 
         if (!$auth->check()) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             return false;
         }
 
         $id = $auth->id();
         if ($id === null) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
 
             return false;
         }
@@ -112,7 +109,7 @@ final class AdminMiddleware extends Middleware
                 throw new Http403ForbiddenException('Доступ запрещён');
             }
 
-            Redirect::to($target ?? self::FALLBACK_PATH);
+            Redirect::to($target ?? route('admin.comments.index'));
 
             return false;
         }

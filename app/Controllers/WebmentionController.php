@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\Settings;
 use App\Services\Cache\PageCache;
 use App\Services\Security\Audit;
 use App\Services\Webmention\WebmentionService;

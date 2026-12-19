@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Post;
+use App\Services\Admin\PostAdminService;
+use App\Services\Admin\PostFormService;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\ContentLocale;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
+
+final class PostTranslationTest extends TestCase
+{
+    protected function tearDown(): void
+    {
+        \App\Models\Db::setAdapter(null);
+        ContentI18n::clear();
+        ContentLocale::clear();
+    }
+
+    public function testCreatePostStoresLocaleAndTranslationGroup(): void
+    {
+        $db = new MockDatabase();
+        \App\Models\Db::setAdapter($db);
+
+        $id = Post::createPost([
+            'type' => 'post',
+            'locale' => 'en',
+            'translation_group' => 'group-1',
+            'status' => 'draft',
+            'title' => 'Hello',
+            'slug' => 'hello-en',
+            'author_id' => 1,
+        ]);
+
+        $this->assertSame(1, $id);
+        $queries = $db->queries();
+        $this->assertNotEmpty($queries);
+        $this->assertStringContainsString('`locale`', $queries[0][0]);
+        $this->assertStringContainsString('`translation_group`', $queries[0][0]);
+        $this->assertContains('en', $queries[0][1]);
+        $this->assertContains('group-1', $queries[0][1]);
+    }
+
+    public function testCreatePostGeneratesGroupWhenMissing(): void
+    {
+        $db = new MockDatabase();
+        \App\Models\Db::setAdapter($db);
+
+        Post::createPost([
+            'type' => 'post',
+            'locale' => 'ru',
+            'status' => 'draft',
+            'title' => 'Привет',
+            'slug' => 'privet',
+            'author_id' => 1,
+        ]);
+
+        $params = $db->queries()[0][1] ?? [];
+        $this->assertContains('ru', $params);
+        $group = $params[2] ?? '';
+        $this->assertIsString($group);
+        $this->assertSame(32, strlen($group));
+    }
+
+    public function testUniqueSlugChecksRequestedLocale(): void
+    {
+        $db = (new MockDatabase())
+            ->rowsForNext([['id' => 1]])
+            ->rowsForNext([]);
+        \App\Models\Db::setAdapter($db);
+
+        $slug = Post::uniqueSlug('hello', null, 'en');
+
+        $this->assertSame('hello-2', $slug);
+        $queries = $db->queries();
+        $this->assertStringContainsString('`locale` = ?', $queries[0][0]);
+        $this->assertContains('en', $queries[0][1]);
+    }
+
+    public function testSlugCheckUsesHistoryOfSameLocale(): void
+    {
+        $db = new MockDatabase();
+        \App\Models\Db::setAdapter($db);
+
+        $this->assertFalse(Post::slugExists('hello', null, 'en'));
+        $queries = $db->queries();
+        $this->assertCount(2, $queries);
+        $this->assertStringContainsString('`locale` = ?', $queries[0][0]);
+        $this->assertContains('en', $queries[0][1]);
+        $this->assertStringContainsString('`locale` = ?', $queries[1][0]);
+        $this->assertContains('en', $queries[1][1]);
+    }
+
+    public function testCreateTranslationRejectsUnsupportedLocale(): void
+    {
+        ContentI18n::useConfig([
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+        ]);
+
+        $forms = new PostFormService(
+            new \App\Http\Request([]),
+            static fn (string $key): string => $key
+        );
+        $service = new PostAdminService($forms);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $service->createTranslation(1, 'de', 1);
+    }
+}

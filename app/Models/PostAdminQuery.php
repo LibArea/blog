@@ -103,6 +103,85 @@ final class PostAdminQuery
     }
 
     /**
+     * Все переводы одной группы записей (для блока «Переводы» в форме).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function translationsForGroup(string $group, string $type): array
+    {
+        if (trim($group) === '') {
+            return [];
+        }
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Db::run(
+            "SELECT `id`, `locale`, `title`, `slug`, `status`, `published_at`
+             FROM `posts`
+             WHERE `translation_group` = ? AND `type` = ? AND `deleted_at` IS NULL
+             ORDER BY `locale` ASC, `id` ASC",
+            [$group, $type]
+        )->fetchAll();
+
+        return $rows;
+    }
+
+    /**
+     * Перевод записи той же группы на указанный язык.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function translationInGroup(string $group, string $type, string $locale): ?array
+    {
+        if (trim($group) === '') {
+            return null;
+        }
+
+        $row = Db::run(
+            "SELECT `id`, `locale`, `title`, `slug`, `status`
+             FROM `posts`
+             WHERE `translation_group` = ? AND `type` = ? AND `locale` = ? AND `deleted_at` IS NULL
+             ORDER BY `id` ASC LIMIT 1",
+            [$group, $type, $locale]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Id всех записей той же группы переводов, включая текущую.
+     *
+     * @param array<string, mixed> $post
+     * @return list<int>
+     */
+    public static function translationGroupIds(array $post): array
+    {
+        $id = (int) ($post['id'] ?? 0);
+        if ($id < 1) {
+            return [];
+        }
+
+        $type = (string) ($post['type'] ?? '');
+        $group = trim((string) ($post['translation_group'] ?? ''));
+        if ($group === '' || $type === '') {
+            return [$id];
+        }
+
+        $rows = Db::run(
+            "SELECT `id` FROM `posts`
+             WHERE `deleted_at` IS NULL AND `type` = ?
+               AND (`id` = ? OR (`translation_group` = ? AND `translation_group` <> ''))",
+            [$type, $id, $group]
+        )->fetchAll();
+
+        $ids = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['id'], (array) $rows)));
+        if (!in_array($id, $ids, true)) {
+            $ids[] = $id;
+        }
+
+        return $ids;
+    }
+
+    /**
      * Ближайшие отложенные публикации (по дате), для блока на дашборде.
      *
      * @return array<int, array<string, mixed>>
@@ -164,9 +243,9 @@ final class PostAdminQuery
          * @param list<int> $sectionIds разделы, где пользователь — модератор
          * @return array{0: array<int, array<string, mixed>>, 1: int}
          */
-    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = []): array
+    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
     {
-        [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds);
+        [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds, $locale);
 
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ',
@@ -194,7 +273,7 @@ final class PostAdminQuery
     /** Счётчики по статусам — для вкладок списка.
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array<string, int> */
-    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = []): array
+    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
     {
         $sql = "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(p.`status` = 'draft'), 0) AS `draft`,
@@ -207,6 +286,10 @@ final class PostAdminQuery
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $sql .= $scopeSql;
         $params = array_merge($params, $scopeParams);
+        if ($locale !== null && $locale !== '') {
+            $sql .= ' AND p.`locale` = ?';
+            $params[] = $locale;
+        }
         $row = Db::run($sql, $params)->fetch();
 
         return [
@@ -215,7 +298,7 @@ final class PostAdminQuery
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
             'pending' => (int) ($row['pending'] ?? 0),
-            'deleted' => self::countTrashed($type, $authorId, $sectionIds),
+            'deleted' => self::countTrashed($type, $authorId, $sectionIds, $locale),
         ];
     }
 
@@ -223,7 +306,7 @@ final class PostAdminQuery
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0:string,1:array<int, int|string>}
      */
-    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null, array $sectionIds = []): array
+    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
     {
         $where = 'WHERE p.`type` = ?' . ($status === 'deleted' ? ' AND p.`deleted_at` IS NOT NULL' : ' AND p.`deleted_at` IS NULL');
         $params = [$type];
@@ -231,6 +314,11 @@ final class PostAdminQuery
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $where .= $scopeSql;
         $params = array_merge($params, $scopeParams);
+
+        if ($locale !== null && $locale !== '') {
+            $where .= ' AND p.`locale` = ?';
+            $params[] = $locale;
+        }
 
         if ($status === 'pending') {
             $where .= ' AND p.`status` = ?';
@@ -296,13 +384,17 @@ final class PostAdminQuery
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = []): array
+    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = [], ?string $locale = null): array
     {
         $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $where .= $scopeSql;
         $params = array_merge($params, $scopeParams);
+        if ($locale !== null && $locale !== '') {
+            $where .= ' AND p.`locale` = ?';
+            $params[] = $locale;
+        }
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR . ',
                     COUNT(*) OVER () AS `total` '
@@ -316,20 +408,24 @@ final class PostAdminQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countTrashed($type, $authorId, $sectionIds);
+            $total = self::countTrashed($type, $authorId, $sectionIds, $locale);
         }
 
         return [$posts, $total];
     }
 
     /** @param list<int> $sectionIds разделы, где пользователь — модератор */
-    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = []): int
+    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null): int
     {
         $sql = 'SELECT COUNT(*) FROM `posts` p WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $sql .= $scopeSql;
         $params = array_merge($params, $scopeParams);
+        if ($locale !== null && $locale !== '') {
+            $sql .= ' AND p.`locale` = ?';
+            $params[] = $locale;
+        }
 
         return (int) Db::run($sql, $params)->fetchColumn();
     }

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\Settings;
-
 /**
  * Эвристики антиспама для комментариев.
  *
@@ -23,7 +21,7 @@ final class SpamChecker
 
     public static function mode(): string
     {
-        $mode = Settings::value('antispam.mode');
+        $mode = \App\Repositories\SettingsLocator::get()->value('antispam.mode');
 
         return in_array($mode, self::MODES, true) ? $mode : 'soft';
     }
@@ -38,10 +36,10 @@ final class SpamChecker
     {
         return self::evaluate($ctx + [
             'mode' => self::mode(),
-            'honeypot_enabled' => Settings::flag('antispam.honeypot'),
-            'min_seconds' => Settings::number('antispam.min_seconds', 0, 60),
-            'max_links' => Settings::number('antispam.max_links', 0, 20),
-            'stopwords' => Settings::value('antispam.stopwords'),
+            'honeypot_enabled' => \App\Repositories\SettingsLocator::get()->flag('antispam.honeypot'),
+            'min_seconds' => \App\Repositories\SettingsLocator::get()->number('antispam.min_seconds', 0, 60),
+            'max_links' => \App\Repositories\SettingsLocator::get()->number('antispam.max_links', 0, 20),
+            'stopwords' => \App\Repositories\SettingsLocator::get()->value('antispam.stopwords'),
         ]);
     }
 

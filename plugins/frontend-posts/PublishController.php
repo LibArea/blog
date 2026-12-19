@@ -203,14 +203,14 @@ final class PublishController extends PluginController
         }
 
         $labels = $this->labels();
-        if (!$this->validateCsrfOrRedirect('/publish', self::FLASH_ERROR, $labels['errors']['csrf'])) {
+        if (!$this->validateCsrfOrRedirect(route('plugin.frontend-posts.index'), self::FLASH_ERROR, $labels['errors']['csrf'])) {
             return '';
         }
 
         $userId = (int) ($user['id'] ?? 0);
         if ($userId < 1 || !Throttle::attempt('content.create.post:' . $userId, 20, 600)) {
             $this->flash(self::FLASH_ERROR, $labels['errors']['rate_limited']);
-            $this->redirect('/publish');
+            $this->redirect(route('plugin.frontend-posts.index'));
 
             return '';
         }
@@ -237,7 +237,7 @@ final class PublishController extends PluginController
             ? ($scheduled ? 'success_scheduled' : 'success_published')
             : 'success_draft';
         $this->flash(self::FLASH_SUCCESS, $labels[$successKey]);
-        $this->redirect('/publish?' . ($status === 'published' ? 'published=' . $id : 'draft=' . $id));
+        $this->redirect(route('plugin.frontend-posts.index') . '?' . ($status === 'published' ? 'published=' . $id : 'draft=' . $id));
 
         return '';
     }
@@ -276,7 +276,7 @@ final class PublishController extends PluginController
         $labels = $this->labels();
         $post = $this->findEditablePost($id, $user, $labels);
 
-        if (!$this->validateCsrfOrRedirect('/publish/edit/' . $id, self::FLASH_ERROR, $labels['errors']['csrf'])) {
+        if (!$this->validateCsrfOrRedirect(route('plugin.frontend-posts.edit', ['id' => $id]), self::FLASH_ERROR, $labels['errors']['csrf'])) {
             return '';
         }
 
@@ -304,7 +304,7 @@ final class PublishController extends PluginController
         }
 
         $this->flash(self::FLASH_SUCCESS, $labels['success_updated']);
-        $this->redirect('/publish/edit/' . $id . '?saved=1');
+        $this->redirect(route('plugin.frontend-posts.edit', ['id' => $id]) . '?saved=1');
 
         return '';
     }
@@ -320,7 +320,7 @@ final class PublishController extends PluginController
         $labels = $this->labels();
         $this->findEditablePost($id, $user, $labels);
 
-        if (!$this->validateCsrfOrRedirect('/publish/edit/' . $id, self::FLASH_ERROR, $labels['errors']['csrf'])) {
+        if (!$this->validateCsrfOrRedirect(route('plugin.frontend-posts.edit', ['id' => $id]), self::FLASH_ERROR, $labels['errors']['csrf'])) {
             return '';
         }
 
@@ -328,7 +328,7 @@ final class PublishController extends PluginController
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
-        $this->redirect('/publish/posts');
+        $this->redirect(route('plugin.frontend-posts.posts'));
 
         return '';
     }

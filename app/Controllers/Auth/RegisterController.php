@@ -8,7 +8,6 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
-use App\Models\Settings;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
@@ -34,7 +33,7 @@ final class RegisterController extends Controller
      */
     private function registrationEnabled(): bool
     {
-        return (bool) Settings::get('site.registration_enabled', true);
+        return (bool) $this->container->typedSettings()->get('site.registration_enabled', true);
     }
 
     /**
@@ -45,11 +44,11 @@ final class RegisterController extends Controller
         FrontSession::start();
 
         if (!$this->registrationEnabled()) {
-            Redirect::to('/login');
+            Redirect::to(route('login'));
         }
 
         if ($this->service()->check()) {
-            Redirect::to('/account');
+            Redirect::to(route('account.index'));
         }
 
         return $this->container->viewFinder()->render('auth/register', [
@@ -67,27 +66,27 @@ final class RegisterController extends Controller
     {
 
         if (Captcha::enabledFor('register') && !Captcha::verify((string) $this->request()->post(Captcha::fieldName())->asString())) {
-            $this->backWithError('form', $this->t('error.not_robot'), '/register');
+            $this->backWithError('form', $this->t('error.not_robot'), route('register'));
         }
 
         $form = RegisterRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
 
         // Не больше 5 регистраций с одного адреса за час.
         if (!Throttle::attempt('register:' . Throttle::ip(), 5, 3600)) {
-            $this->backWithError('form', $this->t('auth.too_many_register'), '/register');
+            $this->backWithError('form', $this->t('auth.too_many_register'), route('register'));
         }
 
         if (($error = $form->firstError()) !== null) {
-            $this->backWithError($error['field'], $error['message'], '/register');
+            $this->backWithError($error['field'], $error['message'], route('register'));
         }
 
         if (UserQuery::findByEmail($form->email()) !== null) {
-            $this->backWithError('email', $this->t('auth.email_exists'), '/register');
+            $this->backWithError('email', $this->t('auth.email_exists'), route('register'));
         }
 
         $pluginErrors = $this->container->hooks()->applyFilters(Hooks::FILTER_AUTH_REGISTER_ERRORS, [], $this->request());
         if (is_array($pluginErrors) && $pluginErrors !== []) {
-            $this->backWithError('form', implode(' ', array_map('strval', $pluginErrors)), '/register');
+            $this->backWithError('form', implode(' ', array_map('strval', $pluginErrors)), route('register'));
         }
 
         $id = User::create([
@@ -109,7 +108,7 @@ final class RegisterController extends Controller
 
         Session::setFlash('account_success', $this->t('auth.verify_sent'));
 
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 
     /**
@@ -119,12 +118,12 @@ final class RegisterController extends Controller
     {
         $user = UserQuery::findById($id);
         if ($user === null) {
-            $this->backWithError('account_error', $this->t('auth.verify_invalid'), '/login');
+            $this->backWithError('account_error', $this->t('auth.verify_invalid'), route('login'));
         }
 
         if (User::isEmailVerified($user)) {
             Session::setFlash('account_success', $this->t('auth.verify_already'));
-            Redirect::to($this->service()->check() ? '/account' : '/login');
+            Redirect::to($this->service()->check() ? route('account.index') : route('login'));
         }
 
         if (User::verifyEmailToken($id, $token)) {
@@ -133,7 +132,7 @@ final class RegisterController extends Controller
             Session::setFlash('account_error', $this->t('auth.verify_invalid'));
         }
 
-        Redirect::to($this->service()->check() ? '/account' : '/login');
+        Redirect::to($this->service()->check() ? route('account.index') : route('login'));
     }
 
     /** Отправить письмо подтверждения повторно (POST). */
@@ -142,16 +141,16 @@ final class RegisterController extends Controller
         $user = $this->requireUser();
 
         if (!Throttle::attempt('verify:' . Throttle::ip(), 5, 3600)) {
-            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), '/account');
+            $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
         if (User::isEmailVerified($user)) {
-            $this->backWithError('account_error', $this->t('auth.verify_already'), '/account');
+            $this->backWithError('account_error', $this->t('auth.verify_already'), route('account.index'));
         }
 
         $token = User::issueEmailVerification((int) $user['id']);
         (new AccountMailer())->sendVerification((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
         Session::setFlash('account_success', $this->t('auth.verify_sent'));
-        Redirect::to('/account');
+        Redirect::to(route('account.index'));
     }
 }

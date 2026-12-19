@@ -10,9 +10,10 @@
         <button type="button" class="m-comment-action" data-comment-edit="{{ c.id }}">{{ __('comment.edit') }}</button>
     {% endif %}
     {% if c.can_delete|default(false) %}
-        <form method="post" action="/comment/{{ c.id }}/delete" class="m-comment-action-form"
+        <form method="post" action="{{ route('comment.delete', {id: c.id}, 'post') }}" class="m-comment-action-form"
               data-confirm="{{ __('comment.delete_confirm')|e('html') }}">
             <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
             <button type="submit" class="m-comment-action m-comment-action-danger">{{ __('comment.delete') }}</button>
         </form>
     {% endif %}

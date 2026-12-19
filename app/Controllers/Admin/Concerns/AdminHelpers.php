@@ -12,6 +12,9 @@ use App\Models\UserQuery;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\ContentLocale;
+use App\Services\I18n\Locales;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
@@ -211,6 +214,68 @@ trait AdminHelpers
         ];
     }
 
+
+    /**
+     * Языковой фильтр списка админки.
+     *
+     * При включённых переводах без параметра показываем язык сайта по
+     * умолчанию; all — явный выбор всех языков. Без переводов фильтра нет.
+     */
+    protected function adminLocaleFilter(): string
+    {
+        if (!ContentI18n::enabled() || count(ContentI18n::contentLocales()) < 2) {
+            return '';
+        }
+
+        $param = $this->request()->get('locale');
+        if ($param === null || $param->value() === null) {
+            return ContentI18n::defaultLocale();
+        }
+
+        $raw = trim((string) $param->asString());
+        if ($raw === '' || strtolower($raw) === 'all') {
+            return 'all';
+        }
+
+        $canonical = Locales::canonical($raw);
+        if ($canonical !== null && in_array($canonical, ContentI18n::contentLocales(), true)) {
+            return $canonical;
+        }
+
+        return ContentI18n::defaultLocale();
+    }
+
+    /**
+     * Контекст перевода для формы записи или страницы.
+     *
+     * @param array<string, mixed>|null $item текущая запись (null — создание)
+     * @return array<string, mixed>
+     */
+    protected function translationContext(?array $item = null): array
+    {
+        $enabled = ContentI18n::enabled();
+        $default = ContentI18n::defaultLocale();
+        $locale = Locales::canonical((string) ($item['locale'] ?? '')) ?? $default;
+        $group = (string) ($item['translation_group'] ?? '');
+        $type = (string) ($item['type'] ?? '');
+
+        $translations = $enabled && $group !== '' && $type !== ''
+            ? PostAdminQuery::translationsForGroup($group, $type)
+            : [];
+        $byLocale = [];
+        foreach ($translations as $translation) {
+            $byLocale[(string) $translation['locale']] = $translation;
+        }
+
+        return [
+            'translationsEnabled' => $enabled,
+            'contentLocales' => ContentI18n::contentLocales(),
+            'contentDefaultLocale' => $default,
+            'contentLocale' => $locale,
+            'translations' => $translations,
+            'translationsByLocale' => $byLocale,
+        ];
+    }
 
     /**
      * JSON-ответ.

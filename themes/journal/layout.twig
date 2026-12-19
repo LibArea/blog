@@ -59,7 +59,7 @@
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('journal.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
-    <link rel="stylesheet" href="/theme.css?v={{ theme_css_version() }}">
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
 {{ do_action('head.end') }}
@@ -91,7 +91,7 @@
                     {% include 'blog/parts/notifications-bell.twig' %}
                     {% include 'blog/parts/user-menu.twig' %}
                 {% else %}
-                    <a href="/login">{{ __('nav.login') }}</a>
+                    <a href="{{ route('login') }}">{{ __('nav.login') }}</a>
                 {% endif %}
             </span>
         </div>

@@ -50,7 +50,7 @@ final class WebmentionAdminController extends Controller
             Session::setFlash('admin', $this->t('admin.webmention_status_updated'));
         }
 
-        Redirect::to('/admin/webmentions');
+        Redirect::to(route('admin.webmentions.index'));
     }
 
     /** Удалить упоминание. */
@@ -65,6 +65,6 @@ final class WebmentionAdminController extends Controller
             Session::setFlash('admin', $this->t('admin.webmention_deleted'));
         }
 
-        Redirect::to('/admin/webmentions');
+        Redirect::to(route('admin.webmentions.index'));
     }
 }

@@ -118,7 +118,7 @@ final class UserController extends Controller
             'roleOptions' => RoleRegistry::assignableRoles((int) (new AuthService())->id()),
             'about' => User::about($user),
             'profile_fields' => ProfileFields::formFields($id),
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'categories' => Taxonomy::allForAdmin(Taxonomy::CATEGORY),
             'userCategories' => SectionModerators::categoriesOf($id),
             'csrf' => Csrf::token(),
         ]);
@@ -130,7 +130,7 @@ final class UserController extends Controller
         $user = UserQuery::findById($id);
         if ($user === null) {
             Session::setFlash('admin_error', $this->t('admin.user_not_found'));
-            Redirect::to('/admin/users');
+            Redirect::to(route('admin.users.index'));
 
             return;
         }
@@ -140,7 +140,7 @@ final class UserController extends Controller
         $role = trim((string) $this->request()->post('role')->asString());
         $about = mb_substr(trim((string) $this->request()->post('about')->asString()), 0, 1000);
 
-        $back = '/admin/users/' . $id . '/edit';
+        $back = route('admin.users.edit', ['id' => $id]);
 
         $profileInput = (array) $this->request()->post('profile')->value();
         $profileErrors = ProfileFields::validate($profileInput);
@@ -216,7 +216,7 @@ final class UserController extends Controller
         // Разделы (категории), которые пользователь модерирует.
         $rawSections = $this->request()->post('section_categories')->value();
         $selectedSections = is_array($rawSections) ? array_map('intval', $rawSections) : [];
-        $knownSections = array_map(static fn (array $category): int => (int) $category['id'], Taxonomy::all(Taxonomy::CATEGORY));
+        $knownSections = array_map(static fn (array $category): int => (int) $category['id'], Taxonomy::allForAdmin(Taxonomy::CATEGORY));
         $selectedSections = array_values(array_intersect($selectedSections, $knownSections));
         SectionModerators::setForUser($id, $selectedSections);
         Gate::clearCache();
@@ -226,7 +226,7 @@ final class UserController extends Controller
             'section_moderators' => $selectedSections,
         ]);
         Session::setFlash('admin', $this->t('admin.user_updated'));
-        Redirect::to('/admin/users');
+        Redirect::to(route('admin.users.index'));
     }
 
     /** Сменить роль пользователя. */
@@ -251,7 +251,7 @@ final class UserController extends Controller
             Session::setFlash('admin', $this->t('admin.role_updated'));
         }
 
-        Redirect::to('/admin/users');
+        Redirect::to(route('admin.users.index'));
     }
 
     /** Забанить пользователя (срок в днях, 0 — бессрочно). */
@@ -260,7 +260,7 @@ final class UserController extends Controller
         $rawDays = trim((string) $this->request()->post('days')->asString());
         if ($rawDays !== '' && (!ctype_digit($rawDays) || (int) $rawDays > 3650)) {
             Session::setFlash('admin_error', $this->t('admin.invalid_ban_days'));
-            Redirect::to('/admin/users');
+            Redirect::to(route('admin.users.index'));
         }
 
         $days = (int) $rawDays;
@@ -281,7 +281,7 @@ final class UserController extends Controller
             Session::setFlash('admin', $this->t('admin.user_banned'));
         }
 
-        Redirect::to('/admin/users');
+        Redirect::to(route('admin.users.index'));
     }
 
     /** Снять бан. */
@@ -291,7 +291,7 @@ final class UserController extends Controller
         Audit::log('user.unban', 'user', $id);
         Session::setFlash('admin', $this->t('admin.ban_lifted'));
 
-        Redirect::to('/admin/users');
+        Redirect::to(route('admin.users.index'));
     }
 
     /** Удалить (скрыть) пользователя. */
@@ -312,6 +312,6 @@ final class UserController extends Controller
             Session::setFlash('admin', $this->t('admin.user_deleted'));
         }
 
-        Redirect::to('/admin/users');
+        Redirect::to(route('admin.users.index'));
     }
 }

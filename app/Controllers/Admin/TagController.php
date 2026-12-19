@@ -23,7 +23,7 @@ final class TagController extends Controller
     {
         return $this->termIndex(
             Taxonomy::TAG,
-            '/admin/tags',
+            route('admin.tags.index'),
             'tags',
             $this->t('admin.tags_title'),
             '/tag'
@@ -35,8 +35,11 @@ final class TagController extends Controller
     {
         $query = trim((string) $this->request()->get('q')?->asString());
 
+        $localeFilter = $this->adminLocaleFilter();
+        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
+
         $items = [];
-        foreach (Taxonomy::suggestTags($query, 8) as $row) {
+        foreach (Taxonomy::suggestTags($query, 8, $locale) as $row) {
             $items[] = [
                 'name' => (string) $row['name'],
                 'slug' => (string) $row['slug'],
@@ -56,7 +59,7 @@ final class TagController extends Controller
     {
         return $this->termForm(
             Taxonomy::TAG,
-            '/admin/tags',
+            route('admin.tags.index'),
             'tags',
             $this->t('admin.tag_new_title'),
             '/tag',
@@ -67,7 +70,7 @@ final class TagController extends Controller
     /** Сохранить новый тег (POST). */
     public function tagStore(): void
     {
-        $this->termStore(Taxonomy::TAG, '/admin/tags');
+        $this->termStore(Taxonomy::TAG, route('admin.tags.index'));
     }
 
     /** Форма редактирования тега. */
@@ -75,7 +78,7 @@ final class TagController extends Controller
     {
         return $this->termForm(
             Taxonomy::TAG,
-            '/admin/tags',
+            route('admin.tags.index'),
             'tags',
             $this->t('admin.tag_edit_title'),
             '/tag',
@@ -86,12 +89,18 @@ final class TagController extends Controller
     /** Обновить тег (POST). */
     public function tagUpdate(int $id): void
     {
-        $this->termUpdate(Taxonomy::TAG, '/admin/tags', $id);
+        $this->termUpdate(Taxonomy::TAG, route('admin.tags.index'), $id);
+    }
+
+    /** Создать перевод тега (POST). */
+    public function tagTranslate(int $id): void
+    {
+        $this->termTranslate(Taxonomy::TAG, $id);
     }
 
     /** Удалить тег (POST). */
     public function tagDelete(int $id): void
     {
-        $this->termDelete(Taxonomy::TAG, '/admin/tags', $id);
+        $this->termDelete(Taxonomy::TAG, route('admin.tags.index'), $id);
     }
 }

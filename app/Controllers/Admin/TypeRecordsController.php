@@ -81,7 +81,7 @@ final class TypeRecordsController extends Controller
             'post' => null,
             'fieldDefs' => PostTypes::fields($type),
             'fieldValues' => [],
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'categories' => Taxonomy::all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
             'currentCategory' => null,
             'postTags' => [],
             'mediaList' => Media::all(200),
@@ -95,7 +95,7 @@ final class TypeRecordsController extends Controller
         $this->type($type);
         $this->authorizeCreate($type);
 
-        if (!$this->allowCreateRate($type, '/admin/type/' . $type . '/create')) {
+        if (!$this->allowCreateRate($type, route('admin.type.create', ['type' => $type]))) {
             return;
         }
 
@@ -113,7 +113,7 @@ final class TypeRecordsController extends Controller
         $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
         Session::setFlash('admin', $this->t('admin.type_created'));
         $forms->flashSchedule($data);
-        Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
+        Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
     }
 
     public function edit(string $type, int $id): string
@@ -122,7 +122,7 @@ final class TypeRecordsController extends Controller
         $post = $this->find($type, $id);
         $this->authorizePost($post);
 
-        $allCategories = Taxonomy::all(Taxonomy::CATEGORY);
+        $allCategories = Taxonomy::all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
         $postTaxIds = $this->forms()->postTaxonomyIds($id);
         $currentCategory = null;
         foreach ($allCategories as $cat) {
@@ -192,7 +192,7 @@ final class TypeRecordsController extends Controller
             // чтобы его можно было сравнить с новой версией и восстановить.
             $service->saveConflictAutosave($id, $data, $userId);
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
+            Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
 
             return;
         }
@@ -207,7 +207,7 @@ final class TypeRecordsController extends Controller
         }
         Session::setFlash('admin', $savedMessage);
         $forms->flashSchedule($data);
-        Redirect::to('/admin/type/' . $type . '/' . $id . '/edit');
+        Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
     }
 
     /** Автосохранение черновика из редактора (JSON). */

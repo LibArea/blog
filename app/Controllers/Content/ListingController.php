@@ -6,7 +6,6 @@ namespace App\Controllers\Content;
 
 use App\Models\Comment;
 use App\Models\Post;
-use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
@@ -17,6 +16,7 @@ use App\Models\PostAdminQuery;
 use App\Models\PostContent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
+use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
@@ -75,7 +75,11 @@ final class ListingController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        if (Taxonomy::isFallbackLocale($category)) {
+            Redirect::to(\App\Services\Http\Url::term(Taxonomy::CATEGORY, $slug, (string) ($category['locale'] ?? '')), 301);
+        }
+
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $viewer = FeedVisibility::viewer();
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_CATEGORY);
@@ -84,7 +88,7 @@ final class ListingController extends Controller
             $page,
             $perPage,
             static fn (int $limit, int $offset): array
-                => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset, $condition)
+                => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset, $condition, (int) $category['id'])
         );
 
         $posts = PostContent::decorate($posts, $viewer);
@@ -93,6 +97,7 @@ final class ListingController extends Controller
         $this->protectListing($posts, $viewer);
 
         $seo = ListingSeo::category($category, $total, $page);
+        PageCache::addTag(CacheTags::term((int) $category['id']));
 
         return $this->container->viewFinder()->render('blog/category', [
             'title' => (string) $category['name'],
@@ -115,7 +120,11 @@ final class ListingController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        if (Taxonomy::isFallbackLocale($tag)) {
+            Redirect::to(\App\Services\Http\Url::term(Taxonomy::TAG, $slug, (string) ($tag['locale'] ?? '')), 301);
+        }
+
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $viewer = FeedVisibility::viewer();
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TAG);
@@ -124,7 +133,7 @@ final class ListingController extends Controller
             $page,
             $perPage,
             static fn (int $limit, int $offset): array
-                => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset, $condition)
+                => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset, $condition, (int) $tag['id'])
         );
 
         $posts = PostContent::decorate($posts, $viewer);
@@ -133,6 +142,7 @@ final class ListingController extends Controller
         $this->protectListing($posts, $viewer);
 
         $seo = ListingSeo::tag($tag, $total, $page);
+        PageCache::addTag(CacheTags::term((int) $tag['id']));
 
         return $this->container->viewFinder()->render('blog/tag', [
             'title' => (string) $tag['name'],
@@ -170,7 +180,7 @@ final class ListingController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
         $tab = trim((string) $this->request()->get('tab')?->asString());
 
@@ -225,6 +235,7 @@ final class ListingController extends Controller
 
         $avatarPath = UserQuery::avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
+        PageCache::addTag(CacheTags::author($authorId));
 
         return $this->container->viewFinder()->render('blog/author', [
             'hide_sidebar' => true,
@@ -250,7 +261,7 @@ final class ListingController extends Controller
     {
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
 
-        $perPage = max(1, (int) Settings::get('site.posts_per_page', 10));
+        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
 
         $results = [];
