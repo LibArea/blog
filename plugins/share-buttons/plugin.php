@@ -110,7 +110,7 @@ final class Plugin extends AbstractPlugin
     /** JS для кнопки копирования в буфер обмена. */
     public function scripts(): void
     {
-        echo '<script src="' . htmlspecialchars(PluginAssets::url($this->slug(), 'js/share.js', $this->meta), ENT_QUOTES, 'UTF-8') . '"></script>';
+        echo '<script src="' . htmlspecialchars(PluginAssets::url($this->slug(), 'share.js', $this->meta), ENT_QUOTES, 'UTF-8') . '"></script>';
     }
 
     private function slug(): string
