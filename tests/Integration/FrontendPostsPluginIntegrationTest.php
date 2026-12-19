@@ -71,6 +71,8 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             $this->fail($reason);
         }
 
+        self::$app->pdo()->exec("DELETE FROM user_meta WHERE meta_key = 'locale'");
+
         $this->client = self::$app->client();
         $this->client->login();
 
@@ -174,6 +176,8 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Publish from the front end', $en['body']);
         $this->assertStringContainsString('Save post', $en['body']);
         $this->assertStringNotContainsString('Публикация с фронта', $en['body']);
+
+        $enClient->get('/lang/ru');
     }
 
     public function testPluginAssetsAreServed(): void
