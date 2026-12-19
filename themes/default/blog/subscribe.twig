@@ -7,11 +7,11 @@
 
 <ul class="m-list">
     <li>
-        <a href="/feed">RSS 2.0</a>
+        <a href="{{ content_url('/feed')|e('html') }}">RSS 2.0</a>
         <span class="m-list-meta">· /feed</span>
     </li>
     <li>
-        <a href="/feed.json">JSON Feed 1.1</a>
+        <a href="{{ content_url('/feed.json')|e('html') }}">JSON Feed 1.1</a>
         <span class="m-list-meta">· /feed.json</span>
     </li>
 </ul>
@@ -28,7 +28,7 @@
     <ul class="m-list">
         {% for category in categories %}
             <li>
-                <a href="/category/{{ category.slug }}/feed">{{ category.name|e('html') }}</a>
+                <a href="{{ content_url('/category/' ~ category.slug ~ '/feed')|e('html') }}">{{ category.name|e('html') }}</a>
                 <span class="m-list-meta">· /category/{{ category.slug }}/feed</span>
             </li>
         {% endfor %}

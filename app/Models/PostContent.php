@@ -189,6 +189,10 @@ final class PostContent
             return self::filterExcerpt($excerpt, $post);
         }
 
+        if (PostAccess::requiresPurchase($post)) {
+            return '';
+        }
+
         $text = self::cleanText(self::plainText((string) ($post['content_json'] ?? '')));
         if ($text === '') {
             return '';
@@ -336,7 +340,7 @@ final class PostContent
             } else {
                 $post['cover_image'] = !empty($post['cover_path'])
                     ? $post['cover_path']
-                    : self::firstContentImage($post['content_json'] ?? null);
+                    : (PostAccess::requiresPurchase($post) ? null : self::firstContentImage($post['content_json'] ?? null));
                 // Короткий анонс для карточек не затирает настоящий excerpt,
                 // который выводится лидом на странице записи.
                 $post['card_excerpt'] = self::cardExcerpt($post);

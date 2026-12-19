@@ -1,11 +1,11 @@
 {% extends 'layout.twig' %}
 
 {% block head %}
-    <link rel="alternate" type="application/rss+xml" href="/category/{{ category.slug }}/feed" title="{{ title|e('html') }}">
+    <link rel="alternate" type="application/rss+xml" href="{{ content_url('/category/' ~ category.slug ~ '/feed')|e('html') }}" title="{{ title|e('html') }}">
 {% endblock %}
 
 {% block content %}
-<a href="/categories" class="m-back">{{ __('category.all') }}</a>
+<a href="{{ content_url('/categories')|e('html') }}" class="m-back">{{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 <header class="m-category-head">
     {% if category.logo_path %}<img class="m-category-logo m-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
@@ -20,9 +20,9 @@
 
 {% if pager.last_page > 1 %}
     <nav class="m-pager">
-        {% if pager.page > 1 %}<a href="/category/{{ category.slug }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+        {% if pager.page > 1 %}<a href="{{ content_url('/category/' ~ category.slug)|e('html') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
         <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-        {% if pager.page < pager.last_page %}<a href="/category/{{ category.slug }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+        {% if pager.page < pager.last_page %}<a href="{{ content_url('/category/' ~ category.slug)|e('html') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
     </nav>
 {% endif %}
 {% endblock %}

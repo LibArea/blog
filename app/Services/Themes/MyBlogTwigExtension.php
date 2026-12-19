@@ -10,6 +10,9 @@ use App\Models\Session;
 use App\Models\Settings;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\I18n\ContentLocale;
+use App\Services\I18n\LocaleFormatter;
+use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
@@ -57,10 +60,15 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
      */
     public function getGlobals(): array
     {
+        $contentLocale = ContentLocale::current();
+
         return [
             'auth' => self::authService(),
             'current_locale' => self::translator()->locale(),
-            'supported_locales' => TranslatorService::SUPPORTED,
+            'content_locale' => $contentLocale,
+            'content_locale_intl' => Locales::get($contentLocale)->intl(),
+            'supported_locales' => self::translator()->supported(),
+            'locale_options' => Locales::options(),
         ];
     }
 
@@ -75,11 +83,25 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFilter('highlight', [self::class, 'highlight'], ['is_safe' => ['html']]),
             new TwigFilter('json_script', [self::class, 'jsonScript'], ['is_safe' => ['html']]),
             // Локализованная дата в шаблонах: {{ post.published_at|date_locale('long') }}.
-            new TwigFilter('date_locale', static function (mixed $value, string $style = 'short_time'): string {
+            new TwigFilter('date_locale', static function (mixed $value, string $style = 'short_time', ?string $locale = null): string {
                 return \App\Services\I18n\DateFormatter::format(
                     $value,
                     $style,
-                    \App\Services\I18n\TranslatorService::instance()->locale()
+                    $locale ?? \App\Services\I18n\TranslatorService::instance()->locale()
+                );
+            }),
+            new TwigFilter('format_number', static function (mixed $value, int $decimals = 0, ?string $locale = null): string {
+                return LocaleFormatter::number(
+                    is_numeric($value) ? (float) $value : 0.0,
+                    $decimals,
+                    $locale ?? TranslatorService::instance()->locale()
+                );
+            }),
+            new TwigFilter('format_currency', static function (mixed $amountMinor, string $currency, ?string $locale = null): string {
+                return LocaleFormatter::currency(
+                    (int) $amountMinor,
+                    $currency,
+                    $locale ?? TranslatorService::instance()->locale()
                 );
             }),
         ];
@@ -146,7 +168,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
         return [
             new TwigFunction('setting', static fn (string $key, mixed $default = null) => Settings::get($key, $default)),
             new TwigFunction('config', static fn (string $key, mixed $default = null) => RuntimeConfig::main($key) ?? $default),
-            new TwigFunction('app_name', static fn () => (string) Settings::get('site.name', RuntimeConfig::main('app.name') ?? 'Мой блог')),
+            new TwigFunction('app_name', static fn (): string => app_name()),
             new TwigFunction('registration_enabled', static fn () => (bool) Settings::get('site.registration_enabled', true)),
             // Доступные провайдеры внешнего входа: id и переведённое название.
             new TwigFunction('oauth_providers', static function (): array {
@@ -307,6 +329,8 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
             new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),
+            new TwigFunction('content_url', static fn (string $path = '/', ?string $locale = null): string => \App\Services\Http\Url::content($path, $locale)),
+            new TwigFunction('content_locale', static fn (): string => ContentLocale::current()),
         new TwigFunction('seo_schema', static fn (?array $post = null, ?array $listing = null): string => \App\Services\Seo\StructuredData::json($post, $listing), ['is_safe' => ['html']]),
             new TwigFunction('current_url', static fn () => \App\Services\Http\Url::current()),
             new TwigFunction('canonical_url', static fn () => \App\Services\Http\Url::canonical()),
@@ -335,17 +359,17 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                 return $themes->supports($themes->active(), $feature);
             }),
-            new TwigFunction('date_locale', static function (mixed $value, string $style = 'short_time'): string {
+            new TwigFunction('date_locale', static function (mixed $value, string $style = 'short_time', ?string $locale = null): string {
                 return \App\Services\I18n\DateFormatter::format(
                     $value,
                     $style,
-                    \App\Services\I18n\TranslatorService::instance()->locale()
+                    $locale ?? \App\Services\I18n\TranslatorService::instance()->locale()
                 );
             }),
-            new TwigFunction('date_relative', static function (mixed $value, bool $withTime = true): string {
+            new TwigFunction('date_relative', static function (mixed $value, bool $withTime = true, ?string $locale = null): string {
                 $result = \App\Services\I18n\DateFormatter::relative(
                     $value,
-                    \App\Services\I18n\TranslatorService::instance()->locale(),
+                    $locale ?? \App\Services\I18n\TranslatorService::instance()->locale(),
                     $withTime
                 );
 

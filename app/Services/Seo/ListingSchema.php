@@ -26,11 +26,12 @@ final class ListingSchema
     public static function category(array $term, array $seo, array $posts, int $page = 1): array
     {
         $slug = (string) ($term['slug'] ?? '');
-        $path = '/category/' . rawurlencode($slug);
+        $termPath = '/category/' . rawurlencode($slug);
+        $path = Url::content($termPath);
 
         return self::build($seo, $path, self::postItems($posts), [
-            self::crumb(self::t('crumbs.home'), '/'),
-            self::crumb(self::t('categories.title'), '/categories'),
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
+            self::crumb(self::t('categories.title'), Url::content('/categories')),
             self::crumb((string) ($term['name'] ?? ''), $path),
         ], $page);
     }
@@ -46,10 +47,10 @@ final class ListingSchema
     public static function tag(array $term, array $seo, array $posts, int $page = 1): array
     {
         $slug = (string) ($term['slug'] ?? '');
-        $path = '/tag/' . rawurlencode($slug);
+        $path = Url::content('/tag/' . rawurlencode($slug));
 
         return self::build($seo, $path, self::postItems($posts), [
-            self::crumb(self::t('crumbs.home'), '/'),
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb((string) ($term['name'] ?? ''), $path),
         ], $page);
     }
@@ -64,11 +65,11 @@ final class ListingSchema
     public static function archiveMonth(array $seo, array $posts, int $year, int $month): array
     {
         $label = str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.' . $year;
-        $path = '/archive/' . $year . '/' . $month;
+        $path = Url::content('/archive/' . $year . '/' . $month);
 
         return self::build($seo, $path, self::postItems($posts), [
-            self::crumb(self::t('crumbs.home'), '/'),
-            self::crumb(self::t('archive.title'), '/archive'),
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
+            self::crumb(self::t('archive.title'), Url::content('/archive')),
             self::crumb($label, $path),
         ]);
     }
@@ -81,9 +82,9 @@ final class ListingSchema
      */
     public static function archive(array $seo): array
     {
-        return self::build($seo, '/archive', [], [
-            self::crumb(self::t('crumbs.home'), '/'),
-            self::crumb(self::t('archive.title'), '/archive'),
+        return self::build($seo, Url::content('/archive'), [], [
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
+            self::crumb(self::t('archive.title'), Url::content('/archive')),
         ]);
     }
 
@@ -105,13 +106,13 @@ final class ListingSchema
 
             $items[] = [
                 'name' => (string) ($term['name'] ?? ''),
-                'url' => Url::absolute('/category/' . rawurlencode($slug)),
+                'url' => Url::absolute(Url::content('/category/' . rawurlencode($slug))),
             ];
         }
 
-        return self::build($seo, '/categories', $items, [
-            self::crumb(self::t('crumbs.home'), '/'),
-            self::crumb(self::t('categories.title'), '/categories'),
+        return self::build($seo, Url::content('/categories'), $items, [
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
+            self::crumb(self::t('categories.title'), Url::content('/categories')),
         ]);
     }
 
@@ -127,10 +128,10 @@ final class ListingSchema
     {
         $username = (string) ($author['username'] ?? '');
         $id = (int) ($author['id'] ?? 0);
-        $path = $id > 0 ? '/author/' . $id : '/author/' . rawurlencode($username);
+        $path = $id > 0 ? Url::author($id) : Url::author($username);
 
         $listing = self::build($seo, $path, self::postItems($posts), [
-            self::crumb(self::t('crumbs.home'), '/'),
+            self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb($username, $path),
         ], $page);
 
@@ -153,7 +154,7 @@ final class ListingSchema
     {
         $url = Url::absolute($path);
         if ($page > 1) {
-            $url .= '?page=' . $page;
+            $url .= (str_contains($url, '?') ? '&' : '?') . 'page=' . $page;
         }
 
         return [
@@ -180,7 +181,7 @@ final class ListingSchema
 
             $items[] = [
                 'name' => (string) ($post['title'] ?? ''),
-                'url' => Url::absolute('/' . ltrim($slug, '/')),
+                'url' => Url::absolute(Url::post($slug)),
             ];
         }
 
@@ -190,7 +191,7 @@ final class ListingSchema
     /** @return array{name: string, url: string} */
     private static function crumb(string $name, string $path): array
     {
-        return ['name' => $name, 'url' => Url::absolute($path)];
+        return ['name' => $name, 'url' => Url::absolute(Url::content($path))];
     }
 
     private static function t(string $key): string

@@ -49,6 +49,7 @@ final class AdminMiddleware extends Middleware
         '/themes' => 'theme.manage',
         '/webmentions' => 'webmention.moderate',
         '/messages' => 'message.manage',
+        '/payments' => 'payment.manage',
         '/users' => 'user.manage',
         '/settings' => 'settings.manage',
         '/audit' => 'audit.view',
@@ -74,6 +75,9 @@ final class AdminMiddleware extends Middleware
 
     /** Раздел, куда ведёт редирект, если у роли нет прав ни на один раздел. */
     private const FALLBACK_PATH = '/admin/comments';
+
+    /** Подсказки поля «Соавторы»: доступны тем, кто может редактировать записи. */
+    private const COAUTHOR_SUGGEST_PATH = '/coauthors/suggest';
 
     public function index(): mixed
     {
@@ -227,6 +231,10 @@ final class AdminMiddleware extends Middleware
             return $this->anyAdminRight($userId);
         }
 
+        if ($adminPath === self::COAUTHOR_SUGGEST_PATH) {
+            return $this->hasContentSection($userId);
+        }
+
         $dynamicType = self::typeFromPath($adminPath);
         if ($dynamicType !== null) {
             return ContentPolicy::canAccessTypeSection($dynamicType, $userId);
@@ -244,6 +252,28 @@ final class AdminMiddleware extends Middleware
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).
         return Gate::allows($userId, $capability ?? 'settings.manage');
+    }
+
+    /** Есть ли у роли доступ к контентным разделам (свои записи или модерация). */
+    private function hasContentSection(int $userId): bool
+    {
+        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
+            return true;
+        }
+
+        foreach (self::TYPE_PATHS as $type) {
+            if (ContentPolicy::canCreateType($type, $userId)) {
+                return true;
+            }
+        }
+
+        foreach (PostTypes::adminTypes() as $type => $config) {
+            if (ContentPolicy::canCreateType($type, $userId)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Есть ли у роли хоть один административный раздел. */
@@ -277,6 +307,10 @@ final class AdminMiddleware extends Middleware
     /** Прямой заход в раздел (не редирект с корня). */
     private function isDirectHit(string $adminPath): bool
     {
+        if ($adminPath === self::COAUTHOR_SUGGEST_PATH) {
+            return true;
+        }
+
         foreach (self::pathCapabilities() as $prefix => $cap) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
                 return true;

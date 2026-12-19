@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'name' => 'Publish from the front end',
+    'description' => 'Front-end post publishing form: EditorJS editor, cover, category, tags, SEO fields, draft, publish now or scheduled, preview and deletion of own posts. Available to signed-in users with permission to create posts.',
     'menu_label' => 'Publish from the front end',
     'settings_heading_label' => 'Page heading',
     'settings_heading_help' => 'Empty — the default heading in the interface language.',

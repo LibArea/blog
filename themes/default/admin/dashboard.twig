@@ -72,7 +72,7 @@
             <div class="dash-stat__value">{{ summary.comments.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.comments') }}</div>
             <div class="dash-stat__meta {{ summary.comments.pending > 0 ? 'text-warning-emphasis fw-semibold' : '' }}">
-                {% if summary.comments.pending > 0 %}{{ summary.comments.pending }} {{ __('dashboard.pending') }}{% else %}{{ summary.comments.approved }} ок{% endif %}
+                {% if summary.comments.pending > 0 %}{{ summary.comments.pending }} {{ __('dashboard.pending') }}{% else %}{{ summary.comments.approved }} {{ __('dashboard.ok') }}{% endif %}
             </div>
         </a>
     </div>
@@ -97,7 +97,7 @@
             <div class="dash-stat__value">{{ summary.users.active }}</div>
             <div class="dash-stat__label">{{ __('dashboard.users') }}</div>
             <div class="dash-stat__meta">
-                {{ __('dashboard.all') }}: {{ summary.users.total }}{% if summary.users.banned > 0 %} · бан: {{ summary.users.banned }}{% endif %}
+                {{ __('dashboard.all') }}: {{ summary.users.total }}{% if summary.users.banned > 0 %} · {{ __('dashboard.banned_short') }}: {{ summary.users.banned }}{% endif %}
             </div>
         </a>
     </div>

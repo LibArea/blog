@@ -8,6 +8,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Hooks\Hooks;
+use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginSettings;
@@ -124,7 +125,7 @@ final class Plugin extends AbstractPlugin
         $score = self::formatScore($this->karma()->scoreFor($userId));
         $title = $this->t('header_title', ['score' => $score]);
 
-        echo '<a class="karma-header" href="/author/' . $userId . '" title="' . self::e($title) . '">'
+            echo '<a class="karma-header" href="' . self::e(Url::author((int) $userId)) . '" title="' . self::e($title) . '">'
             . '★ ' . self::e($score) . '</a>';
     }
 

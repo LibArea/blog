@@ -805,7 +805,6 @@ font-size: 35px; }
     display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
 }
 .h-footer a { color: var(--hlink); }
-.h-lang-active { font-weight: bold; }
 .h-footer-links {
     display: flex;
     align-items: center;

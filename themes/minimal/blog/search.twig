@@ -6,7 +6,7 @@
     <h1>{{ __('search.title') }}</h1>
 </header>
 
-<form class="search-form" method="get" action="/search" role="search">
+<form class="search-form" method="get" action="{{ content_url('/search')|e('html') }}" role="search">
     <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">
     <button type="submit">{{ __('search.submit') }}</button>
 </form>

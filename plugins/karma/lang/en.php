@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'name' => 'Karma',
+    'description' => 'Awards points to authors for reader reactions: a badge in post cards, a block on the author page, a counter in the header and a “By karma” feed on the home page.',
     'settings_show_card_label' => 'Show karma in post cards',
     'settings_show_card_help' => 'A ★ badge with the author’s score next to the post card.',
     'settings_show_profile_label' => 'Show karma on the author page',

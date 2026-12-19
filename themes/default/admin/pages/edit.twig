@@ -100,7 +100,7 @@
                     </button>
 
                     {% if page is not null %}
-                        <a href="/{{ page.slug }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2">
+                        <a href="{{ content_url('/' ~ page.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2">
                             <i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}
                         </a>
                     {% endif %}
@@ -157,7 +157,7 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
-    <script>
+    <script nonce="{{ csp_nonce() }}">
         (function () {
             const select = document.querySelector('[data-visibility-select]');
             const field = document.querySelector('[data-password-field]');

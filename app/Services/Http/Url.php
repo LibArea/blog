@@ -162,6 +162,48 @@ final class Url
     }
 
     /**
+     * Путь контента с учётом будущего языкового префикса.
+     *
+     * Сейчас стратегия URL — none, поэтому путь возвращается как есть.
+     * При включении content_i18n.url.strategy = prefix все ссылки контента
+     * получат /{locale} в одном месте.
+     */
+    public static function content(string $path, ?string $locale = null): string
+    {
+        if (preg_match('#^https?://#i', $path)) {
+            return $path;
+        }
+
+        if ($path === '' || $path[0] !== '/') {
+            $path = '/' . ltrim($path, '/');
+        }
+
+        return \App\Services\I18n\ContentLocale::prefixPath($path, $locale);
+    }
+
+    /** Относительный URL записи (с языковым префиксом при стратегии prefix). */
+    public static function post(string $slug, ?string $locale = null): string
+    {
+        return self::content('/' . ltrim($slug, '/'), $locale);
+    }
+
+    /** Относительный URL термина таксономии: /category/{slug}, /tag/{slug}. */
+    public static function term(string $taxonomy, string $slug, ?string $locale = null): string
+    {
+        $taxonomy = trim($taxonomy, '/');
+
+        return self::content('/' . $taxonomy . '/' . rawurlencode($slug), $locale);
+    }
+
+    /** Относительный URL страницы автора. */
+    public static function author(string|int $idOrUsername, ?string $locale = null): string
+    {
+        $value = is_int($idOrUsername) ? (string) $idOrUsername : rawurlencode($idOrUsername);
+
+        return self::content('/author/' . $value, $locale);
+    }
+
+    /**
      * Абсолютный адрес для писем: база всегда берётся из APP_URL и не зависит от
      * Host текущего запроса. Это защищает ссылки в письмах (сброс пароля,
      * подтверждение email, уведомления) от Host-header injection: даже если запрос

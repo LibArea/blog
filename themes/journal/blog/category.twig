@@ -1,11 +1,11 @@
 {% extends 'layout.twig' %}
 
 {% block head %}
-    <link rel="alternate" type="application/rss+xml" href="/category/{{ category.slug }}/feed" title="{{ title|e('html') }}">
+    <link rel="alternate" type="application/rss+xml" href="{{ content_url('/category/' ~ (category.slug) ~ '/feed')|e('html') }}" title="{{ title|e('html') }}">
 {% endblock %}
 
 {% block content %}
-<a href="/categories" class="m-back">{{ __('category.all') }}</a>
+<a href="{{ content_url('/categories')|e('html') }}" class="m-back">{{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 <h1 class="j-page-title">{{ title|e('html') }}</h1>
 {% if category.description %}<p class="j-lead-excerpt">{{ category.description|e('html') }}</p>{% endif %}

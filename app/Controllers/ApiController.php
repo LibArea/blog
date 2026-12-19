@@ -8,6 +8,7 @@ use App\Models\PostContent;
 use App\Models\PostQuery;
 use App\Models\Taxonomy;
 use App\Services\Cache\PageCache;
+use App\Services\Content\PostAccess;
 use App\Services\Http\BinaryResponse;
 use App\Services\Http\Url;
 use App\Services\Security\Throttle;
@@ -137,13 +138,14 @@ final class ApiController extends Controller
             'id' => (int) ($post['id'] ?? 0),
             'slug' => (string) ($post['slug'] ?? ''),
             'title' => (string) ($post['title'] ?? ''),
-            'url' => Url::absolute('/' . ($post['slug'] ?? '')),
+            'url' => Url::absolute(Url::post((string) ($post['slug'] ?? ''))),
             'excerpt' => PostContent::cardExcerpt($post),
             'cover' => $this->coverUrl($post),
             'published_at' => $this->iso((string) ($post['published_at'] ?? '')),
             'category' => $category,
             'tags' => array_map(static fn (array $t): string => (string) ($t['name'] ?? ''), $tags),
             'reading_minutes' => PostContent::readingMinutes($post),
+            'is_paid' => PostAccess::requiresPurchase($post),
         ];
     }
 
@@ -160,7 +162,7 @@ final class ApiController extends Controller
         $summary = $this->postSummary($post, $tags, $category);
 
         return $summary + [
-            'content_html' => PostContent::contentHtml($post),
+            'content_html' => PostAccess::requiresPurchase($post) ? '' : PostContent::contentHtml($post),
         ];
     }
 
@@ -175,7 +177,7 @@ final class ApiController extends Controller
             'slug' => (string) ($taxonomy['slug'] ?? ''),
             'description' => (string) ($taxonomy['description'] ?? ''),
             'count' => (int) ($taxonomy['cnt'] ?? 0),
-            'url' => Url::absolute('/' . (string) $taxonomy['taxonomy'] . '/' . (string) ($taxonomy['slug'] ?? '')),
+            'url' => Url::absolute(Url::term((string) $taxonomy['taxonomy'], (string) ($taxonomy['slug'] ?? ''))),
         ];
     }
 

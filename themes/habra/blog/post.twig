@@ -6,8 +6,8 @@
 {% block record_meta %}
     <div class="h-post-meta">
         {% if record.published_at %}<time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>{% endif %}
-        {% if record.category_name is defined and record.category_name %} · <a href="/category/{{ record.category_slug|e('html') }}" class="h-meta-cat{% if record.category_color %} h-cat-{{ record.category_color }}{% endif %}">{{ record.category_name|lower|e('html') }}</a>{% endif %}
-        {% if record.author_name is defined and record.author_name %} · <a href="/author/{{ record.author_name|e('html') }}" class="h-user">{{ record.author_name|e('html') }}</a>{% endif %}
+        {% if record.category_name is defined and record.category_name %} · <a href="{{ content_url('/category/' ~ (record.category_slug|e('html')))|e('html') }}" class="h-meta-cat{% if record.category_color %} h-cat-{{ record.category_color }}{% endif %}">{{ record.category_name|lower|e('html') }}</a>{% endif %}
+        {% if record.author_name is defined and record.author_name %} · <a href="{{ content_url('/author/' ~ (record.author_name|e('html')))|e('html') }}" class="h-user">{{ record.author_name|e('html') }}</a>{% endif %}
         {% if record.reading is defined %} <span> · {{ __('post.reading_min', {count: record.reading}) }}</span>{% endif %}
         {% if record.views is defined and record.views > 0 %} <span> · {{ __('post.views', {count: record.views}) }}</span>{% endif %}
     </div>
@@ -27,7 +27,7 @@
 
     {% if tags is defined and tags %}
         <div class="h-tags">
-            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
+            {% for tag in tags %}<a href="{{ content_url('/tag/' ~ (tag.slug))|e('html') }}">{{ tag.name|e('html') }}</a>{% endfor %}
         </div>
     {% endif %}
 {% endblock %}
@@ -194,7 +194,7 @@
             {% for item in related %}
                 <li class="h-related-item{{ item.cover_image ? '' : ' h-related-item--text' }}">
                     <div class="h-related-body">
-                        <a class="h-related-link" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                        <a class="h-related-link" href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}">{{ item.title|e('html') }}</a>
                         {% if item.card_excerpt %}<p class="h-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
                         <span class="h-related-meta">
                             {% if item.published_at %}{{ date_relative(item.published_at) }}{% endif %}
@@ -202,7 +202,7 @@
                         </span>
                     </div>
                     {% if item.cover_image %}
-                        <a class="h-related-thumb" href="{{ item.url|e('html') }}" tabindex="-1" aria-hidden="true">
+                        <a class="h-related-thumb" href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}" tabindex="-1" aria-hidden="true">
                             {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
                         </a>
                     {% endif %}

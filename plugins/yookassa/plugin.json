@@ -1,0 +1,36 @@
+{
+    "manifest": 1,
+    "name": "plugin.yookassa.name",
+    "version": "1.0.0",
+    "requires": {
+        "api": ">=1.0 <2.0",
+        "app": ">=0.8.3"
+    },
+    "description": "plugin.yookassa.description",
+    "author": "MultiTool",
+    "class": "Plugins\\YooKassa\\Plugin",
+    "file": "plugin.php",
+    "routes": "routes.php",
+    "settings": {
+        "fields": {
+            "enabled": {
+                "type": "bool",
+                "label": "plugin.yookassa.settings_enabled_label",
+                "default": true,
+                "help": "plugin.yookassa.settings_enabled_help"
+            },
+            "shop_id": {
+                "type": "string",
+                "label": "plugin.yookassa.settings_shop_id_label",
+                "default": "",
+                "help": "plugin.yookassa.settings_shop_id_help"
+            },
+            "secret_key": {
+                "type": "string",
+                "label": "plugin.yookassa.settings_secret_key_label",
+                "default": "",
+                "help": "plugin.yookassa.settings_secret_key_help"
+            }
+        }
+    }
+}

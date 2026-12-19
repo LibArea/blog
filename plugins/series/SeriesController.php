@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Series;
 
 use App\Bootstrap\BaseContainer;
+use App\Services\Plugins\PluginText;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
@@ -22,7 +23,7 @@ final class SeriesController extends Controller
         $parts = $slug === '' ? [] : Plugin::parts($slug);
 
         if ($parts === []) {
-            throw new Http404NotFoundException('Серия не найдена');
+            throw new Http404NotFoundException(PluginText::translate('series', 'plugin.series.not_found'));
         }
 
         $title = Plugin::seriesTitle($slug);
@@ -34,7 +35,7 @@ final class SeriesController extends Controller
             'parts' => $parts,
             'seo' => [
                 'title' => $title,
-                'description' => 'Серия «' . $title . '»: ' . count($parts) . ' записей по порядку.',
+                'description' => PluginText::translate('series', 'plugin.series.seo_description', ['title' => $title, 'count' => count($parts)]),
             ],
         ]);
     }

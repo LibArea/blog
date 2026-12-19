@@ -27,7 +27,7 @@
                     </select>
                     <div class="form-text">{{ __('settings.analytics_policy_page_hint') }}</div>
                     {% if privacyPage %}
-                        <a href="/{{ privacyPage.slug|e('html') }}" target="_blank" rel="noopener" class="small">
+                        <a href="{{ content_url('/' ~ privacyPage.slug)|e('html') }}" target="_blank" rel="noopener" class="small">
                             {{ __('settings.analytics_policy_open') }}
                         </a>
                     {% endif %}

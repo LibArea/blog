@@ -1,13 +1,15 @@
-<div class="card mb-3">
+<div class="card mb-3" data-coauthors data-suggest-url="/admin/coauthors/suggest">
     <div class="card-header fw-semibold">{{ __('admin.coauthors') }}</div>
     <div class="card-body">
         {% if coAuthorUsers is not empty %}
-            <select name="co_authors[]" class="form-select" multiple size="6">
+            <input type="search" class="form-control mb-2" data-coauthors-search placeholder="{{ __('admin.coauthors_search_placeholder') }}" aria-label="{{ __('admin.coauthors_search_aria') }}" autocomplete="off">
+            <select name="co_authors[]" class="form-select" multiple size="6" data-coauthors-select>
                 {% for u in coAuthorUsers %}
                     <option value="{{ u.id }}" {{ u.id in coAuthorIds|default([]) ? 'selected' : '' }}>{{ u.username|e('html') }} — {{ role_label(u.role) }}</option>
                 {% endfor %}
             </select>
             <div class="form-text">{{ __('admin.coauthors_hint') }}</div>
+            <div class="form-text text-secondary d-none" data-coauthors-not-found>{{ __('admin.coauthors_not_found') }}</div>
         {% else %}
             <div class="text-secondary small">{{ __('admin.coauthors_empty') }}</div>
         {% endif %}

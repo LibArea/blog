@@ -8,7 +8,7 @@
             <ul class="j-side-list">
                 {% for c in cats %}
                     <li>
-                        <a class="m-cat{% if c.color %} m-cat-{{ c.color }}{% endif %}" href="/category/{{ c.slug }}">{{ c.name|e('html') }}</a>
+                        <a class="m-cat{% if c.color %} m-cat-{{ c.color }}{% endif %}" href="{{ content_url('/category/' ~ (c.slug))|e('html') }}">{{ c.name|e('html') }}</a>
                         {% if c.cnt %}<span class="j-side-count">{{ c.cnt }}</span>{% endif %}
                     </li>
                 {% endfor %}
@@ -22,7 +22,7 @@
             <ul class="j-side-list">
                 {% for m in months %}
                     <li>
-                        <a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>
+                        <a href="{{ content_url('/archive/' ~ m.year ~ '/' ~ m.month)|e('html') }}">{{ m.month }}.{{ m.year }}</a>
                         {% if m.cnt %}<span class="j-side-count">{{ m.cnt }}</span>{% endif %}
                     </li>
                 {% endfor %}
@@ -33,7 +33,7 @@
     <section class="j-side-block">
         <h2 class="j-side-title">{{ __('nav.subscribe') }}</h2>
         <ul class="j-side-list">
-            <li><a href="/feed">RSS</a></li>
+            <li><a href="{{ content_url('/feed')|e('html') }}">RSS</a></li>
         </ul>
     </section>
 </aside>

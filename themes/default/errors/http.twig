@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ current_locale|default('ru')|e('html') }}">
+<html lang="{{ content_locale|default('ru')|e('html') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,11 +43,11 @@
             <button type="submit">{{ __('search.submit') }}</button>
         </form>
         <div class="links">
-            <a href="/">← {{ __('error.back_home') }}</a>
+            <a href="{{ content_url('/')|e('html') }}">← {{ __('error.back_home') }}</a>
             <span class="sep">·</span>
-            <a href="/archive">{{ __('nav.archive') }}</a>
+            <a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a>
             <span class="sep">·</span>
-            <a href="/categories">{{ __('nav.categories') }}</a>
+            <a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a>
         </div>
     </div>
 </body>

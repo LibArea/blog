@@ -15,6 +15,9 @@ use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\Requests\AccountRequest;
 use App\Services\Auth\Requests\PasswordChangeRequest;
+use App\Services\I18n\LocaleResolver;
+use App\Services\I18n\Locales;
+use App\Services\I18n\TranslatorService;
 use App\Services\Images\ImageProcessor;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\Profile\ProfileFields;
@@ -22,6 +25,7 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
+use Hleb\Static\Cookies;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -55,6 +59,7 @@ final class ProfileController extends Controller
             'show_author_page' => User::showAuthorPage($user),
             'about' => User::about($user),
             'profile_fields' => ProfileFields::formFields((int) $user['id']),
+            'localeOptions' => Locales::options(),
             'oauth_linked' => $this->oauthLinked((int) $user['id']),
             'oauth_available' => $this->oauthAvailable((int) $user['id']),
         ]);
@@ -180,6 +185,17 @@ final class ProfileController extends Controller
         User::setNotifyActivity((int) $user['id'], $form->notifyActivity());
         User::setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
         ProfileFields::save((int) $user['id'], $profileInput);
+
+        $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
+        if ($locale !== null) {
+            LocaleResolver::saveUserPreference((int) $user['id'], $locale);
+            Cookies::set(
+                Locales::cookieName(),
+                $locale,
+                ['path' => '/', 'httponly' => true, 'samesite' => 'Lax'],
+            );
+            TranslatorService::instance()->setLocale($locale);
+        }
 
         if ($emailChanged) {
             User::resetEmailVerification((int) $user['id']);

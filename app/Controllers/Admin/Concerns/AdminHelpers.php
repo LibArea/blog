@@ -200,12 +200,14 @@ trait AdminHelpers
      */
     protected function contentFormContext(?int $id = null): array
     {
+        $coAuthorIds = $id === null
+            ? []
+            : array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id));
+
         return [
             'csrf' => Csrf::token(),
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
-            'coAuthorIds' => $id === null
-                ? []
-                : array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id)),
+            'coAuthorUsers' => UserQuery::forCoauthorPicker($coAuthorIds),
+            'coAuthorIds' => $coAuthorIds,
         ];
     }
 

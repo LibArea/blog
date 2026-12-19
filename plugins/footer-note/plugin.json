@@ -1,32 +1,32 @@
 {
-    "name": "Заметка в подвале",
+    "name": "plugin.footer-note.name",
     "version": "1.0.0",
     "api": 1,
-    "description": "Добавляет строку над подвалом сайта. Текст задаётся на странице настроек плагина.",
+    "description": "plugin.footer-note.description",
     "author": "Evgeny Konchik",
     "class": "Plugins\\FooterNote\\Plugin",
     "settings": {
         "fields": {
             "text": {
                 "type": "text",
-                "label": "Текст над подвалом",
-                "default": "Спасибо, что дочитали до конца.",
-                "help": "Показывается над подвалом, выше разделительной линии. Пустое поле — строка не выводится."
+                "label": "plugin.footer-note.settings_text_label",
+                "default": "plugin.footer-note.defaults_text",
+                "help": "plugin.footer-note.settings_text_help"
             },
             "align": {
                 "type": "select",
-                "label": "Выравнивание",
+                "label": "plugin.footer-note.settings_align_label",
                 "default": "left",
-                "help": "Как расположить строку относительно колонки текста.",
+                "help": "plugin.footer-note.settings_align_help",
                 "options": {
-                    "left": "По левому краю",
-                    "center": "По центру",
-                    "right": "По правому краю"
+                    "left": "plugin.footer-note.settings_align_left",
+                    "center": "plugin.footer-note.settings_align_center",
+                    "right": "plugin.footer-note.settings_align_right"
                 }
             },
             "enabled": {
                 "type": "bool",
-                "label": "Показывать строку",
+                "label": "plugin.footer-note.settings_enabled_label",
                 "default": true
             }
         }

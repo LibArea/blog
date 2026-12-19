@@ -28,6 +28,7 @@ use App\Controllers\Admin\RoleController;
 use App\Controllers\Admin\ProfileFieldController;
 use App\Controllers\Admin\MenuController;
 use App\Controllers\Admin\MessageController;
+use App\Controllers\Admin\PaymentController;
 use App\Controllers\Account\ProfileController;
 use App\Controllers\Account\TwoFactorController;
 use App\Controllers\Auth\LoginController;
@@ -36,6 +37,7 @@ use App\Controllers\Auth\PasswordResetController;
 use App\Controllers\Auth\RegisterController;
 use App\Controllers\Account\CommentsController;
 use App\Controllers\AccessController;
+use App\Controllers\PaymentCheckoutController;
 use App\Controllers\Content\ListingController;
 use App\Controllers\Content\PostController as PublicPostController;
 use App\Controllers\Content\CommentController as PublicCommentController;
@@ -119,6 +121,12 @@ Route::post('/media/upload', null)->controller(\App\Controllers\MediaController:
 // Аутентификация.
 Route::get('/access', null)->controller(AccessController::class, 'form')->name('site.access');
 Route::post('/access', null)->controller(AccessController::class, 'submit');
+
+// Оплата платных записей и статус заказа.
+Route::post('/pay/post/{id}', null)->controller(PaymentCheckoutController::class, 'startPostPayment');
+Route::get('/pay/return', null)->controller(PaymentCheckoutController::class, 'returnFromPayment');
+Route::post('/pay/return', null)->controller(PaymentCheckoutController::class, 'returnFromPayment');
+Route::get('/pay/order/{id}', null)->controller(PaymentCheckoutController::class, 'showOrder');
 Route::get('/login', null)->controller(LoginController::class, 'loginForm')->name('login');
 Route::post('/login', null)->controller(LoginController::class, 'login');
 Route::post('/logout', null)->controller(LoginController::class, 'logout');
@@ -239,6 +247,8 @@ Route::get('/categories/{id}/edit', null)->controller(CategoryController::class,
 Route::post('/categories/{id}', null)->controller(CategoryController::class, 'categoryUpdate');
 Route::post('/categories/{id}/delete', null)->controller(CategoryController::class, 'categoryDelete');
 
+Route::get('/coauthors/suggest', null)->controller(UserController::class, 'coauthorsSuggest');
+
 Route::get('/tags', null)->controller(TagController::class, 'tags');
 Route::get('/tags/suggest', null)->controller(TagController::class, 'tagsSuggest');
 Route::get('/tags/create', null)->controller(TagController::class, 'tagCreate');
@@ -262,6 +272,9 @@ Route::post('/questions/{id}/fields', null)->controller(QuestionController::clas
 Route::post('/questions/{id}/delete', null)->controller(QuestionController::class, 'destroy');
 Route::post('/questions/{id}/restore', null)->controller(QuestionController::class, 'restore');
 Route::post('/questions/{id}/purge', null)->controller(QuestionController::class, 'purge');
+
+Route::get('/payments', null)->controller(PaymentController::class, 'index');
+Route::get('/payments/{id}', null)->controller(PaymentController::class, 'show');
 
 Route::get('/pages', null)->controller(PageController::class, 'pagesList');
 Route::get('/pages/create', null)->controller(PageController::class, 'pageCreate');

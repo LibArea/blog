@@ -37,6 +37,7 @@ declare(strict_types=1);
  *   menu.manage        — меню сайта
  *   webmention.moderate — модерация webmention
  *   message.manage     — обращения из формы контакта
+ *   payment.manage     — заказы и платежи (просмотр, возвраты, настройки оплаты)
  *   theme.manage       — темы и оформление
  *   plugin.manage      — плагины
  *   audit.view         — журнал действий
@@ -79,6 +80,7 @@ return [
         'menu.manage',
         'webmention.moderate',
         'message.manage',
+        'payment.manage',
         'user.manage',
         'theme.manage',
         'plugin.manage',

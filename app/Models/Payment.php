@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+/**
+ * Попытки оплаты у внешнего провайдера.
+ *
+ * Один заказ может иметь несколько попыток; успешной считается только
+ * подтверждённая платёжным шлюзом попытка.
+ */
+final class Payment
+{
+    public const TABLE = 'payments';
+
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_SUCCEEDED = 'succeeded';
+
+    public const STATUS_FAILED = 'failed';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const STATUS_REFUNDED = 'refunded';
+
+    public static function create(
+        int $orderId,
+        string $provider,
+        string $providerPaymentId,
+        int $amount,
+        string $currency,
+        ?string $confirmationUrl = null
+    ): int {
+        Db::run(
+            "INSERT INTO `" . self::TABLE . "`
+                (`order_id`, `provider`, `provider_payment_id`, `status`, `amount`, `currency`,
+                 `confirmation_url`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+            [
+                $orderId,
+                $provider,
+                $providerPaymentId,
+                self::STATUS_PENDING,
+                $amount,
+                $currency,
+                $confirmationUrl,
+            ]
+        );
+
+        return Db::lastId();
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function findByProvider(string $provider, string $providerPaymentId): ?array
+    {
+        if ($provider === '' || $providerPaymentId === '') {
+            return null;
+        }
+
+        $row = Db::run(
+            "SELECT `id`, `order_id`, `provider`, `provider_payment_id`, `status`,
+                    `amount`, `currency`, `confirmation_url`, `created_at`, `updated_at`, `paid_at`
+             FROM `" . self::TABLE . "`
+             WHERE `provider` = ? AND `provider_payment_id` = ?
+             LIMIT 1",
+            [$provider, $providerPaymentId]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function forOrder(int $orderId): array
+    {
+        if ($orderId < 1) {
+            return [];
+        }
+
+        $rows = Db::run(
+            "SELECT `id`, `order_id`, `provider`, `provider_payment_id`, `status`,
+                    `amount`, `currency`, `confirmation_url`, `created_at`, `updated_at`, `paid_at`
+             FROM `" . self::TABLE . "`
+             WHERE `order_id` = ?
+             ORDER BY `id` DESC",
+            [$orderId]
+        )->fetchAll();
+
+        return array_values((array) $rows);
+    }
+
+    public static function markSucceeded(int $id): bool
+    {
+        if ($id < 1) {
+            return false;
+        }
+
+        $statement = Db::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `status` = ?, `paid_at` = NOW(), `updated_at` = NOW()
+             WHERE `id` = ? AND `status` IN (?, ?)",
+            [self::STATUS_SUCCEEDED, $id, self::STATUS_PENDING, self::STATUS_FAILED]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
+    public static function markFailed(int $id): bool
+    {
+        if ($id < 1) {
+            return false;
+        }
+
+        $statement = Db::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `status` = ?, `updated_at` = NOW()
+             WHERE `id` = ? AND `status` = ?",
+            [self::STATUS_FAILED, $id, self::STATUS_PENDING]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
+    public static function markRefunded(int $id): bool
+    {
+        if ($id < 1) {
+            return false;
+        }
+
+        $statement = Db::run(
+            "UPDATE `" . self::TABLE . "`
+             SET `status` = ?, `updated_at` = NOW()
+             WHERE `id` = ? AND `status` = ?",
+            [self::STATUS_REFUNDED, $id, self::STATUS_SUCCEEDED]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+}

@@ -100,6 +100,7 @@ final class PostArchive
              WHERE `type` IN (" . $placeholders . ")
                AND `status` = 'published'
                AND `visibility` = 'public'
+               AND `price` = 0
                AND `published_at` IS NOT NULL AND `published_at` <= NOW()
                AND `in_sitemap` = 1 AND `deleted_at` IS NULL
              ORDER BY `published_at` DESC, `id` DESC",

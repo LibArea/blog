@@ -9,12 +9,15 @@
 
         if (!url) return;
 
+        var copyLabel = btn.getAttribute('data-sb-copy-label') || btn.textContent;
+        var copiedLabel = btn.getAttribute('data-sb-copied-label') || copyLabel;
+
         var done = function () {
             btn.setAttribute('data-sb-copied', '1');
-            btn.textContent = 'Скопировано';
+            btn.textContent = copiedLabel;
             setTimeout(function () {
                 btn.removeAttribute('data-sb-copied');
-                btn.textContent = 'Скопировать';
+                btn.textContent = copyLabel;
             }, 2000);
         };
 

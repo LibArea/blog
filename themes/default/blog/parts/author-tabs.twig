@@ -25,12 +25,12 @@
     <nav class="author-tabs" aria-label="{{ __('author.tabs_label') }}">
         {% if show_posts %}
             <a class="author-tab{{ active == 'posts' ? ' is-active' : '' }}"
-               href="/author/{{ author.id }}?tab=posts{% if current_page > 1 %}&page={{ current_page }}{% endif %}"
+               href="{{ content_url('/author/' ~ author.id)|e('html') }}?tab=posts{% if current_page > 1 %}&page={{ current_page }}{% endif %}"
                {{ active == 'posts' ? 'aria-current="page"' : '' }}>{{ n('post.count', posts_count) }}</a>
         {% endif %}
         {% if show_comments %}
             <a class="author-tab{{ active == 'comments' ? ' is-active' : '' }}"
-               href="/author/{{ author.id }}?tab=comments{% if current_page > 1 %}&page={{ current_page }}{% endif %}"
+               href="{{ content_url('/author/' ~ author.id)|e('html') }}?tab=comments{% if current_page > 1 %}&page={{ current_page }}{% endif %}"
                {{ active == 'comments' ? 'aria-current="page"' : '' }}>{{ n('post.comments', comments_count) }}</a>
         {% endif %}
     </nav>

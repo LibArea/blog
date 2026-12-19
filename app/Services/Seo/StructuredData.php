@@ -6,6 +6,7 @@ namespace App\Services\Seo;
 
 use App\Models\Settings;
 use App\Services\Images\ImageProcessor;
+use App\Services\I18n\ContentLocale;
 use App\Services\I18n\TranslatorService;
 use App\Services\Http\Url;
 
@@ -42,12 +43,13 @@ final class StructuredData
             '@id' => $websiteId,
             'url' => $base,
             'name' => $siteName,
+            'inLanguage' => ContentLocale::current(),
             'publisher' => ['@id' => $orgId],
             'potentialAction' => [
                 '@type' => 'SearchAction',
                 'target' => [
                     '@type' => 'EntryPoint',
-                    'urlTemplate' => $base . '/search?q={search_term_string}',
+                    'urlTemplate' => Url::absolute(Url::content('/search')) . '?q={search_term_string}',
                 ],
                 'query-input' => 'required name=search_term_string',
             ],
@@ -56,7 +58,8 @@ final class StructuredData
         $graph = [$organization, $website];
 
         if ($post !== null && trim((string) ($post['title'] ?? '')) !== '') {
-            $url = Url::absolute('/' . ltrim((string) ($post['slug'] ?? ''), '/'));
+            $postType = (string) ($post['type'] ?? 'post');
+            $url = Url::absolute(\App\Services\Content\PostTypes::url($postType, (string) ($post['slug'] ?? '')));
             $description = trim((string) ($post['seo_description'] ?? ''));
             if ($description === '') {
                 $description = trim((string) ($post['excerpt'] ?? ''));
@@ -77,7 +80,7 @@ final class StructuredData
                     'name' => (string) ($post['author_name'] ?? $siteName),
                 ],
                 'publisher' => ['@id' => $orgId],
-                'inLanguage' => TranslatorService::instance()->locale(),
+                'inLanguage' => ContentLocale::current(),
             ];
 
             if ($description !== '') {
@@ -95,14 +98,14 @@ final class StructuredData
                 '@type' => 'ListItem',
                 'position' => 1,
                 'name' => TranslatorService::instance()->t('crumbs.home'),
-                'item' => $base . '/',
+                'item' => Url::absolute(Url::content('/')),
             ]];
             if (!empty($post['category_name'])) {
                 $crumbs[] = [
                     '@type' => 'ListItem',
                     'position' => 2,
                     'name' => (string) $post['category_name'],
-                    'item' => $base . '/category/' . rawurlencode((string) ($post['category_slug'] ?? '')),
+                    'item' => Url::absolute(Url::term('category', (string) ($post['category_slug'] ?? ''))),
                 ];
             }
             $crumbs[] = [
@@ -163,7 +166,7 @@ final class StructuredData
             '@id' => $url . '#collection',
             'url' => $url,
             'isPartOf' => ['@id' => $websiteId],
-            'inLanguage' => TranslatorService::instance()->locale(),
+            'inLanguage' => ContentLocale::current(),
         ];
 
         if ($title !== '') {
@@ -197,7 +200,7 @@ final class StructuredData
             '@id' => $url . '#profile',
             'url' => $url,
             'isPartOf' => ['@id' => $websiteId],
-            'inLanguage' => TranslatorService::instance()->locale(),
+            'inLanguage' => ContentLocale::current(),
         ];
 
         $name = trim((string) ($person['name'] ?? ''));

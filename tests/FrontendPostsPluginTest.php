@@ -32,7 +32,7 @@ final class FrontendPostsPluginTest extends TestCase
 
         $this->assertNotNull($manifest, 'Плагин должен находиться в plugins/frontend-posts');
         $this->assertTrue($manifest['compatible'], implode('; ', $manager->errors()));
-        $this->assertSame('Публикация с фронта', $manifest['name']);
+        $this->assertSame('plugin.frontend-posts.name', $manifest['name']);
         $this->assertSame('1.0.0', $manifest['version']);
         $this->assertSame('assets', $manifest['assets']);
 

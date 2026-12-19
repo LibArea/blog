@@ -24,7 +24,7 @@ final class KarmaPluginTest extends TestCase
 
         $this->assertNotNull($manifest);
         $this->assertTrue($manifest['compatible'], implode('; ', $manager->errors()));
-        $this->assertSame('Карма', $manifest['name']);
+        $this->assertSame('plugin.karma.name', $manifest['name']);
         $this->assertSame('Plugins\\Karma\\Plugin', $manifest['class']);
 
         foreach (['show_card', 'show_profile', 'show_header', 'weight'] as $field) {

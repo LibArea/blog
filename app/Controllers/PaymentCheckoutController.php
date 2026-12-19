@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Controllers\Concerns\Translates;
+use App\Models\AccessGrant;
+use App\Models\Payment;
+use App\Models\PaymentOrder;
+use App\Models\PostQuery;
+use App\Services\Auth\AuthService;
+use App\Services\Cache\PageCache;
+use App\Services\Content\PostAccess;
+use App\Services\Http\Url;
+use App\Services\Payments\PaymentGateways;
+use App\Services\Payments\PaymentService;
+use App\Services\Security\Throttle;
+use App\Services\Session\FrontSession;
+use Hleb\Base\Controller;
+use Hleb\Http404NotFoundException;
+use Hleb\Static\Redirect;
+use Hleb\Static\Session;
+
+/**
+ * Покупка платной записи и страница статуса заказа.
+ *
+ * Контроллер не знает конкретный шлюз: он берёт зарегистрированный адаптер
+ * из PaymentGateways, создаёт заказ через PaymentService и уводит на
+ * подтверждение оплаты провайдера.
+ */
+final class PaymentCheckoutController extends Controller
+{
+    use Translates;
+
+    /** Начать оплату записи (POST /pay/post/{id}). */
+    public function startPostPayment(int $id): void
+    {
+        FrontSession::start();
+        PageCache::disable();
+
+        $post = PostQuery::findPublishedByIdAnyVisibility($id);
+        if ($post === null
+            || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $back = '/' . ltrim((string) ($post['slug'] ?? ''), '/');
+
+        $userId = (int) (new AuthService())->id();
+        if ($userId < 1) {
+            Session::setFlash('payment_error', $this->errorMessage('auth_required'));
+            Redirect::to('/login');
+
+            return;
+        }
+
+        if (!Throttle::attempt('payment:start:' . $userId, 10, 600)) {
+            $this->failAndBack('rate_limited', $back);
+        }
+
+        $gateway = PaymentGateways::default();
+        if ($gateway === null) {
+            $this->failAndBack('gateway_unavailable', $back);
+        }
+
+        $service = new PaymentService();
+        $result = $service->createPostOrder($id, $userId);
+        if (!$result['ok']) {
+            $this->failAndBack((string) ($result['error'] ?? 'generic'), $back);
+        }
+
+        $orderId = (int) ($result['order_id'] ?? 0);
+        $order = PaymentOrder::find($orderId);
+        if ($order === null) {
+            $this->failAndBack('generic', $back);
+        }
+
+        try {
+            $created = $gateway->createPayment(
+                $order,
+                Url::absolute('/pay/order/' . $orderId),
+                'order-' . $orderId . '-' . bin2hex(random_bytes(8))
+            );
+        } catch (\Throwable $e) {
+            $this->logFailure('createPayment order=' . $orderId . ': ' . $e->getMessage());
+            PaymentOrder::markCancelled($orderId);
+            $this->failAndBack('gateway_failed', $back);
+        }
+
+        $attach = $service->attachPayment(
+            $orderId,
+            $gateway->id(),
+            $created['payment_id'],
+            $created['confirmation_url']
+        );
+        if (!$attach['ok']) {
+            $this->logFailure('attachPayment order=' . $orderId . ': ' . (string) ($attach['error'] ?? 'unknown'));
+            PaymentOrder::markCancelled($orderId);
+            $this->failAndBack((string) ($attach['error'] ?? 'generic'), $back);
+        }
+
+        $confirmationUrl = $created['confirmation_url'];
+        $scheme = strtolower((string) parse_url($confirmationUrl, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true) || filter_var($confirmationUrl, FILTER_VALIDATE_URL) === false) {
+            $this->logFailure('createPayment order=' . $orderId . ': bad confirmation_url');
+            PaymentOrder::markCancelled($orderId);
+            $this->failAndBack('gateway_failed', $back);
+        }
+
+        Redirect::to($confirmationUrl);
+    }
+
+    /**
+     * Возврат покупателя с платёжной страницы провайдера.
+     *
+     * Robokassa (и похожие шлюзы) перенаправляют на SuccessURL/FailURL с
+     * параметром InvId — это номер заказа. Сам статус подтверждает только
+     * ResultURL/вебхук, поэтому здесь лишь безопасный редирект на страницу заказа.
+     */
+    public function returnFromPayment(): void
+    {
+        FrontSession::start();
+        PageCache::disable();
+
+        $invId = $this->request()->get('InvId')?->asPositiveInt();
+        if ($invId === null) {
+            $invId = $this->request()->post('InvId')->asPositiveInt();
+        }
+
+        if ($invId !== null && $invId > 0) {
+            Redirect::to('/pay/order/' . $invId);
+
+            return;
+        }
+
+        Redirect::to('/');
+    }
+
+    /** Страница статуса заказа (GET /pay/order/{id}). */
+    public function showOrder(int $id): string
+    {
+        FrontSession::start();
+        PageCache::disable();
+
+        $userId = (int) (new AuthService())->id();
+        if ($userId < 1) {
+            Session::setFlash('payment_error', $this->errorMessage('auth_required'));
+            Redirect::to('/login');
+        }
+
+        $order = PaymentOrder::find($id);
+        if ($order === null || (int) ($order['user_id'] ?? 0) !== $userId) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $this->refreshPendingOrder($order);
+        $order = PaymentOrder::find($id) ?? $order;
+
+        $postUrl = null;
+        if ((string) $order['resource_type'] === AccessGrant::RESOURCE_POST
+            && (int) ($order['resource_id'] ?? 0) > 0) {
+            $post = PostQuery::findPublishedByIdAnyVisibility((int) $order['resource_id']);
+            if ($post !== null) {
+                $postUrl = '/' . ltrim((string) $post['slug'], '/');
+            }
+        }
+
+        $this->response()->setHeader('Cache-Control', 'private, no-store');
+        $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+        $title = $this->t('payment.order_title', ['id' => $id]);
+
+        return $this->container->viewFinder()->render('blog/payment-order', [
+            'hide_sidebar' => true,
+            'title' => $title,
+            'seo' => [
+                'title' => $title,
+                'description' => '',
+                'robots' => 'noindex, nofollow',
+            ],
+            'order' => $order,
+            'post_url' => $postUrl,
+            'error' => Session::getFlash('payment_error'),
+        ]);
+    }
+
+    /**
+     * Проверить фактический статус платежа у провайдера.
+     *
+     * Нужно, чтобы не ждать вебхука, если пользователь уже вернулся со
+     * страницы оплаты. Ошибки сети не ломают страницу заказа.
+     *
+     * @param array<string, mixed> $order
+     */
+    private function refreshPendingOrder(array $order): void
+    {
+        if ((string) $order['status'] !== PaymentOrder::STATUS_PENDING) {
+            return;
+        }
+
+        $provider = trim((string) ($order['provider'] ?? ''));
+        $gateway = $provider !== '' ? PaymentGateways::get($provider) : null;
+        if ($gateway === null || !$gateway->isConfigured()) {
+            return;
+        }
+
+        $payment = null;
+        foreach (Payment::forOrder((int) $order['id']) as $row) {
+            if ((string) ($row['status'] ?? '') === Payment::STATUS_PENDING) {
+                $payment = $row;
+                break;
+            }
+        }
+        if ($payment === null) {
+            return;
+        }
+
+        try {
+            $remote = $gateway->fetchPayment((string) $payment['provider_payment_id']);
+        } catch (\Throwable $e) {
+            $this->logFailure('fetchPayment order=' . (int) $order['id'] . ': ' . $e->getMessage());
+
+            return;
+        }
+
+        if (!$remote['ok'] || $remote['status'] !== 'succeeded') {
+            return;
+        }
+
+        $result = (new PaymentService())->completePayment(
+            $gateway->id(),
+            (string) $payment['provider_payment_id'],
+            $remote['amount'],
+            $remote['currency'],
+            null,
+            (string) json_encode(['source' => 'return_check'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        );
+        if (!$result['ok']) {
+            $this->logFailure('completePayment order=' . (int) $order['id'] . ': ' . (string) ($result['error'] ?? 'unknown'));
+        }
+    }
+
+    private function failAndBack(string $error, string $back): never
+    {
+        Session::setFlash('payment_error', $this->errorMessage($error));
+        Redirect::to($back);
+
+        throw new \RuntimeException('Редирект не выполнен.');
+    }
+
+    private function errorMessage(string $code): string
+    {
+        $key = 'payment.error_' . $code;
+        $text = $this->t($key);
+
+        return $text === $key ? $this->t('payment.error_generic') : $text;
+    }
+
+    private function logFailure(string $message): void
+    {
+        try {
+            $dir = dirname(__DIR__, 2) . '/storage/logs';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents(
+                $dir . '/payments.log',
+                '[' . date('c') . '] ' . $message . PHP_EOL,
+                FILE_APPEND | LOCK_EX
+            );
+        } catch (\Throwable) {
+            // Лог не должен ломать оплату.
+        }
+    }
+}

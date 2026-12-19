@@ -27,7 +27,8 @@ final class PostInput
      * @param array<string, mixed> $input title, slug, excerpt, content_json, status, category_id, tags,
      *                                    cover_id, seo_title, seo_description, published_at
      * @return array{ok: bool, errors: list<string>, data: ?array{
-     *     type: string, status: string, title: string, slug: string, excerpt: ?string,
+     *     type: string, status: string, visibility: string, password_hash: null,
+     *     price: int, currency: string, title: string, slug: string, excerpt: ?string,
      *     content_json: string, category_id: ?int, tags: list<string>, cover_id: ?int,
      *     seo_title: ?string, seo_description: ?string, published_at: ?string
      * }}
@@ -64,6 +65,13 @@ final class PostInput
         $coverId = self::coverId($input['cover_id'] ?? null, $errors);
         $publishedAt = self::publishedAt($input['published_at'] ?? null, $status, $errors);
 
+        $rawPrice = $input['price'] ?? 0;
+        $price = is_numeric($rawPrice) ? (int) $rawPrice : -1;
+        if ($price < 0 || $price > PostAccess::MAX_PRICE || ($price > 0 && $price < PostAccess::MIN_PRICE)) {
+            $errors[] = 'price_invalid';
+        }
+        $currency = PostAccess::normalizeCurrency((string) ($input['currency'] ?? 'RUB'));
+
         if ($errors !== []) {
             return ['ok' => false, 'errors' => $errors, 'data' => null];
         }
@@ -78,6 +86,8 @@ final class PostInput
                 'status' => $status,
                 'visibility' => PostAccess::normalizeVisibility((string) ($input['visibility'] ?? PostAccess::PUBLIC)),
                 'password_hash' => null,
+                'price' => max(0, $price),
+                'currency' => $currency,
                 'title' => $title,
                 'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId),
                 'excerpt' => $excerpt !== '' ? $excerpt : null,

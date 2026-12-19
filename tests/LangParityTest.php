@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Services\I18n\CatalogLoader;
+use App\Services\I18n\Locales;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -13,35 +15,40 @@ final class LangParityTest extends TestCase
     /** @return array<string, string> */
     private function load(string $locale): array
     {
-        $path = dirname(__DIR__) . '/app/Lang/' . $locale . '.php';
-        $this->assertFileExists($path);
-
-        $data = require $path;
-        $this->assertIsArray($data);
+        $data = CatalogLoader::loadCore($locale);
+        $this->assertNotSame([], $data, "Нет переводов для локали $locale");
 
         return $data;
     }
 
-    public function testRussianAndEnglishHaveSameKeys(): void
+    public function testSupportedLocalesHaveSameKeysAsDefault(): void
     {
-        $ru = $this->load('ru');
-        $en = $this->load('en');
+        $locales = Locales::supported();
+        $this->assertGreaterThanOrEqual(2, count($locales));
 
-        $ruKeys = array_keys($ru);
-        $enKeys = array_keys($en);
-        sort($ruKeys);
-        sort($enKeys);
+        $default = Locales::default();
+        $base = $this->load($default);
+        $baseKeys = array_keys($base);
+        sort($baseKeys);
 
-        $missingInEn = array_values(array_diff($ruKeys, $enKeys));
-        $missingInRu = array_values(array_diff($enKeys, $ruKeys));
+        foreach ($locales as $locale) {
+            if ($locale === $default) {
+                continue;
+            }
+            $keys = array_keys($this->load($locale));
+            sort($keys);
 
-        $this->assertSame([], $missingInEn, 'Нет в en.php: ' . implode(', ', $missingInEn));
-        $this->assertSame([], $missingInRu, 'Нет в ru.php: ' . implode(', ', $missingInRu));
+            $missing = array_values(array_diff($baseKeys, $keys));
+            $extra = array_values(array_diff($keys, $baseKeys));
+
+            $this->assertSame([], $missing, "Нет в $locale: " . implode(', ', $missing));
+            $this->assertSame([], $extra, "Лишние ключи в $locale: " . implode(', ', $extra));
+        }
     }
 
     public function testNoEmptyTranslations(): void
     {
-        foreach (['ru', 'en'] as $locale) {
+        foreach (Locales::supported() as $locale) {
             foreach ($this->load($locale) as $key => $value) {
                 $this->assertIsString($value, "$locale.$key");
                 $this->assertNotSame('', trim($value), "$locale.$key пустой");
@@ -52,7 +59,7 @@ final class LangParityTest extends TestCase
     public function testTranslationsHaveNoHtmlTags(): void
     {
         // HTML в переводах нельзя ни экранировать, ни переводить нормально.
-        foreach (['ru', 'en'] as $locale) {
+        foreach (Locales::supported() as $locale) {
             foreach ($this->load($locale) as $key => $value) {
                 if (is_string($value) && preg_match('/<\/?[a-z][a-z0-9]*\b/i', $value)) {
                     $this->fail("$locale.$key содержит HTML: $value");

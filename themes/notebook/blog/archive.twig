@@ -20,7 +20,7 @@
         <h2>{{ __('nav.archive') }}</h2>
         <ul>
             {% for m in months %}
-                <li><a href="/archive/{{ m.year }}/{{ m.month }}">{{ m.month }}.{{ m.year }}</a>{% if m.cnt %} <span class="t11-count">{{ m.cnt }}</span>{% endif %}</li>
+                <li><a href="{{ content_url('/archive/' ~ m.year ~ '/' ~ m.month)|e('html') }}">{{ m.month }}.{{ m.year }}</a>{% if m.cnt %} <span class="t11-count">{{ m.cnt }}</span>{% endif %}</li>
             {% endfor %}
         </ul>
     </section>

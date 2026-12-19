@@ -12,6 +12,7 @@ use App\Models\PostMeta;
 use App\Models\PostQuery;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginSettings;
+use App\Services\Plugins\PluginText;
 use Hleb\Static\Request;
 
 /**
@@ -142,10 +143,10 @@ final class Plugin extends AbstractPlugin
             'prev' => $position > 0 ? $parts[$position - 1] : null,
             'next' => $position < $total - 1 ? $parts[$position + 1] : null,
             'labels' => [
-                'heading' => (string) $settings->get('heading', 'Серия'),
-                'part' => $this->partLabel((string) $settings->get('part', 'Часть {order} из {total}'), (int) ($parts[$position]['series_order'] ?? 0), $total),
-                'prev' => (string) $settings->get('prev', 'Предыдущая часть'),
-                'next' => (string) $settings->get('next', 'Следующая часть'),
+                'heading' => (string) $settings->get('heading', PluginText::translate($this->slug(), 'plugin.series.defaults_heading')),
+                'part' => $this->partLabel((string) $settings->get('part', PluginText::translate($this->slug(), 'plugin.series.defaults_part')), (int) ($parts[$position]['series_order'] ?? 0), $total),
+                'prev' => (string) $settings->get('prev', PluginText::translate($this->slug(), 'plugin.series.defaults_prev')),
+                'next' => (string) $settings->get('next', PluginText::translate($this->slug(), 'plugin.series.defaults_next')),
             ],
         ]);
     }

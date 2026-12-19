@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Models\RuntimeConfig;
 use App\Models\Settings;
+use App\Services\I18n\TranslatorService;
 
 if (!function_exists('setting')) {
     /**
@@ -33,9 +34,18 @@ if (!function_exists('app_name')) {
     function app_name(): string
     {
         try {
-            return (string) Settings::get('site.name', RuntimeConfig::main('app.name') ?? 'Мой блог');
+            $name = Settings::get('site.name', RuntimeConfig::main('app.name'));
+            if (is_string($name) && trim($name) !== '') {
+                return $name;
+            }
         } catch (\Throwable) {
-            return 'Мой блог';
+            // Ниже — перевод по умолчанию.
+        }
+
+        try {
+            return TranslatorService::instance()->t('common.default_site_name');
+        } catch (\Throwable) {
+            return 'My Blog';
         }
     }
 }

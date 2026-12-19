@@ -7,7 +7,7 @@
     {% if query %}<div class="archive-meta">«{{ query|e('html') }}»</div>{% endif %}
 </header>
 
-<form method="get" action="/search" class="t11-search-page" role="search">
+<form method="get" action="{{ content_url('/search')|e('html') }}" class="t11-search-page" role="search">
     <label for="s-page" class="assistive-text">{{ __('nav.search') }}</label>
     <input type="search" id="s-page" name="q" value="{{ query|default('')|e('html') }}">
     <button type="submit">{{ __('nav.search') }}</button>

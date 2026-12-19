@@ -2,10 +2,10 @@
     Минимальный каркас страницы для плагинов: без шапки, сайдбара и подвала темы.
     Плагин указывает {% extends 'layout-bare.twig' %} и заполняет блоки head/content/scripts.
 #}
-{% set site_name = setting('site.name', config('app.name', 'Блог')) %}
+{% set site_name = app_name() %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? '') %}
 <!DOCTYPE html>
-<html lang="{{ current_locale|e('html') }}">
+<html lang="{{ content_locale|e('html') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

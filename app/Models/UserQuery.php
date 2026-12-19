@@ -212,6 +212,102 @@ final class UserQuery
     }
 
     /**
+     * Пользователи для поля «Соавторы»: первая страница списка и все уже
+     * выбранные соавторы, даже если они не попали в лимит.
+     *
+     * @param array<int, int|string> $includeIds
+     * @return list<array{id:int, username:string, role:string}>
+     */
+    public static function forCoauthorPicker(array $includeIds = [], int $limit = 500): array
+    {
+        $limit = max(1, min(1000, $limit));
+        $rows = Db::run(
+            "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
+             WHERE `deleted_at` IS NULL
+             ORDER BY `id` ASC
+             LIMIT ?",
+            [$limit]
+        )->fetchAll();
+
+        $users = self::pickerUsers((array) $rows);
+        $known = array_column($users, 'id');
+        $missing = [];
+        foreach ($includeIds as $value) {
+            $id = (int) $value;
+            if ($id > 0 && !in_array($id, $known, true) && !in_array($id, $missing, true)) {
+                $missing[] = $id;
+            }
+        }
+
+        if ($missing === []) {
+            return $users;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($missing), '?'));
+        $extra = Db::run(
+            "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
+             WHERE `deleted_at` IS NULL AND `id` IN ($placeholders)
+             ORDER BY `id` ASC",
+            $missing
+        )->fetchAll();
+
+        return array_merge($users, self::pickerUsers((array) $extra));
+    }
+
+    /**
+     * Поиск пользователей для подсказок поля «Соавторы».
+     *
+     * @return list<array{id:int, username:string, role:string}>
+     */
+    public static function suggestCoauthors(string $query, int $limit = 20): array
+    {
+        $query = trim($query);
+        if ($query === '') {
+            return [];
+        }
+
+        $limit = max(1, min(50, $limit));
+        $like = '%' . self::escapeLike($query) . '%';
+        $rows = Db::run(
+            "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
+             WHERE `deleted_at` IS NULL
+               AND (`username` LIKE ? ESCAPE '\\\\' OR `email` LIKE ? ESCAPE '\\\\')
+             ORDER BY `username` ASC
+             LIMIT ?",
+            [$like, $like, $limit]
+        )->fetchAll();
+
+        return self::pickerUsers((array) $rows);
+    }
+
+    /**
+     * @param array<int, mixed> $rows
+     * @return list<array{id:int, username:string, role:string}>
+     */
+    private static function pickerUsers(array $rows): array
+    {
+        $users = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $id = (int) ($row['id'] ?? 0);
+            if ($id < 1) {
+                continue;
+            }
+
+            $users[] = [
+                'id' => $id,
+                'username' => (string) ($row['username'] ?? ''),
+                'role' => (string) ($row['role'] ?? 'user'),
+            ];
+        }
+
+        return $users;
+    }
+
+    /**
      * Досчитывает посты и число аккаунтов с того же IP — только для показанных
      * пользователей.
      *

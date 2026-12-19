@@ -31,7 +31,7 @@
                             <strong>{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}</strong>
                             {% if c.author_email %}<span class="text-secondary small ms-2">{{ c.author_email|e('html') }}</span>{% endif %}
                             <span class="text-secondary small ms-2">→
-                                {% if c.post_slug %}<a href="/{{ c.post_slug }}" target="_blank" class="link-secondary">{{ c.post_title|e('html') }}</a>{% else %}{{ __('admin.comment_post_deleted') }}{% endif %}
+                                {% if c.post_slug %}<a href="{{ content_url('/' ~ c.post_slug)|e('html') }}" target="_blank" class="link-secondary">{{ c.post_title|e('html') }}</a>{% else %}{{ __('admin.comment_post_deleted') }}{% endif %}
                             </span>
                         </div>
                         <div class="text-nowrap text-secondary small">

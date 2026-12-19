@@ -12,7 +12,7 @@
             <header class="page-header">
                 <h1>{{ __('home.no_posts') }}</h1>
             </header>
-            <form class="search-form" method="get" action="/search" role="search">
+            <form class="search-form" method="get" action="{{ content_url('/search')|e('html') }}" role="search">
                 <input type="search" name="q" placeholder="{{ __('nav.search') }}" aria-label="{{ __('nav.search') }}">
                 <button type="submit">{{ __('nav.search') }}</button>
             </form>

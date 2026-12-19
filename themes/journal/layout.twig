@@ -7,7 +7,7 @@
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
 {% set accent = setting('design.accent', '#4f46e5') %}
 <!DOCTYPE html>
-<html lang="{{ current_locale|e('html') }}" data-bs-theme="light">
+<html lang="{{ content_locale|e('html') }}" data-bs-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,6 +32,7 @@
             : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
     <link rel="canonical" href="{{ canonical_url() }}">
     <meta property="og:site_name" content="{{ site_name|e('html') }}">
+    <meta property="og:locale" content="{{ content_locale_intl|e('html') }}">
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
     <meta property="og:title" content="{{ og_title|e('html') }}">
     <meta property="og:url" content="{{ canonical_url() }}">
@@ -44,8 +45,8 @@
         <meta name="twitter:card" content="summary">
     {% endif %}
     <meta name="twitter:title" content="{{ og_title|e('html') }}">
-    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
-    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="/feed.json">
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="{{ content_url('/feed')|e('html') }}">
+    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="{{ content_url('/feed.json')|e('html') }}">
     <link rel="webmention" href="/webmention">
     {% if setting('webmention.mastodon_url') %}<link rel="me" href="{{ setting('webmention.mastodon_url')|e('html') }}">{% endif %}
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -74,9 +75,9 @@
 <header class="j-header">
     {{ do_action('header.start') }}
     <div class="j-wrap j-header-inner">
-        <a href="/" class="j-brand">{{ site_name|e('html') }}</a>
+        <a href="{{ content_url('/')|e('html') }}" class="j-brand">{{ site_name|e('html') }}</a>
         <div class="j-header-side">
-            <a href="/search" class="m-icon-link" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
+            <a href="{{ content_url('/search')|e('html') }}" class="m-icon-link" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
             <span class="m-header-auth">
@@ -129,22 +130,16 @@
                     {% endfor %}
                     {% for item in items %}
                         {% if item.url != '/search' %}
-                            <a href="{{ item.url|e('html') }}"{% if item.url == current_path() %} aria-current="page"{% endif %}
+                            <a href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}"{% if item.url == current_path() %} aria-current="page"{% endif %}
                                {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
                         {% endif %}
                     {% endfor %}
-                    {% if not has_archive %}<a href="/archive">{{ __('nav.archive') }}</a>{% endif %}
-                    {% if not has_categories %}<a href="/categories">{{ __('nav.categories') }}</a>{% endif %}
+                    {% if not has_archive %}<a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a>{% endif %}
+                    {% if not has_categories %}<a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a>{% endif %}
             </span>
-            <span class="m-lang">
-                {% for code in supported_locales %}
-                    <a href="/lang/{{ code }}" class="{{ current_locale == code ? 'm-lang-active' : '' }}"
-                       aria-label="{{ code == 'ru' ? __('nav.lang_ru') : __('nav.lang_en') }}">{{ code|upper }}</a>
-                {% endfor %}
-            </span>
-            <a href="/feed">RSS</a>
-            <a href="/subscribe">{{ __('nav.subscribe') }}</a>
-            <a href="/contact">{{ __('nav.contact') }}</a>
+            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
+            <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
+            <a href="{{ content_url('/contact')|e('html') }}">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
             {% if consent_needed() %}<a href="{{ privacy_page() ? '/' ~ privacy_page().slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             {{ do_action('footer.links') }}

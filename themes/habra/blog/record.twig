@@ -10,7 +10,7 @@
 {% block content %}
 <article class="h-article">
     {% block record_back %}
-        <a href="/" class="h-back">{{ __('post.back_to_all') }}</a>
+        <a href="{{ content_url('/')|e('html') }}" class="h-back">{{ __('post.back_to_all') }}</a>
     {% endblock %}
 
     {% block record_preview %}

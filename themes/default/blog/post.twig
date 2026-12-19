@@ -2,7 +2,7 @@
 
 {% block content %}
 <article class="m-article">
-    <a href="/" class="m-back">{{ __('post.back_to_all') }}</a>
+    <a href="{{ content_url('/')|e('html') }}" class="m-back">{{ __('post.back_to_all') }}</a>
 
     {% if preview_mode is defined and preview_mode %}
         <div class="m-preview-note">{{ __('post.preview_banner') }}</div>
@@ -21,8 +21,8 @@
 
     <div class="m-meta">
         {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
+        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ post.category_slug)|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
+        {% if post.author_name %} · <a class="m-user" href="{{ content_url('/author/' ~ post.author_name)|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
         <span> · {{ __('post.reading_min', {count: post.reading}) }}</span>
         {% if post.views is defined and post.views > 0 %}<span> · {{ __('post.views', {count: post.views}) }}</span>{% endif %}
     </div>
@@ -65,7 +65,7 @@
 
     {% if tags %}
         <div class="m-tags">
-            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a>{% endfor %}
+            {% for tag in tags %}<a href="{{ content_url('/tag/' ~ tag.slug)|e('html') }}">{{ tag.name|e('html') }}</a>{% endfor %}
         </div>
     {% endif %}
 </article>
@@ -83,7 +83,7 @@
             {% for item in related %}
                 <li class="m-related-item{{ item.cover_image ? '' : ' m-related-item--text' }}">
                     <div class="m-related-body">
-                        <a class="m-related-link" href="/{{ item.slug }}">{{ item.title|e('html') }}</a>
+                        <a class="m-related-link" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ item.title|e('html') }}</a>
                         {% if item.card_excerpt %}<p class="m-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
                         <span class="m-related-meta">
                             {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
@@ -91,7 +91,7 @@
                         </span>
                     </div>
                     {% if item.cover_image %}
-                        <a class="m-related-thumb" href="/{{ item.slug }}" tabindex="-1" aria-hidden="true">
+                        <a class="m-related-thumb" href="{{ content_url('/' ~ item.slug)|e('html') }}" tabindex="-1" aria-hidden="true">
                             {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
                         </a>
                     {% endif %}

@@ -36,7 +36,7 @@
                             <span class="badge text-bg-secondary me-1">{{ m.type|e('html') }}</span>
                             <a href="{{ m.source|e('html') }}" target="_blank" rel="noopener nofollow" class="fw-semibold">{{ m.author_name is not empty ? m.author_name|e('html') : m.source|e('html') }}</a>
                             <span class="text-secondary small ms-2">→
-                                {% if m.post_slug %}<a href="/{{ m.post_slug }}" target="_blank" class="link-secondary">{{ m.post_title|e('html') }}</a>{% else %}{{ __('admin.webmention_post_deleted') }}{% endif %}
+                                {% if m.post_slug %}<a href="{{ content_url('/' ~ m.post_slug)|e('html') }}" target="_blank" class="link-secondary">{{ m.post_title|e('html') }}</a>{% else %}{{ __('admin.webmention_post_deleted') }}{% endif %}
                             </span>
                         </div>
                         <div class="text-nowrap">

@@ -37,7 +37,7 @@ final class Post
      */
     private static function reservedSlugs(): array
     {
-        $reserved = self::RESERVED_SLUGS;
+        $reserved = array_merge(self::RESERVED_SLUGS, \App\Services\I18n\Locales::supported());
         $root = dirname(__DIR__, 2);
 
         foreach (glob($root . '/plugins/*/plugin.json') ?: [] as $manifestFile) {
@@ -243,14 +243,16 @@ final class Post
 
         Db::run(
             "INSERT INTO `posts`
-             (`type`, `status`, `visibility`, `password_hash`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
+             (`type`, `status`, `visibility`, `password_hash`, `price`, `currency`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, IF(? = 'published', NOW(), NULL)), NOW(), NOW())",
             [
                 $data['type'] ?? 'post',
                 $status,
                 \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
                 $data['password_hash'] ?? null,
+                max(0, (int) ($data['price'] ?? 0)),
+                \App\Services\Content\PostAccess::normalizeCurrency((string) ($data['currency'] ?? 'RUB')),
                 $title,
                 $data['slug'] ?? '',
                 $data['excerpt'] ?? null,
@@ -287,6 +289,7 @@ final class Post
         $sql = "UPDATE `posts` SET
                 `type` = ?, `status` = ?, `visibility` = COALESCE(?, `visibility`),
                 `password_hash` = IF(?, ?, `password_hash`),
+                `price` = COALESCE(?, `price`), `currency` = COALESCE(?, `currency`),
                 `title` = ?, `slug` = ?, `excerpt` = ?,
                 `content_json` = ?, `search_text` = ?, `reading_minutes` = ?, `cover_id` = ?, `seo_title` = ?, `seo_description` = ?, `in_sitemap` = ?, `is_pinned` = ?, `comments_closed` = ?,
                 `published_at` = COALESCE(?, IF(? = 'published', COALESCE(`published_at`, NOW()), NULL)), `updated_at` = NOW(),
@@ -299,6 +302,8 @@ final class Post
             isset($data['visibility']) ? \App\Services\Content\PostAccess::normalizeVisibility((string) $data['visibility']) : null,
             array_key_exists('password_hash', $data) ? 1 : 0,
             $data['password_hash'] ?? null,
+            array_key_exists('price', $data) ? max(0, (int) $data['price']) : null,
+            array_key_exists('currency', $data) ? \App\Services\Content\PostAccess::normalizeCurrency((string) $data['currency']) : null,
             $title,
             $data['slug'] ?? '',
             $data['excerpt'] ?? null,

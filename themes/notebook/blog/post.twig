@@ -13,15 +13,15 @@
                 <time class="entry-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
             {% endif %}
             {% if post.author_name %}
-                <span class="by-author"> {{ __('post.by') }} <span class="author vcard"><a class="url fn n" href="/author/{{ post.author_name|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a></span></span>
+                <span class="by-author"> {{ __('post.by') }} <span class="author vcard"><a class="url fn n" href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a></span></span>
             {% endif %}
             {% if post.co_authors is not empty %}
                 <span class="coauthors"> · {{ __('post.coauthors') }}:
-                    {% for author in post.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                    {% for author in post.co_authors %}<a href="{{ content_url('/author/' ~ (author.username|e('html')))|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
                 </span>
             {% endif %}
             {% if post.category_name %}
-                <span class="cat-links"> · <a href="/category/{{ post.category_slug }}" rel="category tag">{{ post.category_name|e('html') }}</a></span>
+                <span class="cat-links"> · <a href="{{ content_url('/category/' ~ (post.category_slug))|e('html') }}" rel="category tag">{{ post.category_name|e('html') }}</a></span>
             {% endif %}
             {% if post.reading %}
                 <span class="sep"> · </span><span class="t11-reading">{{ __('post.reading', {count: post.reading}) }}</span>
@@ -60,7 +60,7 @@
         {% if tags %}
             <span class="tag-links">
                 <span class="entry-utility-prep">{{ __('post.tags') }}:</span>
-                {% for tag in tags %}<a href="/tag/{{ tag.slug }}" rel="tag">{{ tag.name|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% for tag in tags %}<a href="{{ content_url('/tag/' ~ (tag.slug))|e('html') }}" rel="tag">{{ tag.name|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
             </span>
         {% endif %}
     </footer>
@@ -84,7 +84,7 @@
         <ul>
             {% for item in related %}
                 <li>
-                    <a href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                    <a href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}">{{ item.title|e('html') }}</a>
                     {% if item.published_at %}<span class="t11-related-date">{{ item.published_at|date_locale('short') }}</span>{% endif %}
                 </li>
             {% endfor %}

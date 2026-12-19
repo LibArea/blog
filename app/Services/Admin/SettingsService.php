@@ -8,7 +8,7 @@ use App\Contracts\Request;
 use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Models\Settings;
-use App\Services\I18n\TranslatorService;
+use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\AnalyticsRegistry;
 use App\Services\OAuth\OAuthRegistry;
@@ -161,11 +161,9 @@ final class SettingsService
                 'site.description' => mb_substr(trim((string) $this->request->post('site_description')->asString()), 0, 255),
                 'site.posts_per_page' => (string) max(1, min(100, $this->request->post('posts_per_page')->asPositiveInt() ?: 10)),
                 'site.registration_enabled' => $flag('registration_enabled'),
-                'site.default_lang' => in_array(
-                    $lang = trim((string) $this->request->post('default_lang')->asString()),
-                    TranslatorService::SUPPORTED,
-                    true
-                ) ? $lang : TranslatorService::DEFAULT,
+                'site.default_lang' => Locales::canonical(
+                    trim((string) $this->request->post('default_lang')->asString())
+                ) ?? Locales::default(),
             ],
             'comments' => [
                 'comments.enabled' => $flag('comments_enabled'),

@@ -162,7 +162,7 @@ final class ListingController extends Controller
                 // после редиректа открывали первую.
                 $page = (int) ($this->request()->get('page')?->asPositiveInt() ?? 0);
                 $suffix = $page > 1 ? '?page=' . $page : '';
-                Redirect::to('/author/' . (int) $author['id'] . $suffix, 301);
+                Redirect::to(\App\Services\Http\Url::author((int) $author['id']) . $suffix, 301);
             }
         }
 

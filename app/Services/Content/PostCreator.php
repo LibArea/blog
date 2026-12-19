@@ -70,6 +70,8 @@ final class PostCreator
                 'slug' => $data['slug'],
                 'excerpt' => $data['excerpt'],
                 'content_json' => $data['content_json'],
+                'price' => $data['price'],
+                'currency' => $data['currency'],
                 'author_id' => $authorId,
                 'cover_id' => $data['cover_id'],
                 'seo_title' => $data['seo_title'],

@@ -13,6 +13,7 @@ use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
+use App\Services\I18n\Locales;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\OAuth\OAuthService;
 use App\Services\Security\Audit;
@@ -70,10 +71,7 @@ final class SettingsController extends Controller
             'active' => 'settings',
             'csrf' => Csrf::token(),
             'values' => $values,
-            'languages' => [
-                'ru' => $this->t('nav.lang_ru'),
-                'en' => $this->t('nav.lang_en'),
-            ],
+            'languages' => Locales::options(),
             'tab' => $tab,
             'tabLabel' => $this->t(SettingsTabs::labelKey($tab)),
             'settingsGroups' => $this->settingsGroups(),

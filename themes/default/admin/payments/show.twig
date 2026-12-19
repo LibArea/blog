@@ -1,0 +1,146 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h4 mb-0">{{ __('admin.payments_order_title', {id: order.id}) }}</h1>
+    <a href="/admin/payments" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>{{ __('admin.payments_back') }}</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header fw-semibold">{{ __('admin.payments_order_card') }}</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="small text-secondary">{{ __('admin.payments_th_purpose') }}</div>
+                <div>{{ order.title|e('html') }}</div>
+                <div class="small text-secondary">{{ __('admin.payments_kind_' ~ order.kind) }}{% if order.resource_id %} · #{{ order.resource_id }}{% endif %}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="small text-secondary">{{ __('admin.payments_th_amount') }}</div>
+                <div class="fs-5">{{ order.amount|format_currency(order.currency)|e('html') }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="small text-secondary">{{ __('admin.payments_th_status') }}</div>
+                <div><span class="badge text-bg-{{ order.status == 'paid' ? 'success' : (order.status == 'pending' ? 'warning' : 'secondary') }}">{{ __('admin.payments_status_' ~ order.status) }}</span></div>
+            </div>
+            <div class="col-md-6">
+                <div class="small text-secondary">{{ __('admin.payments_th_customer') }}</div>
+                <div>
+                    {% if order.user_id %}#{{ order.user_id }}{% if order.username %} — {{ order.username|e('html') }}{% endif %}{% else %}—{% endif %}
+                </div>
+                <div class="small text-secondary">{{ order.user_email|default(order.email)|default('—')|e('html') }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="small text-secondary">{{ __('admin.payments_th_provider') }}</div>
+                <div>{{ order.provider|default('—')|e('html') }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="small text-secondary">{{ __('admin.payments_th_date') }}</div>
+                <div>{{ order.created_at ? order.created_at|date_locale('short_time') : '—' }}</div>
+                {% if order.paid_at %}<div class="small text-secondary">{{ __('admin.payments_paid_at') }}: {{ order.paid_at|date_locale('short_time') }}</div>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header fw-semibold">{{ __('admin.payments_attempts') }}</div>
+    <div class="card-body p-0">
+        {% if payments is not empty %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>{{ __('admin.payments_th_provider') }}</th>
+                        <th>{{ __('admin.payments_external_id') }}</th>
+                        <th>{{ __('admin.payments_th_amount') }}</th>
+                        <th>{{ __('admin.payments_th_status') }}</th>
+                        <th>{{ __('admin.payments_th_date') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for payment in payments %}
+                        <tr>
+                            <td class="text-secondary">{{ payment.id }}</td>
+                            <td>{{ payment.provider|e('html') }}</td>
+                            <td class="small"><code>{{ payment.provider_payment_id|e('html') }}</code></td>
+                            <td>{{ payment.amount|format_currency(payment.currency)|e('html') }}</td>
+                            <td><span class="badge text-bg-secondary">{{ payment.status|e('html') }}</span></td>
+                            <td class="small text-secondary">{{ payment.created_at ? payment.created_at|date_locale('short_time') : '' }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-3 text-secondary small">{{ __('admin.payments_no_attempts') }}</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header fw-semibold">{{ __('admin.payments_grants') }}</div>
+    <div class="card-body p-0">
+        {% if grants is not empty %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>{{ __('admin.payments_th_customer') }}</th>
+                        <th>{{ __('admin.payments_resource') }}</th>
+                        <th>{{ __('admin.payments_grant_type') }}</th>
+                        <th>{{ __('admin.payments_th_date') }}</th>
+                        <th>{{ __('admin.payments_th_status') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for grant in grants %}
+                        <tr>
+                            <td class="text-secondary">{{ grant.id }}</td>
+                            <td>#{{ grant.user_id }}</td>
+                            <td>{{ grant.resource_type|e('html') }} #{{ grant.resource_id }}</td>
+                            <td class="small">{{ grant.grant_type|e('html') }}</td>
+                            <td class="small text-secondary">{{ grant.created_at ? grant.created_at|date_locale('short_time') : '' }}</td>
+                            <td>
+                                {% if grant.revoked_at %}
+                                    <span class="badge text-bg-secondary">{{ __('admin.payments_grant_revoked') }}</span>
+                                {% elseif grant.expires_at %}
+                                    <span class="badge text-bg-warning">{{ __('admin.payments_grant_expires', {date: grant.expires_at|date_locale('short_time')}) }}</span>
+                                {% else %}
+                                    <span class="badge text-bg-success">{{ __('admin.payments_grant_active') }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-3 text-secondary small">{{ __('admin.payments_no_grants') }}</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold">{{ __('admin.payments_events') }}</div>
+    <div class="card-body p-0">
+        {% if events is not empty %}
+            <div class="list-group list-group-flush">
+                {% for event in events %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between flex-wrap gap-2">
+                            <div><code>{{ event.event_type|e('html') }}</code> · {{ event.provider|e('html') }}{% if event.external_event_id %} · {{ event.external_event_id|e('html') }}{% endif %}</div>
+                            <div class="small text-secondary">{{ event.created_at ? event.created_at|date_locale('short_time') : '' }}</div>
+                        </div>
+                        <pre class="small mb-0 mt-2">{{ event.payload|e('html') }}</pre>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="p-3 text-secondary small">{{ __('admin.payments_no_events') }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-{% set site_name = setting('site.name', config('app.name', 'Мой блог')) %}
+{% set site_name = app_name() %}
 <!DOCTYPE html>
 <html lang="{{ current_locale|e('html') }}" data-bs-theme="light">
 <head>
@@ -7,7 +7,7 @@
     <meta name="csp-nonce" content="{{ csp_nonce() }}">
     <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
     <meta name="robots" content="noindex, noarchive">
-    <title>Панель управления — {{ title|e('html') }}</title>
+    <title>{{ __('admin.page_title') }} — {{ title|e('html') }}</title>
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/brand.css') }}?v={{ asset_version('css/brand.css') }}">
@@ -29,7 +29,7 @@
             <nav class="nav flex-column mb-auto admin-nav">
                 <a class="nav-link {{ active is defined and active == 'dashboard' ? 'active' : '' }}" href="/admin"><i class="bi bi-speedometer2 me-2"></i>{{ __('admin.overview') }}</a>
 
-                {% if (auth.can(type_capability('post')) or auth.can('content.create')) or (auth.can(type_capability('page')) or auth.can('content.create')) or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') %}
+                {% if (auth.can(type_capability('post')) or auth.can('content.create')) or (auth.can(type_capability('page')) or auth.can('content.create')) or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') or auth.can('payment.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_content') }}</div>
                 {% endif %}
                 {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
@@ -52,6 +52,9 @@
                 {% endif %}
                 {% if auth.can('menu.manage') %}
                 <a class="nav-link {{ active is defined and active == 'menu' ? 'active' : '' }}" href="/admin/menu"><i class="bi bi-list-ul me-2"></i>{{ __('admin.menu') }}</a>
+                {% endif %}
+                {% if auth.can('payment.manage') %}
+                <a class="nav-link {{ active is defined and active == 'payments' ? 'active' : '' }}" href="/admin/payments"><i class="bi bi-credit-card me-2"></i>{{ __('admin.payments') }}</a>
                 {% endif %}
 
                 {% if auth.can('comment.moderate') or auth.can('webmention.moderate') or auth.can('message.manage') %}
@@ -129,12 +132,12 @@
                             data-bs-toggle="dropdown" aria-expanded="false">{{ current_locale|upper|e('html') }}</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         {% for code in supported_locales %}
-                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="/lang/{{ code }}">{{ code == 'ru' ? __('nav.lang_ru') : __('nav.lang_en') }}</a></li>
+                            <li><a class="dropdown-item {{ current_locale == code ? 'active' : '' }}" href="/lang/{{ code }}">{{ locale_options[code]|default(code|upper)|e('html') }}</a></li>
                         {% endfor %}
                     </ul>
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-theme-toggle aria-label="{{ __('nav.theme') }}"><i class="bi bi-circle-half"></i></button>
-                <a href="/" class="btn btn-outline-secondary btn-sm" title="{{ __('nav.site') }}" target="_blank" rel="noopener">
+                <a href="{{ content_url('/')|e('html') }}" class="btn btn-outline-secondary btn-sm" title="{{ __('nav.site') }}" target="_blank" rel="noopener">
                     <i class="bi bi-box-arrow-up-right"></i><span class="d-none d-md-inline ms-1">{{ __('nav.site') }}</span>
                 </a>
                 <form method="post" action="/logout" class="d-inline-flex m-0">
@@ -178,6 +181,7 @@
 <script src="{{ asset('js/vendor/bootstrap/bootstrap.bundle.min.js') }}?v={{ asset_version('js/vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
 <script src="{{ asset('js/password-toggle.js') }}?v={{ asset_version('js/password-toggle.js') }}"></script>
+<script src="{{ asset('js/coauthors.js') }}?v={{ asset_version('js/coauthors.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -15,7 +15,7 @@
     <aside class="series-box" aria-label="{{ labels.heading|e('html') }}">
         <div class="series-box__head">
             <span class="series-box__label">{{ labels.heading|e('html') }}</span>
-            <a class="series-box__title" href="/series/{{ slug|e('html') }}">{{ title|e('html') }}</a>
+            <a class="series-box__title" href="{{ content_url('/series/' ~ slug)|e('html') }}">{{ title|e('html') }}</a>
         </div>
         <div class="series-box__part">{{ labels.part|e('html') }}</div>
 
@@ -25,7 +25,7 @@
                     {% if part.id == current_id %}
                         {{ part.title|e('html') }}
                     {% else %}
-                        <a href="/{{ part.slug|e('html') }}">{{ part.title|e('html') }}</a>
+                        <a href="{{ content_url('/' ~ part.slug)|e('html') }}">{{ part.title|e('html') }}</a>
                     {% endif %}
                 </li>
             {% endfor %}
@@ -33,12 +33,12 @@
 
         <div class="series-box__nav">
             {% if prev %}
-                <a href="/{{ prev.slug|e('html') }}">← {{ labels.prev|e('html') }}</a>
+                <a href="{{ content_url('/' ~ prev.slug)|e('html') }}">← {{ labels.prev|e('html') }}</a>
             {% else %}
                 <span class="series-box__empty"></span>
             {% endif %}
             {% if next %}
-                <a href="/{{ next.slug|e('html') }}">{{ labels.next|e('html') }} →</a>
+                <a href="{{ content_url('/' ~ next.slug)|e('html') }}">{{ labels.next|e('html') }} →</a>
             {% endif %}
         </div>
     </aside>

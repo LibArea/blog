@@ -5,8 +5,8 @@
 {% block record_meta %}
     <div class="j-card-meta j-post-meta">
         {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug }}">{{ post.category_name|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · <a class="m-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
+        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug))|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
+        {% if post.author_name %} · <a class="m-user" href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
         {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}
     </div>
 {% endblock %}
@@ -16,7 +16,7 @@
         <aside class="j-tags" aria-labelledby="j-tags-label">
             <span class="j-tags-label" id="j-tags-label">{{ __('post.tags') }}</span>
             <ul class="j-tags-list">
-                {% for tag in tags %}<li><a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a></li>{% endfor %}
+                {% for tag in tags %}<li><a href="{{ content_url('/tag/' ~ (tag.slug))|e('html') }}">{{ tag.name|e('html') }}</a></li>{% endfor %}
             </ul>
         </aside>
     {% endif %}
@@ -42,7 +42,7 @@
                 {% for item in related %}
                     <li class="j-related-item{{ item.cover_image ? '' : ' j-related-item--text' }}">
                         <div class="j-related-body">
-                            <a class="j-related-link" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                            <a class="j-related-link" href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}">{{ item.title|e('html') }}</a>
                             {% if item.card_excerpt %}<p class="j-related-excerpt">{{ item.card_excerpt|e('html') }}</p>{% endif %}
                             <span class="j-related-meta">
                                 {% if item.published_at %}{{ item.published_at|date_locale('short') }}{% endif %}
@@ -50,7 +50,7 @@
                             </span>
                         </div>
                         {% if item.cover_image %}
-                            <a class="j-related-thumb" href="{{ item.url|e('html') }}" tabindex="-1" aria-hidden="true">
+                            <a class="j-related-thumb" href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}" tabindex="-1" aria-hidden="true">
                                 {% set relatedSize = image_size(item.cover_image, 480) %}<img src="{{ image_path(item.cover_image, 480) }}" alt=""{% if relatedSize %} width="{{ relatedSize.width }}" height="{{ relatedSize.height }}"{% endif %} loading="lazy" decoding="async">
                             </a>
                         {% endif %}

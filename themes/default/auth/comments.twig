@@ -32,7 +32,7 @@
                                 <span class="text-secondary small">{{ c.created_at|date_locale('short_time') }}</span>
                             </div>
                             {% if c.post_slug %}
-                                <a class="small" href="/{{ c.post_slug }}#comment-{{ c.id }}">
+                                <a class="small" href="{{ content_url('/' ~ c.post_slug)|e('html') }}#comment-{{ c.id }}">
                                     {{ c.post_title ?: c.post_slug }}
                                 </a>
                             {% endif %}

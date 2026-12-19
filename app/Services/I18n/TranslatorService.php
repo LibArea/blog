@@ -7,30 +7,36 @@ namespace App\Services\I18n;
 /**
  * Сервис переводов многоязычного интерфейса.
  *
- * Источник переводов — PHP-массивы в app/Lang/{locale}.php.
+ * Язык определяется LocaleResolver (выбор пользователя → cookie →
+ * Accept-Language → язык сайта). Словари хранятся в app/Lang/{locale}.php
+ * или в каталогах app/Lang/{locale}/*.php; плагины — в своих lang-файлах.
+ *
  * Поддерживает ключи, подстановку {placeholder} и плюральные формы.
  *
  * Функции поверх этого сервиса доступны в шаблонах Twig:
  *   {{ t('nav.home') }}
  *   {{ t('post.count', {count: n}) }}
  *   {{ n('post.items', n) }}          // плюрализация
- *
- * Выбор языка: cookie `lang` → Accept-Language → дефолт (ru).
  */
 final class TranslatorService
 {
-    /** Допустимые локали. Порядок = приоритет фолбэка. */
+    /**
+     * Прежние константы оставлены для совместимости плагинов и тем.
+     * Новый код должен использовать supported(), defaultLocale(), cookieName().
+     *
+     * @var list<string>
+     */
     public const SUPPORTED = ['ru', 'en'];
 
     public const DEFAULT = 'ru';
 
-    /** Имя cookie выбора языка. */
+    /** Имя cookie выбора языка (историческое значение по умолчанию). */
     public const COOKIE = 'lang';
 
     private static ?string $current = null;
 
-    /** @var array<string, mixed>|null */
-    private static ?array $messages = null;
+    /** @var array<string, array<string, mixed>> кэш словарей по локали */
+    private static array $messages = [];
 
     private static ?self $singleton = null;
 
@@ -46,41 +52,63 @@ final class TranslatorService
         return self::$singleton ??= new self();
     }
 
+    /** @return list<string> */
+    public function supported(): array
+    {
+        return Locales::supported();
+    }
+
+    public function defaultLocale(): string
+    {
+        return LocaleResolver::defaultLocale();
+    }
+
+    public function cookieName(): string
+    {
+        return Locales::cookieName();
+    }
+
     /**
-     * Текущий язык (инициализируется по cookie/браузеру при первом вызове).
+     * Текущий язык: выбор пользователя, cookie, Accept-Language или язык сайта.
      */
     public function locale(): string
     {
         if (self::$current === null) {
-            self::$current = $this->detectLocale();
+            self::$current = LocaleResolver::resolve(LocaleResolver::currentUserId());
         }
 
         return self::$current;
     }
 
     /**
-     * Переключает язык (например, по выбору пользователя).
+     * Принудительно переключить язык в рамках текущего процесса
+     * (тесты, письма, фоновые задачи). Для публичного переключателя
+     * используйте LocaleResolver::saveUserPreference() и cookie.
      */
     public function setLocale(string $locale): void
     {
-        self::$current = in_array($locale, self::SUPPORTED, true) ? $locale : $this->defaultLocale();
-        self::$messages = null;
+        self::$current = Locales::canonical($locale) ?? $this->defaultLocale();
+        self::$messages = [];
     }
 
     /**
      * Перевод по ключу с подстановкой переменных.
      *
      * Если значение ключа — плюральная форма (содержит «|») и передан `params['count']`,
-     * форма выбирается по правилам текущей локали (как в n()).
+     * форма выбирается по правилам выбранной локали (как в n()).
+     *
+     * `$locale` позволяет получить перевод на явном языке (письма, уведомления,
+     * рендер перевода), не меняя язык интерфейса текущего запроса.
      *
      * @param array<string, scalar> $params
      */
-    public function t(string $key, array $params = []): string
+    public function t(string $key, array $params = [], ?string $locale = null): string
     {
-        $text = $this->messages()[$key] ?? $key;
+        $resolved = $this->resolveLocale($locale);
+        $text = $this->messages($resolved)[$key] ?? $key;
 
         if (is_string($text) && str_contains($text, '|') && array_key_exists('count', $params)) {
-            $text = $this->pickPlural($text, (int) $params['count']);
+            $text = $this->pickPlural($text, (int) $params['count'], $resolved);
         }
 
         if ($params !== []) {
@@ -94,15 +122,16 @@ final class TranslatorService
      * Перевод с поддержкой плюральных форм.
      *
      * Формы задаются в словаре через pipe: '1 статья|2-4 статьи|5+ статей',
-     * либо в виде массива форм. Число выбирается по правилам текущей локали.
+     * либо в виде массива форм. Число выбирается по правилам выбранной локали.
      *
      * @param array<string, scalar> $params
      */
-    public function n(string $key, int $count, array $params = []): string
+    public function n(string $key, int $count, array $params = [], ?string $locale = null): string
     {
-        $raw = $this->messages()[$key] ?? null;
+        $resolved = $this->resolveLocale($locale);
+        $raw = $this->messages($resolved)[$key] ?? null;
         $forms = $this->explodePlural($raw) ?? [$key];
-        $index = $this->pluralIndex($count);
+        $index = $this->pluralIndex($count, $resolved);
 
         $text = $forms[$index] ?? $forms[count($forms) - 1] ?? $key;
         $params = array_merge(['count' => $count], $params);
@@ -115,75 +144,40 @@ final class TranslatorService
     // ------------------------------------------------------------------
 
     /** @return array<string, mixed> */
-    private function messages(): array
+    private function messages(?string $locale = null): array
     {
-        if (self::$messages === null) {
-            $locale = $this->locale();
-            $file = $this->langPath($locale);
-            $messages = is_file($file) ? (array) require $file : [];
+        $resolved = $this->resolveLocale($locale);
+        if (!isset(self::$messages[$resolved])) {
+            $chain = Locales::get($resolved)->fallbackChain();
+            $messages = [];
 
-            // Переводы активных плагинов: plugins/{slug}/lang/{locale}.php,
-            // ключи доступны как plugin.{slug}.key.
-            $messages = array_merge($messages, $this->pluginMessages($locale));
-
-            // Если в текущей локали ключа плагина нет — берём из языка по умолчанию.
-            if ($locale !== self::DEFAULT) {
-                foreach ($this->pluginMessages(self::DEFAULT) as $key => $value) {
-                    if (!array_key_exists($key, $messages)) {
-                        $messages[$key] = $value;
-                    }
-                }
+            // Идём от дальнего fallback к основному языку: основной перекрывает.
+            foreach (array_reverse($chain) as $item) {
+                $messages = array_merge($messages, $this->messagesForLocale($item));
             }
 
-            self::$messages = $messages;
+            self::$messages[$resolved] = $messages;
         }
 
-        return self::$messages;
+        return self::$messages[$resolved];
     }
 
-    /**
-     * Переводы включённых плагинов для локали.
-     *
-     * Файл плагина возвращает плоский массив «ключ => строка»; префикс
-     * plugin.{slug}. добавляется здесь. Битый или отсутствующий файл
-     * игнорируется и не роняет сайт.
-     *
-     * @return array<string, mixed>
-     */
-    private function pluginMessages(string $locale): array
+    private function resolveLocale(?string $locale): string
     {
-        $pluginsDir = dirname(__DIR__, 3) . '/plugins';
-        if (!is_dir($pluginsDir)) {
-            return [];
+        if ($locale === null || trim($locale) === '') {
+            return $this->locale();
         }
 
-        $messages = [];
+        return Locales::canonical($locale) ?? $this->defaultLocale();
+    }
+
+    /** @return array<string, mixed> */
+    private function messagesForLocale(string $locale): array
+    {
+        $messages = CatalogLoader::loadCore($locale);
+
         foreach ($this->enabledPluginSlugs() as $slug) {
-            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
-                continue;
-            }
-
-            $file = $pluginsDir . '/' . $slug . '/lang/' . $locale . '.php';
-            if (!is_file($file)) {
-                continue;
-            }
-
-            try {
-                $data = require $file;
-            } catch (\Throwable) {
-                continue;
-            }
-
-            if (!is_array($data)) {
-                continue;
-            }
-
-            foreach ($data as $key => $value) {
-                if (!is_string($key) || $key === '') {
-                    continue;
-                }
-                $messages['plugin.' . $slug . '.' . ltrim($key, '.')] = $value;
-            }
+            $messages = array_merge($messages, CatalogLoader::loadPlugin($slug, $locale));
         }
 
         return $messages;
@@ -198,69 +192,39 @@ final class TranslatorService
      *
      * @param array<string, scalar> $params
      */
-    public function pluginText(string $slug, string $key, array $params = []): string
+    public function pluginText(string $slug, string $key, array $params = [], ?string $locale = null): string
     {
         $key = trim($key);
         if ($key === '') {
             return '';
         }
 
+        $resolved = $this->resolveLocale($locale);
         $full = str_starts_with($key, 'plugin.') ? $key : 'plugin.' . $slug . '.' . ltrim($key, '.');
-        $text = $this->messages()[$full] ?? null;
+        $text = $this->messages($resolved)[$full] ?? null;
 
         if (!is_string($text)) {
-            $text = $this->readPluginMessages($slug, $this->locale())[$full] ?? null;
+            foreach (Locales::get($resolved)->fallbackChain() as $fallbackLocale) {
+                $candidate = CatalogLoader::loadPlugin($slug, $fallbackLocale)[$full] ?? null;
+                if (is_string($candidate)) {
+                    $text = $candidate;
+                    break;
+                }
+            }
         }
-        if (!is_string($text) && $this->locale() !== self::DEFAULT) {
-            $text = $this->readPluginMessages($slug, self::DEFAULT)[$full] ?? null;
-        }
+
         if (!is_string($text)) {
             return $key;
         }
 
         if (str_contains($text, '|') && array_key_exists('count', $params)) {
-            $text = $this->pickPlural($text, (int) $params['count']);
+            $text = $this->pickPlural($text, (int) $params['count'], $resolved);
         }
         if ($params !== []) {
             $text = $this->format($text, $params);
         }
 
         return $text;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function readPluginMessages(string $slug, string $locale): array
-    {
-        if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
-            return [];
-        }
-
-        $file = dirname(__DIR__, 3) . '/plugins/' . $slug . '/lang/' . $locale . '.php';
-        if (!is_file($file)) {
-            return [];
-        }
-
-        try {
-            $data = require $file;
-        } catch (\Throwable) {
-            return [];
-        }
-
-        if (!is_array($data)) {
-            return [];
-        }
-
-        $messages = [];
-        foreach ($data as $key => $value) {
-            if (!is_string($key) || $key === '') {
-                continue;
-            }
-            $messages['plugin.' . $slug . '.' . ltrim($key, '.')] = $value;
-        }
-
-        return $messages;
     }
 
     /** @return list<string> */
@@ -284,10 +248,10 @@ final class TranslatorService
     /**
      * Выбор плюральной формы по числу из строки с «|».
      */
-    private function pickPlural(string $raw, int $count): string
+    private function pickPlural(string $raw, int $count, string $locale): string
     {
         $forms = $this->explodePlural($raw) ?? [$raw];
-        $index = $this->pluralIndex($count);
+        $index = $this->pluralIndex($count, $locale);
 
         return $forms[$index] ?? $forms[count($forms) - 1] ?? $raw;
     }
@@ -312,24 +276,9 @@ final class TranslatorService
         return null;
     }
 
-    private function pluralIndex(int $count): int
+    private function pluralIndex(int $count, ?string $locale = null): int
     {
-        // Русские правила: 1 → 0; 2–4 → 1; 5–20 → 2; склоняются последние 1–2 цифры.
-        if ($this->locale() === 'ru') {
-            $n100 = $count % 100;
-            $n10 = $count % 10;
-            if ($n10 === 1 && $n100 !== 11) {
-                return 0;
-            }
-            if ($n10 >= 2 && $n10 <= 4 && ($n100 < 12 || $n100 > 14)) {
-                return 1;
-            }
-
-            return 2;
-        }
-
-        // English и прочие: 1 → 0, остальное → 1.
-        return $count === 1 ? 0 : 1;
+        return PluralRules::index(Locales::get($this->resolveLocale($locale))->pluralRule(), $count);
     }
 
     /** @param array<string, scalar> $params */
@@ -344,51 +293,5 @@ final class TranslatorService
         }
 
         return $text;
-    }
-
-    private function detectLocale(): string
-    {
-        // Вне HTTP-запроса (консоль, cron) ни cookie, ни заголовков нет:
-        // суперглобали пусты, поэтому язык берём по умолчанию.
-        try {
-            $raw = (string) ($_COOKIE[self::COOKIE] ?? '');
-            if (in_array($raw, self::SUPPORTED, true)) {
-                return $raw;
-            }
-
-            $accept = (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
-            if ($accept !== '') {
-                foreach (explode(',', $accept) as $part) {
-                    $base = strtolower(trim(explode(';', $part)[0]));
-                    if ($base !== '' && in_array($base, self::SUPPORTED, true)) {
-                        return $base;
-                    }
-                }
-            }
-        } catch (\Throwable) {
-            // Нет HTTP-контекста — работаем с языком по умолчанию.
-        }
-
-        return $this->defaultLocale();
-    }
-
-    /**
-     * Язык по умолчанию: настройка сайта site.default_lang,
-     * при недоступности или невалидном значении — ru.
-     */
-    private function defaultLocale(): string
-    {
-        try {
-            $default = \App\Models\Settings::value('site.default_lang');
-        } catch (\Throwable) {
-            $default = '';
-        }
-
-        return in_array($default, self::SUPPORTED, true) ? $default : self::DEFAULT;
-    }
-
-    private function langPath(string $locale): string
-    {
-        return dirname(__DIR__, 3) . '/app/Lang/' . $locale . '.php';
     }
 }

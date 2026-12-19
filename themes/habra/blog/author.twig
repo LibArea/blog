@@ -13,7 +13,7 @@
         <div>
             <h1 class="h-author-name">{{ author.username|e('html') }}</h1>
             {% if author.created_at %}
-                <p class="h-author-meta">{{ __('author.member_since') }} В· {{ author.created_at|date_locale('month_year') }}</p>
+                <p class="h-author-meta">{{ __('author.member_since') }} · {{ author.created_at|date_locale('month_year') }}</p>
             {% endif %}
             {% if author.role %}
                 <p class="h-author-role">{{ role_label(author.role) }}</p>

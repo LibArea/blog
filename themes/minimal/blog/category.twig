@@ -1,7 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<a class="back-link" href="/categories">← {{ __('category.all') }}</a>
+<a class="back-link" href="{{ content_url('/categories')|e('html') }}">← {{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 <header class="page-header">
     <h1>{{ title|e('html') }}</h1>

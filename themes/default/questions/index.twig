@@ -7,7 +7,7 @@
     <ul class="m-list">
         {% for post in posts %}
             <li>
-                <a href="/questions/{{ post.slug|e('html') }}">{{ post.title|e('html') }}</a>
+                <a href="{{ content_url('/questions/' ~ post.slug)|e('html') }}">{{ post.title|e('html') }}</a>
                 <span class="m-list-meta">
                     {% if post.published_at %}{{ date_relative(post.published_at, true) }}{% endif %}
                     {% if post.card_excerpt %} · {{ post.card_excerpt|e('html') }}{% endif %}
@@ -21,11 +21,11 @@
 
 {% if pager.last_page > 1 %}
     <nav class="m-pager">
-        {% if pager.page > 1 %}<a href="/questions?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+        {% if pager.page > 1 %}<a href="{{ content_url('/questions')|e('html') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
         <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-        {% if pager.page < pager.last_page %}<a href="/questions?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+        {% if pager.page < pager.last_page %}<a href="{{ content_url('/questions')|e('html') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
     </nav>
 {% endif %}
 
-<p><a class="m-btn" href="/questions/ask">{{ __('questions.ask_button') }}</a></p>
+    <p><a class="m-btn" href="{{ content_url('/questions/ask')|e('html') }}">{{ __('questions.ask_button') }}</a></p>
 {% endblock %}

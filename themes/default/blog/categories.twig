@@ -10,7 +10,7 @@
         {% for category in categories %}
             <li>
                 {% if category.logo_path %}<img class="m-category-logo" src="{{ image_path(category.logo_path, 96) }}" width="40" height="40" alt="" loading="lazy" decoding="async">{% endif %}
-                <a class="m-cat{% if category.color %} m-cat-{{ category.color }}{% endif %}" href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                <a class="m-cat{% if category.color %} m-cat-{{ category.color }}{% endif %}" href="{{ content_url('/category/' ~ category.slug)|e('html') }}">{{ category.name|e('html') }}</a>
                 {% if category.description %}<span class="m-list-meta"> · {{ category.description|e('html') }}</span>{% endif %}
             </li>
         {% endfor %}

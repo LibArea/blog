@@ -311,6 +311,28 @@ final class PostQuery
     }
 
     /**
+     * Опубликованная запись типа post по id независимо от видимости.
+     *
+     * Нужна оплате: купить можно публичную запись, запись по прямой ссылке
+     * или запись для зарегистрированных, но не приватную.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedByIdAnyVisibility(int $id): ?array
+    {
+        $row = Db::run(
+            self::PUBLIC_SELECT . "
+             WHERE p.`id` = ? AND p.`type` = 'post' AND p.`status` = 'published'
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
+               AND p.`deleted_at` IS NULL
+             LIMIT 1",
+            [$id]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
      * Опубликованные записи по списку id, в порядке публикации.
      *
      * Для подборок и серий: id приходят из своей таблицы (метаданные, связи),
@@ -454,7 +476,7 @@ final class PostQuery
         $limit = Paginator::clampLimit($limit, 3, 10);
 
         $related = Db::run(
-            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`,
                     SUM(IF(t.`taxonomy` = 'category', 2, 1)) AS `shared`
              FROM `term_relationships` tr1
@@ -465,7 +487,7 @@ final class PostQuery
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE tr1.`post_id` = ?
                AND " . self::PUBLIC_WHERE . "
-             GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`, m.`path`
+             GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`, m.`path`
              ORDER BY `shared` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
             [$postId, $limit]
@@ -480,7 +502,7 @@ final class PostQuery
         $placeholders = implode(',', array_fill(0, count($exclude), '?'));
 
         $extra = Db::run(
-            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`published_at`, p.`reading_minutes`,
+            "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`

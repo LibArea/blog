@@ -9,6 +9,7 @@ use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
+use App\Services\Http\BinaryResponse;
 use App\Services\Pagination\Paginator;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
@@ -79,6 +80,27 @@ final class UserController extends Controller
             'capLabels' => $capLabels,
             'csrf' => Csrf::token(),
         ]);
+    }
+
+    /** Подсказки пользователей для поля «Соавторы» (JSON). */
+    public function coauthorsSuggest(): string
+    {
+        $query = trim((string) $this->request()->get('q')?->asString());
+
+        $items = [];
+        foreach (UserQuery::suggestCoauthors($query, 20) as $row) {
+            $items[] = [
+                'id' => $row['id'],
+                'username' => $row['username'],
+                'role' => RoleRegistry::label($row['role']),
+            ];
+        }
+
+        BinaryResponse::send(
+            $this->json(['items' => $items]),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
     }
 
     /** Форма редактирования пользователя: имя, email, роль, «О себе». */

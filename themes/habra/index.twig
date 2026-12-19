@@ -16,7 +16,7 @@
             {{ do_action('post.card.before', post) }}
             <h2 class="h-post-title">
                 {% if post.category_name %}
-                    <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="/category/{{ post.category_slug|e('html') }}">{{ post.category_name|e('html') }}</a>
+                    <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug|e('html')))|e('html') }}">{{ post.category_name|e('html') }}</a>
                     <span class="h-arw">→</span>
                 {% endif %}
                 <a href="{{ post.url|e('html') }}" class="h-post-link">{{ post.title|e('html') }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
@@ -40,14 +40,14 @@
             {% if post.tags is defined and post.tags is not empty %}
                 <ul class="h-list-tags">
                     {% for tag in post.tags %}
-                        <li><a href="/tag/{{ tag.slug }}">{{ tag.name|e('html') }}</a></li>
+                        <li><a href="{{ content_url('/tag/' ~ (tag.slug))|e('html') }}">{{ tag.name|e('html') }}</a></li>
                     {% endfor %}
                 </ul>
             {% endif %}
 
             <footer class="h-post-foot">
                 {% if post.author_name %}
-                    <a class="h-post-foot__cell h-user" href="/author/{{ post.author_name|e('html') }}">{{ post.author_name|e('html') }}</a>
+                    <a class="h-post-foot__cell h-user" href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}">{{ post.author_name|e('html') }}</a>
                 {% endif %}
                 {% if post.published_at %}
                     <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
@@ -65,9 +65,9 @@
 
     {% if pager.last_page > 1 %}
         <nav class="h-pager">
-            {% if pager.page > 1 %}<a href="/?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            {% if pager.page > 1 %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="/?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}

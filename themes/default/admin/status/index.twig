@@ -66,9 +66,9 @@
     <div class="card-body">
         <p class="mb-3">{{ __('status.cache_hint') }}</p>
         <ul class="list-unstyled small text-secondary mb-3">
-            <li>{{ __('status.cache_pages') }}: {{ cache.pages.files }} · {{ (cache.pages.bytes / 1024)|round }} КБ</li>
-            <li>{{ __('status.cache_twig') }}: {{ cache.twig.files }} · {{ (cache.twig.bytes / 1024)|round }} КБ</li>
-            <li>{{ __('status.cache_routes') }}: {{ cache.routes.files }} · {{ (cache.routes.bytes / 1024)|round }} КБ</li>
+                <li>{{ __('status.cache_pages') }}: {{ cache.pages.files }} · {{ (cache.pages.bytes / 1024)|round|format_number }} {{ __('common.kb') }}</li>
+                <li>{{ __('status.cache_twig') }}: {{ cache.twig.files }} · {{ (cache.twig.bytes / 1024)|round|format_number }} {{ __('common.kb') }}</li>
+                <li>{{ __('status.cache_routes') }}: {{ cache.routes.files }} · {{ (cache.routes.bytes / 1024)|round|format_number }} {{ __('common.kb') }}</li>
         </ul>
         <form method="post" action="/admin/status/cache">
             <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
@@ -157,7 +157,7 @@
                     <li class="list-group-item d-flex justify-content-between align-items-center px-0">
                         <div>
                             <div class="fw-semibold small">{{ b.name|e('html') }}</div>
-                            <div class="small text-secondary">{{ b.time|date_locale('short_time') }} · {{ (b.size / 1024)|round }} КБ</div>
+                            <div class="small text-secondary">{{ b.time|date_locale('short_time') }} · {{ (b.size / 1024)|round|format_number }} {{ __('common.kb') }}</div>
                         </div>
                         <div class="d-flex gap-2">
                             <a href="/admin/status/backup/{{ b.name|e('html') }}" class="btn btn-outline-secondary btn-sm"

@@ -1,8 +1,8 @@
 {
-    "name": "Кнопки «Поделиться»",
+    "name": "plugin.share-buttons.name",
     "version": "1.0.0",
     "api": 1,
-    "description": "Добавляет блок «Поделиться» под статьёй: Telegram, VK, WhatsApp и копирование ссылки. Сети и заголовок задаются в настройках плагина, без внешних скриптов — только чистые ссылки.",
+    "description": "plugin.share-buttons.description",
     "author": "Evgeny Konchik",
     "class": "Plugins\\ShareButtons\\Plugin",
     "assets": "assets",
@@ -10,35 +10,35 @@
         "fields": {
             "heading": {
                 "type": "string",
-                "label": "Заголовок блока",
-                "default": "Поделиться",
-                "help": "Текст над кнопками. Пустое поле — заголовок не выводится."
+                "label": "plugin.share-buttons.settings_heading_label",
+                "default": "plugin.share-buttons.defaults_heading",
+                "help": "plugin.share-buttons.settings_heading_help"
             },
             "telegram": {
                 "type": "bool",
-                "label": "Telegram",
+                "label": "plugin.share-buttons.settings_telegram_label",
                 "default": true
             },
             "vk": {
                 "type": "bool",
-                "label": "ВКонтакте",
+                "label": "plugin.share-buttons.settings_vk_label",
                 "default": true
             },
             "whatsapp": {
                 "type": "bool",
-                "label": "WhatsApp",
+                "label": "plugin.share-buttons.settings_whatsapp_label",
                 "default": true
             },
             "ok": {
                 "type": "bool",
-                "label": "Одноклассники",
+                "label": "plugin.share-buttons.settings_ok_label",
                 "default": true
             },
             "copy": {
                 "type": "bool",
-                "label": "Кнопка «Скопировать ссылку»",
+                "label": "plugin.share-buttons.settings_copy_label",
                 "default": true,
-                "help": "Копирует адрес страницы в буфер обмена."
+                "help": "plugin.share-buttons.settings_copy_help"
             }
         }
     }

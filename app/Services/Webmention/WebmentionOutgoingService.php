@@ -97,7 +97,7 @@ final class WebmentionOutgoingService
             }
         }
 
-        $source = Url::absolute('/' . ltrim((string) ($post['slug'] ?? ''), '/'));
+        $source = Url::absolute(Url::post((string) ($post['slug'] ?? '')));
         $html = PostContent::contentHtml($post);
         $targets = $this->externalLinks($html, $source);
 
@@ -111,7 +111,9 @@ final class WebmentionOutgoingService
     /** Опубликована ли запись, которой принадлежит адрес source. */
     private function sourceIsPublished(string $source): bool
     {
-        $path = trim((string) parse_url($source, PHP_URL_PATH), '/');
+        $rawPath = '/' . trim((string) parse_url($source, PHP_URL_PATH), '/');
+        $parsed = \App\Services\I18n\ContentLocale::parsePath($rawPath);
+        $path = trim($parsed['path'], '/');
         if ($path === '' || str_contains($path, '/')) {
             return false;
         }

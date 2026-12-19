@@ -1,9 +1,12 @@
 {
     "manifest": 1,
-    "name": "Карма",
+    "name": "plugin.karma.name",
     "version": "1.0.0",
-    "requires": {"api": ">=1.0 <2.0", "app": ">=0.7.6"},
-    "description": "Начисляет баллы авторам за реакции читателей: значок в карточках записей, блок в профиле автора, счётчик в шапке и лента «По карме» на главной.",
+    "requires": {
+        "api": ">=1.0 <2.0",
+        "app": ">=0.7.6"
+    },
+    "description": "plugin.karma.description",
     "author": "Evgeny Konchik",
     "class": "Plugins\\Karma\\Plugin",
     "file": "plugin.php",

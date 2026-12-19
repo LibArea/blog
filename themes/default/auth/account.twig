@@ -66,6 +66,15 @@
                     <textarea class="form-control" id="about" name="about" rows="4" maxlength="1000">{{ about|default('')|e('html') }}</textarea>
                     <div class="form-text">{{ __('auth.about_hint') }}</div>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="locale">{{ __('auth.language') }}</label>
+                    <select class="form-select" id="locale" name="locale">
+                        {% for code, name in localeOptions|default({}) %}
+                            <option value="{{ code|e('html') }}"{{ current_locale == code ? ' selected' : '' }}>{{ name|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">{{ __('auth.language_hint') }}</div>
+                </div>
                 {% if profile_fields %}
                     {% for field in profile_fields %}
                         <div class="mb-3">

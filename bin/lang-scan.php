@@ -6,7 +6,8 @@ declare(strict_types=1);
  * Поиск ключей переводов без перевода.
  *
  * Находит ключи, которые используются в коде (Twig-шаблоны и PHP), но
- * отсутствуют в словарях app/Lang/{ru,en}.php, и расхождения ключей между ru и en.
+ * отсутствуют в словарях app/Lang/{locale}/*.php (или одиночном
+ * app/Lang/{locale}.php), и расхождения ключей между локалями.
  *
  * Тест tests/LangParityTest.php следит за равенством наборов ru/en, но
  * ловит проблему ПОСЛЕ того, как забытый ключ уже попал в интерфейс
@@ -77,6 +78,25 @@ function collectUsedKeys(string $root): array
         }
         foreach (extractConcatPrefixesPhp($contents) as $prefix) {
             $prefixes[$prefix][] = shortPath($root, $file);
+        }
+    }
+
+    foreach (allFiles($root . '/plugins') as $file) {
+        $normalized = str_replace('\\', '/', $file);
+        if (str_contains($normalized, '/lang/') || !in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), ['php', 'twig', 'json'], true)) {
+            continue;
+        }
+        $contents = (string) file_get_contents($file);
+        foreach (extractPluginKeys($contents) as $key) {
+            $used[$key][] = shortPath($root, $file);
+        }
+        if (substr($file, -5) === '.twig') {
+            foreach (extractTwigKeys($contents) as $key) {
+                $used[$key][] = shortPath($root, $file);
+            }
+            foreach (extractConcatPrefixesTwig($contents) as $prefix) {
+                $prefixes[$prefix][] = shortPath($root, $file);
+            }
         }
     }
 
@@ -161,6 +181,20 @@ function extractPhpKeys(string $contents): array
     return array_values(array_unique($keys));
 }
 
+/**
+ * Полные ключи плагинов: `plugin.{slug}.{key}` в PHP, Twig и манифестах.
+ *
+ * @return list<string>
+ */
+function extractPluginKeys(string $contents): array
+{
+    if (preg_match_all('/\b(plugin\.[a-z0-9][a-z0-9-]*\.[a-zA-Z0-9_.]+)\b/', $contents, $m)) {
+        return array_values(array_unique($m[1]));
+    }
+
+    return [];
+}
+
 /** Префиксы конкатенации из PHP: 'status.check_' . $key. */
 function extractConcatPrefixesPhp(string $contents): array
 {
@@ -197,14 +231,63 @@ function shortPath(string $root, string $file): string
 /** @return array<string, string> */
 function loadLang(string $root, string $locale): array
 {
-    $path = $root . '/app/Lang/' . $locale . '.php';
-    if (!is_file($path)) {
-        return [];
+    $messages = [];
+    $base = $root . '/app/Lang';
+
+    $path = $base . '/' . $locale . '.php';
+    if (is_file($path)) {
+        $data = require $path;
+        if (is_array($data)) {
+            $messages = array_merge($messages, $data);
+        }
     }
 
-    $data = require $path;
+    $dir = $base . '/' . $locale;
+    if (is_dir($dir)) {
+        $files = glob($dir . '/*.php') ?: [];
+        sort($files, SORT_STRING);
+        foreach ($files as $part) {
+            if (!is_file($part)) {
+                continue;
+            }
+            $data = require $part;
+            if (is_array($data)) {
+                $messages = array_merge($messages, $data);
+            }
+        }
+    }
 
-    return is_array($data) ? $data : [];
+    $pluginDirs = glob($root . '/plugins/*/lang', GLOB_ONLYDIR) ?: [];
+    sort($pluginDirs, SORT_STRING);
+    foreach ($pluginDirs as $pluginDir) {
+        $slug = basename(dirname($pluginDir));
+        $raw = [];
+        $file = $pluginDir . '/' . $locale . '.php';
+        if (is_file($file)) {
+            $data = require $file;
+            if (is_array($data)) {
+                $raw = array_merge($raw, $data);
+            }
+        }
+        $subdir = $pluginDir . '/' . $locale;
+        if (is_dir($subdir)) {
+            $files = glob($subdir . '/*.php') ?: [];
+            sort($files, SORT_STRING);
+            foreach ($files as $part) {
+                $data = require $part;
+                if (is_array($data)) {
+                    $raw = array_merge($raw, $data);
+                }
+            }
+        }
+        foreach ($raw as $key => $value) {
+            if (is_string($key) && $key !== '') {
+                $messages['plugin.' . $slug . '.' . ltrim($key, '.')] = $value;
+            }
+        }
+    }
+
+    return $messages;
 }
 
 /**
@@ -313,8 +396,8 @@ $line = str_repeat('-', 60);
 
 echo $line . "\n";
 echo "Используемые ключи в коде: " . count($used) . "\n";
-echo "Ключей в ru.php: " . count($ru) . "\n";
-echo "Ключей в en.php: " . count($en) . "\n";
+echo "Ключей в ru: " . count($ru) . "\n";
+echo "Ключей в en: " . count($en) . "\n";
 echo $line . "\n";
 
 if ($missingDefined !== []) {
@@ -349,14 +432,14 @@ if ($dynamicBroken !== []) {
 }
 
 if ($onlyInEn !== []) {
-    echo "\n[!] Ключи есть в en.php, но нет в ru.php:\n";
+    echo "\n[!] Ключи есть в en, но нет в ru:\n";
     foreach ($onlyInEn as $key) {
         echo "  - $key\n";
     }
 }
 
 if ($onlyInRu !== []) {
-    echo "\n[!] Ключи есть в ru.php, но нет в en.php:\n";
+    echo "\n[!] Ключи есть в ru, но нет в en:\n";
     foreach ($onlyInRu as $key) {
         echo "  - $key\n";
     }

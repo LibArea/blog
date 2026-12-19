@@ -11,7 +11,7 @@
     <ul class="term-list">
         {% for category in categories %}
             <li>
-                <a href="/category/{{ category.slug }}">{{ category.name|e('html') }}</a>
+                <a href="{{ content_url('/category/' ~ (category.slug))|e('html') }}">{{ category.name|e('html') }}</a>
                 {% if category.cnt %}<span class="term-count">{{ category.cnt }}</span>{% endif %}
                 {% if category.description %}<span class="note"> · {{ category.description|e('html') }}</span>{% endif %}
             </li>

@@ -14,13 +14,16 @@ use App\Services\I18n\TranslatorService;
  */
 final class PluginText
 {
-    public static function translate(string $slug, string $value): string
+    /**
+     * @param array<string, scalar> $params
+     */
+    public static function translate(string $slug, string $value, array $params = []): string
     {
         $key = trim($value);
         if ($key === '' || !str_starts_with($key, 'plugin.')) {
             return $value;
         }
 
-        return TranslatorService::instance()->pluginText($slug, $key);
+        return TranslatorService::instance()->pluginText($slug, $key, $params);
     }
 }

@@ -27,7 +27,7 @@
 
         <div class="user-menu__panel" id="user-menu-panel" role="menu" hidden>
             {% if menu_user.show_author_page|default(1) %}
-                <a class="user-menu__item" role="menuitem" href="/author/{{ menu_user.username|url_encode }}">{{ __('nav.author_page') }}</a>
+                <a class="user-menu__item" role="menuitem" href="{{ content_url('/author/' ~ menu_user.username|url_encode)|e('html') }}">{{ __('nav.author_page') }}</a>
             {% endif %}
             <a class="user-menu__item" role="menuitem" href="/account">{{ __('nav.profile_settings') }}</a>
             <a class="user-menu__item" role="menuitem" href="/account/comments">{{ __('nav.my_comments') }}</a>

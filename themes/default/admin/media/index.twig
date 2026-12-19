@@ -50,7 +50,7 @@
                     <div class="card-body p-2">
                         <div class="text-secondary small text-truncate mb-2" title="{{ m.path|e('html') }}">
                             {{ m.path|split('/')|last }}
-                            {% if m.width and m.height %}<span class="d-block">{{ m.width }}×{{ m.height }}{% if m.bytes %} · {{ (m.bytes / 1024)|round }} КБ{% endif %}</span>{% endif %}
+                            {% if m.width and m.height %}<span class="d-block">{{ m.width }}×{{ m.height }}{% if m.bytes %} · {{ (m.bytes / 1024)|round|format_number }} {{ __('common.kb') }}{% endif %}</span>{% endif %}
                         </div>
 
                         <form method="post" action="/admin/media/alt" class="d-flex gap-1 mb-2">

@@ -72,7 +72,7 @@ final class PluginSettings
             $key = $this->key($name);
             $values[$name] = array_key_exists($key, $stored)
                 ? $this->cast($field, $stored[$key])
-                : $field['default'];
+                : $this->cast($field, $field['default']);
         }
 
         return $values;
@@ -88,7 +88,7 @@ final class PluginSettings
 
         $value = Settings::get($this->key($name));
 
-        return $value === null ? $field['default'] : $this->cast($field, $value);
+        return $value === null ? $this->cast($field, $field['default']) : $this->cast($field, $value);
     }
 
     /**
@@ -133,8 +133,17 @@ final class PluginSettings
         return match ($field['type']) {
             'int' => (int) $value,
             'bool' => (string) $value === '1',
-            default => (string) $value,
+            default => $this->resolveText((string) $value),
         };
+    }
+
+    private function resolveText(string $value): string
+    {
+        if (!str_starts_with(trim($value), 'plugin.')) {
+            return $value;
+        }
+
+        return PluginText::translate($this->slug, $value);
     }
 
     /**

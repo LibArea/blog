@@ -7,9 +7,11 @@ namespace App\Controllers;
 use App\Models\Settings;
 use App\Models\Taxonomy;
 use App\Services\Http\Url;
+use App\Services\I18n\ContentLocale;
 use Hleb\Base\Controller;
 use App\Models\PostQuery;
 use App\Models\PostContent;
+use App\Services\Content\PostAccess;
 
 /**
  * Машинно-читаемые адреса: sitemap.xml, RSS и robots.txt.
@@ -26,9 +28,9 @@ final class SeoController extends Controller
         $lastPostUpdate = PostQuery::lastPublishedUpdate();
 
         $urls = [
-            ['loc' => Url::absolute('/'), 'lastmod' => $lastPostUpdate, 'priority' => '1.0', 'changefreq' => 'daily'],
-            ['loc' => Url::absolute('/archive'), 'lastmod' => $lastPostUpdate, 'priority' => '0.5', 'changefreq' => 'weekly'],
-            ['loc' => Url::absolute('/categories'), 'priority' => '0.5', 'changefreq' => 'weekly'],
+            ['loc' => Url::absolute(Url::content('/')), 'lastmod' => $lastPostUpdate, 'priority' => '1.0', 'changefreq' => 'daily'],
+            ['loc' => Url::absolute(Url::content('/archive')), 'lastmod' => $lastPostUpdate, 'priority' => '0.5', 'changefreq' => 'weekly'],
+            ['loc' => Url::absolute(Url::content('/categories')), 'priority' => '0.5', 'changefreq' => 'weekly'],
         ];
 
         foreach (PostQuery::sitemapEntries() as $row) {
@@ -49,7 +51,7 @@ final class SeoController extends Controller
 
             $slug = (string) $category['slug'];
             $urls[] = [
-                'loc' => Url::absolute('/category/' . $slug),
+                'loc' => Url::absolute(Url::term('category', $slug)),
                 'lastmod' => $categoryUpdated[$slug] ?? null,
                 'priority' => '0.4',
                 'changefreq' => 'weekly',
@@ -66,7 +68,7 @@ final class SeoController extends Controller
 
             $slug = (string) $tag['slug'];
             $urls[] = [
-                'loc' => Url::absolute('/tag/' . $slug),
+                'loc' => Url::absolute(Url::term('tag', $slug)),
                 'lastmod' => $tagUpdated[$slug] ?? null,
                 'priority' => '0.3',
                 'changefreq' => 'weekly',
@@ -97,9 +99,9 @@ final class SeoController extends Controller
             PostQuery::latestPublished(20),
             [
                 'title' => (string) Settings::value('site.name'),
-                'link' => Url::absolute('/'),
+                'link' => Url::absolute(Url::content('/')),
                 'description' => (string) Settings::value('site.description'),
-                'self' => Url::absolute('/feed'),
+                'self' => Url::absolute(Url::content('/feed')),
             ]
         );
     }
@@ -123,9 +125,9 @@ final class SeoController extends Controller
             Taxonomy::posts(Taxonomy::CATEGORY, $slug, 20),
             [
                 'title' => $feedTitle,
-                'link' => Url::absolute('/category/' . $slug),
+                'link' => Url::absolute(Url::term('category', $slug)),
                 'description' => (string) ($category['description'] ?: Settings::value('site.description')),
-                'self' => Url::absolute('/category/' . $slug . '/feed'),
+                'self' => Url::absolute(Url::content('/category/' . rawurlencode($slug) . '/feed')),
             ]
         );
     }
@@ -148,7 +150,7 @@ final class SeoController extends Controller
         $tagsMap = Taxonomy::tagsForPosts($ids);
 
         foreach ($posts as $post) {
-            $url = Url::absolute('/' . $post['slug']);
+            $url = Url::absolute(Url::post((string) $post['slug']));
 
             $item = [
                 'id' => $url,
@@ -185,9 +187,9 @@ final class SeoController extends Controller
         $feed = [
             'version' => 'https://jsonfeed.org/version/1.1',
             'title' => $site,
-            'home_page_url' => Url::absolute('/'),
-            'feed_url' => Url::absolute('/feed.json'),
-            'language' => Settings::value('site.default_lang') ?: 'ru',
+            'home_page_url' => Url::absolute(Url::content('/')),
+            'feed_url' => Url::absolute(Url::content('/feed.json')),
+            'language' => ContentLocale::current(),
             'description' => $description,
             'items' => $items,
         ];
@@ -211,7 +213,7 @@ final class SeoController extends Controller
             . '<title>' . $this->e($meta['title']) . '</title>'
             . '<link>' . $this->e((string) $meta['link']) . '</link>'
             . '<description>' . $this->e($meta['description']) . '</description>'
-            . '<language>ru</language>'
+            . '<language>' . $this->e(ContentLocale::current()) . '</language>'
             . '<lastBuildDate>' . date('c') . '</lastBuildDate>'
             . '<atom:link href="' . $this->e((string) $meta['self']) . '" rel="self" type="application/rss+xml"/>';
 
@@ -228,7 +230,7 @@ final class SeoController extends Controller
      */
     private function rssItem(array $post): string
     {
-        $link = Url::absolute('/' . $post['slug']);
+        $link = Url::absolute(Url::post((string) $post['slug']));
 
         $published = strtotime((string) ($post['published_at'] ?? 'now'));
         $pubDate = date('c', $published === false ? time() : $published);
@@ -257,9 +259,11 @@ final class SeoController extends Controller
      */
     private function contentHtmlOrTeaser(array $post): string
     {
-        $fullHtml = PostContent::contentHtml($post);
-        if ($fullHtml !== '') {
-            return $fullHtml;
+        if (!PostAccess::requiresPurchase($post)) {
+            $fullHtml = PostContent::contentHtml($post);
+            if ($fullHtml !== '') {
+                return $fullHtml;
+            }
         }
 
         $teaser = (string) ($post['excerpt'] ?? '');
@@ -292,7 +296,7 @@ final class SeoController extends Controller
             . "Disallow: /search\n"
             . "Allow: /\n"
             . "\n"
-            . 'Sitemap: ' . Url::absolute('/sitemap.xml') . "\n";
+            . 'Sitemap: ' . Url::absolute(Url::content('/sitemap.xml')) . "\n";
     }
 
     private function e(string $value): string

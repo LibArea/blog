@@ -10,13 +10,13 @@
 
     <article>
         <h1>{{ series_title|e('html') }}</h1>
-        <p class="m-muted">Все части цикла — по порядку публикации.</p>
+        <p class="m-muted">{{ __('plugin.series.page_intro') }}</p>
 
         <ol class="series-page">
             {% for part in parts %}
                 <li class="series-page__item">
                     <span class="series-page__num">{{ part.series_order }}</span>
-                    <a href="/{{ part.slug|e('html') }}">{{ part.title|e('html') }}</a>
+                    <a href="{{ content_url('/' ~ part.slug)|e('html') }}">{{ part.title|e('html') }}</a>
                     {% if part.published_at %}
                         <time class="series-page__time" datetime="{{ part.published_at|date('c') }}">{{ part.published_at|date_locale('short') }}</time>
                     {% endif %}

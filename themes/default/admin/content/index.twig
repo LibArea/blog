@@ -17,7 +17,7 @@
                 {% for item in report.without_cover %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
-                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                        <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
             </ul>
@@ -36,7 +36,7 @@
                 {% for item in report.without_excerpt %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
-                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                        <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
             </ul>
@@ -55,7 +55,7 @@
                 {% for item in report.without_category %}
                     <li class="list-group-item d-flex justify-content-between align-items-center">
                         <a href="/admin/posts/{{ item.id }}/edit">{{ item.title|e('html') }}</a>
-                        <a href="/{{ item.slug }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
+                        <a href="{{ content_url('/' ~ item.slug)|e('html') }}" target="_blank" rel="noopener" class="small text-secondary">{{ __('admin.content_open') }}</a>
                     </li>
                 {% endfor %}
             </ul>

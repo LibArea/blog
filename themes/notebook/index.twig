@@ -17,7 +17,7 @@
                 <h1 class="entry-title">{{ __('home.no_posts') }}</h1>
             </header>
             <div class="entry-content">
-                <form method="get" action="/search" role="search">
+                <form method="get" action="{{ content_url('/search')|e('html') }}" role="search">
                     <label for="s-empty">{{ __('nav.search') }}</label>
                     <input type="search" id="s-empty" name="q">
                     <button type="submit">{{ __('nav.search') }}</button>

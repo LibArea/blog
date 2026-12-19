@@ -89,6 +89,14 @@ final class PostFormService
             $id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit'
         );
 
+        $price = PostAccess::parsePriceInput($this->rawPost('price'));
+        if ($price === null || ($price > 0 && $price < PostAccess::MIN_PRICE)) {
+            Session::setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
+            Redirect::to($id === null ? '/admin/posts/create' : '/admin/posts/' . $id . '/edit');
+            throw new \RuntimeException('Редирект не выполнен.');
+        }
+        $currency = PostAccess::normalizeCurrency($this->rawPost('currency'));
+
         // Список тегов: строки через запятую.
         $tags = $tagsRaw === '' ? [] : array_values(array_filter(array_map(
             static fn (string $t) => trim($t),
@@ -100,6 +108,8 @@ final class PostFormService
             'status' => $status,
             'visibility' => $visibility['visibility'],
             'password_hash' => $visibility['password_hash'],
+            'price' => $price,
+            'currency' => $currency,
             'title' => $title,
             'slug' => $slug,
             'excerpt' => trim($this->rawPost('excerpt')) ?: null,

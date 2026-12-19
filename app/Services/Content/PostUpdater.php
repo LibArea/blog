@@ -68,6 +68,8 @@ final class PostUpdater
             'slug' => $data['slug'],
             'excerpt' => $data['excerpt'],
             'content_json' => $data['content_json'],
+            'price' => $has('price') ? $data['price'] : null,
+            'currency' => $has('currency') ? $data['currency'] : null,
             // Поля, которых нет во входе, сохраняются как были: плагин/API
             // может присылать только заголовок, текст и таксономии.
             'cover_id' => $has('cover_id') ? $data['cover_id'] : ((int) ($post['cover_id'] ?? 0) ?: null),

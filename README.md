@@ -148,12 +148,18 @@ discussion, people, appearance and system.
 - Pinned posts: the “Pin this post” checkbox in the publish card moves a post to the top
   of the feed, categories, tags and archive, with a “Pinned” label next to the title.
 - Revisions: snapshots on save and restore, preview, comparison with the current state, autosave in history.
+- Interface localization: Russian and English, chosen in the profile and admin panel, with the profile
+  language, cookie and `Accept-Language` taken into account; localized dates, numbers, currencies and
+  pluralization; plugin translations. Content locale is separated from the interface locale; content
+  translations are enabled through `config/content_i18n.php`.
+- Paid posts: price and currency per post, an order and access after payment, payment pages and the
+  “Payments” section in the admin panel; payment plugins are `yookassa` and `robokassa` (configured in the admin).
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
   with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
   plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted).
   An existing plugin is not overwritten. Bundled plugins: `footer-note`, `frontend-posts`
   (publishing from the front end), `karma` (points and the “karma” feed), `series` (article series),
-  `share-buttons` (share buttons).
+  `share-buttons` (share buttons), `yookassa` (YooKassa) and `robokassa` (Robokassa).
 - SEO tools: IndexNow, the Yandex Webmaster API (sitemap, diagnostics, recrawl), Yandex Speller
   spell-checking in the post editor.
 - ZIP updates: upload a new version archive in the admin panel (“Status”) or run `php console update <zip>`
@@ -199,7 +205,7 @@ app/
   Bootstrap/     container, events (security, plugin loading), .env loader
 themes/{slug}/   themes: public templates, theme.json, preview, assets/
 themes/default/  base theme: auth, errors, admin panel (fallback)
-plugins/         plugins: footer-note, frontend-posts, karma, series, share-buttons
+plugins/         plugins: footer-note, frontend-posts, karma, series, share-buttons, robokassa, yookassa
 public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php, post_types.php, capabilities.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
@@ -723,7 +729,7 @@ Extension points — the Hook API (actions/filters):
   `admin.post_edit.toolbar`, `admin.plugins.card_actions`.
 
 Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `footer-note`
-(a simple example), `frontend-posts`, `karma`, `series` and `share-buttons`; the full API reference is
+(a simple example), `frontend-posts`, `karma`, `series`, `share-buttons`, `robokassa` and `yookassa`; the full API reference is
 in [docs/plugins.md](docs/plugins.md).
 
 ## Frontend: Bootstrap 5 + EditorJS (fully local)

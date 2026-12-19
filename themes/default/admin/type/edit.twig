@@ -156,7 +156,7 @@
                 <div class="card-body">
                     <div class="position-relative" data-tags-autocomplete data-fetch-url="/admin/tags/suggest">
                         <input type="text" id="tags" name="tags" class="form-control" autocomplete="off"
-                               value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="php, hleb2, блог">
+                               value="{{ postTags is defined ? postTags|join(', ')|e('html') : '' }}" placeholder="{{ __('admin.post_tags_placeholder') }}">
                     </div>
                     <div class="form-text">{{ __('admin.post_tags_hint') }}</div>
                 </div>
@@ -200,7 +200,7 @@
                                                 <span class="badge text-bg-secondary ms-1">{{ __('admin.revision_reason_restore') }}</span>
                                             {% endif %}
                                             {% if rev.title %}<span class="d-block text-truncate">{{ rev.title|e('html') }}</span>{% endif %}
-                                            <span class="text-secondary">{{ rev.blocks }} {{ __('admin.revision_blocks') }} · {{ (rev.bytes / 1024)|round(1) }} КБ</span>
+                                            <span class="text-secondary">{{ rev.blocks }} {{ __('admin.revision_blocks') }} · {{ (rev.bytes / 1024)|round(1)|format_number(1) }} {{ __('common.kb') }}</span>
                                         </span>
                                         <div class="d-flex align-items-center gap-2">
                                             <button type="button" class="btn btn-sm btn-link p-0"

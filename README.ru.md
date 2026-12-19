@@ -150,12 +150,17 @@ php bin/install.php \
 - Закреплённые записи: галочка «Закрепить запись» в карточке публикации выводит запись
   первой в ленте, рубриках, тегах и архиве, с меткой «Закреплено» у заголовка.
 - История версий: снимки при сохранении и откате, предпросмотр, сравнение с текущим состоянием, автосохранение в истории.
+- Локализация интерфейса: русский и английский языки, выбор в профиле и админке, учёт языка профиля,
+  cookie и `Accept-Language`, локализованные даты, числа, валюты и плюрализация, переводы плагинов.
+  Язык контента отделён от языка интерфейса; переводы контента подключаются через `config/content_i18n.php`.
+- Платные записи: цена и валюта у записи, заказ и доступ после оплаты, страницы оплаты и раздел
+  «Платежи» в админке; плагины оплаты — `yookassa` и `robokassa` (настраиваются в админке).
 - Плагины: Hook API (actions/filters) в стиле WordPress. Плагины лежат в `plugins/{slug}/`
   с манифестом `plugin.json`; устанавливаются из ZIP в `/admin/plugins` (в архиве папка плагина
   с `plugin.json`), включаются, выключаются и удаляются там же (удалять можно только выключенный плагин).
   Существующий плагин установка не перезаписывает. В комплекте: `footer-note`, `frontend-posts`
   (публикация из фронтенда), `karma` (баллы и лента «по карме»), `series` (серии статей),
-  `share-buttons` (кнопки «Поделиться»).
+  `share-buttons` (кнопки «Поделиться»), `yookassa` (ЮKassa) и `robokassa` (Robokassa).
 - SEO-инструменты: IndexNow, Яндекс.Вебмастер API (sitemap, диагностика, переобход), проверка
   орфографии Яндекс.Speller в редакторе записей.
 - Обновление из ZIP: загрузка архива новой версии в админке («Состояние») или `php console update <zip>`
@@ -201,7 +206,7 @@ app/
   Bootstrap/     контейнер, события (безопасность, загрузка плагинов), загрузка .env
 themes/{slug}/    темы: публичные шаблоны, theme.json, preview, assets/ (css, js, картинки)
 themes/default/  базовая тема: вход, ошибки, админка (fallback для других тем)
-plugins/         плагины: footer-note, frontend-posts, karma, series, share-buttons
+plugins/         плагины: footer-note, frontend-posts, karma, series, share-buttons, robokassa, yookassa
 public/          точка входа index.php, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php, post_types.php, capabilities.php (доступы к БД — в .env)
 app/Bootstrap/Http/ErrorContent.php  страницы ошибок (рендер из themes/{active}/errors/http.twig)
@@ -715,7 +720,7 @@ MySQL; без него эти тесты пропускаются. Параме�
   `admin.post_edit.toolbar`, `admin.plugins.card_actions`.
 
 В Twig доступны `do_action()` / `apply_filters()` / `plugin_asset()`. В комплекте — `footer-note`
-(простой пример), `frontend-posts`, `karma`, `series` и `share-buttons`; полное описание API — в
+(простой пример), `frontend-posts`, `karma`, `series`, `share-buttons`, `robokassa` и `yookassa`; полное описание API — в
 [docs/plugins.md](docs/plugins.md).
 
 ## Фронтенд: Bootstrap 5 + EditorJS (полностью локально)

@@ -9,6 +9,7 @@ use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginSettings;
+use App\Services\Plugins\PluginText;
 
 /**
  * Кнопки «Поделиться» под статьёй.
@@ -38,7 +39,7 @@ final class Plugin extends AbstractPlugin
 
         $settings = PluginSettings::for($this->slug());
 
-        $url = Url::absolute('/' . $post['slug']);
+        $url = Url::absolute(Url::post((string) $post['slug']));
         $title = (string) ($post['title'] ?? '');
         $heading = trim((string) $settings->get('heading', ''));
         $networks = [];
@@ -66,21 +67,25 @@ final class Plugin extends AbstractPlugin
                 . '" target="_blank" rel="noopener nofollow" aria-label="Telegram">Telegram</a>';
         }
         if ($networks['vk']) {
+            $aria = htmlspecialchars(PluginText::translate($this->slug(), 'plugin.share-buttons.aria_vk'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             echo '<a class="sb-btn" href="https://vk.com/share.php?url=' . rawurlencode($url)
                 . '&title=' . rawurlencode(mb_substr($title, 0, 200))
-                . '" target="_blank" rel="noopener nofollow" aria-label="ВКонтакте">VK</a>';
+                . '" target="_blank" rel="noopener nofollow" aria-label="' . $aria . '">VK</a>';
         }
         if ($networks['ok']) {
+            $aria = htmlspecialchars(PluginText::translate($this->slug(), 'plugin.share-buttons.aria_ok'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             echo '<a class="sb-btn" href="https://connect.ok.ru/offer?url=' . rawurlencode($url)
                 . '&title=' . rawurlencode(mb_substr($title, 0, 200))
-                . '" target="_blank" rel="noopener nofollow" aria-label="Одноклассники">ОК</a>';
+                . '" target="_blank" rel="noopener nofollow" aria-label="' . $aria . '">ОК</a>';
         }
         if ($networks['whatsapp']) {
             echo '<a class="sb-btn" href="https://wa.me/?text=' . rawurlencode(mb_substr($title, 0, 200) . ' ' . $url)
                 . '" target="_blank" rel="noopener nofollow" aria-label="WhatsApp">WhatsApp</a>';
         }
         if ($copy) {
-            echo '<button type="button" class="sb-btn" data-sb-copy>Скопировать</button>';
+            $copyLabel = htmlspecialchars(PluginText::translate($this->slug(), 'plugin.share-buttons.copy'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $copiedLabel = htmlspecialchars(PluginText::translate($this->slug(), 'plugin.share-buttons.copied'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            echo '<button type="button" class="sb-btn" data-sb-copy data-sb-copy-label="' . $copyLabel . '" data-sb-copied-label="' . $copiedLabel . '">' . $copyLabel . '</button>';
         }
 
         echo '</div></div>';

@@ -20,8 +20,11 @@ final class DateFormatterTest extends TestCase
     {
         $this->assertSame('9 декабря 2026', DateFormatter::format(self::DATE, 'long', 'ru'));
         $this->assertSame('9 декабря 2026, 14:05', DateFormatter::format(self::DATE, 'long_time', 'ru'));
-        $this->assertSame('9 December 2026', DateFormatter::format(self::DATE, 'long', 'en'));
+        $this->assertSame('December 9, 2026', DateFormatter::format(self::DATE, 'long', 'en'));
+        $this->assertSame('December 9, 2026, 14:05', DateFormatter::format(self::DATE, 'long_time', 'en'));
         $this->assertSame('December 2026', DateFormatter::format(self::DATE, 'month_year', 'en'));
+        $this->assertSame('12/09/2026', DateFormatter::format(self::DATE, 'short', 'en'));
+        $this->assertSame('12/09/2026 14:05', DateFormatter::format(self::DATE, 'short_time', 'en'));
     }
 
     public function testMonthYearIsNominative(): void

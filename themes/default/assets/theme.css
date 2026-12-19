@@ -834,24 +834,6 @@ a.m-user:hover { color: var(--m-accent); }
 
 .m-header-auth a:hover { color: var(--m-text); }
 
-.m-lang {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-}
-.m-lang a {
-    color: var(--m-muted);
-    text-decoration: none;
-    padding: 2px 5px;
-    border-radius: 4px;
-}
-.m-lang a.m-lang-active {
-    color: var(--m-accent);
-    font-weight: 700;
-}
-.m-lang a:hover { background: var(--m-border); }
-
 .m-header-centered .m-header-inner {
     flex-direction: column;
     justify-content: center;

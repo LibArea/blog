@@ -29,6 +29,10 @@ use App\Services\Comments\CommentService;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostAccess;
 use App\Services\Content\Shortcodes;
+use App\Services\I18n\LocaleFormatter;
+use App\Services\Payments\PaymentGateways;
+use App\Services\Security\Csrf;
+use App\Services\Session\FrontSession;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
@@ -69,11 +73,14 @@ final class PostController extends Controller
             }
 
             $viewer = $this->viewer();
-            if (PostAccess::needsPassword($post) && !PostAccess::canView($post, $viewer)) {
+            if (PostAccess::needsPassword($post) && !PostAccess::canSeePage($post, $viewer)) {
                 return $this->passwordForm($post);
             }
-            if (!PostAccess::canView($post, $viewer)) {
+            if (!PostAccess::canSeePage($post, $viewer)) {
                 throw new Http404NotFoundException($this->t('error.404.title'));
+            }
+            if (PostAccess::requiresPurchase($post) && !PostAccess::canView($post, $viewer)) {
+                return $this->renderPaidPost($post, $viewer);
             }
 
             return $type === 'page' ? $this->renderPage($post) : $this->renderPost($post);
@@ -203,8 +210,10 @@ final class PostController extends Controller
                         ]),
                         // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
                         'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
-                        // Снятая галочка «в sitemap» убирает запись и из индекса.
-                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1 && PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC ? null : 'noindex, follow',
+                        // Снятая галочка «в sitemap» или платный доступ убирают запись из индекса.
+                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1
+                            && PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC
+                            && !PostAccess::requiresPurchase($post) ? null : 'noindex, follow',
                     ],
                     'post' => $post,
                     'post_title' => $postTitle,
@@ -282,13 +291,57 @@ final class PostController extends Controller
      */
     private function applyVisibilityHeaders(array $post): void
     {
-        if (PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC) {
+        if (PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC
+            && !PostAccess::requiresPurchase($post)) {
             return;
         }
 
         PageCache::disable();
         $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->response()->setHeader('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * Страница платной записи без купленного доступа: только анонс.
+     *
+     * Полный текст не рендерится и не попадает в разметку страницы.
+     *
+     * @param array<string, mixed> $post
+     * @param array<string, mixed>|null $viewer
+     */
+    private function renderPaidPost(array $post, ?array $viewer): string
+    {
+        $this->applyVisibilityHeaders($post);
+
+        $price = PostAccess::price($post);
+        $currency = PostAccess::currency($post);
+        $priceText = LocaleFormatter::currency($price, $currency);
+
+        $post = PostContent::decorate([$post])[0];
+
+        FrontSession::start();
+        $gateway = PaymentGateways::default();
+
+        return $this->container->viewFinder()->render('blog/paid', [
+            'hide_sidebar' => true,
+            'title' => (string) $post['title'],
+            'seo' => [
+                'title' => (string) ($post['seo_title'] ?: $post['title']),
+                'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
+                    'type' => 'post',
+                    'post' => $post,
+                ]),
+                'robots' => 'noindex, nofollow',
+            ],
+            'post' => $post,
+            'price' => $price,
+            'price_text' => $priceText,
+            'currency' => $currency,
+            'is_logged_in' => $viewer !== null,
+            'gateway_label' => $gateway?->label(),
+            'csrf' => Csrf::token(),
+            'error' => Session::getFlash('payment_error'),
+        ]);
     }
 
     /**

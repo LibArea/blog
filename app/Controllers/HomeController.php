@@ -6,6 +6,8 @@ namespace App\Controllers;
 
 use App\Models\Settings;
 use App\Models\Taxonomy;
+use App\Services\I18n\LocaleResolver;
+use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
 use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
@@ -89,15 +91,18 @@ class HomeController extends Controller
      */
     public function switchLanguage(string $code): never
     {
-        $locale = in_array($code, TranslatorService::SUPPORTED, true)
-            ? $code
-            : TranslatorService::DEFAULT;
+        $locale = Locales::canonical($code) ?? LocaleResolver::defaultLocale();
 
         Cookies::set(
-            TranslatorService::COOKIE,
+            Locales::cookieName(),
             $locale,
             ['path' => '/', 'httponly' => true, 'samesite' => 'Lax'],
         );
+
+        $userId = LocaleResolver::currentUserId();
+        if ($userId !== null) {
+            LocaleResolver::saveUserPreference($userId, $locale);
+        }
 
         $base = \App\Services\Http\Url::base();
         $referer = Request::getSingleHeader('Referer')->asString();

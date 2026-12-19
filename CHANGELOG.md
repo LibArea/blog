@@ -1,5 +1,30 @@
 # История изменений
 
+## v0.8.3 — 19 декабря 2026
+
+- оплата платных записей:
+  - у записи появились цена в копейках и валюта (`post.price`, `post.currency`), платный материал показывается с формой покупки; доступ покупателя хранится в `access_grants` и выдаётся после подтверждения платежа;
+  - заказы и попытки оплаты — таблицы `payment_orders`, `payments`, `payment_events` (миграция `Migration_20261219090000_create_payments.php`); `PaymentService` идемпотентно завершает оплату, поддерживает возврат и повторную доставку события;
+  - плагины оплаты: `plugins/yookassa/` (`/plugin/yookassa/webhook`) и `plugins/robokassa/` (`/plugin/robokassa/result`); настройки магазинов — в админке, в том числе тестовый режим и выбор алгоритма подписи;
+  - в админке добавлен раздел «Платежи» (`/admin/payments`), страницы заказов и оплаты на сайте (`/pay/order/{id}`, `/pay/return`);
+  - для внешних уведомлений платёжных систем добавлены исключения CSRF для `/plugin/yookassa/webhook`, `/plugin/robokassa/result` и `/pay/return`.
+- локализация интерфейса:
+  - `config/i18n.php` и классы `Locales`, `Locale`, `LocaleResolver`, `CatalogLoader`, `TranslatorService`; язык выбирается из профиля, cookie, `Accept-Language` и настройки сайта, переключатель доступен в профиле и админке;
+  - словари разнесены по доменам: `app/Lang/{ru,en}/{admin,account,content,common,payment,seo,export}.php`, добавлены переводы для плагинов и манифестов (`plugin.{slug}.*`);
+  - локализованное форматирование дат, чисел, валют и плюрализация без ext-intl (`DateFormatter`, `LocaleFormatter`, `PluralRules`), форматтеры и `TranslatorService` принимают явную локаль;
+  - публичный переключатель языка убран из подвалов всех тем, чтобы не смешивать язык интерфейса с языком контента;
+  - `bin/lang-scan.php` проверяет ядро, плагины, их шаблоны и манифесты.
+- подготовка к переводу контента:
+  - `config/content_i18n.php`, `ContentI18n` и `ContentLocale`; язык контента отделён от языка интерфейса, заложены стратегия URL-префиксов, fallback, `hreflang` и `translation_group`;
+  - единый построитель URL контента: `Url::content()`, `Url::post()`, `Url::term()`, `Url::author()` и Twig-функция `content_url()`; на него переведены все темы, плагины, API, sitemap, RSS/JSON Feed, StructuredData и Webmention;
+  - в шаблонах добавлены `content_locale`, `content_locale_intl`, `og:locale`; `inLanguage`, язык RSS и JSON Feed берутся из языка контента;
+  - миграция `Migration_20261219120000_add_content_locale.php` добавляет `locale` и `translation_group` в `posts` и `taxonomies`; включение переводов контента пока не активировано (`url.strategy = none`).
+- плагины и шаблоны:
+  - манифесты плагинов переведены на ключи, значения настроек по умолчанию также локализуются;
+  - серии статей, кнопки «Поделиться», публикация с фронтенда и карма используют общие URL и переводы;
+  - `RevisionDiff`, `app_name()` и админские шаблоны избавлены от захардкоженных русских строк;
+- тесты: 666 модульных тестов, включая `I18nCoreTest`, `I18nContentPrepTest`, `LocaleFormattingTest`, `PaymentServiceTest`, `RobokassaGatewayTest`, `YooKassaGatewayTest` и `PostAccessPriceTest`.
+
 ## v0.8.2 — 18 декабря 2026
 
 - ленты и списки:

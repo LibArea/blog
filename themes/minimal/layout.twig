@@ -12,7 +12,7 @@
     ? site_name
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
 <!DOCTYPE html>
-<html lang="{{ current_locale|e('html') }}">
+<html lang="{{ content_locale|e('html') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,6 +35,7 @@
             : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
     <link rel="canonical" href="{{ canonical_url() }}">
     <meta property="og:site_name" content="{{ site_name|e('html') }}">
+    <meta property="og:locale" content="{{ content_locale_intl|e('html') }}">
     <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
     <meta property="og:title" content="{{ og_title|e('html') }}">
     <meta property="og:url" content="{{ canonical_url() }}">
@@ -45,8 +46,8 @@
     {% else %}
         <meta name="twitter:card" content="summary">
     {% endif %}
-    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="/feed">
-    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="/feed.json">
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="{{ content_url('/feed')|e('html') }}">
+    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="{{ content_url('/feed.json')|e('html') }}">
     <link rel="webmention" href="/webmention">
     {% if setting('webmention.mastodon_url') %}<link rel="me" href="{{ setting('webmention.mastodon_url')|e('html') }}">{% endif %}
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -68,11 +69,11 @@
     {{ do_action('header.start') }}
     {% if header_image %}
         <div class="logo{% if site_logo %} is-logo{% else %} is-avatar{% endif %}">
-            <a href="/" rel="home"><img src="{{ image_path(header_image, 120) }}" alt="{{ site_name|e('html') }}" height="60" decoding="async"></a>
+            <a href="{{ content_url('/')|e('html') }}" rel="home"><img src="{{ image_path(header_image, 120) }}" alt="{{ site_name|e('html') }}" height="60" decoding="async"></a>
         </div>
     {% endif %}
 
-    <div class="site-title"><a href="/" rel="home">{{ site_name|e('html') }}</a></div>
+    <div class="site-title"><a href="{{ content_url('/')|e('html') }}" rel="home">{{ site_name|e('html') }}</a></div>
     {{ do_action('header.actions') }}
     <nav aria-label="{{ __('nav.menu') }}">
         <ul class="site-nav">
@@ -86,13 +87,13 @@
                 {% if item.url == '/search' %}{% set has_search = true %}{% endif %}
             {% endfor %}
             {% for item in items %}
-                <li><a href="{{ item.url|e('html') }}"
+                <li><a href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}"
                     {%- if item.url == current_path() %} aria-current="page"{% endif %}
                     {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a></li>
             {% endfor %}
-            {% if not has_archive %}<li><a href="/archive">{{ __('nav.archive') }}</a></li>{% endif %}
-            {% if not has_categories %}<li><a href="/categories">{{ __('nav.categories') }}</a></li>{% endif %}
-            {% if not has_search %}<li><a href="/search">{{ __('nav.search') }}</a></li>{% endif %}
+            {% if not has_archive %}<li><a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a></li>{% endif %}
+            {% if not has_categories %}<li><a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a></li>{% endif %}
+            {% if not has_search %}<li><a href="{{ content_url('/search')|e('html') }}">{{ __('nav.search') }}</a></li>{% endif %}
         </ul>
     </nav>
     {{ do_action('header.end') }}
@@ -109,10 +110,10 @@
     <div class="wrap">
         <span>{{ site_name|e('html') }}{% if oldest_year %} · С {{ oldest_year }} года{% endif %}</span>
         <span class="footer-links">
-            <a href="/feed">RSS</a>
-            <a href="/subscribe">{{ __('nav.subscribe') }}</a>
-            {% if privacy_link %}<a href="/{{ privacy_link.slug|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
-            {% if consent_needed() %}<a href="{{ privacy_link ? '/' ~ privacy_link.slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
+            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
+            <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
+            {% if privacy_link %}<a href="{{ content_url('/' ~ (privacy_link.slug|e('html')))|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
+            {% if consent_needed() %}<a href="{{ privacy_link ? content_url('/' ~ privacy_link.slug)|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             <span>© {{ 'now'|date('Y') }}</span>
             {{ do_action('footer.links') }}
         </span>

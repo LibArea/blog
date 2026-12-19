@@ -6,7 +6,7 @@
         <h1 class="entry-title">{{ page.title|e('html') }}</h1>
         {% if page.co_authors is not empty %}
             <div class="entry-meta"><span class="coauthors">{{ __('post.coauthors') }}:
-                {% for author in page.co_authors %}<a href="/author/{{ author.username|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% for author in page.co_authors %}<a href="{{ content_url('/author/' ~ (author.username|e('html')))|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
             </span></div>
         {% endif %}
     </header>

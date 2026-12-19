@@ -96,8 +96,12 @@ final class QuestionController extends Controller
         }
 
         $coAuthorIds = [];
+        $allCoAuthorIds = [];
         foreach (PostAuthor::forPosts(array_map(static fn (array $q): int => (int) $q['id'], $questions)) as $postId => $authors) {
             $coAuthorIds[(int) $postId] = array_map(static fn (array $a): int => (int) $a['id'], $authors);
+            foreach ($coAuthorIds[(int) $postId] as $authorId) {
+                $allCoAuthorIds[$authorId] = $authorId;
+            }
         }
 
         return $this->container->viewFinder()->render('admin/questions/index', [
@@ -109,7 +113,7 @@ final class QuestionController extends Controller
             'query' => $query,
             'counts' => $counts,
             'fieldDefs' => PostTypes::fields('question'),
-            'coAuthorUsers' => UserQuery::forAdminPage('', 500, 0)[0],
+            'coAuthorUsers' => UserQuery::forCoauthorPicker(array_values($allCoAuthorIds)),
             'coAuthorIds' => $coAuthorIds,
             'pager' => $pager->toArray(),
             'csrf' => Csrf::token(),

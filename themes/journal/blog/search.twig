@@ -4,7 +4,7 @@
 {{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
 <h1 class="j-page-title">{{ __('search.title') }}</h1>
 
-<form method="get" action="/search" class="m-search">
+<form method="get" action="{{ content_url('/search')|e('html') }}" class="m-search">
     <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">
     <button type="submit">{{ __('search.submit') }}</button>
 </form>

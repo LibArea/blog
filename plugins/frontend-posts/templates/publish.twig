@@ -29,7 +29,7 @@
                 {% else %}
                     <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
-                    <a class="fp-btn" href="/">{{ labels.home|e('html') }}</a>
+                    <a class="fp-btn" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a>
                 {% endif %}
             </section>
         {% else %}
@@ -37,7 +37,7 @@
                 <div class="fp-alert fp-alert--success" role="status">
                     <span>{{ success|e('html') }}</span>
                     {% if published_slug %}
-                        <a class="fp-alert-link" href="/{{ published_slug|e('html') }}">{{ labels.open|e('html') }} →</a>
+                        <a class="fp-alert-link" href="{{ content_url('/' ~ published_slug)|e('html') }}">{{ labels.open|e('html') }} →</a>
                     {% endif %}
                 </div>
             {% endif %}
@@ -104,7 +104,7 @@
                                                     {{ (item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft))|e('html') }}
                                                 </span>
                                                 {% if item.status == 'published' and not item.scheduled %}
-                                                    <a class="fp-my-title" href="/{{ item.slug|e('html') }}">{{ item.title|e('html') }}</a>
+                                                    <a class="fp-my-title" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ item.title|e('html') }}</a>
                                                 {% else %}
                                                     <span class="fp-my-title">{{ item.title|e('html') }}</span>
                                                 {% endif %}
@@ -116,7 +116,7 @@
                                                     <time datetime="{{ item.created_at|e('html') }}">{{ item.created_at|date_locale('short') }}</time>
                                                 {% endif %}
                                                 {% if item.status == 'published' and not item.scheduled %}
-                                                    <a href="/{{ item.slug|e('html') }}">{{ labels.open|e('html') }}</a>
+                                                    <a href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ labels.open|e('html') }}</a>
                                                 {% endif %}
                                                 {% if item.preview_url %}
                                                     <a href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>

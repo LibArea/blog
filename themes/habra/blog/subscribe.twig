@@ -7,8 +7,8 @@
     <p class="h-note">{{ __('subscribe.intro') }}</p>
 
     <ul class="h-list">
-        <li><a href="/feed">RSS 2.0</a> <span class="h-list-meta">· /feed</span></li>
-        <li><a href="/feed.json">JSON Feed 1.1</a> <span class="h-list-meta">· /feed.json</span></li>
+        <li><a href="{{ content_url('/feed')|e('html') }}">RSS 2.0</a> <span class="h-list-meta">· /feed</span></li>
+        <li><a href="{{ content_url('/feed.json')|e('html') }}">JSON Feed 1.1</a> <span class="h-list-meta">· /feed.json</span></li>
     </ul>
 
     <div class="h-related-title">{{ __('subscribe.how_title') }}</div>
@@ -23,7 +23,7 @@
         <ul class="h-list">
             {% for category in categories %}
                 <li>
-                    <a href="/category/{{ category.slug }}/feed">{{ category.name|e('html') }}</a>
+                    <a href="{{ content_url('/category/' ~ (category.slug) ~ '/feed')|e('html') }}">{{ category.name|e('html') }}</a>
                     <span class="h-list-meta">· /category/{{ category.slug }}/feed</span>
                 </li>
             {% endfor %}

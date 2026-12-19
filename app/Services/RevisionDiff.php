@@ -22,11 +22,12 @@ final class RevisionDiff
     {
         $rows = [];
 
+        $translator = \App\Services\I18n\TranslatorService::instance();
         $fields = [
-            'title' => 'Заголовок',
-            'excerpt' => 'Описание',
-            'seo_title' => 'SEO-заголовок',
-            'seo_description' => 'SEO-описание',
+            'title' => $translator->t('admin.revision_field_title'),
+            'excerpt' => $translator->t('admin.revision_field_excerpt'),
+            'seo_title' => $translator->t('admin.revision_field_seo_title'),
+            'seo_description' => $translator->t('admin.revision_field_seo_description'),
         ];
 
         foreach ($fields as $key => $label) {
@@ -46,7 +47,7 @@ final class RevisionDiff
         for ($i = 0; $i < $total; $i++) {
             $a = $blocksA[$i] ?? null;
             $b = $blocksB[$i] ?? null;
-            $label = 'Блок ' . ($i + 1);
+            $label = $translator->t('admin.revision_block', ['number' => $i + 1]);
 
             if ($a === null) {
                 $rows[] = ['label' => $label, 'type' => 'added', 'from' => '', 'to' => $this->describe($b)];

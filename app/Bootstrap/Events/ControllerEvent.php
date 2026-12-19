@@ -91,8 +91,18 @@ final class ControllerEvent extends Event
         return $arguments;
     }
 
-    /** Пути, где CSRF не применяется: у них своя проверка источника. */
-    private const CSRF_EXEMPT = ['/webmention'];
+    /**
+     * Пути, где CSRF не применяется: у них своя проверка источника.
+     *
+     * Вебхуки платёжных плагинов проверяют подпись/платёж по протоколу
+     * провайдера, а /pay/return только перенаправляет на страницу заказа.
+     */
+    private const CSRF_EXEMPT = [
+        '/webmention',
+        '/pay/return',
+        '/plugin/yookassa/webhook',
+        '/plugin/robokassa/result',
+    ];
 
     /** Изменяющий запрос требует CSRF-токен, кроме явных исключений. */
     private function csrfRequired(): bool

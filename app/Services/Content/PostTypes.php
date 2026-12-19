@@ -196,15 +196,15 @@ final class PostTypes
     }
 
     /** Адрес записи типа: маршрут из конфига с подставленным slug. */
-    public static function url(string $type, string $slug): string
+    public static function url(string $type, string $slug, ?string $locale = null): string
     {
         $route = (string) (self::get($type)['route'] ?? '');
 
         if ($route === '') {
-            return '/' . $slug;
+            $route = '/{slug}';
         }
 
-        return str_replace('{slug}', $slug, $route);
+        return \App\Services\Http\Url::content(str_replace('{slug}', $slug, $route), $locale);
     }
     /**
      * Описание полей типа: ключ = имя метаданных, значение = описание поля.
