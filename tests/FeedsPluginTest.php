@@ -112,10 +112,14 @@ final class FeedsPluginTest extends TestCase
         require_once $root . '/plugin.php';
 
         FeedRegistry::reset();
-        FeedRegistry::register(new Plugins\Feeds\MyFeed());
+        $myFeed = new Plugins\Feeds\MyFeed();
+        FeedRegistry::register($myFeed);
         FeedRegistry::register(new Plugins\Feeds\PopularFeed());
 
         $this->assertSame(['my', 'latest', 'popular'], array_keys(FeedRegistry::all()));
+        $this->assertFalse($myFeed->isAvailableFor(null));
+        $this->assertFalse($myFeed->isAvailableFor(['id' => 0]));
+        $this->assertTrue($myFeed->isAvailableFor(['id' => 7]));
 
         $plugin = new Plugins\Feeds\Plugin(new HookManager());
         $this->assertInstanceOf(AbstractPlugin::class, $plugin);

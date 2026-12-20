@@ -8,6 +8,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Feed\FeedProvider;
 use App\Services\Feed\FeedQuery;
 use App\Services\Feed\FeedVisibility;
+use App\Services\Feed\ViewerAwareFeed;
 
 /**
  * Лента «Моя лента»: записи авторов, на которых подписан текущий читатель.
@@ -18,13 +19,19 @@ use App\Services\Feed\FeedVisibility;
  * «свежее» мы сознательно не хотим, чтобы «Моя лента» честно отражала
  * именно подписки.
  */
-final class MyFeed implements FeedProvider
+final class MyFeed implements FeedProvider, ViewerAwareFeed
 {
     public const ID = 'my';
 
     public function id(): string
     {
         return self::ID;
+    }
+
+    /** Персональная лента доступна только вошедшему читателю. */
+    public function isAvailableFor(?array $viewer): bool
+    {
+        return $viewer !== null && (int) ($viewer['id'] ?? 0) > 0;
     }
 
     public function label(): string

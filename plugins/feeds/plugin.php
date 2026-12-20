@@ -8,6 +8,8 @@ use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Services\Auth\AuthService;
 use App\Services\Feed\FeedRegistry;
+use App\Services\Feed\FeedVisibility;
+use App\Services\Feed\ViewerAwareFeed;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
@@ -155,8 +157,12 @@ final class Plugin extends AbstractPlugin
         // Активная лента приходит в контексте хука (default — 'latest').
         $active = (string) ($context['feed'] ?? 'latest');
 
+        $viewer = FeedVisibility::viewer();
         $feeds = [];
         foreach (FeedRegistry::all() as $id => $feed) {
+            if ($feed instanceof ViewerAwareFeed && !$feed->isAvailableFor($viewer)) {
+                continue;
+            }
             $feeds[$id] = $this->feedLabel($feed->label());
         }
 

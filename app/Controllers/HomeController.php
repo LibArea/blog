@@ -18,6 +18,7 @@ use App\Models\PostQuery;
 use App\Models\PostContent;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\FeedVisibility;
+use App\Services\Feed\ViewerAwareFeed;
 use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
 
@@ -39,6 +40,9 @@ class HomeController extends Controller
         // по умолчанию (плагин может подменить её хуком feed.default).
         $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
         $provider = FeedRegistry::get($sort);
+        if ($provider instanceof ViewerAwareFeed && !$provider->isAvailableFor($viewer)) {
+            Redirect::to(\App\Services\Http\Url::content('/'));
+        }
         if ($provider === null) {
             $default = FeedRegistry::default();
             $defaultId = (string) $this->container->hooks()->applyFilters(
@@ -57,6 +61,9 @@ class HomeController extends Controller
 
         $feeds = [];
         foreach (FeedRegistry::all() as $id => $feed) {
+            if ($feed instanceof ViewerAwareFeed && !$feed->isAvailableFor($viewer)) {
+                continue;
+            }
             $label = $feed->label();
             $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
         }
