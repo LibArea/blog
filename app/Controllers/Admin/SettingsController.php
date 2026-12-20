@@ -178,7 +178,7 @@ final class SettingsController extends Controller
 
         // Счётчики аналитики меняют HTML и CSP — старые страницы не должны
         // отдаваться до истечения TTL.
-        if (in_array($result['section'], ['analytics', 'access', 'languages'], true)) {
+        if (in_array($result['section'], ['analytics', 'access', 'languages', 'seo'], true)) {
             PageCache::flush();
         }
 

@@ -14,7 +14,6 @@
         "file": "routes.php",
         "prefix": "/feeds"
     },
-    "assets": "assets",
     "settings": {
         "fields": {
             "my_feed_enabled": {

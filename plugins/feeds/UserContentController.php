@@ -92,6 +92,7 @@ final class UserContentController extends PluginController
             'title' => $labels['my_posts_title'],
             'heading' => $labels['my_posts_title'],
             'intro' => $labels['my_posts_intro'],
+            'wide_content' => true,
             'seo' => [
                 'title' => $labels['my_posts_title'],
                 'description' => $labels['my_posts_intro'],
@@ -129,6 +130,7 @@ final class UserContentController extends PluginController
             'title' => $labels['stats_title'],
             'heading' => $labels['stats_title'],
             'intro' => $labels['stats_intro'],
+            'wide_content' => true,
             'seo' => [
                 'title' => $labels['stats_title'],
                 'description' => $labels['stats_intro'],
@@ -262,7 +264,6 @@ final class UserContentController extends PluginController
             'stats_url' => route('plugin.feeds.stats'),
             'latest_url' => Url::content('/') . '?sort=latest',
             'hide_sidebar' => true,
-            'wide_content' => true,
         ];
     }
 
@@ -287,7 +288,6 @@ final class UserContentController extends PluginController
             'stats_url' => '',
             'latest_url' => '',
             'hide_sidebar' => true,
-            'wide_content' => true,
         ], $params));
     }
 

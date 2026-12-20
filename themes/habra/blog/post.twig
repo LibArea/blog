@@ -7,7 +7,7 @@
     <div class="h-post-meta">
         {% if record.published_at %}<time datetime="{{ record.published_at|date('c') }}">{{ record.published_at|date_locale('long') }}</time>{% endif %}
         {% if record.category_name is defined and record.category_name %} · <a href="{{ content_url('/category/' ~ (record.category_slug|e('html')))|e('html') }}" class="h-meta-cat{% if record.category_color %} h-cat-{{ record.category_color }}{% endif %}">{{ record.category_name|lower|e('html') }}</a>{% endif %}
-        {% if record.author_name is defined and record.author_name %} · <a href="{{ content_url('/author/' ~ (record.author_name|e('html')))|e('html') }}" class="h-user">{{ record.author_name|e('html') }}</a>{% endif %}
+        {% if record.author_name is defined and record.author_name %} · <a href="{{ author_url(record.author_name)|e('html') }}" class="h-user">{{ record.author_name|e('html') }}</a>{% endif %}
         {% if record.reading is defined %} <span> · {{ __('post.reading_min', {count: record.reading}) }}</span>{% endif %}
         {% if record.views is defined and record.views > 0 %} <span> · {{ __('post.views', {count: record.views}) }}</span>{% endif %}
     </div>

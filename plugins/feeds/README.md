@@ -51,8 +51,8 @@
 - `templates/my-feed-empty.twig` — пустое состояние «Моей ленты» с авторами для подписки.
 - `templates/my-posts.twig`, `templates/stats.twig`, `templates/notice.twig` — страницы автора и уведомление о доступе.
 - `templates/account-subscriptions.twig` — секция активных подписок в личном кабинете.
-- `assets/feeds-pages.css` — стили страниц автора.
 - `templates/subscribe-button.twig` — кнопка подписки со статусом.
+- Страницы автора и уведомление оформлены классами активной темы (`h-*` и `m-*`), без собственного CSS-файла плагина.
 - `lang/ru.php`, `lang/en.php` — переводы названия, описания, настроек, лент и кнопки подписки.
 
 ## Как устроено

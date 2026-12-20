@@ -32,10 +32,10 @@
 
 {% if author_tab|default('posts') == 'comments' %}
     {% include 'blog/parts/author-comments.twig' %}
-    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id ~ '?tab=comments'} only %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: author_url(author.username) ~ '?tab=comments'} only %}
 {% elseif pager.total > 0 %}
     {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
-    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/author/' ~ author.id} only %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: author_url(author.username)} only %}
 {% else %}
     {#- Вкладок нет вовсе: ни публикаций, ни комментариев. -#}
     <p class="empty">{{ __('author.no_content') }}</p>

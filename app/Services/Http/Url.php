@@ -195,12 +195,10 @@ final class Url
         return self::content('/' . $taxonomy . '/' . rawurlencode($slug), $locale);
     }
 
-    /** Относительный URL страницы автора. */
-    public static function author(string|int $idOrUsername, ?string $locale = null): string
+    /** Канонический URL страницы автора по никнейму. */
+    public static function author(string $username, ?string $locale = null): string
     {
-        $value = is_int($idOrUsername) ? (string) $idOrUsername : rawurlencode($idOrUsername);
-
-        return self::content('/author/' . $value, $locale);
+        return AuthorUrl::canonical($username, $locale);
     }
 
     /**

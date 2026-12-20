@@ -173,7 +173,7 @@ return [
     'auth.totp_login_code_placeholder' => '6-digit code',
     'auth.author_page_title' => 'Author page',
     'auth.author_page_show' => 'Show my author page',
-    'auth.author_page_hint' => 'When disabled, /author/username returns 404 and links from your name do not point to it.',
+    'auth.author_page_hint' => 'When disabled, the author page returns 404 and links from your name do not point to it.',
     'auth.author_page_saved' => 'Author page settings saved.',
     'profile.error_required' => 'Fill in the required profile field.',
     'profile.error_too_long' => 'The profile field value is too long.',

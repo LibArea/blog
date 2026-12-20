@@ -268,6 +268,11 @@ return array(
     'type' => 'string',
     'default' => '{title} — {site}',
   ),
+  'seo.author_url_format' =>
+  array(
+    'type' => 'string',
+    'default' => 'author',
+  ),
   'seo.description_default' =>
   array(
     'type' => 'string',

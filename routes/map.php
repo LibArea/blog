@@ -108,6 +108,7 @@ Route::get('/categories', null)->controller(ListingController::class, 'categorie
 Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed')->name('category.feed');
 Route::get('/category/{slug}', null)->controller(ListingController::class, 'category')->name('category.show');
 Route::get('/author/{username}', null)->controller(ListingController::class, 'author')->name('author.show');
+Route::get('/@{username}', null)->controller(ListingController::class, 'author')->name('author.at');
 Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag')->name('tag.show');
 Route::post('/comment', null)->controller(PublicCommentController::class, 'storeComment')->name('comment.store');
 Route::post('/comment/{id}/edit', null)->controller(PublicCommentController::class, 'updateComment')->where(['id' => '[0-9]+'])->name('comment.edit');
@@ -348,6 +349,7 @@ foreach (\App\Services\I18n\ContentLocale::prefixedLocales() as $contentLocale) 
     Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed')->name($contentPrefix . 'category.feed');
     Route::get('/category/{slug}', null)->controller(ListingController::class, 'category')->name($contentPrefix . 'category.show');
     Route::get('/author/{username}', null)->controller(ListingController::class, 'author')->name($contentPrefix . 'author.show');
+    Route::get('/@{username}', null)->controller(ListingController::class, 'author')->name($contentPrefix . 'author.at');
     Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag')->name($contentPrefix . 'tag.show');
 
     Route::get('/{slug}', null)->controller(PublicPostController::class, 'post')->name($contentPrefix . 'post');

@@ -99,4 +99,4 @@ if (!$admin['ok']) {
 $installer->lock($siteName);
 
 echo "\nГотово. Админка: /admin, вход: " . $email . "\n";
-echo "Не забудьте закрыть или удалить public/install.php и bin/install.php на рабочем сервере.\n";
+echo "После установки удалите или закройте доступ к bin/install.php на рабочем сервере.\n";

@@ -265,9 +265,9 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
     display: block;
     max-width: 860px;
 }
-/* Широкая рабочая область (редакторы и страницы плагинов) без ограничения 860px. */
+/* Широкая рабочая область (статистика, редакторы и страницы плагинов) — как шапка и подвал. */
 .h-wrap--wide {
-    max-width: none;
+    max-width: 1134px;
 }
 .h-wrap--single .h-main {
     padding: 0 20px;

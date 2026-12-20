@@ -118,7 +118,7 @@
                     {% for c in comments %}
                         <div class="h-comment-item">
                             {% if c.user_name is not empty %}
-                                <a class="h-user" href="{{ content_url('/author/' ~ (c.user_name|url_encode))|e('html') }}">{{ c.user_name|e('html') }}</a>
+                                <a class="h-user" href="{{ author_url(c.user_name)|e('html') }}">{{ c.user_name|e('html') }}</a>
                             {% else %}
                                 <span class="h-user">{{ __('comment.guest') }}</span>
                             {% endif %}

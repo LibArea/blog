@@ -12,11 +12,11 @@
                 <time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
             {% endif %}
             {% if post.author_name %}
-                · <a href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a>
+                · <a href="{{ author_url(post.author_name)|e('html') }}" rel="author">{{ post.author_name|e('html') }}</a>
             {% endif %}
             {% if post.co_authors is not empty %}
                 · {{ __('post.coauthors') }}:
-                {% for author in post.co_authors %}<a href="{{ content_url('/author/' ~ (author.username|e('html')))|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% for author in post.co_authors %}<a href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
             {% endif %}
             {% if post.category_name %}
                 · <a href="{{ content_url('/category/' ~ (post.category_slug))|e('html') }}" rel="category tag">{{ post.category_name|e('html') }}</a>

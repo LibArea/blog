@@ -60,11 +60,11 @@ final class PostTypesTest extends TestCase
         $this->assertSame('content.edit', PostTypes::capability('unknown'));
     }
 
-    public function testAuthorCreateIsOnlyDeniedForPages(): void
+    public function testAuthorCreateIsDeniedForPagesAndQuestions(): void
     {
         $this->assertTrue(PostTypes::allowsAuthorCreate('post'));
         $this->assertFalse(PostTypes::allowsAuthorCreate('page'));
-        $this->assertTrue(PostTypes::allowsAuthorCreate('question'));
+        $this->assertFalse(PostTypes::allowsAuthorCreate('question'));
         $this->assertTrue((bool) PostTypes::normalizeType('x', [])['author_create']);
         $this->assertFalse((bool) PostTypes::normalizeType('x', ['author_create' => false])['author_create']);
     }

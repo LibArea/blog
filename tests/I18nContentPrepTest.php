@@ -83,7 +83,7 @@ final class I18nContentPrepTest extends TestCase
         $this->assertSame('/en/search', Url::content('/search'));
         $this->assertSame('/en/hello', Url::post('hello'));
         $this->assertSame('/en/category/php', Url::term('category', 'php'));
-        $this->assertSame('/en/author/5', Url::author(5));
+        $this->assertSame('/en/author/evg', Url::author('evg'));
         $this->assertSame('/en', Url::content('/'));
         $this->assertSame('/search', Url::content('/search', 'ru'));
         $this->assertSame('/en/search?q=1#top', Url::content('/search?q=1#top'));

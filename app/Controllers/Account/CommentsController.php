@@ -39,6 +39,7 @@ final class CommentsController extends Controller
 
         return $this->container->viewFinder()->render('auth/comments', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => $this->t('auth.comments_title'),
             'user' => $user,
             'comments' => Comment::forUser((int) $user['id'], $limit, $offset),

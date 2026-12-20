@@ -12,7 +12,7 @@
             <ul class="list-unstyled mb-0">
                 {% for author in authors %}
                     <li class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                        <a class="fw-semibold text-decoration-none" href="{{ content_url('/author/' ~ author.username|url_encode)|e('html') }}">{{ author.username|e('html') }}</a>
+                        <a class="fw-semibold text-decoration-none" href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>
                         <form method="post" action="{{ plugin_route('feeds.unsubscribe', {author_id: author.id}, 'post')|e('html') }}" class="mb-0">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <input type="hidden" name="return" value="account">

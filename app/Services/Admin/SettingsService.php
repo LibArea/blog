@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Contracts\Request;
 use App\Models\PostQuery;
 use App\Models\Reaction;
+use App\Services\Http\AuthorUrl;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
@@ -198,6 +199,7 @@ final class SettingsService
                 'media.quality' => (string) max(40, min(95, $this->request->post('media_quality')->asPositiveInt() ?: 82)),
             ],
             'seo' => [
+                'seo.author_url_format' => AuthorUrl::normalizeFormat($this->request->post('seo_author_url_format')->asString()),
                 'seo.title_template' => mb_substr(trim((string) $this->request->post('seo_title_template')->asString()), 0, 120),
                 'seo.description_default' => mb_substr(trim((string) $this->request->post('seo_description_default')->asString()), 0, 255),
                 'seo.og_image' => mb_substr(trim((string) $this->request->post('seo_og_image')->asString()), 0, 255),

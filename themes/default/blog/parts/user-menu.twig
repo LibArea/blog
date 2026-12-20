@@ -29,7 +29,7 @@
             {% set user_menu_items = [] %}
             {% if menu_user.show_author_page|default(1) %}
                 {% set user_menu_items = user_menu_items|merge([
-                    {label: __('nav.author_page'), url: content_url('/author/' ~ menu_user.username|url_encode)}
+                    {label: __('nav.author_page'), url: author_url(menu_user.username)}
                 ]) %}
             {% endif %}
             {% set user_menu_items = user_menu_items|merge([

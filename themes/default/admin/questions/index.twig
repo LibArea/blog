@@ -2,6 +2,7 @@
 {% import 'admin/parts/type-fields.twig' as typeFields %}
 
 {% block content %}
+{% set canManageQuestions = auth.can('content.edit') %}
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
     <ul class="nav nav-pills flex-wrap gap-1">
         <li class="nav-item"><a class="nav-link {{ not deleted and status == '' ? 'active' : 'bg-body-secondary' }}"
@@ -68,33 +69,37 @@
                             </td>
                             <td class="text-end">
                                 {% if deleted %}
-                                    <form method="post" action="{{ route('admin.questions.restore', {id: q.id}, 'post') }}" class="d-inline">
-                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                        <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_restore') }}</button>
-                                    </form>
-                                    <form method="post" action="{{ route('admin.questions.purge', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_purge_confirm') }}">
-                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                        <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.question_purge') }}</button>
-                                    </form>
+                                    {% if canManageQuestions %}
+                                        <form method="post" action="{{ route('admin.questions.restore', {id: q.id}, 'post') }}" class="d-inline">
+                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                            <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_restore') }}</button>
+                                        </form>
+                                        <form method="post" action="{{ route('admin.questions.purge', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_purge_confirm') }}">
+                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                            <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.question_purge') }}</button>
+                                        </form>
+                                    {% endif %}
                                 {% else %}
                                     <a href="{{ q.preview_url|default('/questions/' ~ q.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0 me-3" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
 
-                                    {% if q.status != 'published' %}
-                                        <form method="post" action="{{ route('admin.questions.approve', {id: q.id}, 'post') }}" class="d-inline">
+                                    {% if canManageQuestions %}
+                                        {% if q.status != 'published' %}
+                                            <form method="post" action="{{ route('admin.questions.approve', {id: q.id}, 'post') }}" class="d-inline">
+                                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                                <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_approve') }}</button>
+                                            </form>
+                                        {% else %}
+                                            <form method="post" action="{{ route('admin.questions.reject', {id: q.id}, 'post') }}" class="d-inline">
+                                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                                <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_reject') }}</button>
+                                            </form>
+                                        {% endif %}
+
+                                        <form method="post" action="{{ route('admin.questions.delete', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_delete_confirm') }}">
                                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                            <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_approve') }}</button>
-                                        </form>
-                                    {% else %}
-                                        <form method="post" action="{{ route('admin.questions.reject', {id: q.id}, 'post') }}" class="d-inline">
-                                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                            <button class="btn btn-sm btn-link p-0 me-3">{{ __('admin.question_reject') }}</button>
+                                            <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.delete') }}</button>
                                         </form>
                                     {% endif %}
-
-                                    <form method="post" action="{{ route('admin.questions.delete', {id: q.id}, 'post') }}" class="d-inline" data-confirm="{{ __('admin.question_delete_confirm') }}">
-                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                        <button class="btn btn-sm btn-link text-danger p-0">{{ __('admin.delete') }}</button>
-                                    </form>
                                 {% endif %}
                             </td>
                         </tr>
@@ -104,15 +109,17 @@
                                 {% if q.question_html|default('') %}
                                     <div class="small mb-2 question-body border-start ps-3">{{ q.question_html|raw }}</div>
                                 {% endif %}
-                                {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
-                                <form method="post" action="{{ route('admin.questions.fields', {id: q.id}, 'post') }}" class="d-flex flex-column gap-2">
-                                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                    {{ typeFields.render(fieldDefs, q.fields|default({}), 'field-' ~ q.id) }}
-                                    {% include 'admin/parts/coauthors.twig' with {coAuthorUsers: coAuthorUsers, coAuthorIds: coAuthorIds[q.id]|default([])} only %}
-                                    <div>
-                                        <button class="btn btn-sm btn-outline-primary">{{ __('admin.question_answer_save') }}</button>
-                                    </div>
-                                </form>
+                                {% if canManageQuestions %}
+                                    {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
+                                    <form method="post" action="{{ route('admin.questions.fields', {id: q.id}, 'post') }}" class="d-flex flex-column gap-2">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        {{ typeFields.render(fieldDefs, q.fields|default({}), 'field-' ~ q.id) }}
+                                        {% include 'admin/parts/coauthors.twig' with {coAuthorUsers: coAuthorUsers, coAuthorIds: coAuthorIds[q.id]|default([])} only %}
+                                        <div>
+                                            <button class="btn btn-sm btn-outline-primary">{{ __('admin.question_answer_save') }}</button>
+                                        </div>
+                                    </form>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endif %}

@@ -1,23 +1,15 @@
 {% extends 'layout.twig' %}
 
-{% block head %}
-    <link rel="stylesheet" href="{{ plugin_asset('feeds', 'feeds-pages.css') }}">
-{% endblock %}
-
 {% block content %}
-<div class="fp-page">
-    <div class="fp-shell">
-        <section class="fp-card fp-notice">
-            {% if not logged_in %}
-                <h1 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h1>
-                <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
-                <a class="fp-btn fp-btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
-            {% else %}
-                <h1 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h1>
-                <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
-                <a class="fp-btn" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a>
-            {% endif %}
-        </section>
-    </div>
+<div class="auth-card-wide">
+    {% if not logged_in %}
+        <div class="h-page-title m-page-title">{{ labels.auth_notice_title|e('html') }}</div>
+        <p class="h-note m-note">{{ labels.auth_notice_text|e('html') }}</p>
+        <p><a class="h-button m-button" href="{{ route('login') }}">{{ labels.login|e('html') }}</a></p>
+    {% else %}
+        <div class="h-page-title m-page-title">{{ labels.no_rights_title|e('html') }}</div>
+        <p class="h-note m-note">{{ labels.no_rights_text|e('html') }}</p>
+        <p><a class="h-button m-button" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a></p>
+    {% endif %}
 </div>
 {% endblock %}

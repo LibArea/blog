@@ -30,6 +30,7 @@ use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
+use App\Services\Http\AuthorUrl;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Seo\ListingSchema;
@@ -155,29 +156,28 @@ final class ListingController extends Controller
     }
 
     /**
-         * Публичная страница автора: /author/{username}.
+         * Публичная страница автора: канонический адрес по никнейму
+         * (/author/{username} или /@{username} по настройке).
          *
-         * Показывает опубликованные посты автора. Если автор скрыл страницу
-         * (show_author_page = 0) или её нет — 404.
+         * Старый адрес с ID и альтернативный формат отвечают 301 на канонический.
+         * Если автор скрыл страницу (show_author_page = 0) или её нет — 404.
          */
     public function author(string $username): string
     {
-        if (ctype_digit($username)) {
+        $author = UserQuery::findByUsername($username);
+        if ($author === null && ctype_digit($username)) {
             $author = UserQuery::findById((int) $username);
-        } else {
-            $author = UserQuery::findByUsername($username);
-            if ($author !== null && User::showAuthorPage($author)) {
-                // Постоянный адрес автора — по id: логин можно изменить.
-                // Номер страницы сохраняем, иначе старые ссылки на 2-ю страницу
-                // после редиректа открывали первую.
-                $page = (int) ($this->request()->get('page')?->asPositiveInt() ?? 0);
-                $suffix = $page > 1 ? '?page=' . $page : '';
-                Redirect::to(\App\Services\Http\Url::author((int) $author['id']) . $suffix, 301);
-            }
         }
 
         if ($author === null || !User::showAuthorPage($author)) {
             throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $canonical = AuthorUrl::canonical((string) $author['username']);
+        $requestPath = rawurldecode($this->request()->getUri()->getPath());
+        $canonicalPath = rawurldecode((string) parse_url($canonical, PHP_URL_PATH));
+        if ($requestPath !== $canonicalPath) {
+            Redirect::to($canonical . $this->authorRedirectQuery(), 301);
         }
 
         $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
@@ -252,6 +252,22 @@ final class ListingController extends Controller
             'posts_count' => $postsCount,
             'comments_count' => $commentsCount,
         ]);
+    }
+
+    /** Сохранить вкладку и страницу при 301-редиректе на канонический адрес автора. */
+    private function authorRedirectQuery(): string
+    {
+        $query = [];
+        $tab = trim((string) ($this->request()->get('tab')?->asString() ?? ''));
+        if ($tab === 'posts' || $tab === 'comments') {
+            $query['tab'] = $tab;
+        }
+        $page = (int) ($this->request()->get('page')?->asPositiveInt() ?? 0);
+        if ($page > 1) {
+            $query['page'] = $page;
+        }
+
+        return $query === [] ? '' : '?' . http_build_query($query);
     }
 
     /**

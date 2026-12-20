@@ -58,7 +58,7 @@ return [
 
     'question' => [
         'label' => 'type.question',
-        // Вопросы — не статья: по умолчанию переписка, публичность включает владелец.
+        // Вопросы приходят с публичной формы; админка вопросов — для модерации (content.edit).
         'public' => false,
         'settings_flag' => 'questions.public',
         'route' => '/questions/{slug}',
@@ -70,7 +70,7 @@ return [
         'sitemap' => true,
         'comments' => false,
         'capability' => 'content.edit',
-        'author_create' => true,
+        'author_create' => false,
         'admin_url' => '/admin/questions',
         'priority' => 30,
 

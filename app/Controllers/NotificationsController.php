@@ -32,6 +32,7 @@ final class NotificationsController extends Controller
 
         return $this->container->viewFinder()->render('auth/notifications', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => $this->t('notify.page_title'),
             'items' => Notification::latest($userId, $perPage, ($page - 1) * $perPage),
             'unread' => Notification::unreadCount($userId),

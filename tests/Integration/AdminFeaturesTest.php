@@ -1986,18 +1986,60 @@ final class Plugin extends AbstractPlugin
         $pdo->exec('DELETE FROM posts WHERE id = ' . $newId);
     }
 
-    /** Постоянный адрес автора — по id; старый адрес с логином редиректит. */
-    public function testAuthorUrlRedirectsToId(): void
+    /** Канонический адрес автора — по никнейму; ID и формат @ редиректят на него. */
+    public function testAuthorUrlRedirectsToUsername(): void
     {
         $pdo = self::$app->pdo();
         $admin = $pdo->query("SELECT id, username FROM users WHERE email = '" . self::$app->email . "'")->fetch();
         $this->assertIsArray($admin);
+        $username = (string) $admin['username'];
+        $canonical = '/author/' . rawurlencode($username);
 
-        $old = $this->client->request('/author/' . rawurlencode((string) $admin['username']), null, false);
+        $page = $this->client->request($canonical, null, false);
+        $this->assertSame(200, $page['status']);
+
+        $old = $this->client->request('/author/' . (int) $admin['id'], null, false);
         $this->assertSame(301, $old['status']);
-        $this->assertSame('/author/' . (int) $admin['id'], $old['location']);
+        $this->assertSame($canonical, $old['location']);
 
-        $this->assertSame(200, $this->client->get('/author/' . (int) $admin['id'])['status']);
+        $at = $this->client->request('/@' . rawurlencode($username), null, false);
+        $this->assertSame(301, $at['status']);
+        $this->assertSame($canonical, $at['location']);
+    }
+
+    /** Формат /@{ник} включается настройкой и становится каноническим. */
+    public function testAuthorUrlFormatCanBeSwitchedToAt(): void
+    {
+        $pdo = self::$app->pdo();
+        $admin = $pdo->query("SELECT id, username FROM users WHERE email = '" . self::$app->email . "'")->fetch();
+        $this->assertIsArray($admin);
+        $username = (string) $admin['username'];
+        $original = $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'seo.author_url_format'")->fetchColumn();
+        $set = function (?string $value) use ($pdo): void {
+            if ($value === null) {
+                $pdo->exec("DELETE FROM settings WHERE setting_key = 'seo.author_url_format'");
+            } else {
+                $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('seo.author_url_format', ?)
+                               ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")->execute([$value]);
+            }
+            $this->clearCache();
+        };
+
+        try {
+            $set('at');
+            $atPath = '/@' . rawurlencode($username);
+            $this->assertSame(200, $this->client->request($atPath, null, false)['status']);
+
+            $legacy = $this->client->request('/author/' . rawurlencode($username), null, false);
+            $this->assertSame(301, $legacy['status']);
+            $this->assertSame($atPath, $legacy['location']);
+
+            $id = $this->client->request('/author/' . (int) $admin['id'], null, false);
+            $this->assertSame(301, $id['status']);
+            $this->assertSame($atPath, $id['location']);
+        } finally {
+            $set($original === false ? null : (string) $original);
+        }
     }
 
     /** Плагины включаются только явным списком. */

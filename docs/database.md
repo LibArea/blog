@@ -8,7 +8,7 @@
 
 - Базовая схема: `db/migrations/Migration_20261207140000_create_schema.php`.
 - Применить миграции: в админке «Состояние» → «Проверить обновление схемы» (без консоли)
-  или `php console migrate`; обычно это делает мастер установки.
+  или `php console migrate`; обычно это делает установщик `bin/install.php`.
 - Кодировка: `utf8mb4` / `utf8mb4_unicode_ci` у всех таблиц.
 - Часовой пояс: при подключении сессия MySQL получает смещение `APP_TIMEZONE`
   (`config/database.php` → `MYSQL_ATTR_INIT_COMMAND`, класс

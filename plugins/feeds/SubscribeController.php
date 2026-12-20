@@ -110,7 +110,12 @@ final class SubscribeController extends PluginController
     private function backUrl(int $authorId): string
     {
         $return = trim((string) $this->request()->post('return')->asString());
+        if ($return === 'account') {
+            return route('account.index');
+        }
 
-        return $return === 'account' ? route('account.index') : Url::author($authorId);
+        $author = \App\Models\UserQuery::findById($authorId);
+
+        return $author !== null ? Url::author((string) $author['username']) : Url::content('/');
     }
 }

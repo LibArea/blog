@@ -8,7 +8,7 @@
             {{ __('page.updated') }}
             <time datetime="{{ page.updated_at|date('c') }}">{{ page.updated_at|date_locale('short') }}</time>
             {% if page.co_authors is not empty %} · {{ __('post.coauthors') }}:
-                {% for author in page.co_authors %}<a class="m-user" href="{{ content_url('/author/' ~ author.username)|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% for author in page.co_authors %}<a class="m-user" href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
             {% endif %}
         </div>
     {% endif %}

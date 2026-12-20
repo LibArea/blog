@@ -44,7 +44,6 @@ final class FeedsPluginTest extends TestCase
             'UserContentController.php',
             'MyFeed.php',
             'PopularFeed.php',
-            'assets/feeds-pages.css',
             'templates/feeds.twig',
             'templates/my-feed-empty.twig',
             'templates/my-posts.twig',
@@ -62,6 +61,13 @@ final class FeedsPluginTest extends TestCase
         $this->assertStringContainsString('plugin.feeds.stats', $routes);
         $this->assertStringContainsString('plugin.feeds.subscribe', $routes);
         $this->assertStringContainsString('plugin.feeds.unsubscribe', $routes);
+
+        $stats = (string) file_get_contents($root . '/templates/stats.twig');
+        $this->assertStringContainsString('h-page-title m-page-title', $stats);
+        $this->assertStringContainsString('u-stat-grid', $stats);
+        $this->assertStringContainsString('u-stat-card', $stats);
+        $this->assertStringContainsString('h-content m-content', $stats);
+        $this->assertStringNotContainsString('fp-', $stats);
 
         $button = (string) file_get_contents($root . '/templates/subscribe-button.twig');
         $this->assertStringContainsString('application/json', $button);

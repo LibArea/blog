@@ -352,6 +352,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('plugin_route', static fn (string $name, array $params = [], string $method = 'get'): string => plugin_route($name, $params, $method)),
             new TwigFunction('content_route', static fn (string $name, array $params = [], string $method = 'get', ?string $locale = null): string => content_route($name, $params, $method, $locale)),
             new TwigFunction('content_url', static fn (string $path = '/', ?string $locale = null): string => \App\Services\Http\Url::content($path, $locale)),
+            new TwigFunction('author_url', static fn (string $username, ?string $locale = null): string => \App\Services\Http\AuthorUrl::canonical($username, $locale)),
             new TwigFunction('term_url', static fn (string $taxonomy, ?string $slug, ?string $locale = null): string => \App\Services\Http\Url::term($taxonomy, (string) $slug, $locale)),
             new TwigFunction('content_locale', static fn (): string => ContentLocale::current()),
         new TwigFunction('seo_schema', static fn (?array $post = null, ?array $listing = null): string => \App\Services\Seo\StructuredData::json($post, $listing), ['is_safe' => ['html']]),

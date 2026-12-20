@@ -47,6 +47,7 @@ final class ProfileController extends Controller
 
         return $this->container->viewFinder()->render('auth/account', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => $this->t('auth.title.account'),
             'user' => $user,
             'email_verified' => User::isEmailVerified($user),

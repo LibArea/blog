@@ -87,6 +87,7 @@ final class AdminAccessTest extends TestCase
             '/admin/posts' => ['user' => 403, 'moderator' => 403, 'editor' => 200, 'admin' => 200],
             '/admin/pages' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],
             '/admin/media' => ['user' => 403, 'moderator' => 403, 'editor' => 200, 'admin' => 200],
+            '/admin/questions' => ['user' => 403, 'moderator' => 403, 'editor' => 200, 'admin' => 200],
             '/admin/settings' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],
             '/admin/users' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],
         ];

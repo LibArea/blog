@@ -34,3 +34,10 @@
 .u-pointer { cursor: pointer; }
 .u-object-cover { object-fit: cover; }
 .u-object-contain { object-fit: contain; }
+
+/* Карточки сводных показателей и таблицы на публичных страницах. */
+.u-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.u-stat-card { padding: 14px 16px; border: 1px solid var(--hborder, var(--m-border, #d8d8d8)); border-radius: 10px; background: var(--hsurface, var(--m-bg, transparent)); }
+.u-stat-card strong { display: block; margin-top: 4px; font-size: 26px; font-weight: 700; line-height: 1.1; }
+.u-num { text-align: right; white-space: nowrap; }
+.u-table-wrap { overflow-x: auto; }

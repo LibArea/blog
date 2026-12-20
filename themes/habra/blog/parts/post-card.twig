@@ -33,7 +33,7 @@
 
     <footer class="h-post-foot">
         {% if post.author_name %}
-            <a class="h-post-foot__cell h-user" href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}">{{ post.author_name|e('html') }}</a>
+            <a class="h-post-foot__cell h-user" href="{{ author_url(post.author_name)|e('html') }}">{{ post.author_name|e('html') }}</a>
         {% endif %}
         {% if post.published_at %}
             <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>

@@ -8,8 +8,8 @@
         font-size: 13px; line-height: 1.4; color: var(--m-muted, #6b7280);
         text-decoration: none; white-space: nowrap; background: transparent; transition: background .15s, color .15s;
     }
-    .plugin-feeds__link:hover { color: var(--m-text, #111); border-color: currentColor; }
-    .plugin-feeds__link.is-active { background: var(--m-accent, #07c); border-color: transparent; color: #fff; font-weight: 600; }
+    .plugin-feeds__link:hover, .plugin-feeds__link:focus-visible { color: var(--m-text, #111); border-color: currentColor; text-decoration: none; }
+    .plugin-feeds__link.is-active { background: var(--m-accent, #07c); border-color: transparent; color: #fff; font-weight: 600; text-decoration: none; }
 </style>
 
 <nav class="plugin-feeds" aria-label="{{ __('feed.switch') }}">

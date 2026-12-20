@@ -1,4 +1,12 @@
 <div class="mb-3">
+                    <label class="form-label" for="seo_author_url_format">{{ __('settings.author_url_format') }}</label>
+                    <select id="seo_author_url_format" name="seo_author_url_format" class="form-select">
+                        <option value="author" {{ values['seo.author_url_format'] != 'at' ? 'selected' : '' }}>{{ __('settings.author_url_format_author') }}</option>
+                        <option value="at" {{ values['seo.author_url_format'] == 'at' ? 'selected' : '' }}>{{ __('settings.author_url_format_at') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.author_url_format_hint') }}</div>
+                </div>
+                <div class="mb-3">
                     <label class="form-label" for="seo_title_template">{{ __('settings.seo_title_template') }}</label>
                     <input type="text" id="seo_title_template" name="seo_title_template" class="form-control"
                            maxlength="120" value="{{ values['seo.title_template']|e('html') }}">

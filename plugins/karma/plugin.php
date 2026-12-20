@@ -124,8 +124,9 @@ final class Plugin extends AbstractPlugin
 
         $score = self::formatScore($this->karma()->scoreFor($userId));
         $title = $this->t('header_title', ['score' => $score]);
+        $username = (string) ($user['username'] ?? '');
 
-            echo '<a class="karma-header" href="' . self::e(Url::author((int) $userId)) . '" title="' . self::e($title) . '">'
+            echo '<a class="karma-header" href="' . self::e(Url::author($username)) . '" title="' . self::e($title) . '">'
             . '★ ' . self::e($score) . '</a>';
     }
 

@@ -66,6 +66,7 @@ final class Settings
         'media.max_mb' => '12',
         'media.quality' => '82',
         'seo.title_template' => '{title} — {site}',
+        'seo.author_url_format' => 'author',
         'seo.description_default' => '',
         'seo.og_image' => '',
         'seo.tags_min_posts' => '3',
