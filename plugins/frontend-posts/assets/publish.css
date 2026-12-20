@@ -519,26 +519,11 @@ a.fp-my-title:hover {
     text-decoration: underline;
 }
 
-.fp-pager {
+.fp-my-links {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: baseline;
     gap: 12px;
-    margin-top: 18px;
-    font-size: 13.5px;
-}
-
-.fp-pager a {
-    color: var(--fp-accent);
-    text-decoration: none;
-}
-
-.fp-pager a:hover {
-    text-decoration: underline;
-}
-
-.fp-pager-info {
-    color: var(--fp-muted);
 }
 
 .fp-visually-hidden {

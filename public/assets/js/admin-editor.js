@@ -395,6 +395,7 @@
             serializeEditor().then(function (json) {
                 jsonField.value = json;
                 clearEditorError();
+                document.dispatchEvent(new CustomEvent('admin:editor-change'));
             }).catch(function () {
                 jsonField.value = '';
                 showEditorError(editorErrorMessage());

@@ -6,7 +6,9 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\HlebRequestAdapter;
+use App\Models\PostAdminQuery;
 use App\Models\Reaction;
+use App\Models\Taxonomy;
 use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
@@ -75,6 +77,7 @@ final class SettingsController extends Controller
             'languages' => Locales::options(),
             'contentLocales' => ContentI18n::contentLocales(),
             'contentDefaultLocale' => ContentI18n::defaultLocale(),
+            'contentLocaleCounts' => $this->contentLocaleCounts(),
             'tab' => $tab,
             'tabLabel' => $this->t(SettingsTabs::labelKey($tab)),
             'settingsGroups' => $this->settingsGroups(),
@@ -92,6 +95,32 @@ final class SettingsController extends Controller
                 ['key' => 'user', 'name' => $this->t('role.user')],
             ],
         ]);
+    }
+
+    /**
+     * Количество материалов по каждому языку контента.
+     *
+     * @return array<string, array{posts:int, pages:int, categories:int, tags:int, total:int}>
+     */
+    private function contentLocaleCounts(): array
+    {
+        $posts = PostAdminQuery::activeCountsByLocale();
+        $terms = Taxonomy::activeCountsByLocale();
+        $locales = array_unique(array_merge(array_keys($posts), array_keys($terms), ContentI18n::contentLocales()));
+        $result = [];
+        foreach ($locales as $locale) {
+            $postCounts = $posts[$locale] ?? ['posts' => 0, 'pages' => 0, 'total' => 0];
+            $termCounts = $terms[$locale] ?? ['categories' => 0, 'tags' => 0, 'total' => 0];
+            $result[$locale] = [
+                'posts' => $postCounts['posts'],
+                'pages' => $postCounts['pages'],
+                'categories' => $termCounts['categories'],
+                'tags' => $termCounts['tags'],
+                'total' => $postCounts['total'] + $termCounts['total'],
+            ];
+        }
+
+        return $result;
     }
 
     /**

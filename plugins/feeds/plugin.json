@@ -1,0 +1,34 @@
+{
+    "manifest": 1,
+    "name": "plugin.feeds.name",
+    "version": "0.1.0",
+    "requires": {
+        "api": ">=1.0 <2.0",
+        "app": ">=0.8.0"
+    },
+    "description": "plugin.feeds.description",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\Feeds\\Plugin",
+    "file": "plugin.php",
+    "routes": {
+        "file": "routes.php",
+        "prefix": "/feeds"
+    },
+    "assets": "assets",
+    "settings": {
+        "fields": {
+            "my_feed_enabled": {
+                "type": "bool",
+                "label": "plugin.feeds.settings_my_feed_label",
+                "default": true,
+                "help": "plugin.feeds.settings_my_feed_help"
+            },
+            "popular_enabled": {
+                "type": "bool",
+                "label": "plugin.feeds.settings_popular_label",
+                "default": true,
+                "help": "plugin.feeds.settings_popular_help"
+            }
+        }
+    }
+}

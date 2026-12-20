@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Services\Pagination\PageRows;
+
+/**
+ * Выборка страницы пользовательской ленты: условие видимости, язык контента,
+ * дополнительные JOIN'ы плагина, сортировка и общее количество записей.
+ */
+final class PostFeedQuery
+{
+    /**
+     * @param array{sql: string, params: array<int, mixed>} $condition условие FeedVisibility
+     * @param string $extraJoins дополнительные JOIN'ы после JOIN'ов автора и обложки
+     * @param array<int, mixed> $extraParams параметры для extraJoins (в порядке `?`)
+     * @return array{0: array<int, array<string, mixed>>, 1: int}
+     */
+    public static function page(
+        array $condition,
+        int $limit,
+        int $offset,
+        string $extraJoins = '',
+        array $extraParams = [],
+        string $orderBy = 'p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC'
+    ): array {
+        $limit = max(1, $limit);
+        $offset = max(0, $offset);
+
+        [$localeSql, $localeParams] = PostQuery::localeCondition();
+        $joins = PostSelect::JOINS_AUTHOR_COVER
+            . ($extraJoins !== '' ? "\n" . trim($extraJoins) : '');
+        $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
+        $params = [...$extraParams, ...$condition['params'], ...$localeParams];
+
+        $rows = Db::run(
+            'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
+                    COUNT(*) OVER () AS `total` "
+            . $joins . "
+             WHERE " . $where . "
+             ORDER BY " . $orderBy . "
+             LIMIT ? OFFSET ?",
+            [...$params, $limit, $offset]
+        )->fetchAll();
+
+        [$posts, $total] = PageRows::split((array) $rows);
+
+        if ($posts === [] && $offset > 0) {
+            $total = (int) Db::run(
+                'SELECT COUNT(*) ' . $joins . ' WHERE ' . $where,
+                $params
+            )->fetchColumn();
+        }
+
+        return [$posts, $total];
+    }
+}

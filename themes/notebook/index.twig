@@ -4,25 +4,31 @@
     {{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
     {{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
     {% if posts %}
-        {% include 'blog/parts/pager.twig' with {pager: pager, base: '/'} only %}
+        {% set feedBase = '/?sort=' ~ active_feed|default('latest')|url_encode %}
+        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
 
         {% for post in posts %}
             {% include 'blog/parts/entry.twig' with {post: post, full_content: true} only %}
         {% endfor %}
 
-        {% include 'blog/parts/pager.twig' with {pager: pager, base: '/'} only %}
+        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
     {% else %}
-        <article class="post no-results not-found">
-            <header class="entry-header">
-                <h1 class="entry-title">{{ __('home.no_posts') }}</h1>
-            </header>
-            <div class="entry-content">
-                <form method="get" action="{{ content_url('/search')|e('html') }}" role="search">
-                    <label for="s-empty">{{ __('nav.search') }}</label>
-                    <input type="search" id="s-empty" name="q">
-                    <button type="submit">{{ __('nav.search') }}</button>
-                </form>
-            </div>
-        </article>
+        {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}
+        {% if empty_html is not empty %}
+            {{ empty_html|raw }}
+        {% else %}
+            <article class="post no-results not-found">
+                <header class="entry-header">
+                    <h1 class="entry-title">{{ __('home.no_posts') }}</h1>
+                </header>
+                <div class="entry-content">
+                    <form method="get" action="{{ content_url('/search')|e('html') }}" role="search">
+                        <label for="s-empty">{{ __('nav.search') }}</label>
+                        <input type="search" id="s-empty" name="q">
+                        <button type="submit">{{ __('nav.search') }}</button>
+                    </form>
+                </div>
+            </article>
+        {% endif %}
     {% endif %}
 {% endblock %}

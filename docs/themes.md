@@ -62,6 +62,7 @@ themes/journal/
   `do_action('post.card.before', post)` и `do_action('post.card.after', post)`;
 - в шапке страницы-списка (главная, категория, тег, архив, поиск, категории, автор):
   `do_action('listing.header.before', context)` и `do_action('listing.header.after', context)`.
+  Для пустой главной ленты вызывается `do_action('listing.empty', context)`; если плагин вернул HTML, он заменяет стандартное «Записей пока нет».
 
 ## theme.json
 

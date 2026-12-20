@@ -29,17 +29,17 @@
             <nav class="nav flex-column mb-auto admin-nav">
                 <a class="nav-link {{ active is defined and active == 'dashboard' ? 'active' : '' }}" href="{{ route('admin.dashboard') }}"><i class="bi bi-speedometer2 me-2"></i>{{ __('admin.overview') }}</a>
 
-                {% if (auth.can(type_capability('post')) or auth.can('content.create')) or (auth.can(type_capability('page')) or auth.can('content.create')) or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') or auth.can('payment.manage') %}
+                {% if can_create_type('post') or can_create_type('page') or auth.can('media.manage') or auth.can('taxonomy.manage') or auth.can('menu.manage') or auth.can('payment.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_content') }}</div>
                 {% endif %}
-                {% if (auth.can(type_capability('post')) or auth.can('content.create')) %}
+                {% if can_create_type('post') %}
                 <a class="nav-link {{ active is defined and active == 'posts' ? 'active' : '' }}" href="{{ route('admin.posts.index') }}"><i class="bi bi-file-earmark-text me-2"></i>{{ __('admin.posts') }}</a>
                 {% endif %}
-                {% if (auth.can(type_capability('page')) or auth.can('content.create')) %}
+                {% if can_create_type('page') %}
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="{{ route('admin.pages.index') }}"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
                 {% endif %}
                 {% for extraType, extraConfig in admin_types() %}
-                    {% if auth.can(type_capability(extraType)) or auth.can('content.create') %}
+                    {% if can_create_type(extraType) %}
                         <a class="nav-link {{ active is defined and active == 'type-' ~ extraType ? 'active' : '' }}" href="{{ route('admin.type.index', {type: extraType}) }}"><i class="bi bi-collection me-2"></i>{% if extraConfig.label matches '/^[a-z0-9._-]+$/i' %}{{ __(extraConfig.label) }}{% else %}{{ extraConfig.label|e('html') }}{% endif %}</a>
                     {% endif %}
                 {% endfor %}
@@ -60,7 +60,7 @@
                 {% if auth.can('comment.moderate') or auth.can('webmention.moderate') or auth.can('message.manage') %}
                 <div class="admin-nav-title">{{ __('admin.nav_discussion') }}</div>
                 {% endif %}
-                {% if (auth.can(type_capability('question')) or auth.can('content.create')) %}
+                {% if can_create_type('question') %}
                 <a class="nav-link {{ active is defined and active == 'questions' ? 'active' : '' }}" href="{{ route('admin.questions.index') }}"><i class="bi bi-patch-question me-2"></i>{{ __('admin.nav_questions') }}{% set qc = pending_questions_count() %}{% if qc > 0 %} <span class="badge text-bg-warning ms-1">{{ qc }}</span>{% endif %}</a>
                 {% endif %}
                 {% if auth.can('comment.moderate') %}
@@ -122,7 +122,7 @@
                         data-bs-toggle="offcanvas" data-bs-target="#adminMenu" aria-controls="adminMenu" aria-label="{{ __('nav.menu') }}">
                     <i class="bi bi-list"></i>
                 </button>
-                {% if (auth.can(type_capability('post')) or auth.can('content.create')) and (active is not defined or active == 'posts' or active == 'dashboard') %}
+                {% if can_create_type('post') and (active is not defined or active == 'posts' or active == 'dashboard') %}
                     <a href="{{ route('admin.posts.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> {{ __('post.new') }}</a>
                 {% endif %}
             </div>
@@ -180,6 +180,7 @@
 {{ do_action('admin.footer') }}
 <script src="{{ asset('js/vendor/bootstrap/bootstrap.bundle.min.js') }}?v={{ asset_version('js/vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
+<script src="{{ asset('js/admin-forms.js') }}?v={{ asset_version('js/admin-forms.js') }}"></script>
 <script src="{{ asset('js/password-toggle.js') }}?v={{ asset_version('js/password-toggle.js') }}"></script>
 <script src="{{ asset('js/coauthors.js') }}?v={{ asset_version('js/coauthors.js') }}"></script>
 {% block scripts %}{% endblock %}

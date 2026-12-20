@@ -9,9 +9,14 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap\BaseContainer;
 use App\Models\RuntimeConfig;
 use App\Repositories\SettingsLocator;
+use App\Services\Auth\AuthService;
+use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
+use App\Services\Security\ContentPolicy;
+use App\Services\Security\Gate;
 
 if (!function_exists('setting')) {
     /**
@@ -84,6 +89,23 @@ if (!function_exists('content_route')) {
     }
 }
 
+if (!function_exists('plugin_route')) {
+    /**
+     * Адрес по имени маршрута плагина.
+     *
+     * Имя можно передавать как `plugin.feeds.subscribe` или кратко `feeds.subscribe`;
+     * для POST-маршрутов обязательно указывать метод `'post'`.
+     *
+     * @param array<string, scalar> $params
+     */
+    function plugin_route(string $name, array $params = [], string $method = 'get'): string
+    {
+        $routeName = str_starts_with($name, 'plugin.') ? $name : 'plugin.' . $name;
+
+        return route($routeName, $params, $method);
+    }
+}
+
 if (!function_exists('route_absolute')) {
     /**
      * Полный адрес по имени маршрута для писем и внешних ссылок.
@@ -93,5 +115,77 @@ if (!function_exists('route_absolute')) {
     function route_absolute(string $name, array $params = [], string $method = 'get'): string
     {
         return \App\Services\Http\Url::absoluteFromApp(route($name, $params, $method));
+    }
+}
+
+if (!function_exists('new_post_url')) {
+    /**
+     * Ссылка «Новая запись» для шапки публичной части.
+     *
+     * По умолчанию ведёт в редактор ядра при наличии content.create или
+     * content.edit. Плагины могут переопределить ссылку фильтром `post.new_url`.
+     */
+    function new_post_url(): string
+    {
+        $url = '';
+
+        try {
+            $auth = new AuthService();
+            $user = $auth->user();
+            $userId = (int) ($user['id'] ?? 0);
+
+            if ($user !== null && $userId > 0 && ContentPolicy::canCreateType('post', $userId, $user)) {
+                try {
+                    $url = route('admin.posts.create');
+                } catch (\Throwable) {
+                    $url = '/admin/posts/create';
+                }
+            }
+
+            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_POST_NEW_URL, $url);
+
+            return is_string($filtered) ? $filtered : $url;
+        } catch (\Throwable) {
+            return $url;
+        }
+    }
+}
+
+if (!function_exists('post_edit_url')) {
+    /**
+     * Ссылка редактирования записи для её автора, соавтора или редактора.
+     *
+     * Права проверяются через ContentPolicy; плагины могут переопределить
+     * ссылку фильтром `post.edit_url`.
+     *
+     * @param array<string, mixed>|null $post
+     */
+    function post_edit_url(?array $post = null): string
+    {
+        $url = '';
+
+        if ($post !== null) {
+            $postId = (int) ($post['id'] ?? 0);
+            if ($postId > 0) {
+                try {
+                    $auth = new AuthService();
+                    $user = $auth->user();
+                    $userId = (int) ($user['id'] ?? 0);
+                    if ($user !== null && $userId > 0 && ContentPolicy::canManagePost($post, $userId, $user)) {
+                        $url = '/admin/posts/' . $postId . '/edit';
+                    }
+                } catch (\Throwable) {
+                    $url = '';
+                }
+            }
+        }
+
+        try {
+            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_POST_EDIT_URL, $url, $post);
+
+            return is_string($filtered) ? $filtered : $url;
+        } catch (\Throwable) {
+            return $url;
+        }
     }
 }

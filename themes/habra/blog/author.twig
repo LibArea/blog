@@ -36,7 +36,11 @@
     {% elseif pager.total > 0 %}
         {{ do_action('listing.header.before', {'type': 'author', 'author': author, 'total': pager.total}) }}
         {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}
-        {% include 'blog/parts/list.twig' with {posts: posts} %}
+        <div class="h-author-posts">
+            {% for post in posts %}
+                {% include 'blog/parts/post-card.twig' with {post: post} only %}
+            {% endfor %}
+        </div>
     {% else %}
         {#- Вкладок нет вовсе: ни публикаций, ни комментариев. Счётчики уже в
             вкладках, заголовок не дублируем. -#}

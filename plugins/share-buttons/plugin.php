@@ -113,8 +113,4 @@ final class Plugin extends AbstractPlugin
         echo '<script src="' . htmlspecialchars(PluginAssets::url($this->slug(), 'share.js', $this->meta), ENT_QUOTES, 'UTF-8') . '"></script>';
     }
 
-    private function slug(): string
-    {
-        return (string) ($this->meta['slug'] ?? 'share-buttons');
-    }
 }

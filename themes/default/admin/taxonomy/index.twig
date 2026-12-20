@@ -13,6 +13,7 @@
     {% for code in contentLocales %}
         <a class="btn btn-sm {{ localeFilter == code ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ base }}?locale={{ code|url_encode }}">{{ languages[code]|default(code|upper)|e('html') }}</a>
     {% endfor %}
+    <a class="btn btn-sm {{ localeFilter == 'missing' ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ base }}?locale=missing">{{ __('admin.translations_filter_missing') }}</a>
 </div>
 {% endif %}
 
@@ -31,15 +32,28 @@
                 </thead>
                 <tbody>
                     {% for t in items %}
+                        {% set termUrl = term_url(t.taxonomy, t.slug, t.locale) %}
+                        {% set localeName = languages[t.locale]|default(t.locale|upper) %}
                         <tr>
                             <td><a href="{{ route(edit_route, {id: t.id}) }}" class="fw-semibold text-decoration-none">{{ t.name|e('html') }}</a>
-                                <span class="badge text-bg-light border ms-1">{{ languages[t.locale]|default(t.locale|upper)|e('html') }}</span></td>
-                            <td><a href="{{ public_base }}/{{ t.slug }}" target="_blank" class="link-secondary text-decoration-none">{{ public_base }}/{{ t.slug|e('html') }}</a></td>
+                                <span class="badge text-bg-light border ms-1">{{ localeName|e('html') }}</span>
+                                {% if translationsEnabled is defined and translationsEnabled %}
+                                    {% set rowLocales = t.translation_group ? translationLocalesByGroup[t.translation_group]|default([]) : [] %}
+                                    {% for code in contentLocales %}{% if code != t.locale %}
+                                        {% if code in rowLocales %}
+                                            <span class="badge text-bg-success-subtle border border-success-subtle ms-1">{{ languages[code]|default(code|upper)|e('html') }}</span>
+                                        {% else %}
+                                            <span class="badge text-bg-light border ms-1 text-secondary">{{ languages[code]|default(code|upper)|e('html') }}: {{ __('admin.translations_missing_badge') }}</span>
+                                        {% endif %}
+                                    {% endif %}{% endfor %}
+                                {% endif %}
+                            </td>
+                            <td><a href="{{ termUrl }}" target="_blank" class="link-secondary text-decoration-none">{{ termUrl|e('html') }}</a></td>
                             <td class="text-secondary">{{ t.description|default('')|e('html') }}</td>
                             <td>{{ t.cnt }}</td>
                             <td class="text-end">
                                 <form method="post" action="{{ route(delete_route, {id: t.id}, 'post') }}" class="d-inline"
-                                      data-confirm="{{ __('admin.tax_delete_confirm') }}">
+                                      data-confirm="{{ translationsEnabled ? __('admin.tax_delete_confirm_locale', {locale: localeName}) : __('admin.tax_delete_confirm') }}">
                                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                     <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}"><i class="bi bi-trash"></i></button>
                                 </form>

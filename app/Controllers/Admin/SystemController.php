@@ -125,6 +125,8 @@ final class SystemController extends Controller
     public function clearCache(): void
     {
         $withRoutes = (string) $this->request()->post('routes')->asString() === '1';
+        // URL считаем до очистки: иначе route() останется без кэша маршрутов.
+        $redirect = route('admin.status.index');
         $result = CacheCleaner::clear($withRoutes);
 
         Audit::log('system.cache_clear', 'settings', null, [
@@ -137,7 +139,7 @@ final class SystemController extends Controller
             'mb' => number_format($result['bytes'] / 1048576, 1, '.', ' '),
         ]));
 
-        Redirect::to(route('admin.status.index'));
+        Redirect::to($redirect);
     }
 
     /**

@@ -78,6 +78,7 @@ final class PostTypes
             'comments' => false,
             'moderation' => false,
             'capability' => 'content.edit',
+            'author_create' => true,
             'admin_url' => null,
             'priority' => 100,
         ];
@@ -85,7 +86,7 @@ final class PostTypes
         $type['label'] = trim((string) $type['label']) !== '' ? (string) $type['label'] : $key;
         $type['priority'] = (int) $type['priority'];
 
-        foreach (['public', 'feed', 'search', 'sitemap', 'comments', 'moderation'] as $flag) {
+        foreach (['public', 'feed', 'search', 'sitemap', 'comments', 'moderation', 'author_create'] as $flag) {
             $type[$flag] = is_bool($type[$flag])
                 ? $type[$flag]
                 : filter_var($type[$flag], FILTER_VALIDATE_BOOL);
@@ -272,6 +273,14 @@ final class PostTypes
         $capability = self::get($type)['capability'] ?? null;
 
         return is_string($capability) && $capability !== '' ? $capability : $fallback;
+    }
+
+    /** Может ли автор с правом content.create создавать и вести свои записи этого типа. */
+    public static function allowsAuthorCreate(string $type): bool
+    {
+        $config = self::get($type);
+
+        return $config === null ? true : (bool) ($config['author_create'] ?? true);
     }
 
     /** Адрес раздела админки для типа. */

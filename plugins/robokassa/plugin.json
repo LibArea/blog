@@ -7,7 +7,7 @@
         "app": ">=0.8.3"
     },
     "description": "plugin.robokassa.description",
-    "author": "MultiTool",
+    "author": "Evgeny Konchik",
     "class": "Plugins\\Robokassa\\Plugin",
     "file": "plugin.php",
     "routes": "routes.php",

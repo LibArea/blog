@@ -120,7 +120,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             $this->assertStringNotContainsString('class="h-side"', $page['body']);
             $this->assertStringContainsString('id="post-form"', $page['body']);
 
-            $list = $this->client->get('/publish/posts');
+            $list = $this->client->get('/feeds/my-posts');
             $this->assertSame(200, $list['status']);
             $this->assertStringContainsString('class="h-util"', $list['body']);
             $this->assertStringContainsString('h-wrap--single h-wrap--wide', $list['body']);
@@ -508,23 +508,36 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             }
         }
 
-        $page1 = $this->client->get('/publish/posts');
+        $page1 = $this->client->get('/feeds/my-posts');
         $this->assertSame(200, $page1['status']);
         $this->assertStringContainsString('Мои записи', $page1['body']);
         $this->assertStringContainsString($newestTitle, $page1['body']);
-        $this->assertStringContainsString('href="/publish/posts?page=2"', $page1['body']);
+        $this->assertStringContainsString('href="/feeds/my-posts?page=2"', $page1['body']);
         $this->assertStringContainsString('href="/publish/edit/', $page1['body']);
 
-        $page2 = $this->client->get('/publish/posts?page=2');
+        $page2 = $this->client->get('/feeds/my-posts?page=2');
         $this->assertSame(200, $page2['status']);
         $this->assertStringContainsString($prefix . ' #1', $page2['body']);
         $this->assertStringContainsString('Страница 2 из', $page2['body']);
         $this->assertStringContainsString('href="/publish/edit/' . $oldestId . '"', $page2['body']);
 
-        $guest = self::$app->client()->get('/publish/posts');
+        $stats = $this->client->get('/feeds/stats');
+        $this->assertSame(200, $stats['status']);
+        $this->assertStringContainsString('Статистика', $stats['body']);
+        $this->assertStringContainsString('Просмотры', $stats['body']);
+        $this->assertStringContainsString('href="/feeds/my-posts"', $stats['body']);
+        $this->assertStringContainsString($newestTitle, $stats['body']);
+        $this->assertStringContainsString('href="/feeds/stats?page=2"', $stats['body']);
+
+        $guest = self::$app->client()->get('/feeds/my-posts');
         $this->assertSame(200, $guest['status']);
-        $this->assertStringContainsString('Войдите, чтобы опубликовать статью', $guest['body']);
+        $this->assertStringContainsString('Войдите, чтобы открыть свои записи', $guest['body']);
         $this->assertStringNotContainsString($newestTitle, $guest['body']);
+
+        $guestStats = self::$app->client()->get('/feeds/stats');
+        $this->assertSame(200, $guestStats['status']);
+        $this->assertStringContainsString('Войдите, чтобы открыть свои записи', $guestStats['body']);
+        $this->assertStringNotContainsString($newestTitle, $guestStats['body']);
     }
 
     /** Обложка, SEO, отложенная публикация и предпросмотр черновика на фронте. */

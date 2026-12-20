@@ -30,6 +30,8 @@ return [
         'sitemap' => true,
         'comments' => true,
         'capability' => 'content.edit',
+        // Автор с правом content.create может создавать и вести свои записи этого типа.
+        'author_create' => true,
         'admin_url' => '/admin/posts',
         // Порядок разбора адреса: меньше — раньше.
         'priority' => 10,
@@ -47,7 +49,9 @@ return [
         'search' => false,
         'sitemap' => true,
         'comments' => false,
-        'capability' => 'content.edit',
+        // Страницы — документация сайта: только администратор (page.manage).
+        'capability' => 'page.manage',
+        'author_create' => false,
         'admin_url' => '/admin/pages',
         'priority' => 20,
     ],
@@ -66,6 +70,7 @@ return [
         'sitemap' => true,
         'comments' => false,
         'capability' => 'content.edit',
+        'author_create' => true,
         'admin_url' => '/admin/questions',
         'priority' => 30,
 

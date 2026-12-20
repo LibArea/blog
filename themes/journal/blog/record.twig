@@ -22,7 +22,7 @@
     {% endblock %}
 
     {% block record_actions %}
-        {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ record.id ~ '/edit') : '', record) %}
+        {% set post_edit_url = post_edit_url(record) %}
         {% if record.id and post_edit_url is not empty %}
             <div class="j-post-actions">
                 <a class="j-post-edit" href="{{ post_edit_url|e('html') }}" title="{{ __('admin.post_edit_title') }}">

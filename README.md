@@ -2,7 +2,7 @@
 
 # Blog
 
-A blog / mini-CMS built on the **HLEB2** framework (v2.2.4) with Twig themes, an EditorJS editor and a plugin system.
+A publishing system with Twig themes, an EditorJS editor and a plugin system.
 
 ## Requirements
 
@@ -160,9 +160,10 @@ discussion, people, appearance and system.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
   with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
   plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted).
-  An existing plugin is not overwritten. Bundled plugins: `footer-note`, `frontend-posts`
-  (publishing from the front end), `karma` (points and the “karma” feed), `series` (article series),
-  `share-buttons` (share buttons), `yookassa` (YooKassa) and `robokassa` (Robokassa).
+  An existing plugin is not overwritten. Bundled plugins: `feeds` (“Feeds & subscriptions”:
+  subscriptions to authors, “My feed” and “Popular” feeds, “My posts” and “Statistics”),
+  `footer-note`, `frontend-posts` (publishing from the front end), `karma` (points and the “karma” feed),
+  `series` (article series), `share-buttons` (share buttons), `yookassa` (YooKassa) and `robokassa` (Robokassa).
 - SEO tools: IndexNow, the Yandex Webmaster API (sitemap, diagnostics, recrawl), Yandex Speller
   spell-checking in the post editor.
 - ZIP updates: upload a new version archive in the admin panel (“Status”) or run `php console update <zip>`
@@ -191,6 +192,12 @@ privileged viewer carry “Members only” or “Private” markers in the feed.
 The selection condition is built by `App\Services\Feed\FeedVisibility` and can be extended with the
 `feed.visibility` hook — for example, a subscriptions plugin can add posts from subscriptions to the main
 feed. Custom home feeds are registered through `FeedProvider`/`FeedRegistry` (`?sort=<id>`).
+The bundled “Feeds & subscriptions” plugin (`feeds`) adds the “My feed” tab (`?sort=my`, posts by authors
+the reader follows; the default feed for signed-in readers) and “Popular” (`?sort=popular`, views,
+reactions and freshness). The author-page subscribe button posts to `/feeds/subscribe/{author_id}`
+(unsubscribe: `/feeds/unsubscribe/{author_id}`); AJAX requests get JSON, regular form posts redirect back.
+Active subscriptions are listed in the profile settings (`/account`), and authors’ own posts/statistics
+are available at `/feeds/my-posts` and `/feeds/stats`.
 RSS/JSON, the sitemap, the API, IndexNow, Webmention and the comment sidebar still include public posts
 only. Signed-in listing responses are not cached (`Cache-Control: private, no-store`), and listings with
 non-public (other than password-protected) posts receive `X-Robots-Tag: noindex, nofollow`.
@@ -206,13 +213,15 @@ duplicated. An optional prefix can also be enabled for the default language.
   share the same `slug`: uniqueness is scoped by language (and, for terms, by taxonomy type and
   language). The old-slug history table also stores the language.
 - **Posts and pages.** A language is chosen when creating an item. In an existing item's form, the
-  language switcher opens an existing translation or creates a translation draft with the same slug.
-  Content, SEO fields, cover, co-authors, categories and tags are copied; the source item's language
-  never changes when it is saved.
+  language switcher only opens an existing translation; if there is none, it points to the explicit
+  “Create translation” button in the “Translations” block. That button creates a translation draft with
+  the same slug and copies content, SEO fields, cover, co-authors, categories and tags; the source
+  item's language never changes when it is saved. Leaving the page or switching language with unsaved
+  changes asks for confirmation.
 - **Categories and tags.** Every term has its own language and translation group. The admin offers a
-  language selector, a translation switcher and a related-translations block. When a post is
-  translated, its terms are linked to the translated categories and tags, creating missing term
-  translations automatically.
+  language selector, a translation switcher and a related-translations block; a new translation is
+  created with the button in the “Translations” block. When a post is translated, its terms are linked
+  to the translated categories and tags, creating missing term translations automatically.
 - **Public site.** Posts and pages show a switcher for published translations. Published translations
   emit `hreflang` and `x-default`. If no translation exists for the requested language, a URL with a
   foreign prefix redirects with `301` to the source item's language to avoid duplicate content.
@@ -221,8 +230,11 @@ duplicated. An optional prefix can also be enabled for the default language.
   `/en/feed.json`; the sitemap includes URLs of all language versions and translated category/tag
   URLs.
 - **Admin.** Post, page, category and tag lists show the site's default content language by default;
-  “All languages” reveals every version, and a language badge appears next to the slug. When
-  multilingual content is disabled, language filters and switchers are hidden.
+  “All languages” reveals every version, a language badge and translation badges for every available
+  language appear next to the slug. “Without translation” keeps items with no translation into any other
+  enabled language. Language settings show the number of items per language and ask for confirmation
+  when a language with content is disabled. When multilingual content is disabled, language filters and
+  switchers are hidden.
 - **Cache.** Saving one version invalidates the page cache of the whole translation group and related
   listings; editing a term invalidates all its translations and slugs.
 - **Current limitations.** Menus and the site cover remain shared; comments and reactions belong to a
@@ -242,7 +254,7 @@ app/
   Bootstrap/     container, events (security, plugin loading), .env loader
 themes/{slug}/   themes: public templates, theme.json, preview, assets/
 themes/default/  base theme: auth, errors, admin panel (fallback)
-plugins/         plugins: footer-note, frontend-posts, karma, series, share-buttons, robokassa, yookassa
+plugins/         plugins: feeds, footer-note, frontend-posts, karma, series, share-buttons, robokassa, yookassa
 public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php, post_types.php, capabilities.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
@@ -765,7 +777,7 @@ Extension points — the Hook API (actions/filters):
   `admin.head`, `admin.footer`, `admin.nav.end`, `admin.dashboard.after`, `admin.post_edit.box`,
   `admin.post_edit.toolbar`, `admin.plugins.card_actions`.
 
-Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `footer-note`
+Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `feeds` (feeds and subscriptions), `footer-note`
 (a simple example), `frontend-posts`, `karma`, `series`, `share-buttons`, `robokassa` and `yookassa`; the full API reference is
 in [docs/plugins.md](docs/plugins.md).
 
@@ -816,6 +828,10 @@ php console optimize-images
 
 The command converts every non-WebP `media` record, creates the variants, updates path and dimensions
 and removes the originals.
+
+## Built with
+
+Runs on **HLEB2** (v2.2.4). Domain logic is decoupled from the framework behind small interfaces, so the core is easy to test and swap.
 
 ## License
 

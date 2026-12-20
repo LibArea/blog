@@ -20,17 +20,25 @@
     <legend class="form-label fs-6">{{ __('settings.content_i18n_locales') }}</legend>
     <div class="d-flex flex-wrap gap-3">
         {% for code, name in languages %}
+            {% set lc = contentLocaleCounts[code]|default({'posts': 0, 'pages': 0, 'categories': 0, 'tags': 0, 'total': 0}) %}
+            {% set countTitle = __('settings.content_i18n_locale_materials_title', {posts: lc.posts, pages: lc.pages, categories: lc.categories, tags: lc.tags}) %}
             <div class="form-check">
                 {% if code == contentDefaultLocale %}
                     <input class="form-check-input" type="checkbox" id="content_locale_{{ code }}" checked disabled>
                     <label class="form-check-label" for="content_locale_{{ code }}">
                         {{ name|e('html') }} <span class="text-secondary">({{ __('settings.content_i18n_default_badge') }})</span>
+                        {% if lc.total > 0 %}<span class="badge text-bg-light border ms-1" title="{{ countTitle|e('html') }}">{{ __('settings.content_i18n_locale_materials', {count: lc.total}) }}</span>{% endif %}
                     </label>
                 {% else %}
                     <input class="form-check-input" type="checkbox" id="content_locale_{{ code }}"
                            name="content_locales[]" value="{{ code|e('html') }}"
+                           data-materials-count="{{ lc.total }}"
+                           data-disable-confirm="{{ __('settings.content_i18n_disable_confirm', {count: lc.total})|e('html') }}"
                            {{ code in contentLocales ? 'checked' : '' }}>
-                    <label class="form-check-label" for="content_locale_{{ code }}">{{ name|e('html') }}</label>
+                    <label class="form-check-label" for="content_locale_{{ code }}">
+                        {{ name|e('html') }}
+                        {% if lc.total > 0 %}<span class="badge text-bg-light border ms-1" title="{{ countTitle|e('html') }}">{{ __('settings.content_i18n_locale_materials', {count: lc.total}) }}</span>{% endif %}
+                    </label>
                 {% endif %}
             </div>
         {% endfor %}

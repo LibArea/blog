@@ -102,6 +102,9 @@ final class Hooks
     /** После шапки страницы-списка: (array $context). */
     public const LISTING_HEADER_AFTER = 'listing.header.after';
 
+    /** Пустое состояние главной ленты: (array $context), type=home, feed=<id>; вывести HTML или ничего. */
+    public const LISTING_EMPTY = 'listing.empty';
+
     /** Страница автора, перед карточкой: (array $author). */
     public const AUTHOR_PROFILE_BEFORE = 'author.profile.before';
 
@@ -125,6 +128,9 @@ final class Hooks
 
     /** Форма профиля в кабинете: (array $user). */
     public const AUTH_PROFILE_FIELDS = 'auth.profile.fields';
+
+    /** Дополнительные секции личного кабинета: (array $user). */
+    public const AUTH_ACCOUNT_SECTIONS = 'auth.account.sections';
 
     /** Профиль сохранён: (array $user, RequestInterface $request). */
     public const AUTH_PROFILE_SAVED = 'auth.profile.saved';
@@ -174,6 +180,13 @@ final class Hooks
     public const FILTER_NAV_ITEMS = 'nav.items';
 
     /**
+     * Пункты выпадающего меню пользователя в шапке: (array $items, array $user).
+     * Каждый пункт — ['label', 'url']; можно добавить, изменить или убрать пункт.
+     * Базовые пункты — автор, настройки профиля и мои комментарии.
+     */
+    public const FILTER_USER_MENU_ITEMS = 'user.menu.items';
+
+    /**
      * Адрес кнопки «Новая запись» в шапке публичных тем: (string $url).
      * Пустая строка скрывает кнопку; плагин может подставить свой редактор.
      */
@@ -203,6 +216,12 @@ final class Hooks
      * Плагин может расширить условие, например добавить записи из подписок.
      */
     public const FILTER_FEED_VISIBILITY = 'feed.visibility';
+
+    /**
+     * Лента главной по умолчанию: (string $id, ?array $viewer).
+     * Плагин может вернуть id своего провайдера для подходящего зрителя.
+     */
+    public const FILTER_FEED_DEFAULT = 'feed.default';
 
     /** Данные блока редактора до санитайза: ($data, string $type, array $blockData). */
     public const FILTER_EDITOR_BLOCK_DATA = 'editor.block.data';

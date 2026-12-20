@@ -29,14 +29,15 @@ final class ContentPolicy
     }
 
     /**
-     * Может ли пользователь создавать записи типа: право типа или content.create.
+     * Может ли пользователь создавать записи типа: право типа или content.create
+     * для типов, где авторам разрешено вести свои записи (author_create).
      *
      * @param array<string, mixed>|null $user
      */
     public static function canCreateType(string $type, int $userId, ?array $user = null): bool
     {
         return self::canManageType($type, $userId, $user)
-            || Gate::allows($userId, 'content.create', $user);
+            || (PostTypes::allowsAuthorCreate($type) && Gate::allows($userId, 'content.create', $user));
     }
 
     /**
@@ -48,7 +49,7 @@ final class ContentPolicy
     public static function canAccessTypeSection(string $type, int $userId, ?array $user = null): bool
     {
         return self::canCreateType($type, $userId, $user)
-            || self::moderatedCategoryIds($userId) !== [];
+            || (PostTypes::capability($type) === 'content.edit' && self::moderatedCategoryIds($userId) !== []);
     }
 
     /**
@@ -116,8 +117,13 @@ final class ContentPolicy
      */
     public static function canManageTypeOrEditContent(string $type, int $userId, ?array $user = null): bool
     {
-        if (PostTypes::exists($type) && self::canManageType($type, $userId, $user)) {
-            return true;
+        if (PostTypes::exists($type)) {
+            if (self::canManageType($type, $userId, $user)) {
+                return true;
+            }
+            if (!PostTypes::allowsAuthorCreate($type)) {
+                return false;
+            }
         }
 
         return Gate::allows($userId, 'content.edit', $user);
@@ -132,8 +138,9 @@ final class ContentPolicy
      */
     public static function canManagePost(array $post, int $userId, ?array $user = null): bool
     {
+        $type = (string) ($post['type'] ?? '');
         $managesAll = self::canModeratePost($post, $userId, $user);
-        $canCreate = Gate::allows($userId, 'content.create', $user);
+        $canCreate = PostTypes::allowsAuthorCreate($type) && Gate::allows($userId, 'content.create', $user);
         $isCoAuthor = $canCreate
             && !$managesAll
             && (int) ($post['author_id'] ?? 0) !== $userId

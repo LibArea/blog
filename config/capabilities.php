@@ -29,6 +29,7 @@ declare(strict_types=1);
  *                        Тип может объявить своё право (`capability` в описании),
  *                        тогда его раздел и записи закрыты им; право должно быть
  *                        объявлено здесь и выдано роли.
+ *   page.manage        — создание и ведение страниц сайта (документация); по умолчанию только у admin.
  *   media.manage       — медиатека (загрузка, удаление, alt)
  *   taxonomy.manage    — категории и теги
  *   user.manage        — пользователи (роли, баны, удаление)
@@ -75,6 +76,7 @@ return [
         'comment.view_deleted',
         'content.create',
         'content.edit',
+        'page.manage',
         'media.manage',
         'taxonomy.manage',
         'menu.manage',

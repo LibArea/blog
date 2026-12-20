@@ -198,6 +198,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `post.card.after` | после содержимого карточки записи в ленте/списке | `$post` |
 | `listing.header.before` | перед шапкой страницы-списка | `$context`: `type` (`home`, `category`, `tag`, `archive`, `search`, `categories`, `author`) и данные страницы (`title`, `category`, `tag`, `query`, `author`, `total`, …) |
 | `listing.header.after` | после шапки страницы-списка | `$context` |
+| `listing.empty` | пустое состояние главной ленты: можно вывести свой HTML вместо «Записей пока нет» | `$context`: `type` (`home`), `feed` (id ленты) |
 | `author.profile.before` | страница автора, перед карточкой | `$author` |
 | `author.profile.card` | в карточке автора рядом с аватаркой | `$author` |
 | `author.profile.after` | страница автора, после списка записей | `$author` |
@@ -206,6 +207,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `auth.register.fields` | форма регистрации, перед капчей | — |
 | `auth.register.saved` | пользователь создан, до входа | `$id`, `$request` |
 | `auth.profile.fields` | форма профиля в кабинете | `$user` |
+| `auth.account.sections` | дополнительные секции личного кабинета (например, подписки) | `$user` |
 | `auth.profile.saved` | профиль сохранён | `$user`, `$request` |
 | `user.login` | успешный вход | `$user` |
 | `user.logout` | выход | `$userId` |
@@ -226,6 +228,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `post.title` | заголовок записи |
 | `post.excerpt` | анонс для карточки и API: `($text, $post)` |
 | `nav.items` | пункты публичного меню: `(array $items)`, каждый пункт — `['label' => string, 'url' => string, 'target' => '_self'|'_blank']`. Плагин может добавить, изменить или удалить пункт; пустые `label`/`url` отбрасываются, относительные адреса нормализуются |
+| `user.menu.items` | пункты выпадающего меню пользователя в шапке: `(array $items, array $user)`, каждый пункт — `['label' => string, 'url' => string]` (можно указать `'target' => '_blank'`). Базовые пункты — страница автора, настройки профиля, мои комментарии; плагин может добавить, изменить или убрать пункт |
 | `post.new_url` | адрес кнопки «Новая запись» в шапке публичных тем: `(string $url)`. Пустая строка скрывает кнопку; плагин может подставить свой редактор, например `/publish` |
 | `post.edit_url` | адрес ссылки «Редактировать» на странице полной записи: `(string $url, array $post)`. Пустая строка скрывает ссылку; плагин может вести в свой редактор, например `/publish/edit/{id}` |
 | `seo.description` | `meta description` страницы: `($text, $context)`, где `$context['type']` — `post`, `page`, `category`, `tag`, `archive`, `archive_month`, `categories`, `author`, `search`, `contact`, `subscribe` |
@@ -234,6 +237,7 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `auth.profile.errors` | ошибки полей профиля: `($errors, $request, $user)` |
 | `author.posts` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
 | `feed.visibility` | условие выборки записей в публичных лентах и списках: `($condition, $viewer, $context)`, см. «Видимость записей в лентах» ниже |
+| `feed.default` | лента главной по умолчанию: `(string $id, ?array $viewer)`; плагин может вернуть id своего провайдера для вошедшего читателя |
 | `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
 
 Пример добавления ссылки в публичное меню и кнопки в шапку/подвал/карточку:

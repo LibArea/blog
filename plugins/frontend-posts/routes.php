@@ -12,7 +12,6 @@ declare(strict_types=1);
 
 Route::get('/', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'index')->name('plugin.frontend-posts.index');
 Route::post('/', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'store')->name('plugin.frontend-posts.store');
-Route::get('/posts', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'posts')->name('plugin.frontend-posts.posts');
 Route::get('/edit/{id}', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'edit')->where(['id' => '[0-9]+'])->name('plugin.frontend-posts.edit');
 Route::post('/edit/{id}', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'update')->where(['id' => '[0-9]+'])->name('plugin.frontend-posts.update');
 Route::post('/edit/{id}/delete', null)->controller(\Plugins\FrontendPosts\PublishController::class, 'destroy')->where(['id' => '[0-9]+'])->name('plugin.frontend-posts.delete');

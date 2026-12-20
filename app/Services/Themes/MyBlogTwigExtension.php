@@ -199,6 +199,12 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('consent_needed', static fn (): bool => \App\Services\Consent\Consent::needed()),
             new TwigFunction('role_label', static fn (string $role): string => \App\Services\Security\RoleRegistry::label($role)),
             new TwigFunction('type_capability', static fn (string $type): string => PostTypes::capability($type)),
+            new TwigFunction('can_create_type', static function (string $type): bool {
+                $auth = self::authService();
+                $userId = $auth->id();
+
+                return $userId !== null && \App\Services\Security\ContentPolicy::canCreateType($type, $userId, $auth->user());
+            }),
             new TwigFunction('admin_types', static fn (): array => PostTypes::adminTypes()),
             // Статика активной темы: themes/{slug}/assets; при отсутствии файла —
             // из базовой темы, затем из общих public/assets.
@@ -339,10 +345,14 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 return $result;
             }),
             new TwigFunction('action_label', static fn (string $action) => \App\Services\Security\Audit::label($action)),
+            new TwigFunction('new_post_url', static fn (): string => new_post_url()),
+            new TwigFunction('post_edit_url', static fn (?array $post = null): string => post_edit_url($post)),
             new TwigFunction('absolute_url', static fn (string $path = '/') => \App\Services\Http\Url::absolute($path)),
             new TwigFunction('route', static fn (string $name, array $params = [], string $method = 'get'): string => route($name, $params, $method)),
+            new TwigFunction('plugin_route', static fn (string $name, array $params = [], string $method = 'get'): string => plugin_route($name, $params, $method)),
             new TwigFunction('content_route', static fn (string $name, array $params = [], string $method = 'get', ?string $locale = null): string => content_route($name, $params, $method, $locale)),
             new TwigFunction('content_url', static fn (string $path = '/', ?string $locale = null): string => \App\Services\Http\Url::content($path, $locale)),
+            new TwigFunction('term_url', static fn (string $taxonomy, ?string $slug, ?string $locale = null): string => \App\Services\Http\Url::term($taxonomy, (string) $slug, $locale)),
             new TwigFunction('content_locale', static fn (): string => ContentLocale::current()),
         new TwigFunction('seo_schema', static fn (?array $post = null, ?array $listing = null): string => \App\Services\Seo\StructuredData::json($post, $listing), ['is_safe' => ['html']]),
             new TwigFunction('current_url', static fn () => \App\Services\Http\Url::current()),

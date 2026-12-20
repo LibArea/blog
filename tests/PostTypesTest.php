@@ -55,9 +55,18 @@ final class PostTypesTest extends TestCase
     public function testCapabilityPerType(): void
     {
         $this->assertSame('content.edit', PostTypes::capability('post'));
-        $this->assertSame('content.edit', PostTypes::capability('page'));
+        $this->assertSame('page.manage', PostTypes::capability('page'));
         $this->assertSame('content.edit', PostTypes::capability('question'));
         $this->assertSame('content.edit', PostTypes::capability('unknown'));
+    }
+
+    public function testAuthorCreateIsOnlyDeniedForPages(): void
+    {
+        $this->assertTrue(PostTypes::allowsAuthorCreate('post'));
+        $this->assertFalse(PostTypes::allowsAuthorCreate('page'));
+        $this->assertTrue(PostTypes::allowsAuthorCreate('question'));
+        $this->assertTrue((bool) PostTypes::normalizeType('x', [])['author_create']);
+        $this->assertFalse((bool) PostTypes::normalizeType('x', ['author_create' => false])['author_create']);
     }
 
     public function testPriorityOrdersPostBeforePage(): void

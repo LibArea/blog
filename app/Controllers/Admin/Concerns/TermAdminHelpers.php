@@ -33,7 +33,9 @@ trait TermAdminHelpers
     private function termIndex(string $type, string $base, string $active, string $title, string $publicBase): string
     {
         $localeFilter = $this->adminLocaleFilter();
-        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
+        $missing = $localeFilter === 'missing';
+        $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
+        $items = Taxonomy::allForAdmin($type, $locale, $missing);
 
         return $this->adminRender('admin/taxonomy/index', [
             'title' => $title,
@@ -46,7 +48,8 @@ trait TermAdminHelpers
             'edit_route' => $type === Taxonomy::TAG ? 'admin.tags.edit' : 'admin.categories.edit',
             'delete_route' => $type === Taxonomy::TAG ? 'admin.tags.delete' : 'admin.categories.delete',
             'public_base' => $publicBase,
-            'items' => Taxonomy::allForAdmin($type, $locale),
+            'items' => $items,
+            'translationLocalesByGroup' => Taxonomy::translationLocalesByGroup($items, $type),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -62,6 +65,9 @@ trait TermAdminHelpers
             }
         }
 
+        $translationContext = $this->termTranslationContext($type, $term);
+        $justTranslated = (string) ($this->request()->get('new')?->asString() ?? '') === '1';
+
         $params = [
             'title' => $formTitle,
             'active' => $active,
@@ -74,7 +80,10 @@ trait TermAdminHelpers
             'term' => $term,
             'colors' => Taxonomy::COLORS,
             'csrf' => Csrf::token(),
-            ...$this->termTranslationContext($type, $term),
+            // «Отмена» обязана вести к тому же языковому фильтру списка, откуда открыли форму.
+            'back_url' => $this->adminLocaleUrl($base, (string) ($translationContext['contentLocale'] ?? '')),
+            'justTranslated' => $justTranslated,
+            ...$translationContext,
         ];
 
         // Модераторов раздела назначает только тот, у кого есть право
@@ -112,7 +121,7 @@ trait TermAdminHelpers
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $termId, $type, 'created');
 
         Session::setFlash('admin', $this->t('admin.term_created'));
-        Redirect::to($base);
+        Redirect::to($this->adminLocaleUrl($base, $data['locale']));
     }
 
     /** Обновить термин. */
@@ -155,7 +164,7 @@ trait TermAdminHelpers
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $id, $type, 'updated');
 
         Session::setFlash('admin', $this->t('admin.term_saved'));
-        Redirect::to($base);
+        Redirect::to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
     }
 
     /** Удалить термин. */
@@ -173,7 +182,7 @@ trait TermAdminHelpers
             Session::setFlash('admin', $this->t('admin.term_deleted'));
         }
 
-        Redirect::to($base);
+        Redirect::to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
     }
 
     /**
@@ -329,7 +338,8 @@ trait TermAdminHelpers
         $this->forgetTermPages($type, (string) $term['slug'], (string) $term['slug'], $newId, $group);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $newId, $type, 'created');
         Session::setFlash('admin', $this->t('admin.translation_created'));
-        Redirect::to($this->termEditUrl($type, $newId));
+        // `?new=1` — форма открытия подсказкой о скопированных полях и фокусом на названии.
+        Redirect::to($this->termEditUrl($type, $newId) . '?new=1');
     }
 
     /**

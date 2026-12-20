@@ -50,12 +50,18 @@
 
     {% if pager.last_page > 1 %}
         <nav class="m-pager">
-            {% if pager.page > 1 %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            {% set feedSort = '&sort=' ~ active_feed|default('latest')|url_encode %}
+            {% if pager.page > 1 %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page - 1 }}{{ feedSort }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page + 1 }}{{ feedSort }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}
-    <p class="m-empty">{{ __('home.no_posts') }}</p>
+    {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}
+    {% if empty_html is not empty %}
+        {{ empty_html|raw }}
+    {% else %}
+        <p class="m-empty">{{ __('home.no_posts') }}</p>
+    {% endif %}
 {% endif %}
 {% endblock %}

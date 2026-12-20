@@ -12,7 +12,6 @@ use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
-use App\Services\Plugins\PluginSettings;
 use App\Services\Security\Csp;
 
 /**
@@ -50,7 +49,7 @@ final class Plugin extends AbstractPlugin
         string $action,
         ?string $previousKind = null
     ): void {
-        $settings = PluginSettings::for($this->slug());
+        $settings = $this->settings();
         $result = $this->karma()->apply(
             $type,
             $targetId,
@@ -158,7 +157,7 @@ final class Plugin extends AbstractPlugin
 
     private function setting(string $name): bool
     {
-        return (bool) PluginSettings::for($this->slug())->get($name, true);
+        return (bool) $this->settings()->get($name, true);
     }
 
     /** @param array<string, scalar> $params */
@@ -175,10 +174,5 @@ final class Plugin extends AbstractPlugin
     private static function e(string $value): string
     {
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    }
-
-    private function slug(): string
-    {
-        return (string) ($this->meta()['slug'] ?? 'karma');
     }
 }

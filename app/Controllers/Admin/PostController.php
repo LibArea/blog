@@ -43,14 +43,15 @@ final class PostController extends Controller
         $authorId = $params['authorId'];
         $sectionIds = $params['sectionIds'];
         $localeFilter = $this->adminLocaleFilter();
-        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
+        $missing = $localeFilter === 'missing';
+        $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
 
         // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds, $locale);
+            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds, $locale, $missing);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale);
+            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale, $missing);
         }
 
         $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
@@ -71,7 +72,8 @@ final class PostController extends Controller
             'localeFilter' => $localeFilter,
             'contentLocales' => ContentI18n::contentLocales(),
             'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
-            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds, $locale),
+            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds, $locale, $missing),
+            'translationLocalesByGroup' => PostAdminQuery::translationLocalesByGroup($posts, 'post'),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),

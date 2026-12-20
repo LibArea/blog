@@ -42,7 +42,7 @@ final class PublicHooksTemplateTest extends TestCase
 
         $cards = [
             'default' => ['index.twig', 'blog/parts/list.twig'],
-            'habra' => ['index.twig', 'blog/parts/list.twig'],
+            'habra' => ['blog/parts/post-card.twig', 'blog/parts/list.twig'],
             'journal' => ['index.twig', 'blog/parts/cards.twig'],
             'minimal' => ['blog/parts/postlist.twig'],
             'notebook' => ['blog/parts/entry.twig'],

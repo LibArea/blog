@@ -1,4 +1,5 @@
 {% set site_name = app_name() %}
+
 {% set site_description = setting('seo.description_default', setting('site.description', '')) %}
 {% set site_logo = setting('site.logo', '') %}
 {% set privacy_link = privacy_page() %}
@@ -92,7 +93,7 @@
                 {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
             </a>
             <span class="m-header-auth">
-                {% set new_post_url = apply_filters('post.new_url', auth.can('content.edit') ? '/admin/posts/create' : '') %}
+                {% set new_post_url = new_post_url() %}
                 {% if new_post_url is not empty %}
                     <a href="{{ new_post_url|e('html') }}" class="m-icon-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
                 {% endif %}

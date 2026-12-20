@@ -17,6 +17,7 @@
     {% for code in contentLocales %}
         <a class="btn btn-sm {{ localeFilter == code ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ route('admin.pages.index') }}?locale={{ code|url_encode }}">{{ languages[code]|default(code|upper)|e('html') }}</a>
     {% endfor %}
+    <a class="btn btn-sm {{ localeFilter == 'missing' ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ route('admin.pages.index') }}?locale=missing">{{ __('admin.translations_filter_missing') }}</a>
 </div>
 {% endif %}
 
@@ -38,7 +39,18 @@
                     {% for p in pages %}
                         <tr>
                             <td class="fw-semibold">{{ p.title|e('html') }}</td>
-                            <td class="text-secondary">/{{ p.slug|e('html') }} <span class="badge text-bg-light border ms-1">{{ languages[p.locale]|default(p.locale|upper)|e('html') }}</span></td>
+                            <td class="text-secondary">/{{ p.slug|e('html') }} <span class="badge text-bg-light border ms-1">{{ languages[p.locale]|default(p.locale|upper)|e('html') }}</span>
+                                {% if translationsEnabled is defined and translationsEnabled %}
+                                    {% set rowLocales = p.translation_group ? translationLocalesByGroup[p.translation_group]|default([]) : [] %}
+                                    {% for code in contentLocales %}{% if code != p.locale %}
+                                        {% if code in rowLocales %}
+                                            <span class="badge text-bg-success-subtle border border-success-subtle ms-1">{{ languages[code]|default(code|upper)|e('html') }}</span>
+                                        {% else %}
+                                            <span class="badge text-bg-light border ms-1 text-secondary">{{ languages[code]|default(code|upper)|e('html') }}: {{ __('admin.translations_missing_badge') }}</span>
+                                        {% endif %}
+                                    {% endif %}{% endfor %}
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if p.status == 'published' %}
                                     <span class="badge text-bg-success">{{ __('admin.status_published') }}</span>

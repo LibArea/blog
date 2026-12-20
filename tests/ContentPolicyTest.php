@@ -88,6 +88,7 @@ final class ContentPolicyTest extends TestCase
         // Глобальных прав у роли user нет, но в своём разделе — есть.
         $this->assertFalse(ContentPolicy::canManageType('post', $userId, $user));
         $this->assertTrue(ContentPolicy::canAccessTypeSection('post', $userId, $user));
+        $this->assertFalse(ContentPolicy::canAccessTypeSection('page', $userId, $user));
         $this->assertTrue(ContentPolicy::canPublishType('post', 7, $userId, $user));
         $this->assertFalse(ContentPolicy::canPublishType('post', 8, $userId, $user));
 
@@ -112,6 +113,12 @@ final class ContentPolicyTest extends TestCase
 
         $this->assertTrue(ContentPolicy::canManagePost($this->post(10, $userId), $userId, $user));
         $this->assertFalse(ContentPolicy::canManagePost($this->post(11, 1), $userId, $user));
+
+        // Страницы закрыты правом page.manage: content.create их не открывает.
+        $this->assertFalse(ContentPolicy::canCreateType('page', $userId, $user));
+        $this->assertFalse(ContentPolicy::canAccessTypeSection('page', $userId, $user));
+        $this->assertFalse(ContentPolicy::canManagePost($this->post(12, $userId, 'page'), $userId, $user));
+        $this->assertFalse(ContentPolicy::canManageTypeOrEditContent('page', $userId, $user));
     }
 
     public function testAdminCanManageEverything(): void
@@ -124,5 +131,8 @@ final class ContentPolicyTest extends TestCase
         $this->assertTrue(ContentPolicy::canModeratePost($this->post(10, 1, 'review'), $adminId, $admin));
         $this->assertTrue(ContentPolicy::canManagePost($this->post(10, 1, 'review'), $adminId, $admin));
         $this->assertTrue(ContentPolicy::canManageTypeOrEditContent('review', $adminId, $admin));
+        $this->assertTrue(ContentPolicy::canCreateType('page', $adminId, $admin));
+        $this->assertTrue(ContentPolicy::canAccessTypeSection('page', $adminId, $admin));
+        $this->assertTrue(ContentPolicy::canManagePost($this->post(10, 1, 'page'), $adminId, $admin));
     }
 }

@@ -104,17 +104,65 @@ final class Taxonomy
     }
 
     /**
+     * Количество терминов по языкам.
+     *
+     * @return array<string, array{categories:int, tags:int, total:int}>
+     */
+    public static function activeCountsByLocale(): array
+    {
+        $rows = Db::run(
+            "SELECT `locale`,
+                    COALESCE(SUM(`taxonomy` = 'category'), 0) AS `categories`,
+                    COALESCE(SUM(`taxonomy` = 'tag'), 0) AS `tags`,
+                    COUNT(*) AS `total`
+             FROM `" . self::TAXONOMY . "`
+             GROUP BY `locale`"
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $locale = (string) ($row['locale'] ?? '');
+            if ($locale !== '') {
+                $result[$locale] = [
+                    'categories' => (int) ($row['categories'] ?? 0),
+                    'tags' => (int) ($row['tags'] ?? 0),
+                    'total' => (int) ($row['total'] ?? 0),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Все термины для админки: без языка или с фильтром по конкретному языку.
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForAdmin(string $taxonomy, ?string $locale = null): array
+    public static function allForAdmin(string $taxonomy, ?string $locale = null, bool $missingTranslation = false): array
     {
         $where = 'WHERE t.`taxonomy` = ?';
         $params = [$taxonomy];
         if ($locale !== null && $locale !== '') {
             $where .= ' AND t.`locale` = ?';
             $params[] = self::normalizeLocale($locale);
+        }
+        if ($missingTranslation) {
+            $current = self::normalizeLocale($locale);
+            $others = array_values(array_filter(
+                \App\Services\I18n\ContentI18n::contentLocales(),
+                static fn (string $code): bool => $code !== $current
+            ));
+            if ($others !== []) {
+                $placeholders = implode(',', array_fill(0, count($others), '?'));
+                $where .= " AND (t.`translation_group` IS NULL OR t.`translation_group` = '' OR NOT EXISTS (
+                            SELECT 1 FROM `" . self::TAXONOMY . "` mt
+                            WHERE mt.`taxonomy` = t.`taxonomy`
+                              AND mt.`translation_group` = t.`translation_group`
+                              AND mt.`locale` IN ({$placeholders})
+                        ))";
+                $params = array_merge($params, $others);
+            }
         }
 
         $rows = Db::run(
@@ -528,6 +576,45 @@ final class Taxonomy
         )->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Языки, в которых есть перевод для каждой группы из списка терминов.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array<string, list<string>>
+     */
+    public static function translationLocalesByGroup(array $items, string $taxonomy): array
+    {
+        $groups = [];
+        foreach ($items as $item) {
+            $group = trim((string) ($item['translation_group'] ?? ''));
+            if ($group !== '') {
+                $groups[$group] = $group;
+            }
+        }
+        if ($groups === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($groups), '?'));
+        $rows = Db::run(
+            "SELECT DISTINCT `translation_group`, `locale`
+             FROM `" . self::TAXONOMY . "`
+             WHERE `taxonomy` = ? AND `translation_group` IN ({$placeholders})",
+            array_merge([$taxonomy], array_values($groups))
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $group = (string) ($row['translation_group'] ?? '');
+            $locale = (string) ($row['locale'] ?? '');
+            if ($group !== '' && $locale !== '') {
+                $result[$group][] = $locale;
+            }
+        }
+
+        return $result;
     }
 
     /**

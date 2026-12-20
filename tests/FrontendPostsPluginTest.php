@@ -78,6 +78,22 @@ final class FrontendPostsPluginTest extends TestCase
         $this->assertNotSame('', $template->getSourceContext()->getPath());
     }
 
+    public function testMovedPagesAreNotOwnedByFrontendPosts(): void
+    {
+        $root = dirname(__DIR__) . '/plugins/frontend-posts';
+        $routes = (string) file_get_contents($root . '/routes.php');
+        $controller = (string) file_get_contents($root . '/PublishController.php');
+
+        $this->assertStringNotContainsString("'/posts'", $routes);
+        $this->assertStringNotContainsString("'/stats'", $routes);
+        $this->assertStringNotContainsString('plugin.frontend-posts.posts', $routes);
+        $this->assertStringNotContainsString('plugin.frontend-posts.stats', $routes);
+        $this->assertStringNotContainsString('public function stats(): string', $controller);
+        $this->assertFileDoesNotExist($root . '/templates/my-posts.twig');
+        $this->assertFileDoesNotExist($root . '/templates/stats.twig');
+        $this->assertStringNotContainsString('FILTER_USER_MENU_ITEMS', (string) file_get_contents($root . '/plugin.php'));
+    }
+
     public function testPluginLangFilesHaveSameKeys(): void
     {
         $base = dirname(__DIR__) . '/plugins/frontend-posts/lang';

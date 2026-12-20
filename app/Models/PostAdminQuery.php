@@ -82,6 +82,38 @@ final class PostAdminQuery
     }
 
     /** Сколько вопросов ждёт модерации в админке. */
+    /**
+     * Количество неудалённых записей и страниц по языкам.
+     *
+     * @return array<string, array{posts:int, pages:int, total:int}>
+     */
+    public static function activeCountsByLocale(): array
+    {
+        $rows = Db::run(
+            "SELECT `locale`,
+                    COALESCE(SUM(`type` = 'post'), 0) AS `posts`,
+                    COALESCE(SUM(`type` = 'page'), 0) AS `pages`,
+                    COUNT(*) AS `total`
+             FROM `posts`
+             WHERE `deleted_at` IS NULL
+             GROUP BY `locale`"
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $locale = (string) ($row['locale'] ?? '');
+            if ($locale !== '') {
+                $result[$locale] = [
+                    'posts' => (int) ($row['posts'] ?? 0),
+                    'pages' => (int) ($row['pages'] ?? 0),
+                    'total' => (int) ($row['total'] ?? 0),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
     public static function countPendingQuestions(): int
     {
         return (int) Db::run(
@@ -243,9 +275,9 @@ final class PostAdminQuery
          * @param list<int> $sectionIds разделы, где пользователь — модератор
          * @return array{0: array<int, array<string, mixed>>, 1: int}
          */
-    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
+    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
-        [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds, $locale);
+        [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds, $locale, $missingTranslation);
 
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ',
@@ -273,7 +305,7 @@ final class PostAdminQuery
     /** Счётчики по статусам — для вкладок списка.
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array<string, int> */
-    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
+    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         $sql = "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(p.`status` = 'draft'), 0) AS `draft`,
@@ -290,6 +322,9 @@ final class PostAdminQuery
             $sql .= ' AND p.`locale` = ?';
             $params[] = $locale;
         }
+        [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
+        $sql .= $missingSql;
+        $params = array_merge($params, $missingParams);
         $row = Db::run($sql, $params)->fetch();
 
         return [
@@ -298,7 +333,7 @@ final class PostAdminQuery
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
             'pending' => (int) ($row['pending'] ?? 0),
-            'deleted' => self::countTrashed($type, $authorId, $sectionIds, $locale),
+            'deleted' => self::countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation),
         ];
     }
 
@@ -306,7 +341,7 @@ final class PostAdminQuery
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0:string,1:array<int, int|string>}
      */
-    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null, array $sectionIds = [], ?string $locale = null): array
+    private static function adminWhere(string $type, string $query, string $status, ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         $where = 'WHERE p.`type` = ?' . ($status === 'deleted' ? ' AND p.`deleted_at` IS NOT NULL' : ' AND p.`deleted_at` IS NULL');
         $params = [$type];
@@ -319,6 +354,9 @@ final class PostAdminQuery
             $where .= ' AND p.`locale` = ?';
             $params[] = $locale;
         }
+        [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
+        $where .= $missingSql;
+        $params = array_merge($params, $missingParams);
 
         if ($status === 'pending') {
             $where .= ' AND p.`status` = ?';
@@ -384,7 +422,7 @@ final class PostAdminQuery
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = [], ?string $locale = null): array
+    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
@@ -395,6 +433,9 @@ final class PostAdminQuery
             $where .= ' AND p.`locale` = ?';
             $params[] = $locale;
         }
+        [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
+        $where .= $missingSql;
+        $params = array_merge($params, $missingParams);
         $rows = Db::run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR . ',
                     COUNT(*) OVER () AS `total` '
@@ -408,14 +449,14 @@ final class PostAdminQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countTrashed($type, $authorId, $sectionIds, $locale);
+            $total = self::countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation);
         }
 
         return [$posts, $total];
     }
 
-    /** @param list<int> $sectionIds разделы, где пользователь — модератор */
-    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null): int
+    /** @param list<int> $sectionIds СЂР°Р·РґРµР»С‹, РіРґРµ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ вЂ” РјРѕРґРµСЂР°С‚РѕСЂ */
+    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): int
     {
         $sql = 'SELECT COUNT(*) FROM `posts` p WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
@@ -426,8 +467,82 @@ final class PostAdminQuery
             $sql .= ' AND p.`locale` = ?';
             $params[] = $locale;
         }
+        [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
+        $sql .= $missingSql;
+        $params = array_merge($params, $missingParams);
 
         return (int) Db::run($sql, $params)->fetchColumn();
+    }
+
+    /**
+     * Языки записей, в которых уже есть перевод для каждой группы из списка.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, list<string>>
+     */
+    public static function translationLocalesByGroup(array $rows, string $type): array
+    {
+        $groups = [];
+        foreach ($rows as $row) {
+            $group = trim((string) ($row['translation_group'] ?? ''));
+            if ($group !== '') {
+                $groups[$group] = $group;
+            }
+        }
+        if ($groups === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($groups), '?'));
+        $rows = Db::run(
+            "SELECT DISTINCT `translation_group`, `locale`
+             FROM `posts`
+             WHERE `deleted_at` IS NULL AND `type` = ? AND `translation_group` IN ({$placeholders})",
+            array_merge([$type], array_values($groups))
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $group = (string) ($row['translation_group'] ?? '');
+            $locale = (string) ($row['locale'] ?? '');
+            if ($group !== '' && $locale !== '') {
+                $result[$group][] = $locale;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Условие «нет перевода ни на один другой включённый язык».
+     *
+     * @return array{0:string,1:list<string>}
+     */
+    private static function missingTranslationCondition(string $alias, ?string $locale, string $type, bool $enabled): array
+    {
+        if (!$enabled) {
+            return ['', []];
+        }
+
+        $current = (string) ($locale !== null && $locale !== '' ? $locale : \App\Services\I18n\ContentI18n::defaultLocale());
+        $others = array_values(array_filter(
+            \App\Services\I18n\ContentI18n::contentLocales(),
+            static fn (string $code): bool => $code !== $current
+        ));
+        if ($others === []) {
+            return ['', []];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($others), '?'));
+        $sql = " AND ({$alias}.`translation_group` IS NULL OR {$alias}.`translation_group` = '' OR NOT EXISTS (
+                    SELECT 1 FROM `posts` mt
+                    WHERE mt.`deleted_at` IS NULL
+                      AND mt.`type` = ?
+                      AND mt.`translation_group` = {$alias}.`translation_group`
+                      AND mt.`locale` IN ({$placeholders})
+                ))";
+
+        return [$sql, array_merge([$type], $others)];
     }
 
     /** Тип и автор записи, включая корзину: для проверки прав. */

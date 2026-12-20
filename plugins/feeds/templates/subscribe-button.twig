@@ -1,0 +1,59 @@
+{# Кнопка подписки на автора, выводится на странице автора. #}
+<style nonce="{{ csp_nonce() }}">
+    .plugin-subscribe { display: inline-flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    .plugin-subscribe__btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px;
+        border: 1px solid currentColor; border-radius: 999px; cursor: pointer;
+        font-size: 13px; font-weight: 600; line-height: 1.4; text-decoration: none;
+        background: transparent; transition: background .15s, color .15s;
+    }
+    .plugin-subscribe__btn.is-on { background: var(--m-accent, #07c); border-color: transparent; color: #fff; }
+    .plugin-subscribe__btn:hover { opacity: .9; }
+    .plugin-subscribe__msg { font-size: 12px; color: var(--m-muted, #6b7280); margin: 0; }
+</style>
+
+{% if not guest %}
+    <form class="plugin-subscribe" method="post"
+          action="{{ (subscribed ? unsubscribe_url : subscribe_url)|e('html') }}">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+        <button type="submit" class="plugin-subscribe__btn{{ subscribed ? ' is-on' : '' }}">
+            {{ (subscribed ? __('plugin.feeds.unsubscribe_label') : __('plugin.feeds.subscribe_label'))|e('html') }}
+        </button>
+    </form>
+    <script nonce="{{ csp_nonce() }}">
+    (function(){
+      var form = document.querySelector('.plugin-subscribe');
+      if(!form) return;
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        var btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        fetch(form.action, {
+          method:'POST',
+          body:new FormData(form),
+          credentials:'same-origin',
+          headers:{'X-Requested-With':'XMLHttpRequest', 'Accept':'application/json'}
+        })
+          .then(function(r){
+            var ct = r.headers.get('content-type') || '';
+            if (!r.ok || ct.indexOf('application/json') === -1) {
+              throw new Error('HTTP ' + r.status);
+            }
+            return r.json();
+          })
+          .then(function(d){
+            if(d && d.ok){ location.reload(); return; }
+            if (btn) btn.disabled = false;
+            alert('Ошибка подписки');
+          })
+          .catch(function(){
+            if (btn) btn.disabled = false;
+            alert('Не удалось выполнить подписку. Обновите страницу и попробуйте снова.');
+          });
+      });
+    })();
+    </script>
+{% endif %}
+{% if message %}
+    <p class="plugin-subscribe__msg">{{ message|e('html') }}</p>
+{% endif %}

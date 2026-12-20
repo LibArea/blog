@@ -126,6 +126,32 @@ abstract class PluginController extends Controller
         return Csrf::token();
     }
 
+    /** Пришёл ли запрос через AJAX/fetch. */
+    protected function isAjax(): bool
+    {
+        return $this->request()->isAjax();
+    }
+
+    /**
+     * Отправить JSON-ответ.
+     *
+     * @param array<string, mixed> $payload
+     */
+    protected function json(array $payload, int $status = 200): string
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return '';
+    }
+
+    /** Числовой параметр маршрута (0, если отсутствует или не положительное число). */
+    protected function routeParamInt(string $name): int
+    {
+        return $this->request()->param($name)->asPositiveInt();
+    }
+
     /** Редирект на внутренний адрес. */
     protected function redirect(string $path): void
     {

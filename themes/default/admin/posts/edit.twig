@@ -41,6 +41,7 @@
 
 <form id="post-form" method="post"
       action="{{ post is null ? route('admin.posts.store', {}, 'post') : route('admin.posts.update', {id: post.id}, 'post') }}"
+      data-unsaved-guard
       data-autosave-url="{{ post is null ? '' : route('admin.posts.autosave', {id: post.id}, 'post') }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ post.version|default(1) }}">
@@ -98,7 +99,9 @@
                                 {% endfor %}
                             </select>
                         {% else %}
-                            <select id="locale-switcher" class="form-select mb-3" data-current="{{ contentLocale|e('html') }}">
+                            <select id="locale-switcher" class="form-select mb-3" data-locale-switcher data-current="{{ contentLocale|e('html') }}"
+                                    data-confirm-leave="{{ __('admin.unsaved_changes_confirm')|e('html') }}"
+                                    data-missing-translation="{{ __('admin.translations_switch_missing')|e('html') }}">
                                 {% for code in contentLocales %}
                                     {% set tr = translationsByLocale[code]|default(null) %}
                                     <option value="{{ code|e('html') }}"
@@ -383,25 +386,6 @@
     <script src="{{ asset('js/admin-cover.js') }}?v={{ asset_version('js/admin-cover.js') }}"></script>
     <script src="{{ asset('js/admin-revisions.js') }}?v={{ asset_version('js/admin-revisions.js') }}"></script>
 <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
-    {% if post is not null and translationsEnabled is defined and translationsEnabled %}
-    <script nonce="{{ csp_nonce() }}">
-        (function () {
-            const select = document.getElementById('locale-switcher');
-            if (!select) return;
-            select.addEventListener('change', function () {
-                const option = this.options[this.selectedIndex];
-                const editUrl = option ? (option.dataset.editUrl || '') : '';
-                if (editUrl) {
-                    window.location.href = editUrl;
-                    return;
-                }
-                if (this.value === this.dataset.current) return;
-                const form = document.querySelector('form[data-translate-locale="' + this.value + '"]');
-                if (form) form.submit();
-            });
-        })();
-    </script>
-    {% endif %}
     <script nonce="{{ csp_nonce() }}">
         (function () {
             const select = document.querySelector('[data-visibility-select]');

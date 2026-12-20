@@ -85,6 +85,7 @@ final class AdminAccessTest extends TestCase
         $cases = [
             '/admin/comments' => ['user' => 403, 'moderator' => 200, 'editor' => 200, 'admin' => 200],
             '/admin/posts' => ['user' => 403, 'moderator' => 403, 'editor' => 200, 'admin' => 200],
+            '/admin/pages' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],
             '/admin/media' => ['user' => 403, 'moderator' => 403, 'editor' => 200, 'admin' => 200],
             '/admin/settings' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],
             '/admin/users' => ['user' => 403, 'moderator' => 403, 'editor' => 403, 'admin' => 200],

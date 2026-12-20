@@ -51,6 +51,7 @@ final class ManifestNormalizer
         // не должна отклонять как «не из config/capabilities.php», ведь плагин
         // вводит их сам (секция capabilities).
         $declared = CapabilityRegistry::declared()[$slug] ?? [];
+        $routes = $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null);
 
         return [
             'slug' => $slug,
@@ -65,10 +66,10 @@ final class ManifestNormalizer
             'compatible' => $incompatible === null,
             'incompatible' => $incompatible,
             'capability' => $this->normalizeCapability($slug, $data['capability'] ?? null, $declared),
-            'routes' => $this->normalizeRoutes($slug, $dir, $data['routes'] ?? null),
+            'routes' => $routes,
             'assets' => $this->normalizeAssets($slug, $dir, $data['assets'] ?? null),
             'settings' => $this->normalizeSettings($slug, $dir, $data['settings'] ?? null),
-            'admin_menu' => $this->normalizeAdminMenu($slug, $data['admin_menu'] ?? null, $declared),
+            'admin_menu' => $this->normalizeAdminMenu($slug, $data['admin_menu'] ?? null, $declared, $routes),
             'dir' => $dir,
         ];
     }
@@ -80,9 +81,10 @@ final class ManifestNormalizer
      * плагин не должен утащить админа на чужой домен из внутреннего меню.
      *
      * @param list<string> $declared права, объявленные плагином
+     * @param array<int, array{file:string,admin:bool,prefix:?string}> $routes маршруты плагина
      * @return array<int, array{label:string,url:string,icon:string,capability:string|null}>
      */
-    private function normalizeAdminMenu(string $slug, mixed $raw, array $declared = []): array
+    private function normalizeAdminMenu(string $slug, mixed $raw, array $declared = [], array $routes = []): array
     {
         if ($raw === null || $raw === false || $raw === '') {
             return [];
@@ -117,6 +119,10 @@ final class ManifestNormalizer
 
             if ($icon !== '' && !preg_match('/^[a-z0-9-]+$/', $icon)) {
                 $icon = '';
+            }
+
+            if (!$this->adminMenuUrlExists($url, $slug, $routes)) {
+                $this->log->error($slug, sprintf('пункт admin_menu «%s»: адрес %s не найден среди маршрутов ядра и плагина', $label, $url));
             }
 
             $menu[] = [
@@ -163,10 +169,174 @@ final class ManifestNormalizer
                 continue;
             }
 
+            $this->warnDuplicateRoutePrefix($slug, $path, $prefix);
+
             $routes[] = ['file' => $path, 'admin' => $admin, 'prefix' => $prefix];
         }
 
         return $routes;
+    }
+
+    /** Предупредить, если путь в routes.php уже начинается с префикса группы. */
+    private function warnDuplicateRoutePrefix(string $slug, string $file, ?string $prefix): void
+    {
+        $source = @file_get_contents($file);
+        if (!is_string($source)) {
+            return;
+        }
+
+        if (preg_match_all("/Route::(?:get|post|put|patch|delete|options|any|match)\\(\\s*'([^']+)'/i", $source, $matches) === false) {
+            return;
+        }
+
+        $effective = '/' . trim($prefix ?? '/plugin/' . $slug, '/');
+        foreach ($matches[1] as $routePath) {
+            $normalized = '/' . ltrim((string) $routePath, '/');
+            if ($normalized === $effective || str_starts_with($normalized, $effective . '/')) {
+                $this->log->error($slug, sprintf(
+                    'путь маршрута %s уже начинается с префикса %s; укажите путь относительно префикса',
+                    (string) $routePath,
+                    $effective
+                ));
+            }
+        }
+    }
+
+    /**
+     * Существует ли адрес пункта admin_menu среди маршрутов ядра или плагина.
+     *
+     * @param array<int, array{file:string,admin:bool,prefix:?string}> $routes
+     */
+    private function adminMenuUrlExists(string $url, string $slug, array $routes): bool
+    {
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?: $url);
+        $path = '/' . trim($path, '/');
+        if ($path === '/') {
+            return true;
+        }
+
+        $patterns = $this->coreRoutePatterns();
+        foreach ($routes as $route) {
+            foreach ($this->pluginRoutePatterns($slug, $route) as $pattern) {
+                $patterns[] = $pattern;
+            }
+        }
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $path) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Шаблоны GET- и прочих маршрутов ядра из routes/map.php.
+     *
+     * @return list<string>
+     */
+    private function coreRoutePatterns(): array
+    {
+        static $patterns = null;
+        if ($patterns !== null) {
+            return $patterns;
+        }
+
+        $patterns = [];
+        $source = @file_get_contents(dirname(__DIR__, 3) . '/routes/map.php');
+        if (!is_string($source)) {
+            return $patterns;
+        }
+
+        $prefix = '';
+        foreach (preg_split('/\R/', $source) ?: [] as $line) {
+            if (preg_match("/->prefix\\('([^']+)'\\)/", $line, $match) === 1 && !str_contains($match[1], '.')) {
+                $prefix = rtrim($match[1], '/');
+            }
+            if (trim($line) === 'Route::endGroup();') {
+                $prefix = '';
+            }
+            if (preg_match("/Route::(?:get|post|put|patch|delete|options|any|match)\\(\\s*'([^']+)'/i", $line, $match) !== 1) {
+                continue;
+            }
+
+            $path = $prefix . $match[1];
+            if ($path === '') {
+                $path = '/';
+            }
+            if (!str_starts_with($path, '/')) {
+                $path = '/' . $path;
+            }
+            // Корневой catch-all /{slug} подтвердил бы почти любой адрес.
+            if (preg_match('#^/\{[^/]+\}$#', $path) === 1) {
+                continue;
+            }
+            $patterns[] = $this->pathPatternToRegex($path);
+        }
+
+        return $patterns;
+    }
+
+    /**
+     * @param array{file:string,admin:bool,prefix:?string} $route
+     * @return list<string>
+     */
+    private function pluginRoutePatterns(string $slug, array $route): array
+    {
+        $file = (string) ($route['file'] ?? '');
+        $source = is_file($file) ? @file_get_contents($file) : '';
+        if (!is_string($source)) {
+            return [];
+        }
+
+        $prefix = (string) ($route['prefix'] ?? '') ?: '/plugin/' . $slug;
+        $prefix = '/' . trim($prefix, '/');
+        $patterns = [];
+
+        if (preg_match_all("/Route::(?:get|post|put|patch|delete|options|any|match)\\(\\s*'([^']+)'/i", $source, $matches) === false) {
+            return [];
+        }
+
+        foreach ($matches[1] as $routePath) {
+            $routePath = trim((string) $routePath);
+            if ($prefix === '/' && ($routePath === '/' || $routePath === '')) {
+                $full = '/';
+            } elseif ($routePath === '/' || $routePath === '') {
+                $full = $prefix;
+            } else {
+                $full = $prefix . '/' . ltrim($routePath, '/');
+            }
+            if (!str_starts_with($full, '/')) {
+                $full = '/' . $full;
+            }
+            $patterns[] = $this->pathPatternToRegex($full);
+        }
+
+        return $patterns;
+    }
+
+    private function pathPatternToRegex(string $path): string
+    {
+        $path = '/' . trim($path, '/');
+        if ($path === '/') {
+            return '#^/$#';
+        }
+
+        $parts = preg_split('/(\{[^}]+\})/', $path, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$path];
+        $regex = '';
+        foreach ($parts as $part) {
+            if ($part === '') {
+                continue;
+            }
+            if (str_starts_with($part, '{') && str_ends_with($part, '}')) {
+                $regex .= '[^/]+';
+            } else {
+                $regex .= preg_quote($part, '#');
+            }
+        }
+
+        return '#^' . $regex . '/?$#';
     }
 
     /**

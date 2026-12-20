@@ -9,6 +9,7 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\Taxonomy;
+use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostCreator;
 use App\Services\Content\PostTypes;
@@ -76,12 +77,8 @@ final class PublishController extends PluginController
         'success_published',
         'success_updated',
         'error_title',
-        'posts_title',
-        'posts_intro',
         'my_all',
-        'pager_prev',
-        'pager_next',
-        'pager_info',
+        'stats_title',
         'seo_label',
         'seo_title_label',
         'seo_title_placeholder',
@@ -153,45 +150,6 @@ final class PublishController extends PluginController
             'errors' => $flashError !== null ? [$flashError] : [],
             'success' => $this->flashed(self::FLASH_SUCCESS),
             'published_slug' => $publishedSlug,
-        ]));
-    }
-
-    /** Полный список записей автора с пагинацией: /publish/posts. */
-    public function posts(): string
-    {
-        $user = $this->requirePublisher();
-        if (is_string($user)) {
-            return $user;
-        }
-
-        $labels = $this->labels();
-        $userId = (int) ($user['id'] ?? 0);
-        $limit = 20;
-        $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
-
-        [$rows, $total] = PostAdminQuery::adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
-        $pages = max(1, (int) ceil($total / $limit));
-        if ($page > $pages) {
-            $page = $pages;
-            [$rows, $total] = PostAdminQuery::adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
-        }
-
-        $flashError = $this->flashed(self::FLASH_ERROR);
-
-        return $this->renderPage(array_merge($this->pageData($user), [
-            'mode' => 'list',
-            'title' => $labels['posts_title'],
-            'heading' => $labels['posts_title'],
-            'intro' => $labels['posts_intro'],
-            'seo' => [
-                'title' => $labels['posts_title'],
-                'description' => $labels['posts_intro'],
-                'robots' => 'noindex, nofollow',
-            ],
-            'my_posts_all' => $this->postsForList($rows),
-            'pager' => ['page' => $page, 'pages' => $pages, 'total' => $total],
-            'success' => $this->flashed(self::FLASH_SUCCESS),
-            'errors' => $flashError !== null ? [$flashError] : [],
         ]));
     }
 
@@ -328,7 +286,7 @@ final class PublishController extends PluginController
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
-        $this->redirect(route('plugin.frontend-posts.posts'));
+        $this->redirect(route('plugin.frontend-posts.index'));
 
         return '';
     }
@@ -537,7 +495,7 @@ final class PublishController extends PluginController
 
     /**
      * @param array<int, array<string, mixed>> $rows
-     * @return list<array{id:int,title:string,slug:string,status:string,scheduled:bool,published_at:string,created_at:string,preview_url:string}>
+     * @return list<array{id:int,title:string,slug:string,status:string,scheduled:bool,published_at:string,created_at:string,preview_url:string,views:int,comments:int,reactions:int}>
      */
     private function postsForList(array $rows): array
     {
@@ -555,6 +513,9 @@ final class PublishController extends PluginController
                 'published_at' => (string) ($row['published_at'] ?? ''),
                 'created_at' => (string) ($row['created_at'] ?? ''),
                 'preview_url' => $id > 0 ? Post::previewUrl($id) : '',
+                'views' => (int) ($row['views'] ?? 0),
+                'comments' => (int) ($row['comments_count'] ?? 0),
+                'reactions' => (int) ($row['reactions_count'] ?? 0),
             ];
         }
 
@@ -591,8 +552,6 @@ final class PublishController extends PluginController
             'can_media' => false,
             'categories' => [],
             'my_posts' => [],
-            'my_posts_all' => [],
-            'pager' => ['page' => 1, 'pages' => 1, 'total' => 0],
             'form' => [
                 'title' => '',
                 'slug' => '',
@@ -621,9 +580,8 @@ final class PublishController extends PluginController
         ];
 
         $data = array_merge($defaults, $params);
-        $template = ($data['mode'] ?? 'create') === 'list' ? 'my-posts' : 'publish';
 
-        return $this->renderPlugin($template, $data);
+        return $this->renderPlugin('publish', $data);
     }
 
     /**
@@ -632,12 +590,20 @@ final class PublishController extends PluginController
      */
     private function pageData(array $user): array
     {
+        $feedsActive = false;
+        try {
+            $feedsActive = BaseContainer::instance()->plugins()->isActive('feeds');
+        } catch (\Throwable) {
+        }
+
         return [
             'logged_in' => true,
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
             'categories' => $this->categories(),
             'my_posts' => $this->postsForList($this->recentPostRows((int) ($user['id'] ?? 0))),
+            'my_posts_url' => $feedsActive ? route('plugin.feeds.posts') : '',
+            'stats_url' => $feedsActive ? route('plugin.feeds.stats') : '',
         ];
     }
 

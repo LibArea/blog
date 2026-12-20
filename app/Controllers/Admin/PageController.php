@@ -43,8 +43,9 @@ final class PageController extends Controller
         $authorId = $managesAll ? null : $userId;
         $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
         $localeFilter = $this->adminLocaleFilter();
-        $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
-        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale);
+        $missing = $localeFilter === 'missing';
+        $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
+        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale, $missing);
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
@@ -53,6 +54,7 @@ final class PageController extends Controller
             'localeFilter' => $localeFilter,
             'contentLocales' => ContentI18n::contentLocales(),
             'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
+            'translationLocalesByGroup' => PostAdminQuery::translationLocalesByGroup($pages, 'page'),
             'csrf' => Csrf::token(),
         ]);
     }

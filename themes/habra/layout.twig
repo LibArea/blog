@@ -81,7 +81,7 @@
             <button type="submit">{{ __('search.submit') }}</button>
         </form>
         <span class="h-auth-links">
-            {% set new_post_url = apply_filters('post.new_url', auth.can('content.edit') ? '/admin/posts/create' : '') %}
+            {% set new_post_url = new_post_url() %}
             {% if new_post_url is not empty %}
                 <a href="{{ new_post_url|e('html') }}" class="h-header-link" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">{% include 'blog/parts/icon.twig' with {name: 'plus'} only %}</a>
             {% endif %}

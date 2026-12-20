@@ -13,7 +13,7 @@
 {% if preset|default('') == 'privacy' %}
     <div class="alert alert-info small">{{ __('admin.page_privacy_preset_hint') }}</div>
 {% endif %}
-<form id="post-form" method="post" action="{{ page is null ? '/admin/pages' : '/admin/pages/' ~ page.id }}">
+<form id="post-form" method="post" data-unsaved-guard action="{{ page is null ? '/admin/pages' : '/admin/pages/' ~ page.id }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ page.version|default(1) }}">
     <input type="hidden" name="content_json" id="content-json" value="">
@@ -49,7 +49,9 @@
                                 {% endfor %}
                             </select>
                         {% else %}
-                            <select id="locale-switcher" class="form-select mb-3" data-current="{{ contentLocale|e('html') }}">
+                            <select id="locale-switcher" class="form-select mb-3" data-locale-switcher data-current="{{ contentLocale|e('html') }}"
+                                    data-confirm-leave="{{ __('admin.unsaved_changes_confirm')|e('html') }}"
+                                    data-missing-translation="{{ __('admin.translations_switch_missing')|e('html') }}">
                                 {% for code in contentLocales %}
                                     {% set tr = translationsByLocale[code]|default(null) %}
                                     <option value="{{ code|e('html') }}"
@@ -181,25 +183,6 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
-    {% if page is not null and translationsEnabled is defined and translationsEnabled %}
-    <script nonce="{{ csp_nonce() }}">
-        (function () {
-            const select = document.getElementById('locale-switcher');
-            if (!select) return;
-            select.addEventListener('change', function () {
-                const option = this.options[this.selectedIndex];
-                const editUrl = option ? (option.dataset.editUrl || '') : '';
-                if (editUrl) {
-                    window.location.href = editUrl;
-                    return;
-                }
-                if (this.value === this.dataset.current) return;
-                const form = document.querySelector('form[data-translate-locale="' + this.value + '"]');
-                if (form) form.submit();
-            });
-        })();
-    </script>
-    {% endif %}
     <script nonce="{{ csp_nonce() }}">
         (function () {
             const select = document.querySelector('[data-visibility-select]');

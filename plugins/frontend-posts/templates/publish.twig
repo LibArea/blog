@@ -90,7 +90,16 @@
                         <section class="fp-my" aria-labelledby="fp-my-title">
                             <div class="fp-my-head">
                                 <h2 class="fp-my-heading" id="fp-my-title">{{ labels.my_title|e('html') }}</h2>
-                                <a class="fp-my-all" href="{{ route('plugin.frontend-posts.posts') }}">{{ labels.my_all|e('html') }}</a>
+                                {% if stats_url is not empty or my_posts_url is not empty %}
+                                    <span class="fp-my-links">
+                                        {% if stats_url is not empty %}
+                                            <a class="fp-my-all" href="{{ stats_url|e('html') }}">{{ labels.stats_title|e('html') }}</a>
+                                        {% endif %}
+                                        {% if my_posts_url is not empty %}
+                                            <a class="fp-my-all" href="{{ my_posts_url|e('html') }}">{{ labels.my_all|e('html') }}</a>
+                                        {% endif %}
+                                    </span>
+                                {% endif %}
                             </div>
                             {% if my_posts is empty %}
                                 <p class="fp-muted">{{ labels.my_empty|e('html') }}</p>

@@ -7,7 +7,6 @@ namespace Plugins\FooterNote;
 use App\Services\Hooks\Hooks;
 
 use App\Services\Plugins\AbstractPlugin;
-use App\Services\Plugins\PluginSettings;
 
 /**
  * Пример плагина с настройками: строка над подвалом сайта.
@@ -40,7 +39,7 @@ final class Plugin extends AbstractPlugin
     /** Строка над подвалом: печатается только если включена и не пуста. */
     public function note(): void
     {
-        $settings = PluginSettings::for($this->slug());
+        $settings = $this->settings();
 
         if (!$settings->get('enabled')) {
             return;
@@ -57,10 +56,5 @@ final class Plugin extends AbstractPlugin
         echo '<div class="m-outro m-outro-' . $align . '"><div class="m-wrap m-outro-inner">'
             . nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
             . '</div></div>';
-    }
-
-    private function slug(): string
-    {
-        return (string) ($this->meta['slug'] ?? 'footer-note');
     }
 }

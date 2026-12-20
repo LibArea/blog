@@ -68,4 +68,16 @@ abstract class AbstractPlugin
     {
         return $this->meta;
     }
+
+    /** Slug плагина из манифеста. */
+    public function slug(): string
+    {
+        return (string) ($this->meta['slug'] ?? '');
+    }
+
+    /** Настройки плагина из манифеста. */
+    protected function settings(): PluginSettings
+    {
+        return PluginSettings::for($this->slug());
+    }
 }

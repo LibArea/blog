@@ -24,7 +24,7 @@
             {% if post.reading %}
                 · {{ __('post.reading', {count: post.reading}) }}
             {% endif %}
-            {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ post.id ~ '/edit') : '', post) %}
+            {% set post_edit_url = post_edit_url(post) %}
             {% if post.id and post_edit_url is not empty %}
                 · <a href="{{ post_edit_url|e('html') }}">{{ __('admin.post_edit_title') }}</a>
             {% endif %}

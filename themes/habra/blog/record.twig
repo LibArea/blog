@@ -19,18 +19,21 @@
         {% endif %}
     {% endblock %}
 
-    {% block record_title %}<h1 class="h-title">{{ (record_title|default(record.title))|e('html') }}</h1>{% endblock %}
-
-    {% block record_actions %}
-        {% set post_edit_url = apply_filters('post.edit_url', auth.can('content.edit') ? ('/admin/posts/' ~ record.id ~ '/edit') : '', record) %}
-        {% if record.id and post_edit_url is not empty %}
-            <div class="h-post-actions">
-                <a class="h-post-edit" href="{{ post_edit_url|e('html') }}" title="{{ __('admin.post_edit_title') }}">
-                    {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}<span>{{ __('common.edit') }}</span>
-                </a>
-            </div>
-        {% endif %}
+    {% block record_title %}
+        <h1 class="h-title">
+            {{ (record_title|default(record.title))|e('html') }}
+            {% block record_actions %}
+                {% set post_edit_url = post_edit_url(record) %}
+                {% if record.id and post_edit_url is not empty %}
+                    <a href="{{ post_edit_url|e('html') }}" title="{{ __('admin.post_edit_title') }}">
+                        {% include 'blog/parts/icon.twig' with {name: 'edit'} only %}
+                    </a>
+                {% endif %}
+            {% endblock %}
+        </h1>
     {% endblock %}
+
+    {% include 'blog/parts/language-switcher.twig' %}
 
     {% block record_meta %}
         {% if record.published_at %}

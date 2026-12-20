@@ -26,15 +26,30 @@
         </button>
 
         <div class="user-menu__panel" id="user-menu-panel" role="menu" hidden>
+            {% set user_menu_items = [] %}
             {% if menu_user.show_author_page|default(1) %}
-                <a class="user-menu__item" role="menuitem" href="{{ content_url('/author/' ~ menu_user.username|url_encode)|e('html') }}">{{ __('nav.author_page') }}</a>
+                {% set user_menu_items = user_menu_items|merge([
+                    {label: __('nav.author_page'), url: content_url('/author/' ~ menu_user.username|url_encode)}
+                ]) %}
             {% endif %}
-            <a class="user-menu__item" role="menuitem" href="{{ route('account.index') }}">{{ __('nav.profile_settings') }}</a>
-            <a class="user-menu__item" role="menuitem" href="{{ route('account.comments') }}">{{ __('nav.my_comments') }}</a>
+            {% set user_menu_items = user_menu_items|merge([
+                {label: __('nav.profile_settings'), url: route('account.index')},
+                {label: __('nav.my_comments'), url: route('account.comments')}
+            ]) %}
+            {% set user_menu_items = apply_filters('user.menu.items', user_menu_items, menu_user) %}
+            {% for item in user_menu_items %}
+                {% if item is iterable %}
+                    {% set item_label = item.label|default('') %}
+                    {% set item_url = item.url|default('') %}
+                    {% if item_label is not empty and item_url is not empty %}
+                        <a class="user-menu__item" role="menuitem" href="{{ item_url|e('html') }}"{% if item.target|default('') == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item_label|e('html') }}</a>
+                    {% endif %}
+                {% endif %}
+            {% endfor %}
 
-            {% if auth.isAdmin() or auth.isModerator() or auth.can('content.edit') %}
+            {% if auth.isAdmin() or auth.isModerator() or auth.can('content.create') or auth.can('content.edit') %}
                 <span class="user-menu__divider" aria-hidden="true"></span>
-                {% if auth.isAdmin() or auth.can('content.edit') %}
+                {% if auth.isAdmin() or auth.can('content.create') or auth.can('content.edit') %}
                     <a class="user-menu__item" role="menuitem" href="{{ route('admin.dashboard') }}">{{ __('nav.admin') }}</a>
                 {% endif %}
                 {% if auth.isModerator() or auth.can('comment.moderate') %}

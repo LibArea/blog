@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Plugins\Feeds;
+
+use App\Services\Auth\AuthService;
+use App\Services\Feed\FeedProvider;
+use App\Services\Feed\FeedQuery;
+use App\Services\Feed\FeedVisibility;
+
+/**
+ * Лента «Моя лента»: записи авторов, на которых подписан текущий читатель.
+ *
+ * Включена через `?sort=my` на главной. Данные подписок хранятся в
+ * `author_subscriptions` (см. миграцию плагина). Для гостя и для
+ * пользователя без подписок возвращается пустая лента — показывать
+ * «свежее» мы сознательно не хотим, чтобы «Моя лента» честно отражала
+ * именно подписки.
+ */
+final class MyFeed implements FeedProvider
+{
+    public const ID = 'my';
+
+    public function id(): string
+    {
+        return self::ID;
+    }
+
+    public function label(): string
+    {
+        return 'plugin.feeds.feed_my_label';
+    }
+
+    public function priority(): int
+    {
+        return 5;
+    }
+
+    public function page(int $limit, int $offset): array
+    {
+        $userId = AuthService::currentId();
+        if ($userId === null || $userId < 1) {
+            return [[], 0];
+        }
+
+        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+
+        return FeedQuery::page(
+            $condition,
+            $limit,
+            $offset,
+            "INNER JOIN `author_subscriptions` s
+                     ON s.`author_id` = p.`author_id` AND s.`user_id` = ?",
+            [$userId],
+            'p.`published_at` DESC, p.`id` DESC'
+        );
+    }
+}

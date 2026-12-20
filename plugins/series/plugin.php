@@ -11,7 +11,6 @@ use App\Models\Post;
 use App\Models\PostMeta;
 use App\Models\PostQuery;
 use App\Services\Plugins\AbstractPlugin;
-use App\Services\Plugins\PluginSettings;
 use App\Services\Plugins\PluginText;
 use Hleb\Static\Request;
 
@@ -130,7 +129,7 @@ final class Plugin extends AbstractPlugin
             }
         }
 
-        $settings = PluginSettings::for($this->slug());
+        $settings = $this->settings();
         $title = (string) PostMeta::get($id, self::META_TITLE, '');
 
         return BaseContainer::instance()->viewFinder()->render('@plugin-series/block', [
@@ -203,11 +202,5 @@ final class Plugin extends AbstractPlugin
             '{total}' => (string) $total,
             '{title}' => '',
         ]);
-    }
-
-    /** Slug плагина из манифеста (нужен PluginSettings). */
-    private function slug(): string
-    {
-        return (string) ($this->meta()['slug'] ?? 'series');
     }
 }

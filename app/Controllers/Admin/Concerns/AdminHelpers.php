@@ -236,6 +236,9 @@ trait AdminHelpers
         if ($raw === '' || strtolower($raw) === 'all') {
             return 'all';
         }
+        if (strtolower($raw) === 'missing') {
+            return 'missing';
+        }
 
         $canonical = Locales::canonical($raw);
         if ($canonical !== null && in_array($canonical, ContentI18n::contentLocales(), true)) {
@@ -243,6 +246,27 @@ trait AdminHelpers
         }
 
         return ContentI18n::defaultLocale();
+    }
+
+    /**
+     * Адрес списка с явно указанным языком.
+     *
+     * Фильтр по умолчанию — язык сайта, поэтому без `?locale=` сохранённый или
+     * удалённый элемент пропадает из списка, отфильтрованного по другому языку.
+     * При выключенных переводах параметр не добавляется: он там не используется.
+     */
+    protected function adminLocaleUrl(string $base, ?string $locale): string
+    {
+        if (!ContentI18n::enabled() || count(ContentI18n::contentLocales()) < 2) {
+            return $base;
+        }
+
+        $canonical = Locales::canonical((string) $locale);
+        if ($canonical === null || !in_array($canonical, ContentI18n::contentLocales(), true)) {
+            return $base;
+        }
+
+        return $base . (str_contains($base, '?') ? '&' : '?') . 'locale=' . rawurlencode($canonical);
     }
 
     /**

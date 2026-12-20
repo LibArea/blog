@@ -12,65 +12,23 @@
 
 {% if posts %}
     {% for post in posts %}
-        <article class="h-post" id="post_{{ post.id }}">
-            {{ do_action('post.card.before', post) }}
-            <h2 class="h-post-title">
-                {% if post.category_name %}
-                    <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug|e('html')))|e('html') }}">{{ post.category_name|e('html') }}</a>
-                    <span class="h-arw">→</span>
-                {% endif %}
-                <a href="{{ post.url|e('html') }}" class="h-post-link">{{ post.title|e('html') }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
-                {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
-            </h2>
-
-            {% if post.cover_image %}
-                <a class="h-post-photo" href="{{ post.url|e('html') }}">
-                    {% set coverSize = image_size(post.cover_image, 1024) %}<img src="{{ image_path(post.cover_image, 1024) }}"
-                         {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="100vw"{% endif %}
-                         {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
-                         alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
-                </a>
-            {% endif %}
-
-            {% if post.card_excerpt_html %}
-                <div class="h-post-content">{{ post.card_excerpt_html|raw }}</div>
-                <a class="h-post-more" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
-            {% endif %}
-
-            {% if post.tags is defined and post.tags is not empty %}
-                <ul class="h-list-tags">
-                    {% for tag in post.tags %}
-                        <li><a href="{{ content_url('/tag/' ~ (tag.slug))|e('html') }}">{{ tag.name|e('html') }}</a></li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-
-            <footer class="h-post-foot">
-                {% if post.author_name %}
-                    <a class="h-post-foot__cell h-user" href="{{ content_url('/author/' ~ (post.author_name|e('html')))|e('html') }}">{{ post.author_name|e('html') }}</a>
-                {% endif %}
-                {% if post.published_at %}
-                    <time class="h-post-foot__cell" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
-                {% endif %}
-				{% if post.comments_count > 0 %}
-					<a class="h-post-foot__cell h-post-foot__comments" href="{{ post.url|e('html') }}#comments">{% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ post.comments_count }}</a>
-				{% endif %}
-                {% if post.reactions_count is defined and post.reactions_count > 0 %}
-                    <span class="h-post-foot__cell h-post-foot__rating">{% include 'blog/parts/icon.twig' with {name: 'like'} only %} {{ post.reactions_count }}</span>
-                {% endif %}
-            </footer>
-            {{ do_action('post.card.after', post) }}
-        </article>
+        {% include 'blog/parts/post-card.twig' with {post: post} only %}
     {% endfor %}
 
     {% if pager.last_page > 1 %}
         <nav class="h-pager">
-            {% if pager.page > 1 %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
+            {% set feedSort = '&sort=' ~ active_feed|default('latest')|url_encode %}
+            {% if pager.page > 1 %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page - 1 }}{{ feedSort }}">{{ __('pager.newer') }}</a>{% endif %}
             <span>{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
+            {% if pager.page < pager.last_page %}<a href="{{ content_url('/')|e('html') }}?page={{ pager.page + 1 }}{{ feedSort }}">{{ __('pager.older') }}</a>{% endif %}
         </nav>
     {% endif %}
 {% else %}
-    <p class="h-empty">{{ __('home.no_posts') }}</p>
+    {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}
+    {% if empty_html is not empty %}
+        {{ empty_html|raw }}
+    {% else %}
+        <p class="h-empty">{{ __('home.no_posts') }}</p>
+    {% endif %}
 {% endif %}
 {% endblock %}

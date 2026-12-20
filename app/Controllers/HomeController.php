@@ -18,6 +18,7 @@ use App\Models\PostQuery;
 use App\Models\PostContent;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\FeedVisibility;
+use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
 
 class HomeController extends Controller
@@ -34,9 +35,19 @@ class HomeController extends Controller
         $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
         $viewer = FeedVisibility::viewer();
 
-        // Ленту выбирает провайдер; неизвестный id — встроенная «свежая».
+        // Ленту выбирает провайдер; без sort или с неизвестным id — лента
+        // по умолчанию (плагин может подменить её хуком feed.default).
         $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
-        $provider = FeedRegistry::get($sort) ?? FeedRegistry::default();
+        $provider = FeedRegistry::get($sort);
+        if ($provider === null) {
+            $default = FeedRegistry::default();
+            $defaultId = (string) $this->container->hooks()->applyFilters(
+                Hooks::FILTER_FEED_DEFAULT,
+                $default->id(),
+                $viewer
+            );
+            $provider = FeedRegistry::get($defaultId) ?? $default;
+        }
 
         [$pager, $posts] = Paginator::load(
             $page,
