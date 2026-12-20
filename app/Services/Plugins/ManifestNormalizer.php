@@ -262,9 +262,6 @@ final class ManifestNormalizer
             }
 
             $path = $prefix . $match[1];
-            if ($path === '') {
-                $path = '/';
-            }
             if (!str_starts_with($path, '/')) {
                 $path = '/' . $path;
             }
@@ -284,7 +281,7 @@ final class ManifestNormalizer
      */
     private function pluginRoutePatterns(string $slug, array $route): array
     {
-        $file = (string) ($route['file'] ?? '');
+        $file = $route['file'];
         $source = is_file($file) ? @file_get_contents($file) : '';
         if (!is_string($source)) {
             return [];
