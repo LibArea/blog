@@ -298,7 +298,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('href="/publish/edit/' . (int) $post['id'] . '"', $public['body']);
         $this->assertStringNotContainsString('href="/admin/posts/' . (int) $post['id'] . '/edit"', $public['body']);
 
-        $home = $this->client->get('/');
+        $home = $this->client->get('/?sort=latest');
         $this->assertSame(200, $home['status']);
         $this->assertStringContainsString('class="fp-card-edit" href="/publish/edit/' . (int) $post['id'] . '"', $home['body']);
 
