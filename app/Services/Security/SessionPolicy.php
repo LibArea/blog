@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+require_once __DIR__ . '/TrustedProxy.php';
+
 /**
  * Флаги cookie и режима сессии PHP.
  *
@@ -26,7 +28,34 @@ final class SessionPolicy
             return true;
         }
 
-        return (int) ($server['SERVER_PORT'] ?? 0) === 443;
+        if ((int) ($server['SERVER_PORT'] ?? 0) === 443) {
+            return true;
+        }
+
+        return self::proxyForwardedHttps($server);
+    }
+
+    /**
+     * За TLS-терминатором запрос к PHP приходит по HTTP, а исходный протокол
+     * клиента передаётся в X-Forwarded-Proto. Заголовку верим, только если
+     * соединение пришло с адреса из TRUSTED_PROXIES.
+     *
+     * @param array<string, mixed> $server
+     */
+    private static function proxyForwardedHttps(array $server): bool
+    {
+        $remote = trim((string) ($server['REMOTE_ADDR'] ?? ''));
+        if ($remote === '' || !TrustedProxy::isTrusted($remote)) {
+            return false;
+        }
+
+        $proto = (string) ($server['HTTP_X_FORWARDED_PROTO'] ?? '');
+        if ($proto === '') {
+            return false;
+        }
+
+        // Цепочка прокси: первый (слева) — протокол исходного запроса клиента.
+        return strtolower(trim(explode(',', $proto)[0])) === 'https';
     }
 
     /**

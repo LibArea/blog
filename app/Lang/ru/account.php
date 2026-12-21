@@ -110,6 +110,7 @@ return [
     'auth.avatar_saved' => 'Аватар обновлён.',
     'auth.avatar_removed' => 'Аватар удалён.',
     'auth.avatar_missing' => 'Выберите файл изображения.',
+    'auth.avatar_failed' => 'Не удалось сохранить аватар. Попробуйте ещё раз.',
     'auth.notify_replies_hint' => 'Письмо придёт на email из профиля.',
     'auth.email_changed_subject' => 'Email в аккаунте изменён',
     'auth.email_changed_intro' => 'Здравствуйте, {name}! Email вашего аккаунта изменён на {email}.',

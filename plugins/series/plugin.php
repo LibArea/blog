@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Plugins\Series;
 
 use App\Services\Hooks\Hooks;
-
 use App\Bootstrap\BaseContainer;
 use App\Models\Post;
 use App\Models\PostMeta;
 use App\Models\PostQuery;
 use App\Services\Plugins\AbstractPlugin;
+use App\Services\Plugins\PluginAssets;
 use App\Services\Plugins\PluginText;
 use Hleb\Static\Request;
 
@@ -33,13 +33,32 @@ final class Plugin extends AbstractPlugin
 
     public function register(): void
     {
+        $this->addAction(Hooks::HEAD_END, $this->styles(...));
         $this->addAction(Hooks::ADMIN_POST_EDIT_BOX, $this->fieldsBox(...));
         $this->addAction(Hooks::POST_SAVED, $this->save(...));
         $this->addAction(Hooks::POST_CONTENT_AFTER, $this->afterContent(...));
         $this->addFilter('shortcode.series', $this->shortcode(...));
     }
 
-    /** Карточка полей в форме записи. */
+    /** Подключение стилей плагина из его assets. */
+    public function styles(): void
+    {
+        $slug = $this->slug();
+        if ($slug === '') {
+            return;
+        }
+
+        $url = PluginAssets::url($slug, 'series.css', $this->meta);
+        if ($url !== '') {
+            echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        }
+    }
+
+    /**
+     * Карточка полей в форме записи.
+     *
+     * @param array<string, mixed>|null $post
+     */
     public function fieldsBox(?array $post): void
     {
         $id = (int) ($post['id'] ?? 0);
@@ -55,6 +74,8 @@ final class Plugin extends AbstractPlugin
      * Сохранить поля серии после сохранения записи.
      *
      * Пустое название серии убирает запись из цикла: метаданные удаляются.
+     *
+     * @param array<string, mixed> $data
      */
     public function save(int $postId, array $data, bool $isNew): void
     {
@@ -81,7 +102,11 @@ final class Plugin extends AbstractPlugin
         PostMeta::set($postId, self::META_ORDER, max(1, $order));
     }
 
-    /** Блок в конце записи. */
+    /**
+     * Блок в конце записи.
+     *
+     * @param array<string, mixed>|null $post
+     */
     public function afterContent(?array $post): void
     {
         if ($post === null) {
@@ -91,7 +116,12 @@ final class Plugin extends AbstractPlugin
         echo $this->blockHtml($post);
     }
 
-    /** Шорткод [series]: тот же блок в любом месте текста. */
+    /**
+     * Шорткод [series]: тот же блок в любом месте текста.
+     *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $context
+     */
     public function shortcode(mixed $value, array $attributes, array $context): ?string
     {
         $post = isset($context['id']) ? $context : [];
@@ -102,7 +132,11 @@ final class Plugin extends AbstractPlugin
         return $this->blockHtml($post) ?: null;
     }
 
-    /** HTML блока или пустая строка, если записи нет в серии. */
+    /**
+     * HTML блока или пустая строка, если записи нет в серии.
+     *
+     * @param array<string, mixed> $post
+     */
     public function blockHtml(array $post): string
     {
         $id = (int) ($post['id'] ?? 0);

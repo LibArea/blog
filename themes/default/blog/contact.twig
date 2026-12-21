@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="m-page-title">{{ __('contact.title') }}</h1>
 
-<p class="m-note">{{ __('contact.intro') }}</p>
+<p class="note">{{ __('contact.intro') }}</p>
 
 {% if sent %}
     <div class="m-alert m-alert-ok">{{ __('contact.sent') }}</div>
@@ -44,8 +44,9 @@
     </div>
     {% endif %}
 
-    <button type="submit" class="m-button">{{ __('contact.submit') }}</button>
+    <button type="submit" class="btn btn--primary">{{ __('contact.submit') }}</button>
 </form>
 
-<p class="m-note">{{ __('contact.no_email_note') }}</p>
+<p class="note">{{ __('contact.no_email_note') }}</p>
 {% endblock %}
+

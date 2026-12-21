@@ -1,3 +1,4 @@
+@layer theme {
 /* ─────────────────────────────────────────────────────────────
    Тема «Газета»: плотная двухколоночная вёрстка.
    База (формы, комментарии, типографика кода) берётся из theme.css.
@@ -314,8 +315,7 @@
 .j-content pre,
 .j-body input,
 .j-body textarea,
-.j-body button,
-.j-body .m-button {
+.j-body button {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -504,9 +504,6 @@
     .j-lead-cover img { aspect-ratio: 16 / 10; }
 }
 
-/* Формы входа: карточка по центру, без растягивания на всю ширину. */
-.auth-card { max-width: 560px; margin-left: auto; margin-right: auto; }
-.auth-card-wide { max-width: 680px; margin-left: auto; margin-right: auto; }
 
 /* Теги под текстом статьи: отдельный блок с подписью и чипами. */
 .j-tags {
@@ -581,3 +578,4 @@
     line-height: 1;
 }
 .j-post-edit:hover { color: var(--j-accent, var(--m-accent)); border-color: currentColor; }
+}

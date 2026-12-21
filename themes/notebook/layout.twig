@@ -8,7 +8,7 @@
     ? site_name
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
 <!DOCTYPE html>
-<html lang="{{ content_locale|e('html') }}">
+<html lang="{{ content_locale|e('html') }}" data-own-theme>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,12 +50,16 @@
     <meta name="theme-color" content="#fcfcfc" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
 
+    <link rel="stylesheet" href="{{ asset('css/layers.css') }}?v={{ asset_version('css/layers.css') }}">
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
+    {% block vendor_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     {# Базовые m-компоненты (комментарии, реакции) приходят из default. #}
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
-    <link rel="stylesheet" href="{{ theme_asset('base.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('vendor/twentyeleven/base.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('notebook.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
+    <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     <script src="{{ theme_asset('notebook.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
@@ -99,7 +103,16 @@
                 {% endfor %}
                 {% if not has_archive %}<li class="menu-item"><a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a></li>{% endif %}
                 {% if not has_categories %}<li class="menu-item"><a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a></li>{% endif %}
-                <li class="menu-item t11-dark-menu-item">
+                <li class="menu-item t11-header-tools">
+                    <span class="t11-header-auth">
+                        {% if auth.check() %}
+                            {% include 'blog/parts/notifications-bell.twig' %}
+                            {% include 'blog/parts/user-menu.twig' %}
+                        {% else %}
+                            <a href="{{ route('login') }}">{{ __('nav.login') }}</a>
+                            <a href="{{ route('register') }}">{{ __('nav.register') }}</a>
+                        {% endif %}
+                    </span>
                     <button class="t11-mode-toggle" type="button" data-t11-mode aria-pressed="false" aria-label="{{ __('admin.theme_toggle') }}" title="{{ __('admin.theme_toggle') }}">
                         <span class="t11-sun" aria-hidden="true">☀</span>
                         <span class="t11-moon" aria-hidden="true">☾</span>
@@ -147,7 +160,6 @@
                 <aside class="widget">
                     <h3 class="widget-title">{{ __('nav.subscribe') }}</h3>
                     <ul>
-                        <li><a href="{{ content_url('/feed')|e('html') }}">RSS</a></li>
                         <li><a href="{{ content_url('/feed.json')|e('html') }}">JSON Feed</a></li>
                         <li><a href="{{ content_url('/search')|e('html') }}">{{ __('nav.search') }}</a></li>
                     </ul>
@@ -157,6 +169,7 @@
         <div id="site-generator">
             &copy; {{ 'now'|date('Y') }} <a href="{{ content_url('/')|e('html') }}">{{ site_name|e('html') }}</a>{% if privacy_link %} · <a href="{{ content_url('/' ~ (privacy_link.slug|e('html')))|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}{% if consent_needed() %} · <a href="{{ privacy_link ? content_url('/' ~ privacy_link.slug)|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             {{ do_action('footer.links') }}
+            · <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
         </div>
         {{ do_action('footer.end') }}
     </footer>

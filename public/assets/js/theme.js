@@ -2,6 +2,7 @@
     'use strict';
 
     var STORAGE_KEY = 'theme';
+    var ownTheme = document.documentElement.hasAttribute('data-own-theme');
 
     function currentTheme() {
         var theme = localStorage.getItem(STORAGE_KEY);
@@ -17,7 +18,9 @@
     }
 
     // Применяем сразу, чтобы не было мигания.
-    apply(currentTheme());
+    if (!ownTheme) {
+        apply(currentTheme());
+    }
 
     function bindToggle() {
         var btn = document.querySelector('[data-theme-toggle]');
@@ -236,7 +239,7 @@
     }
 
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
-        if (!localStorage.getItem(STORAGE_KEY)) {
+        if (!ownTheme && !localStorage.getItem(STORAGE_KEY)) {
             apply(currentTheme());
         }
     });

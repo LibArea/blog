@@ -9,6 +9,7 @@
         "file": "routes.php",
         "prefix": "/series"
     },
+    "assets": "assets",
     "settings": {
         "fields": {
             "heading": {

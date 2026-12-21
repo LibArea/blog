@@ -52,6 +52,8 @@ final class Plugin extends AbstractPlugin
     /**
      * Пункт «Написать» в публичном меню для тех, кто может публиковать записи.
      * Не дублирует уже существующий пункт /publish.
+     *
+     * @return array<int, mixed>
      */
     public function navItems(mixed $items): array
     {

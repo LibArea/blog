@@ -7,11 +7,13 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Auth\AuthService;
 use App\Services\Export\ContentImport;
+use App\Services\Import\ImportException;
 use App\Services\Import\WordPressImporter;
 use App\Services\Import\WordPressWxr;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
+use Hleb\Static\Log;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -148,8 +150,16 @@ final class ImportController extends Controller
 
         try {
             $stats = (new WordPressImporter($adminId))->importFile((string) $file['tmp_name']);
-        } catch (\Throwable $e) {
+        } catch (ImportException $e) {
             Session::setFlash('admin_error', $this->t('admin.import_error') . ' ' . $e->getMessage());
+            Redirect::to(route('admin.import.index'));
+            return;
+        } catch (\Throwable $e) {
+            Log::error('admin.import: ' . $e->getMessage(), [
+                'request_id' => $this->container->requestId()->get(),
+                'place' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+            Session::setFlash('admin_error', $this->t('admin.import_failed'));
             Redirect::to(route('admin.import.index'));
             return;
         }

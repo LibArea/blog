@@ -1,0 +1,13 @@
+@layer plugins {
+/* Плагин «Строка над подвалом». */
+
+.m-outro { padding: 8px 0 28px; }
+.m-outro-inner {
+    color: var(--m-muted);
+    font-size: 14px;
+    line-height: 1.65;
+    max-width: 44em;
+}
+.m-outro-center .m-outro-inner { margin: 0 auto; text-align: center; }
+.m-outro-right .m-outro-inner { margin-left: auto; text-align: right; }
+}

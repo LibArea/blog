@@ -25,9 +25,12 @@ final class ImageFiles
     public static function resolveDir(?string $dir): string
     {
         if ($dir !== null) {
-            $dir = trim($dir, '/');
+            $dir = str_replace('\\', '/', trim($dir));
+            $dir = trim((string) preg_replace('#/+#', '/', $dir), '/');
 
             if ($dir !== '') {
+                self::assertAllowedDir($dir);
+
                 return $dir;
             }
         }
@@ -42,12 +45,46 @@ final class ImageFiles
      */
     public static function ensureDir(string $rel): string
     {
+        self::assertAllowedDir($rel);
+
         $abs = self::publicDir() . '/' . $rel;
         if (!is_dir($abs) && !mkdir($abs, 0755, true) && !is_dir($abs)) {
             throw new UploadException('Не удалось создать папку загрузки.');
         }
 
+        // Последняя страховка: созданный каталог должен лежать внутри
+        // public/uploads, даже если проверка выше что-то пропустила.
+        $publicReal = realpath(self::publicDir());
+        $absReal = realpath($abs);
+        if ($publicReal !== false && $absReal !== false) {
+            $base = rtrim(str_replace('\\', '/', $publicReal), '/') . '/uploads/';
+            $actual = str_replace('\\', '/', $absReal) . '/';
+            $inside = DIRECTORY_SEPARATOR === '\\'
+                ? str_starts_with(strtolower($actual), strtolower($base))
+                : str_starts_with($actual, $base);
+
+            if (!$inside) {
+                throw new UploadException('Недопустимый каталог загрузки.');
+            }
+        }
+
         return $abs;
+    }
+
+    /**
+     * Каталог загрузки допустим, только если это путь внутри uploads/
+     * без перехода вверх: вызовы приходят в том числе из плагинов.
+     *
+     * @throws UploadException
+     */
+    private static function assertAllowedDir(string $rel): void
+    {
+        if (str_contains($rel, "\0")
+            || preg_match('#(^|/)\.\.?(/|$)#', $rel) === 1
+            || preg_match('#^uploads/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$#', $rel) !== 1
+        ) {
+            throw new UploadException('Недопустимый каталог загрузки.');
+        }
     }
 
     /**

@@ -87,10 +87,11 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 **Сознательные послабления в ней — не недосмотр:**
 
-- `style-src` работает по nonce: переменные темы вынесены в `/theme.css`, инлайн-стили плагинов
-  (`footer-note`, `series`, `share-buttons`, редактор) получают `nonce` текущего запроса.
-  В кэшированных страницах nonce хранится меткой `{{CSP_NONCE}}` и подставляется заново при
-  отдаче (`PageCache::normalize()` / `render()`), иначе стиль из кэша не совпал бы с заголовком CSP.
+- `style-src` работает по nonce: переменные темы вынесены в `/theme.css`, а стили плагинов —
+  в их `assets/` (подключаются через `plugin_asset` / `head.end`), без инлайн-блоков.
+  Если плагину всё же нужен инлайн-`<style>`, он получает `nonce` текущего запроса; в кэшированных
+  страницах nonce хранится меткой `{{CSP_NONCE}}` и подставляется заново при отдаче
+  (`PageCache::normalize()` / `render()`).
   Для сторонних библиотек (EditorJS и др.), создающих `<style>`/`<script>` через DOM, во всех
   layout-шаблонах есть `<meta name="csp-nonce">` и общий helper `/assets/js/csp-nonce.js`
   (`window.CspNonce`), который проставляет nonce новым тегам.
@@ -154,7 +155,7 @@ ZIP-апдейтер (`Services\System\Updater`) проверяет пути в 
 | Права по разделам | Модератор раздела получает права только в назначенных категориях (`Gate::allows(..., ['type' => ..., 'category' => ...])`), списки админки фильтруются по модерируемым разделам; прочие права и чужие разделы остаются закрыты | `App\Services\Security\SectionModerators`, `Gate::compute()`, `AdminHelpers::managesAllInPost()`, `PostAdminQuery::authorScope()` |
 | Обход предмодерации | При `moderation: true` автор без права публикации не может опубликовать запись через универсальную форму; одобрение очереди требует права типа или раздела, а не `content.create` на свою запись | `Admin\TypeRecordsController::applyModeration()`, `AdminHelpers::authorizeModeration()` |
 | Раскрытие информации | Строгие заголовки (X-Frame-Options, `nosniff`, Referrer-Policy, Permissions-Policy, HSTS) и CSP — см. раздел выше | `public/index.php`, `app/Bootstrap/Events/ControllerEvent.php` |
-| Секреты в бэкапах | По умолчанию в архив идут только дамп БД и `public/uploads`; `.env` и `storage/installed.lock` включаются лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
+| Секреты в бэкапах | По умолчанию в архив идут дамп БД, `public/uploads` и `storage/installed.lock` (не секрет; без него восстановленный сайт уходит на мастер установки); `.env` включается лишь явной опцией (`create($keep, true)` / `--with-env`) | `app/Services/Backup/BackupService.php` |
 | Внешние бэкапы (S3) | При включённом хранилище архив после создания загружается в S3; ключи доступа (`backup.s3_*`) хранятся в БД и не передаются на клиент; копии в хранилище удаляются по лимиту `backup.s3_keep` | `app/Services/Backup/S3Storage.php`, `app/Services/Backup/S3/S3Client.php` |
 | Host header injection в письмах | Ссылки в письмах строятся из `APP_URL`, Host запроса игнорируется | `Url::absoluteFromApp()` в `app/Services/Http/Url.php` |
 | Доступ к непубличным записям | Видимость проверяется на сервере (`PostAccess::canView`), пароль — `password_verify` + сессионный флаг; закрытые страницы не кэшируются и отдают `noindex`; непубличные записи исключены из лент/поиска/API/sitemap | `app/Services/Content/PostAccess.php`, `app/Controllers/Content/PostController.php`, `app/Controllers/AccessController.php` |

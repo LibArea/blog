@@ -7,6 +7,7 @@ namespace Plugins\Karma;
 use App\Models\Db;
 use App\Models\PostQuery;
 use App\Models\PostSelect;
+use App\Models\PublishedScope;
 use App\Services\Feed\FeedProvider;
 use App\Services\Pagination\PageRows;
 
@@ -42,7 +43,7 @@ final class KarmaFeed implements FeedProvider
                     COUNT(*) OVER () AS `total` "
             . PostSelect::JOINS_AUTHOR_COVER . "
              LEFT JOIN `user_karma` k ON k.`user_id` = p.`author_id`
-             WHERE " . PostQuery::PUBLIC_WHERE . "
+             WHERE " . PublishedScope::where() . "
              ORDER BY COALESCE(k.`score`, 0) DESC, p.`is_pinned` DESC,
                       p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
@@ -52,7 +53,7 @@ final class KarmaFeed implements FeedProvider
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = PostQuery::countPage(PostQuery::PUBLIC_WHERE);
+            $total = PostQuery::countPage(PublishedScope::where());
         }
 
         return [$posts, $total];

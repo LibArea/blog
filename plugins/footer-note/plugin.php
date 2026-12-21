@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Plugins\FooterNote;
 
 use App\Services\Hooks\Hooks;
-
 use App\Services\Plugins\AbstractPlugin;
+use App\Services\Plugins\PluginAssets;
 
 /**
  * Пример плагина с настройками: строка над подвалом сайта.
@@ -23,17 +23,18 @@ final class Plugin extends AbstractPlugin
         $this->addAction(Hooks::FOOTER_BEFORE, $this->note(...));
     }
 
-    /** Инлайн-стили получают nonce текущей CSP-политики (style-src без 'unsafe-inline'). */
+    /** Подключение стилей плагина из его assets. */
     public function styles(): void
     {
-        $nonce = htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8');
+        $slug = $this->slug();
+        if ($slug === '') {
+            return;
+        }
 
-        echo '<style nonce="' . $nonce . '">'
-            . '.m-outro{padding:8px 0 28px}'
-            . '.m-outro-inner{color:var(--m-muted);font-size:14px;line-height:1.65;max-width:44em}'
-            . '.m-outro-center .m-outro-inner{margin:0 auto;text-align:center}'
-            . '.m-outro-right .m-outro-inner{margin-left:auto;text-align:right}'
-            . '</style>';
+        $url = PluginAssets::url($slug, 'footer-note.css', $this->meta);
+        if ($url !== '') {
+            echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        }
     }
 
     /** Строка над подвалом: печатается только если включена и не пуста. */

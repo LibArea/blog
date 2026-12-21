@@ -11,6 +11,8 @@
             <div class="alert alert-danger">{{ get_flash('account_error')|e('html') }}</div>
         {% endif %}
 
+        <div class="account-comments">
+
         {% if comments is empty %}
             <div class="alert alert-secondary">{{ __('auth.comments_empty') }}</div>
         {% else %}
@@ -23,11 +25,11 @@
                         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-2">
                             <div class="d-flex align-items-center gap-2">
                                 {% if c.status == 'approved' %}
-                                    <span class="badge text-bg-success">{{ __('auth.comment_status_approved') }}</span>
+                                    <span class="badge badge-success">{{ __('auth.comment_status_approved') }}</span>
                                 {% elseif c.status == 'pending' %}
-                                    <span class="badge text-bg-warning">{{ __('auth.comment_status_pending') }}</span>
+                                    <span class="badge badge-warning">{{ __('auth.comment_status_pending') }}</span>
                                 {% else %}
-                                    <span class="badge text-bg-secondary">{{ __('auth.comment_status_spam') }}</span>
+                                    <span class="badge badge-muted">{{ __('auth.comment_status_spam') }}</span>
                                 {% endif %}
                                 <span class="text-secondary small">{{ c.created_at|date_locale('short_time') }}</span>
                             </div>
@@ -68,7 +70,7 @@
             </div>
 
             {% if last_page > 1 %}
-                <nav class="d-flex justify-content-between align-items-center mb-3">
+                <nav class="d-flex justify-content-between align-items-center">
                     {% if page > 1 %}
                         <a class="btn btn-sm btn-outline-secondary" href="{{ route('account.comments') }}?page={{ page - 1 }}">{{ __('pager.prev') }}</a>
                     {% else %}
@@ -83,4 +85,5 @@
         {% endif %}
 
         <a href="{{ route('account.index') }}" class="btn btn-outline-secondary btn-sm">{{ __('auth.back_to_account') }}</a>
+        </div>
 {% endblock %}

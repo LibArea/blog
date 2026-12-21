@@ -67,10 +67,12 @@
     <link rel="icon" href="/favicon.ico" sizes="any">
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="{{ asset('css/layers.css') }}?v={{ asset_version('css/layers.css') }}">
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
+    {% block vendor_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
-    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
@@ -147,11 +149,11 @@
             {% endif %}
             {% if privacy_link %}<a href="{{ content_url('/' ~ privacy_link.slug)|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
             {% if consent_needed() %}<a href="{{ privacy_link ? content_url('/' ~ privacy_link.slug)|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
-            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
             <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
             <a href="{{ content_url('/contact')|e('html') }}">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
             {{ do_action('footer.links') }}
+            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
         </span>
     </div>
     {{ do_action('footer.end') }}

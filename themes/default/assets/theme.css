@@ -1,3 +1,4 @@
+@layer theme {
 /* ─────────────────────────────────────────────────────────────
    Минимальная тема: белый фон, одна колонка, текст важнее украшений.
    ───────────────────────────────────────────────────────────── */
@@ -377,8 +378,7 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 
 .m-list-steps li { padding-left: 4px; }
 
-.m-empty,
-.m-note {
+.m-empty {
     color: var(--m-muted);
     font-size: 15px;
 }
@@ -611,7 +611,7 @@ a.m-user:hover { color: var(--m-accent); }
 #comment-reply-note .m-reply { margin-left: auto; }
 
 /* Служебные строки внутри формы комментария не липнут к полям. */
-.m-form > .m-note { margin: 0 0 14px; }
+.m-form > .note { margin: 0 0 14px; }
 
 .m-alert {
     padding: 10px 14px;
@@ -666,19 +666,6 @@ a.m-user:hover { color: var(--m-accent); }
 @media (max-width: 560px) {
     .m-form-row { grid-template-columns: 1fr; }
 }
-
-.m-button {
-    display: inline-block;
-    padding: 9px 18px;
-    border: 0;
-    border-radius: 4px;
-    background: var(--m-accent);
-    color: #fff;
-    font-size: 15px;
-    cursor: pointer;
-}
-
-.m-button:hover { filter: brightness(.92); }
 
 .m-search {
     display: flex;
@@ -1032,19 +1019,11 @@ a.m-user:hover { color: var(--m-accent); }
 }
 
 .m-search input:focus-visible,
-.m-search button:focus-visible,
-.m-button:focus-visible {
+.m-search button:focus-visible {
     outline-offset: 2px;
     border-color: var(--m-accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, *::before, *::after {
-        animation-duration: .01ms !important;
-        transition-duration: .01ms !important;
-    }
-}
 /* Галерея в тексте записи */
 .m-gallery { margin: 1.35em 0; }
 .m-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
@@ -1065,9 +1044,6 @@ a.m-user:hover { color: var(--m-accent); }
     flex: 0 0 auto;
 }
 
-/* Формы входа: карточка по центру, без растягивания на всю ширину. */
-.auth-card { max-width: 560px; margin-left: auto; margin-right: auto; }
-.auth-card-wide { max-width: 680px; margin-left: auto; margin-right: auto; }
 
 /* ── Реакции ── */
 /* Реакции к записи — крупные, чтобы их было видно. */
@@ -1521,32 +1497,8 @@ a.m-cat:hover { color: var(--m-cat-color, var(--m-accent)); }
 [data-bs-theme="dark"] .m-cat-teal   { --m-cat-color: #5eead4; }
 [data-bs-theme="dark"] .m-cat-pink   { --m-cat-color: #f9a8d4; }
 
-/* ── Переключатель лент главной ── */
-.m-feeds {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0 0 20px;
-}
-
-.m-feed {
-    padding: 4px 10px;
-    border: 1px solid var(--m-border);
-    border-radius: 4px;
-    color: var(--m-muted);
-    font-size: 13px;
-    text-decoration: none;
-}
-
-.m-feed:hover { color: var(--m-accent); border-color: var(--m-accent); }
-
-.m-feed.is-active {
-    color: #fff;
-    background: var(--m-accent);
-    border-color: var(--m-accent);
-}
-
 .m-author-about {
     margin-top: 6px;
     white-space: pre-line;
+}
 }

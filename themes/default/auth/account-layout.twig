@@ -20,7 +20,7 @@
                 <a class="nav-link {{ account_path == '/notifications' ? 'active' : '' }}" href="{{ route('notifications.index') }}">
                     {{ __('nav.notifications') }}
                     {% set unread = unread_notifications_count() %}
-                    {% if unread > 0 %}<span class="badge text-bg-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}
+                    {% if unread > 0 %}<span class="badge badge-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}
                 </a>
             </li>
             {% if auth.check() and auth.user().show_author_page|default(1) %}

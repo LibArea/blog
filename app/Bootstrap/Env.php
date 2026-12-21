@@ -45,4 +45,10 @@ final class Env
             $_ENV[$key] = $value;
         }
     }
+
+    /** Включён ли режим отладки (переменная APP_DEBUG). */
+    public static function debug(): bool
+    {
+        return filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+    }
 }

@@ -318,6 +318,7 @@
 
         var editor = new EditorJS({
             holder: holder,
+            minHeight: 80,
             style: styleConfig,
             i18n: { messages: russian ? EDITOR_I18N.messages : {} },
             tools: tools,

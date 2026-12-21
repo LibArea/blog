@@ -45,10 +45,7 @@ final class PostSearch
             $where = "p.`type` IN (" . $typePlaceholders . ") AND " . $condition['sql'];
             $params = [...$types, ...$condition['params']];
         } else {
-            $where = "p.`type` IN (" . $typePlaceholders . ") AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL";
+            $where = "p.`type` IN (" . $typePlaceholders . ") AND " . PublishedScope::where('p', null);
             $params = $types;
         }
 

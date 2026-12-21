@@ -476,19 +476,20 @@ runs on the next visit within its time budget, and backups simply become less fr
 or maintenance failure shows up in the admin bell, and the “Status” page reports “maintenance has
 not run for N days” and stuck queue tasks.
 
-A backup is `db.sql`, `.env`, `installed.lock` and every file from `uploads/`
-in a single `tar.gz`. Restore:
+A backup is `db.sql`, `installed.lock` and every file from `uploads/`
+in a single `tar.gz` (plus `.env` when the include option is ticked). Restore:
 
 ```bash
-php console restore backup-20261211-044635.tar.gz         # database and uploads
-php console restore backup-20261211-044635.tar.gz 1       # plus .env and installed.lock
+php console restore backup-20261211-044635.tar.gz         # database, uploads and installed.lock
+php console restore backup-20261211-044635.tar.gz 1       # plus .env
 php console restore backup-20261211-044635.tar.gz 0 0     # database only
 ```
 
 A safety backup is created automatically before restoring, and it is applied back if
 the dump fails. The same action is available in the admin panel: “Status” → button on
 the backup row. The current `.env` is not overwritten by default — on another host it
-would break the database connection.
+would break the database connection. `installed.lock` is always restored from the
+archive when present, so the restored site does not go back to the install wizard.
 
 The engine version (`VERSION` file) and the schema version (latest migration) are shown
 on the “Status” page. If the schema lags behind the files after an update, run
@@ -535,10 +536,12 @@ php bin/lang-scan.php --check  # used translation keys are translated, ru/en key
 ```
 
 Unit tests need no database. Integration tests (`tests/Integration`) start the built-in PHP
-server on a separate database: the project is copied to a temporary directory, installed via
-`bin/install.php`, then login and dashboard, admin access, the API, backups and secrets, section
-moderation and the moderation queue, themes, hooks, the `frontend-posts` and `share-buttons`
-plugins and `/healthz` are checked. A local MySQL is required; the tests are skipped without it.
+server on a separate database: the project is copied to a temporary directory, the first stand
+of a run is installed via `bin/install.php`, and later stands receive a copy of its template
+database without rerunning migrations; then login and dashboard, admin access, the API, backups
+and secrets, section moderation and the moderation queue, themes, hooks, the `frontend-posts`
+and `share-buttons` plugins and `/healthz` are checked. A local MySQL is required; the tests are
+skipped without it.
 Settings come from `.env` and can be overridden with `TEST_DB_HOST`, `TEST_DB_PORT`,
 `TEST_DB_USER`, `TEST_DB_PASS`.
 

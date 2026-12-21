@@ -16,7 +16,7 @@ final class PostArchive
     {
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $where = PostQuery::PUBLIC_WHERE . $localeSql;
+            $where = PublishedScope::where() . $localeSql;
             $params = $localeParams;
         } else {
             $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
@@ -42,7 +42,7 @@ final class PostArchive
     {
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $where = PostQuery::PUBLIC_WHERE . $localeSql;
+            $where = PublishedScope::where() . $localeSql;
             $params = $localeParams;
         } else {
             $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
@@ -67,7 +67,7 @@ final class PostArchive
     {
         $value = Db::run(
             "SELECT MAX(COALESCE(`updated_at`, `published_at`))
-             FROM `posts` WHERE " . PostQuery::PUBLIC_WHERE_PLAIN
+             FROM `posts` WHERE " . PublishedScope::where('')
         )->fetchColumn();
 
         return is_string($value) && $value !== '' ? $value : null;
@@ -96,11 +96,8 @@ final class PostArchive
         $rows = Db::run(
             "SELECT `type`, `locale`, `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` IN (" . $placeholders . ")
-               AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `price` = 0
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `in_sitemap` = 1 AND `deleted_at` IS NULL
+               AND " . PublishedScope::where('', null) . "
+               AND `price` = 0 AND `in_sitemap` = 1
              ORDER BY `published_at` DESC, `id` DESC",
             $types
         )->fetchAll();

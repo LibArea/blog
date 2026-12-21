@@ -40,7 +40,7 @@ if (PHP_SAPI !== 'cli') {
     // Политика строится в едином месте — App\Services\Security\Csp.
     require_once HLEB_GLOBAL_DIR . '/app/Services/Security/Csp.php';
     require_once HLEB_GLOBAL_DIR . '/app/Services/Security/SessionPolicy.php';
-    $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+    $debugOn = \App\Bootstrap\Env::debug();
     header('Content-Security-Policy: ' . \App\Services\Security\Csp::policy($debugOn));
 
     $isSecure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);

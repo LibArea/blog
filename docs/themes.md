@@ -36,6 +36,11 @@ themes/journal/
 
 Имя папки = slug темы в `site.theme` и в `/theme-asset`.
 
+Стороннюю статику темы (вендорский CSS, шрифты, библиотеки) держите в
+`assets/vendor/{название}/` и не смешивайте с собственным `theme.css`:
+например, в `notebook` так лежит `assets/vendor/twentyeleven/base.css` с лицензией
+и README. Подключение — через `theme_asset('vendor/twentyeleven/base.css')`.
+
 ## Базовый шаблон для плагинов
 
 По умолчанию страницы плагинов расширяют `layout.twig` и используют общую шапку
@@ -63,6 +68,14 @@ themes/journal/
 - в шапке страницы-списка (главная, категория, тег, архив, поиск, категории, автор):
   `do_action('listing.header.before', context)` и `do_action('listing.header.after', context)`.
   Для пустой главной ленты вызывается `do_action('listing.empty', context)`; если плагин вернул HTML, он заменяет стандартное «Записей пока нет».
+
+Меню пользователя и колокольчик уведомлений подключаются общими партиалами
+`blog/parts/user-menu.twig` и `blog/parts/notifications-bell.twig`, а их поведение
+обеспечивает `public/assets/js/theme.js` (открытие/закрытие, Escape, клик мимо).
+Если у темы собственная тёмная схема, как у `notebook`, поставьте на `<html>`
+атрибут `data-own-theme`: тогда `theme.js` не будет менять `data-theme`/`data-bs-theme`
+и переключать цвета за тему. Ссылку RSS в подвале выводите последней, после
+`do_action('footer.links')`, чтобы она оставалась самой правой.
 
 ## theme.json
 
@@ -218,9 +231,21 @@ CSP без `'unsafe-inline'`:
 
 | Блок | Где | Назначение |
 |---|---|---|
-| `head` | внутри `<head>` | Метатеги, стили страницы |
+| `vendor_head` | после `public-base.css`, до стилей темы | Внешние библиотеки страницы (Bootstrap на входе/регистрации) |
+| `head` | внутри `<head>`, после стилей темы и `utilities.css` | Метатеги и стили плагинов/конкретной страницы |
 | `content` | внутри `<main>` | Основное содержимое страницы |
 | `scripts` | после общих скриптов | Подключение JS конкретной страницы |
+
+Порядок стилей во всех темах одинаковый: `layers.css` → `public-base.css` →
+`vendor_head` → `/theme.css` (токены) → `theme.css` темы → CSS конкретной темы →
+`utilities.css` → `head`. Плагины подключают свои стили в `head`.
+
+Файлы разложены по каскадным слоям `@layer tokens, base, vendor, theme, components,
+shared, utilities, plugins, overrides` (порядок объявляет `layers.css`). Слой `vendor`
+нужен для Bootstrap и библиотек, `theme` — для CSS тем, `components` — для общих
+компонентов, `shared` — для компонентов, которые должны перекрывать Bootstrap и тему,
+`overrides` — для печати и `prefers-reduced-motion`; поэтому каскад не зависит от
+специфичности и `!important`.
 
 Админка, вход, страницы ошибок и `maintenance.twig` строятся на Bootstrap и лежат в
 `themes/default/auth/layout.twig`; активная тема на них не влияет. Публичные страницы

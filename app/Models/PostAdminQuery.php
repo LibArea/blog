@@ -455,7 +455,7 @@ final class PostAdminQuery
         return [$posts, $total];
     }
 
-    /** @param list<int> $sectionIds СЂР°Р·РґРµР»С‹, РіРґРµ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ вЂ” РјРѕРґРµСЂР°С‚РѕСЂ */
+    /** @param list<int> $sectionIds разделы, где пользователь — модератор */
     public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): int
     {
         $sql = 'SELECT COUNT(*) FROM `posts` p WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';

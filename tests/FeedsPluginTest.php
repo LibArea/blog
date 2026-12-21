@@ -49,24 +49,34 @@ final class FeedsPluginTest extends TestCase
             'templates/my-posts.twig',
             'templates/stats.twig',
             'templates/notice.twig',
+            'assets/feeds.css',
         ] as $file) {
             $this->assertFileExists($root . '/' . $file);
         }
+        $this->assertSame('assets', $manifest['assets']);
         $plugin = (string) file_get_contents($root . '/plugin.php');
         $routes = (string) file_get_contents($root . '/routes.php');
         $this->assertStringContainsString('Hooks::LISTING_EMPTY', $plugin);
         $this->assertStringContainsString('Hooks::FILTER_USER_MENU_ITEMS', $plugin);
         $this->assertStringContainsString('Hooks::AUTH_ACCOUNT_SECTIONS', $plugin);
+        $this->assertStringContainsString('Hooks::HEAD_END', $plugin);
+        $this->assertStringContainsString('PluginAssets::url', $plugin);
+
+        foreach (['feeds.twig', 'my-feed-empty.twig', 'subscribe-button.twig'] as $template) {
+            $html = (string) file_get_contents($root . '/templates/' . $template);
+            $this->assertStringNotContainsString('<style', $html, $template);
+        }
         $this->assertStringContainsString('plugin.feeds.posts', $routes);
         $this->assertStringContainsString('plugin.feeds.stats', $routes);
         $this->assertStringContainsString('plugin.feeds.subscribe', $routes);
         $this->assertStringContainsString('plugin.feeds.unsubscribe', $routes);
 
         $stats = (string) file_get_contents($root . '/templates/stats.twig');
-        $this->assertStringContainsString('h-page-title m-page-title', $stats);
-        $this->assertStringContainsString('u-stat-grid', $stats);
-        $this->assertStringContainsString('u-stat-card', $stats);
-        $this->assertStringContainsString('h-content m-content', $stats);
+        $this->assertStringContainsString('class="stats-title"', $stats);
+        $this->assertStringContainsString('stats-cards', $stats);
+        $this->assertStringContainsString('stats-card', $stats);
+        $this->assertStringContainsString('stats-table', $stats);
+        $this->assertStringNotContainsString('h-stats', $stats);
         $this->assertStringNotContainsString('fp-', $stats);
 
         $button = (string) file_get_contents($root . '/templates/subscribe-button.twig');

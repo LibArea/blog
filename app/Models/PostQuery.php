@@ -15,18 +15,6 @@ final class PostQuery
     public const PUBLIC_SELECT = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER
         . ' ' . PostSelect::JOINS_AUTHOR_COVER;
 
-    /** Условие «запись опубликована» с алиасом p. */
-    public const PUBLIC_WHERE = "p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL";
-
-    /** То же без алиаса — для запросов без JOIN. */
-    public const PUBLIC_WHERE_PLAIN = "`type` = 'post' AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL";
-
     /**
      * Опубликованная запись типа по slug.
      *
@@ -112,13 +100,8 @@ final class PostQuery
         foreach ($locales as $locale) {
             $sql = self::PUBLIC_SELECT . "
                  WHERE p.`type` = ? AND p.`slug` = ?
-                   AND p.`status` = 'published'
-                   AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                   AND p.`deleted_at` IS NULL";
+                   AND " . PublishedScope::where('p', null, !$anyVisibility);
             $params = [$type, $slug];
-            if (!$anyVisibility) {
-                $sql .= " AND p.`visibility` = 'public'";
-            }
             if ($locale !== null) {
                 $sql .= ' AND p.`locale` = ?';
                 $params[] = $locale;
@@ -168,9 +151,7 @@ final class PostQuery
             "SELECT `id`, `locale`, `slug`, `type`, `title`, `status`, `published_at`
              FROM `posts`
              WHERE `translation_group` = ? AND `type` = ?
-               AND `status` = 'published' AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+               AND " . PublishedScope::where('', null) . "
              ORDER BY `locale` ASC, `id` ASC",
             [$group, $type]
         )->fetchAll();
@@ -225,10 +206,7 @@ final class PostQuery
         $rows = Db::run(
             self::PUBLIC_SELECT . "
              WHERE p.`type` = ?
-               AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL" . $localeSql . "
+               AND " . PublishedScope::where('p', null) . $localeSql . "
              ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [$type, ...$localeParams, $limit, $offset]
@@ -256,10 +234,7 @@ final class PostQuery
 
         return (int) Db::run(
             "SELECT COUNT(*) FROM `posts` p
-             WHERE p.`type` = ? AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL" . $localeSql,
+             WHERE p.`type` = ? AND " . PublishedScope::where('p', null) . $localeSql,
             [$type, ...$localeParams]
         )->fetchColumn();
     }
@@ -267,7 +242,7 @@ final class PostQuery
     {
         return (int) Db::run(
             "SELECT COUNT(*) FROM `posts`
-             WHERE " . self::PUBLIC_WHERE_PLAIN
+             WHERE " . PublishedScope::where('')
         )->fetchColumn();
     }
 
@@ -317,7 +292,7 @@ final class PostQuery
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
-             WHERE " . self::PUBLIC_WHERE . $localeSql . "
+             WHERE " . PublishedScope::where() . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [...$localeParams, $limit, $offset]
@@ -326,7 +301,7 @@ final class PostQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage(self::PUBLIC_WHERE . $localeSql, $localeParams);
+            $total = self::countPage(PublishedScope::where() . $localeSql, $localeParams);
         }
 
         return [$posts, $total];
@@ -377,7 +352,7 @@ final class PostQuery
     {
         $where = $condition !== null
             ? "p.`type` = 'post' AND " . $condition['sql']
-            : self::PUBLIC_WHERE;
+            : PublishedScope::where();
         $conditionParams = $condition !== null ? $condition['params'] : [];
         [$localeSql, $localeParams] = self::localeCondition();
         $where .= $localeSql;
@@ -415,7 +390,7 @@ final class PostQuery
         [$localeSql, $localeParams] = self::localeCondition();
         $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE " . self::PUBLIC_WHERE . $localeSql . "
+             WHERE " . PublishedScope::where() . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [...$localeParams, $limit, $offset]
@@ -436,7 +411,7 @@ final class PostQuery
     {
         $row = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`id` = ? AND " . self::PUBLIC_WHERE . "
+             WHERE p.`id` = ? AND " . PublishedScope::where() . "
              LIMIT 1",
             [$id]
         )->fetch();
@@ -456,9 +431,7 @@ final class PostQuery
     {
         $row = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`id` = ? AND p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+             WHERE p.`id` = ? AND " . PublishedScope::where('p', 'post', false) . "
              LIMIT 1",
             [$id]
         )->fetch();
@@ -490,7 +463,7 @@ final class PostQuery
 
         $rows = Db::run(
             self::PUBLIC_SELECT . "
-             WHERE p.`id` IN (" . $placeholders . ") AND " . self::PUBLIC_WHERE . "
+             WHERE p.`id` IN (" . $placeholders . ") AND " . PublishedScope::where() . "
              ORDER BY p.`published_at` ASC, p.`id` ASC",
             $ids
         )->fetchAll();
@@ -507,10 +480,7 @@ final class PostQuery
     {
         $rows = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
-             WHERE `type` = 'page' AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE " . PublishedScope::where('', 'page') . "
              ORDER BY `title` ASC, `id` ASC"
         )->fetchAll();
 
@@ -535,10 +505,7 @@ final class PostQuery
 
         $row = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
-             WHERE `id` = ? AND `type` = 'page' AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE `id` = ? AND " . PublishedScope::where('', 'page') . "
              LIMIT 1",
             [$id]
         )->fetch();
@@ -559,10 +526,7 @@ final class PostQuery
     {
         $row = Db::run(
             "SELECT `id`, `title`, `slug` FROM `posts`
-             WHERE `type` = 'page' AND `status` = 'published'
-               AND `visibility` = 'public'
-               AND `published_at` IS NOT NULL AND `published_at` <= NOW()
-               AND `deleted_at` IS NULL
+             WHERE " . PublishedScope::where('', 'page') . "
              ORDER BY `created_at` ASC, `id` ASC
              LIMIT 1"
         )->fetch();
@@ -621,7 +585,7 @@ final class PostQuery
              JOIN `posts` p ON p.`id` = tr2.`post_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE tr1.`post_id` = ?
-               AND " . self::PUBLIC_WHERE . $localeSql . "
+               AND " . PublishedScope::where() . $localeSql . "
              GROUP BY p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`, m.`path`
              ORDER BY `shared` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
@@ -641,7 +605,7 @@ final class PostQuery
                     m.`path` AS `cover_path`
              FROM `posts` p
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
-             WHERE " . self::PUBLIC_WHERE . $localeSql . " AND p.`id` NOT IN ($placeholders)
+             WHERE " . PublishedScope::where() . $localeSql . " AND p.`id` NOT IN ($placeholders)
              ORDER BY p.`published_at` DESC, p.`id` DESC
              LIMIT ?",
             array_merge($localeParams, $exclude, [$limit - count($related)])
@@ -661,9 +625,7 @@ final class PostQuery
         $row = Db::run(
             self::PUBLIC_SELECT . "
              WHERE p.`id` = ? AND p.`type` = ?
-               AND p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL
+               AND " . PublishedScope::where('p', null, false) . "
              LIMIT 1",
             [$id, $type]
         )->fetch();

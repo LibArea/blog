@@ -55,8 +55,15 @@ final class ThemeAssetController extends Controller
             throw new Http404NotFoundException();
         }
 
-        BinaryResponse::send((string) file_get_contents($file), $mime, [
-            'Cache-Control' => 'public, max-age=31536000, immutable',
-        ]);
+        $headers = ['Cache-Control' => 'public, max-age=31536000, immutable'];
+
+        if ($mime === 'image/svg+xml') {
+            // SVG — полноценный документ: при прямом открытии в нём может
+            // выполниться скрипт в origin сайта. sandbox запрещает скрипты,
+            // default-src 'none' — внешние загрузки; стили внутри SVG оставляем.
+            $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+        }
+
+        BinaryResponse::send((string) file_get_contents($file), $mime, $headers);
     }
 }

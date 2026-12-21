@@ -33,7 +33,15 @@ final class TextSanitizer
 
         $value = htmlspecialchars_decode($value, ENT_QUOTES);
 
-        if (str_contains($value, "\n") || str_contains($value, "\r")) {
+        // Управляющие символы (включая перевод строки и табуляцию) браузер
+        // вырезает из URL: «/\t/host» превращается в «//host».
+        if (preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+            return '';
+        }
+
+        // Протокол-относительные адреса (//host/path) и обход через обратный
+        // слэш (/\host) ведут на чужой домен: разрешаем только пути от одного /.
+        if (preg_match('#^/[/\\\\]#', $value) === 1) {
             return '';
         }
 

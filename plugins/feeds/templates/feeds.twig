@@ -1,17 +1,4 @@
 {# Вкладки лент на главной: Моя лента / Свежее / Популярное. #}
-<style nonce="{{ csp_nonce() }}">
-    .plugin-feeds { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 22px; padding: 0; list-style: none; }
-    .plugin-feeds__item { }
-    .plugin-feeds__link {
-        display: inline-flex; align-items: center; padding: 6px 14px;
-        border: 1px solid var(--m-border, #e3e6ea); border-radius: 999px;
-        font-size: 13px; line-height: 1.4; color: var(--m-muted, #6b7280);
-        text-decoration: none; white-space: nowrap; background: transparent; transition: background .15s, color .15s;
-    }
-    .plugin-feeds__link:hover, .plugin-feeds__link:focus-visible { color: var(--m-text, #111); border-color: currentColor; text-decoration: none; }
-    .plugin-feeds__link.is-active { background: var(--m-accent, #07c); border-color: transparent; color: #fff; font-weight: 600; text-decoration: none; }
-</style>
-
 <nav class="plugin-feeds" aria-label="{{ __('feed.switch') }}">
     {% for id, label in feeds %}
         <span class="plugin-feeds__item">

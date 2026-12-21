@@ -1,3 +1,8 @@
+/* Third-party CSS: производная от темы WordPress Twenty Eleven (GPL-2.0-or-later).
+   Источник: https://wordpress.org/themes/twentyeleven/ — см. LICENSE рядом.
+   Не редактируйте под задачи темы: переопределения живут в ../../notebook.css.
+   В проекте файл обёрнут в @layer theme и из него убраны !important. */
+@layer theme {
 /* =Reset default browser CSS. Based on work by Eric Meyer.
 -------------------------------------------------------------- */
 
@@ -485,7 +490,7 @@ a:hover {
 /* Assistive text */
 .assistive-text,
 .screen-reader-text {
-	position: absolute !important;
+	position: absolute;
 	clip-path: inset(50%);
 	overflow: hidden;
 	height: 1px;
@@ -730,7 +735,7 @@ a.assistive-text:focus,
 }
 .blog .sticky .entry-header .entry-meta {
 	clip-path: inset(50%);
-	position: absolute !important;
+	position: absolute;
 }
 .entry-title,
 .entry-header .entry-meta {
@@ -990,7 +995,7 @@ object {
 	max-width: 100%;
 }
 .entry-content .twitter-tweet-rendered {
-	max-width: 100% !important; /* Override the Twitter embed fixed width */
+	max-width: 100%; /* Override the Twitter embed fixed width */
 }
 
 /* Password Protected Posts */
@@ -1426,7 +1431,7 @@ section.featured-post .hentry {
 }
 section.featured-post .entry-meta {
 	clip-path: inset(50%);
-	position: absolute !important;
+	position: absolute;
 }
 
 /* Small featured post */
@@ -2512,8 +2517,9 @@ p.comment-form-comment {
 		margin-right: 0;
 	}
 	/* Make sure the logo and search form don't collide */
-	#branding #searchform {
-		top: 1.625em !important;
+	#branding #searchform,
+	.one-column #branding #searchform {
+		top: 1.625em;
 	}
 	/* Floated content doesn't work well at this size */
 	.alignleft,
@@ -2533,8 +2539,9 @@ p.comment-form-comment {
 	}
 	/* Talking avatars take up too much room at this size */
 	.commentlist > li.comment,
-	.commentlist > li.pingback {
-		margin-left: 0 !important;
+	.commentlist > li.pingback,
+	.one-column .commentlist > li.comment {
+		margin-left: 0;
 	}
 	.commentlist .avatar {
 		background: transparent;
@@ -2590,7 +2597,7 @@ p.comment-form-comment {
 
 @media print {
 	body {
-		background: none !important;
+		background: none;
 		font-size: 10pt;
 	}
 	footer.entry-meta a[rel=bookmark]:link:after,
@@ -2598,14 +2605,14 @@ p.comment-form-comment {
 		content: " [" attr(href) "] "; /* Show URLs */
 	}
 	#page {
-		clear: both !important;
-		display: block !important;
-		float: none !important;
+		clear: both;
+		display: block;
+		float: none;
 		max-width: 100%;
-		position: relative !important;
+		position: relative;
 	}
 	#branding {
-		border-top: none !important;
+		border-top: none;
 		padding: 0;
 	}
 	#branding hgroup {
@@ -2750,4 +2757,5 @@ p.comment-form-comment {
 	.commentlist .children > li.bypostauthor > article .comment-meta {
 		color: #666;
 	}
+}
 }

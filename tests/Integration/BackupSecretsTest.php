@@ -13,9 +13,10 @@ require_once __DIR__ . '/../Support/FakeStatement.php';
 require_once __DIR__ . '/../Support/MockDatabase.php';
 
 /**
- * Секреты не должны попадать в архив бэкапа: .env и installed.lock
- * намеренно исключены из BackupService::create() по умолчанию, но включаются
- * явной опцией $includeEnv. Тесты пропускаются, если MySQL недоступен.
+ * .env не должен попадать в архив бэкапа по умолчанию (только с явной опцией
+ * $includeEnv). installed.lock, наоборот, входит в архив всегда: без него
+ * восстановленный сайт уходит на мастер установки. Тесты пропускаются, если
+ * MySQL недоступен.
  */
 #[\PHPUnit\Framework\Attributes\Group('integration')]
 final class BackupSecretsTest extends TestCase
@@ -69,7 +70,7 @@ final class BackupSecretsTest extends TestCase
         self::restoreEnv();
     }
 
-    public function testBackupExcludesEnvAndInstalledLockByDefault(): void
+    public function testBackupExcludesEnvAndIncludesInstalledLockByDefault(): void
     {
         $root = $this->prepareRoot();
 
@@ -79,7 +80,7 @@ final class BackupSecretsTest extends TestCase
         $names = self::archiveNames($result['path']);
         $this->assertContains('db.sql', $names, 'В архиве должен быть дамп базы.');
         $this->assertNotContains('.env', $names, 'Файл .env не должен попадать в бэкап.');
-        $this->assertNotContains('installed.lock', $names, 'installed.lock не должен попадать в бэкап.');
+        $this->assertContains('installed.lock', $names, 'installed.lock должен входить в бэкап всегда.');
 
         self::cleanup($root, $result['path']);
     }

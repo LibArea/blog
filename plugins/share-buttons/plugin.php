@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Plugins\ShareButtons;
 
 use App\Services\Hooks\Hooks;
-
 use App\Services\Http\Url;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginAssets;
@@ -19,7 +18,7 @@ use App\Services\Plugins\PluginText;
  * и копирование адреса в буфер обмена. Сети и заголовок задаются
  * в настройках плагина. Работает через точки расширения:
  *   - post.content.after — сам блок кнопок (получает $post);
- *   - head.end — стили (инлайн, CSP это допустимо);
+ *   - head.end — стили из assets плагина;
  *   - footer.end — подключение JS для кнопки «копировать».
  */
 final class Plugin extends AbstractPlugin
@@ -92,19 +91,18 @@ final class Plugin extends AbstractPlugin
         echo '</div></div>';
     }
 
-    /** Стили блока. Инлайн-стилю нужен nonce текущей CSP-политики (style-src без 'unsafe-inline'). */
+    /** Подключение стилей плагина из его assets. */
     public function styles(): void
     {
-        $nonce = htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8');
+        $slug = $this->slug();
+        if ($slug === '') {
+            return;
+        }
 
-        echo '<style nonce="' . $nonce . '">'
-            . '.sb-share{padding:24px 0 6px;border-top:1px solid var(--m-border,#e5e0d8);margin-top:34px}'
-            . '.sb-label{display:block;font-size:13px;color:var(--m-muted,#8a847a);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}'
-            . '.sb-list{display:flex;flex-wrap:wrap;gap:8px}'
-            . '.sb-btn{display:inline-flex;align-items:center;padding:8px 16px;font-size:14px;line-height:1;border:1px solid var(--m-border,#e5e0d8);border-radius:999px;color:var(--m-text,#1a1917);background:transparent;text-decoration:none;cursor:pointer;font-family:inherit}'
-            . '.sb-btn:hover{border-color:var(--m-accent,#c8371f);color:var(--m-accent,#c8371f)}'
-            . '.sb-btn[data-sb-copied]{border-color:#2e9e5b;color:#2e9e5b}'
-            . '</style>';
+        $url = PluginAssets::url($slug, 'share-buttons.css', $this->meta);
+        if ($url !== '') {
+            echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        }
     }
 
     /** JS для кнопки копирования в буфер обмена. */

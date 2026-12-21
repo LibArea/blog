@@ -12,7 +12,7 @@ use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
-use App\Services\Security\Csp;
+use App\Services\Plugins\PluginAssets;
 
 /**
  * Карма авторов за реакции читателей.
@@ -126,29 +126,22 @@ final class Plugin extends AbstractPlugin
         $title = $this->t('header_title', ['score' => $score]);
         $username = (string) ($user['username'] ?? '');
 
-            echo '<a class="karma-header" href="' . self::e(Url::author($username)) . '" title="' . self::e($title) . '">'
-            . '★ ' . self::e($score) . '</a>';
+        echo '<a class="karma-header" href="' . self::e(Url::author($username)) . '" title="' . self::e($title) . '">'
+        . '★ ' . self::e($score) . '</a>';
     }
 
-    /** Стили блока; nonce обязателен из-за CSP. */
+    /** Подключение стилей плагина из его assets. */
     public function styles(): void
     {
-        $nonce = self::e(Csp::nonce());
+        $slug = $this->slug();
+        if ($slug === '') {
+            return;
+        }
 
-        echo '<style nonce="' . $nonce . '">'
-            . '.karma-badge{display:inline-flex;align-items:center;gap:3px;margin-left:8px;padding:1px 7px;'
-            . 'border:1px solid var(--m-border,#e5e0d8);border-radius:999px;font-size:12px;line-height:1.6;'
-            . 'color:var(--m-muted,#8a847a);white-space:nowrap}'
-            . '.karma-profile{display:inline-flex;align-items:baseline;gap:8px;margin:0;padding:10px 14px;'
-            . 'border:1px solid var(--m-border,#e5e0d8);border-radius:8px;white-space:nowrap}'
-            . '.karma-profile__label{font-size:13px;color:var(--m-muted,#8a847a);text-transform:uppercase;'
-            . 'letter-spacing:.05em}'
-            . '.karma-profile__score{font-size:18px;font-weight:700}'
-            . '.karma-header{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;'
-            . 'border:1px solid currentColor;border-radius:999px;font-size:12px;line-height:1.5;'
-            . 'text-decoration:none;color:inherit;opacity:.85}'
-            . '.karma-header:hover{opacity:1}'
-            . '</style>';
+        $url = PluginAssets::url($slug, 'karma.css', $this->meta);
+        if ($url !== '') {
+            echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        }
     }
 
     private function karma(): KarmaService

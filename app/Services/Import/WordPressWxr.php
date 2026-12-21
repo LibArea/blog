@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
-use RuntimeException;
-
 /**
  * Разбор экспортного файла WordPress (WXR, RSS 2.0 с расширениями WordPress).
  *
@@ -28,15 +26,15 @@ final class WordPressWxr
     public static function parseFile(string $path): array
     {
         if (!is_file($path) || !is_readable($path)) {
-            throw new RuntimeException('Файл экспорта недоступен.');
+            throw new ImportException('Файл экспорта недоступен.');
         }
         if ((int) filesize($path) > self::MAX_BYTES) {
-            throw new RuntimeException('Файл экспорта больше 64 МБ.');
+            throw new ImportException('Файл экспорта больше 64 МБ.');
         }
 
         $xml = (string) file_get_contents($path);
         if ($xml === '') {
-            throw new RuntimeException('Файл экспорта пуст.');
+            throw new ImportException('Файл экспорта пуст.');
         }
 
         return self::parse($xml);
@@ -53,7 +51,7 @@ final class WordPressWxr
     public static function parse(string $xml): array
     {
         if (stripos($xml, '<!DOCTYPE') !== false) {
-            throw new RuntimeException('Файл содержит DOCTYPE — импорт отклонён.');
+            throw new ImportException('Файл содержит DOCTYPE — импорт отклонён.');
         }
 
         $doc = new \DOMDocument();
@@ -63,7 +61,7 @@ final class WordPressWxr
         libxml_use_internal_errors($prev);
 
         if (!$ok || $doc->documentElement === null) {
-            throw new RuntimeException('Не удалось разобрать XML экспорта.');
+            throw new ImportException('Не удалось разобрать XML экспорта.');
         }
 
         $xp = new \DOMXPath($doc);

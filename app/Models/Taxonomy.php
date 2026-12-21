@@ -90,10 +90,7 @@ final class Taxonomy
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
-                AND p.`type` = 'post' AND p.`status` = 'published'
-                AND p.`visibility` = 'public'
-                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                AND p.`deleted_at` IS NULL" . $postLocaleSql . "
+                AND " . PublishedScope::where() . $postLocaleSql . "
              WHERE t.`taxonomy` = ?" . $localeSql . "
              GROUP BY t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path
              ORDER BY t.`name` ASC",
@@ -169,10 +166,7 @@ final class Taxonomy
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path,
                     (SELECT COUNT(*) FROM `term_relationships` tr
                        JOIN `posts` p ON p.`id` = tr.`post_id`
-                      WHERE tr.`taxonomy_id` = t.`id` AND p.`type` = 'post'
-                        AND p.`status` = 'published' AND p.`visibility` = 'public'
-                        AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                        AND p.`deleted_at` IS NULL) AS cnt
+                      WHERE tr.`taxonomy_id` = t.`id` AND " . PublishedScope::where() . ") AS cnt
              FROM `" . self::TAXONOMY . "` t
              " . $where . "
              ORDER BY t.`name` ASC, t.`id` ASC",
@@ -255,10 +249,7 @@ final class Taxonomy
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE " . $termSql . "
-               AND p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL" . $localeSql . "
+               AND " . PublishedScope::where() . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
             [...$termParams, ...$localeParams, $limit, $offset]
@@ -284,10 +275,7 @@ final class Taxonomy
             $visibilityWhere = "p.`type` = 'post' AND " . $condition['sql'];
             $conditionParams = $condition['params'];
         } else {
-            $visibilityWhere = "p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL";
+            $visibilityWhere = PublishedScope::where();
             $conditionParams = [];
         }
 
@@ -418,10 +406,7 @@ final class Taxonomy
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
-                AND p.`type` = 'post' AND p.`status` = 'published'
-                AND p.`visibility` = 'public'
-                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                AND p.`deleted_at` IS NULL
+                AND " . PublishedScope::where() . "
              WHERE t.`taxonomy` = ?" . $localeSql . "
                AND (t.`name` LIKE ? ESCAPE '\\\\' OR t.`slug` LIKE ? ESCAPE '\\\\')
              GROUP BY t.`id`, t.`name`, t.`slug`
@@ -445,10 +430,7 @@ final class Taxonomy
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
              LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
-                AND p.`type` = 'post' AND p.`status` = 'published'
-                AND p.`visibility` = 'public'
-                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-                AND p.`deleted_at` IS NULL
+                AND " . PublishedScope::where() . "
              WHERE t.`taxonomy` = ?
              GROUP BY t.`slug`",
             [$taxonomy]

@@ -14,6 +14,7 @@ use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
+use App\Services\Plugins\PluginAssets;
 use App\Services\Plugins\PluginText;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
@@ -40,6 +41,8 @@ final class Plugin extends AbstractPlugin
 
     public function register(): void
     {
+        $this->addAction(Hooks::HEAD_END, $this->styles(...));
+
         $settings = $this->settings();
 
         // Регистрируем альтернативные ленты: "Моя лента" и "Популярное".
@@ -68,6 +71,20 @@ final class Plugin extends AbstractPlugin
 
         // Список активных подписок в личном кабинете.
         $this->addAction(Hooks::AUTH_ACCOUNT_SECTIONS, $this->accountSubscriptions(...));
+    }
+
+    /** Подключение стилей плагина из его assets. */
+    public function styles(): void
+    {
+        $slug = $this->slug();
+        if ($slug === '') {
+            return;
+        }
+
+        $url = PluginAssets::url($slug, 'feeds.css', $this->meta);
+        if ($url !== '') {
+            echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+        }
     }
 
     /**

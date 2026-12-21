@@ -1,4 +1,4 @@
-﻿{% extends 'layout.twig' %}
+{% extends 'layout.twig' %}
 
 {% block head %}
     <link rel="alternate" type="application/rss+xml" href="{{ content_url('/category/' ~ (category.slug) ~ '/feed')|e('html') }}" title="{{ title|e('html') }}">
@@ -16,7 +16,13 @@
 </div>
 {{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 
-{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('category.empty')} %}
+{% if posts %}
+    {% for post in posts %}
+        {% include 'blog/parts/post-card.twig' with {post: post} only %}
+    {% endfor %}
+{% else %}
+    <p class="h-empty">{{ __('category.empty') }}</p>
+{% endif %}
 
 {% if pager.last_page > 1 %}
     <nav class="h-pager">

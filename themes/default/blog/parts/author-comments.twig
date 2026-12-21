@@ -13,6 +13,6 @@
             <p class="author-comment-text">{{ c.content|e('html') }}</p>
         </div>
     {% else %}
-        <p class="h-empty m-empty">{{ __('author.no_comments') }}</p>
+        <p class="empty-state">{{ __('author.no_comments') }}</p>
     {% endfor %}
 </div>

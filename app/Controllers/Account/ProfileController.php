@@ -19,6 +19,7 @@ use App\Services\I18n\LocaleResolver;
 use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
 use App\Services\Images\ImageProcessor;
+use App\Services\Images\UploadException;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
@@ -26,6 +27,7 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
+use Hleb\Static\Log;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -254,8 +256,15 @@ final class ProfileController extends Controller
 
         try {
             $image = (new ImageProcessor())->storeAvatar($file, (int) $user['id']);
-        } catch (\Throwable $e) {
+        } catch (UploadException $e) {
             $this->backWithError('account_error', $e->getMessage(), route('account.index'));
+        } catch (\Throwable $e) {
+            Log::error('account.avatar: ' . $e->getMessage(), [
+                'request_id' => $this->container->requestId()->get(),
+                'place' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+
+            $this->backWithError('account_error', $this->t('auth.avatar_failed'), route('account.index'));
         }
 
         $mediaId = Media::create([

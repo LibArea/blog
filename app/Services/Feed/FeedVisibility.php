@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Feed;
 
 use App\Bootstrap\BaseContainer;
+use App\Models\PublishedScope;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostTypes;
@@ -69,9 +70,7 @@ final class FeedVisibility
      */
     public static function condition(?array $viewer, string $scope = self::SCOPE_FEED, ?HookManager $hooks = null): array
     {
-        $sql = "p.`status` = 'published'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()
-               AND p.`deleted_at` IS NULL";
+        $sql = PublishedScope::where('p', null, false);
         $params = [];
 
         $visibility = "p.`visibility` IN ('" . PostAccess::PUBLIC . "', '" . PostAccess::PASSWORD . "')";

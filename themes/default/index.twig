@@ -11,14 +11,6 @@
 </header>
 {% endif %}
 {{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
-{% if feeds|default({})|length > 1 %}
-    <nav class="m-feeds" aria-label="{{ __('feed.switch') }}">
-        {% for id, label in feeds %}
-            <a class="m-feed{{ id == active_feed|default('latest') ? ' is-active' : '' }}"
-               href="{{ content_url('/')|e('html') }}?sort={{ id|url_encode }}">{{ label|e('html') }}</a>
-        {% endfor %}
-    </nav>
-{% endif %}
 
 {% if posts %}
     {% for post in posts %}

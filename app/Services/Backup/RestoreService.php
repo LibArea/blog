@@ -12,16 +12,14 @@ use Throwable;
 /**
  * Восстановление сайта из архива BackupService.
  *
- * Архив содержит db.sql и файлы uploads (.env и installed.lock в него не
- * входят — создаются установкой). Порядок такой:
+ * Архив содержит db.sql, installed.lock и файлы uploads. Отметка установки
+ * возвращается в storage/ всегда (если есть в архиве), а `.env` — только с
+ * параметром $withEnv. Порядок такой:
  *   1. копия архива во временный файл (чтобы авто-бэкап не удалил источник);
  *   2. страховочный бэкап текущего состояния — без него restore не начинается;
  *   3. дамп базы;
- *   4. файлы uploads;
+ *   4. файлы uploads и отметка установки;
  *   5. сброс кэша.
- *
- * Параметр $withEnv позволяет восстановить `.env`/`installed.lock` из старого
- * архива, где они ещё были, но по умолчанию они не восстанавливаются.
  *
  * Если дамп упал с ошибкой, текущее состояние возвращается из страховочной
  * копии: наполовину восстановленная база хуже, чем отказ от восстановления.
@@ -80,8 +78,9 @@ final class RestoreService
     }
 
     /**
-     * @param bool $withEnv вернуть ещё .env и installed.lock (по умолчанию нет:
-     *                      на другом хостинге они сломают подключение к базе)
+     * @param bool $withEnv вернуть ещё .env (по умолчанию нет: на другом
+     *                      хостинге он сломает подключение к базе);
+     *                      installed.lock восстанавливается всегда
      * @param bool $uploads распаковывать файлы из архива
      * @param bool $rollback откатываться на страховочную копию при ошибке дампа
      * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
@@ -144,23 +143,21 @@ final class RestoreService
             }
         }
 
-        // Конфигурацию готовим заранее: если файла нет в архиве или заменить
-        // его нельзя, откажемся до изменения базы и не оставим полусостояние.
+        // Конфигурацию и отметку установки готовим заранее: если заменить их
+        // нельзя, откажемся до изменения базы и не оставим полусостояние.
         $configPlan = [];
-        if ($withEnv) {
-            try {
-                $configPlan = $this->stageConfigFiles($working);
-            } catch (Throwable $e) {
-                unset($archive);
-                @unlink($working);
+        try {
+            $configPlan = $this->stageConfigFiles($working, $withEnv);
+        } catch (Throwable $e) {
+            unset($archive);
+            @unlink($working);
 
-                return ['ok' => false, 'error' => 'Конфигурация не подготовлена, восстановление отменено: ' . $e->getMessage()];
-            }
+            return ['ok' => false, 'error' => 'Конфигурация не подготовлена, восстановление отменено: ' . $e->getMessage()];
         }
 
         // Страховочная копия не подчищается лимитом: восстановление не должно
-        // удалять чьи-то старые копии ради своей. С конфигурацией — обязательно
-        // с .env и installed.lock, иначе откат не вернёт прежние настройки.
+        // удалять чьи-то старые копии ради своей. При $withEnv — обязательно
+        // с .env, иначе откат не вернёт прежние настройки.
         $safety = (new BackupService($this->root))->create(9999, $withEnv);
         if (!$safety['ok']) {
             $this->cleanupStagedConfig($configPlan);
@@ -217,9 +214,7 @@ final class RestoreService
                 $files = $this->extractUploads($working);
             }
 
-            if ($withEnv) {
-                $this->applyConfigPlan($configPlan);
-            }
+            $this->applyConfigPlan($configPlan);
         } catch (Throwable $e) {
             CacheCleaner::clear(true);
             $this->cleanupStagedConfig($configPlan);
@@ -659,22 +654,29 @@ final class RestoreService
     }
 
     /**
-     * Подготовить временные файлы конфигурации рядом с целевыми.
+     * Подготовить временные файлы конфигурации и отметки установки рядом с целевыми.
+     *
+     * `.env` планируется только при $withEnv, installed.lock — всегда, если он
+     * есть в архиве (в старых архивах его может не быть). При $withEnv без
+     * отметки в архиве восстановление отклоняется: иначе сайт с чужим .env
+     * и базой без администратора мог бы остаться без установки.
      *
      * @return list<array{name:string,tmp:string,dest:string}>
      */
-    private function stageConfigFiles(string $archivePath): array
+    private function stageConfigFiles(string $archivePath, bool $withEnv = false): array
     {
         $prefix = 'phar://' . $archivePath . '/';
         $plan = [];
 
         try {
-            $envDest = $this->root . '/.env';
-            if (is_file($prefix . '.env')) {
-                $tmp = $envDest . '.restore-' . bin2hex(random_bytes(6));
-                $mode = is_file($envDest) ? (fileperms($envDest) & 0777) : 0600;
-                $this->copyArchiveEntry($prefix . '.env', $tmp, $mode, '.env');
-                $plan[] = ['name' => '.env', 'tmp' => $tmp, 'dest' => $envDest];
+            if ($withEnv) {
+                $envDest = $this->root . '/.env';
+                if (is_file($prefix . '.env')) {
+                    $tmp = $envDest . '.restore-' . bin2hex(random_bytes(6));
+                    $mode = is_file($envDest) ? (fileperms($envDest) & 0777) : 0600;
+                    $this->copyArchiveEntry($prefix . '.env', $tmp, $mode, '.env');
+                    $plan[] = ['name' => '.env', 'tmp' => $tmp, 'dest' => $envDest];
+                }
             }
 
             $lockName = null;
@@ -683,18 +685,21 @@ final class RestoreService
             } elseif (is_file($prefix . 'storage/installed.lock')) {
                 $lockName = 'storage/installed.lock';
             }
-            if ($lockName === null) {
-                throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
-            }
 
-            $lockDest = $this->root . '/storage/installed.lock';
-            $dir = dirname($lockDest);
-            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new RuntimeException('не удалось создать каталог ' . $dir);
+            if ($lockName === null) {
+                if ($withEnv) {
+                    throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
+                }
+            } else {
+                $lockDest = $this->root . '/storage/installed.lock';
+                $dir = dirname($lockDest);
+                if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                    throw new RuntimeException('не удалось создать каталог ' . $dir);
+                }
+                $tmp = $dir . '/.restore-' . bin2hex(random_bytes(6)) . '.installed.lock';
+                $this->copyArchiveEntry($prefix . $lockName, $tmp, 0444, 'installed.lock');
+                $plan[] = ['name' => 'installed.lock', 'tmp' => $tmp, 'dest' => $lockDest];
             }
-            $tmp = $dir . '/.restore-' . bin2hex(random_bytes(6)) . '.installed.lock';
-            $this->copyArchiveEntry($prefix . $lockName, $tmp, 0444, 'installed.lock');
-            $plan[] = ['name' => 'installed.lock', 'tmp' => $tmp, 'dest' => $lockDest];
         } catch (Throwable $e) {
             $this->cleanupStagedConfig($plan);
             throw $e;

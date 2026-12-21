@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Themes;
 
 use App\Bootstrap\BaseContainer;
+use App\Bootstrap\Env;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
@@ -75,7 +76,7 @@ final class ViewFinder
         // Кэш компилированных шаблонов — storage/cache/twig
         $cacheDir = dirname(__DIR__, 3) . '/storage/cache/twig';
 
-        $debug = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+        $debug = Env::debug();
 
         $this->twig = new Environment($loader, [
             'cache' => is_dir($cacheDir) || @mkdir($cacheDir, 0755, true) ? $cacheDir : false,

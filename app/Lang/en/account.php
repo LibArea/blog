@@ -110,6 +110,7 @@ return [
     'auth.avatar_saved' => 'Avatar updated.',
     'auth.avatar_removed' => 'Avatar removed.',
     'auth.avatar_missing' => 'Choose an image file.',
+    'auth.avatar_failed' => 'The avatar could not be saved. Try again.',
     'auth.notify_replies_hint' => 'The email is sent to the address in your profile.',
     'auth.email_changed_subject' => 'Account email changed',
     'auth.email_changed_intro' => 'Hello, {name}! The email of your account has been changed to {email}.',

@@ -32,7 +32,7 @@ final class PluginManifestTest extends TestCase
         $this->assertTrue($manifest['compatible']);
         $this->assertNull($manifest['incompatible']);
         $this->assertSame([], $manifest['routes']);
-        $this->assertNull($manifest['assets']);
+        $this->assertSame('assets', $manifest['assets']);
     }
 
     public function testSettingsFieldsFromManifest(): void

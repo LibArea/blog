@@ -52,7 +52,7 @@
 - `templates/my-posts.twig`, `templates/stats.twig`, `templates/notice.twig` — страницы автора и уведомление о доступе.
 - `templates/account-subscriptions.twig` — секция активных подписок в личном кабинете.
 - `templates/subscribe-button.twig` — кнопка подписки со статусом.
-- Страницы автора и уведомление оформлены классами активной темы (`h-*` и `m-*`), без собственного CSS-файла плагина.
+- Страницы автора используют общие компоненты из `public/assets/css/public-base.css` (`btn`, `note`, `badge`, `stats-*`), а вкладки лент, пустое состояние и кнопка подписки — `plugins/feeds/assets/feeds.css` (подключается через `plugin_asset`/`head.end`).
 - `lang/ru.php`, `lang/en.php` — переводы названия, описания, настроек, лент и кнопки подписки.
 
 ## Как устроено

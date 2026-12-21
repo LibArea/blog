@@ -15,7 +15,7 @@
             {% endif %}
             {% if mode == 'edit' and preview_url %}
                 <div class="fp-head-actions">
-                    <a class="fp-btn fp-btn--small" href="{{ preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
+                    <a class="btn btn--small" href="{{ preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
                 </div>
             {% endif %}
         </header>
@@ -25,11 +25,11 @@
                 {% if not logged_in %}
                     <h2 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
-                    <a class="fp-btn fp-btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
+                    <a class="btn btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
                 {% else %}
                     <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>
-                    <a class="fp-btn" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a>
+                    <a class="btn" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a>
                 {% endif %}
             </section>
         {% else %}
@@ -108,8 +108,8 @@
                                     {% for item in my_posts %}
                                         <li class="fp-my-item">
                                             <div class="fp-my-main">
-                                                {% set badge = item.scheduled ? 'scheduled' : (item.status == 'published' ? 'published' : 'draft') %}
-                                                <span class="fp-badge fp-badge--{{ badge }}">
+                                                {% set badge = item.scheduled ? 'warning' : (item.status == 'published' ? 'success' : 'muted') %}
+                                                <span class="badge badge-{{ badge }}">
                                                     {{ (item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft))|e('html') }}
                                                 </span>
                                                 {% if item.status == 'published' and not item.scheduled %}
@@ -153,7 +153,7 @@
                                        value="{{ form.published_at|e('html') }}">
                                 <p class="fp-hint">{{ labels.published_at_hint|e('html') }}</p>
                             </div>
-                            <button type="submit" class="fp-btn fp-btn--primary fp-btn--wide" id="fp-submit"
+                            <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
                                     data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
                         </section>
 
@@ -168,8 +168,8 @@
                                 </div>
                                 <input type="file" id="cover-file" accept="image/*" class="fp-file-input" data-upload-url="{{ route('media.upload', {}, 'post') }}">
                                 <div class="fp-cover-actions">
-                                    <label class="fp-btn fp-btn--small fp-cover-pick" for="cover-file">{{ labels.cover_upload|e('html') }}</label>
-                                    <button type="button" class="fp-btn fp-btn--small" id="fp-cover-clear"{{ cover_url is empty ? ' hidden' : '' }}>{{ labels.cover_remove|e('html') }}</button>
+                                    <label class="btn btn--small fp-cover-pick" for="cover-file">{{ labels.cover_upload|e('html') }}</label>
+                                    <button type="button" class="btn btn--small" id="fp-cover-clear"{{ cover_url is empty ? ' hidden' : '' }}>{{ labels.cover_remove|e('html') }}</button>
                                 </div>
                                 <span id="fp-cover-status" class="fp-hint" role="status"></span>
                                 <p class="fp-hint">{{ labels.cover_hint|e('html') }}</p>
@@ -228,7 +228,7 @@
                 <form method="post" action="{{ route('plugin.frontend-posts.delete', {id: post_id}, 'post') }}" class="fp-delete-form"
                       data-confirm="{{ labels.delete_confirm|e('html') }}">
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                    <button type="submit" class="fp-btn fp-btn--danger">{{ labels.delete|e('html') }}</button>
+                    <button type="submit" class="btn btn--danger">{{ labels.delete|e('html') }}</button>
                 </form>
             {% endif %}
         {% endif %}
@@ -253,3 +253,4 @@
         <script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
     {% endif %}
 {% endblock %}
+

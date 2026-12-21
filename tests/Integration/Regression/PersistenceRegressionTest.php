@@ -104,12 +104,22 @@ final class PersistenceRegressionTest extends ReviewTestCase
 
     private function php(string ...$arguments): string
     {
+        $env = ['PATH' => '/usr/local/bin:/usr/bin:/bin'];
+        // На Windows без SystemRoot ломается резолвинг имени хоста БД.
+        $systemRoot = getenv('SystemRoot');
+        if (is_string($systemRoot) && $systemRoot !== '') {
+            $env['SystemRoot'] = $systemRoot;
+            $env['SYSTEMROOT'] = $systemRoot;
+            $env['TEMP'] = (string) getenv('TEMP');
+            $env['TMP'] = (string) getenv('TMP');
+        }
+
         $process = proc_open(
             [PHP_BINARY, ...$arguments],
             [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
             $pipes,
             $this->app->dir,
-            ['PATH' => '/usr/local/bin:/usr/bin:/bin']
+            $env
         );
         self::assertIsResource($process);
         $output = stream_get_contents($pipes[1]);

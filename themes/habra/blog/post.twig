@@ -134,11 +134,11 @@
     {% endif %}
 
     {% if comments_closed is defined and comments_closed %}
-        <p class="h-note">{{ __('comment.closed') }}</p>
+        <p class="note">{{ __('comment.closed') }}</p>
     {% elseif comments_enabled is defined and not comments_enabled %}
-        <p class="h-note">{{ __('comment.disabled') }}</p>
+        <p class="note">{{ __('comment.disabled') }}</p>
     {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
-        <p class="h-note">{{ __('comment.login_required_min') }}
+        <p class="note">{{ __('comment.login_required_min') }}
                 <a href="{{ route('login') }}">{{ __('nav.login') }}</a> {{ __('common.or') }} <a href="{{ route('register') }}">{{ __('nav.register') }}</a>.</p>
     {% else %}
         <form method="post" action="{{ route('comment.store', {}, 'post') }}" class="h-form">
@@ -163,7 +163,7 @@
                     </label>
                 </div>
             {% else %}
-                <p class="h-note">{{ __('comment.logged_in_as', {user: auth.user().username|default(__('nav.user'))}) }}</p>
+                <p class="note">{{ __('comment.logged_in_as', {user: auth.user().username|default(__('nav.user'))}) }}</p>
             {% endif %}
 
             <label>{{ __('comment.message') }}
@@ -181,7 +181,7 @@
                 {{ captcha_widget('comment') }}
             {% endif %}
 
-            <button type="submit" class="h-button">{{ __('comment.submit') }}</button>
+            <button type="submit" class="btn btn--primary">{{ __('comment.submit') }}</button>
         </form>
     {% endif %}
 </section>

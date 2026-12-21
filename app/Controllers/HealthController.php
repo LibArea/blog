@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Bootstrap\Env;
 use App\Models\Db;
 use App\Services\Cache\PageCache;
 use Hleb\Base\Controller;
@@ -38,7 +39,7 @@ final class HealthController extends Controller
 
         // Состав проверок раскрываем только в отладке: в проде наружу
         // уходит лишь общий статус, без деталей о правах на каталоги.
-        $debug = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+        $debug = Env::debug();
         $payload = [
             'status' => $ok ? 'ok' : 'fail',
             'time' => date('c'),

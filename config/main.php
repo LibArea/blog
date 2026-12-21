@@ -39,6 +39,12 @@ if ($rememberSession) {
     ini_set('session.gc_maxlifetime', (string) $rememberLifetime);
 }
 
+// HTTPS с учётом доверенного обратного прокси (X-Forwarded-Proto).
+$secureRequest = class_exists(\App\Services\Security\SessionPolicy::class)
+    ? \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER)
+    : ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443);
+
 
 /*
  * This file contains user settings that can be overridden in modules when creating
@@ -140,8 +146,7 @@ return [
         'lifetime' => $rememberSession ? $rememberLifetime : 0,
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443,
+        'secure' => $secureRequest,
         'path' => '/',
     ],
 

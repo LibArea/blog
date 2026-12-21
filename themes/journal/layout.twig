@@ -53,13 +53,14 @@
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#0b1017" media="(prefers-color-scheme: dark)">
 
+    <link rel="stylesheet" href="{{ asset('css/layers.css') }}?v={{ asset_version('css/layers.css') }}">
     <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
-    {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
+    {% block vendor_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     {# Базовая тема даёт формы, комментарии и типографику — журнал их переопределяет. #}
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
     <link rel="stylesheet" href="{{ theme_asset('journal.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
-    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
 {{ do_action('head.end') }}
@@ -137,12 +138,12 @@
                     {% if not has_archive %}<a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a>{% endif %}
                     {% if not has_categories %}<a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a>{% endif %}
             </span>
-            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
             <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
             <a href="{{ content_url('/contact')|e('html') }}">{{ __('nav.contact') }}</a>
             {% if setting('webmention.mastodon_url') %}<a href="{{ setting('webmention.mastodon_url')|e('html') }}" rel="noopener me" target="_blank">Mastodon</a>{% endif %}
             {% if consent_needed() %}<a href="{{ privacy_page() ? '/' ~ privacy_page().slug|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
             {{ do_action('footer.links') }}
+            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
         </span>
     </div>
     {{ do_action('footer.end') }}

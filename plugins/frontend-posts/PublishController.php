@@ -355,7 +355,10 @@ final class PublishController extends PluginController
         return $post;
     }
 
-    /** @param array<string, mixed> $post */
+    /**
+     * @param array<string, mixed> $post
+     * @param array<string, mixed> $user
+     */
     private function canManagePost(array $post, array $user): bool
     {
         $userId = (int) ($user['id'] ?? 0);
@@ -648,7 +651,7 @@ final class PublishController extends PluginController
 
         [$rows] = PostAdminQuery::adminPage('post', '', 'all', 8, 0, $userId);
 
-        return is_array($rows) ? $rows : [];
+        return $rows;
     }
 
     /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string} */

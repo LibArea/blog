@@ -37,7 +37,7 @@ return [
     │ Изначально: true
     │
     */
-    'debug' => env_bool('APP_DEBUG', false),
+    'debug' => \App\Bootstrap\Env::debug(),
 
     /*
     │-----------------------------------------------------------------------------

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Events;
 
+use App\Bootstrap\Env;
 use App\Services\Hooks\Hooks;
 use App\Services\Analytics\Analytics;
 use App\Services\Analytics\PostViews;
@@ -44,7 +45,10 @@ final class ControllerEvent extends Event
             return false;
         }
 
-        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' && !$this->invalidatesPrecisely()) {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET'
+            && !$this->invalidatesPrecisely()
+            && !$this->leavesPageCacheIntact()
+        ) {
             PageCache::flush();
         }
 
@@ -249,7 +253,7 @@ final class ControllerEvent extends Event
 
     private function isDebug(): bool
     {
-        return filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+        return Env::debug();
     }
 
     /**
@@ -267,6 +271,36 @@ final class ControllerEvent extends Event
         // Личный черновик редактора не меняет публичные страницы: полный сброс
         // кэша нужен только при сохранении/публикации самой записи.
         return preg_match('~^/admin/(?:posts|type/[a-z0-9._-]+)/\d+/autosave$~i', $path) === 1;
+    }
+
+    /**
+     * POST-запросы, которые не меняют публичный HTML: вход, регистрация,
+     * восстановление пароля, обратная связь, разблокировка сайта и прочие
+     * действия только с сессией пользователя. Сбрасывать из-за них весь
+     * страничный кэш нельзя: CSRF-токен доступен любому гостю, и он мог бы
+     * обнулять кэш частыми запросами к форме входа.
+     */
+    private function leavesPageCacheIntact(): bool
+    {
+        $path = rtrim((string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/'), '/');
+
+        if (preg_match('#^(?:/[a-z]{2,3})?/(?:login|login/2fa|logout|register|forgot|contact|questions/ask|access)$#', $path) === 1) {
+            return true;
+        }
+
+        if (preg_match('#^(?:/[a-z]{2,3})?/reset/[A-Za-z0-9_-]+$#', $path) === 1
+            || preg_match('#^/verify-email/\d+/[A-Za-z0-9_-]+$#', $path) === 1
+            || preg_match('#^/account/oauth/[a-z0-9_-]+/unlink$#', $path) === 1
+        ) {
+            return true;
+        }
+
+        return in_array($path, [
+            '/account/verify/resend',
+            '/account/password',
+            '/account/totp/confirm',
+            '/account/totp/disable',
+        ], true);
     }
 
     /**
@@ -383,7 +417,7 @@ final class ControllerEvent extends Event
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-        $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
+        $debugOn = Env::debug();
 
         $cspScript = [];
         $cspFrame = [];

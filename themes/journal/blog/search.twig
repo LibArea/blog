@@ -11,7 +11,7 @@
 {{ do_action('listing.header.after', {'type': 'search', 'query': query|default('')}) }}
 
 {% if query %}
-    <p class="m-note">{{ __('search.found', {count: pager.total}) }}</p>
+    <p class="note">{{ __('search.found', {count: pager.total}) }}</p>
     {% include 'blog/parts/cards.twig' with {posts: results, empty_text: __('search.empty'), highlight_query: query} %}
 {% endif %}
 {% endblock %}

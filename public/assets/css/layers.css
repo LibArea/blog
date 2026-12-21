@@ -1,0 +1,3 @@
+/* Порядок каскадных слоёв для публичной части и админки.
+   Подключается первым во всех layout: от него зависит приоритет остальных файлов. */
+@layer tokens, base, vendor, theme, components, shared, utilities, plugins, overrides;

@@ -1,5 +1,6 @@
+@layer theme {
 /* Палитра админ-панели: нейтральный slate + индиго-акцент.
-   Подключается только в админке (после brand.css), публичный бренд не меняется. */
+   Подключается только в админке, публичный бренд не меняется. */
 
 :root,
 [data-bs-theme="light"] {
@@ -55,37 +56,39 @@
     color: #fff;
 }
 
-/* Сайдбар: профессиональный slate вместо чистого чёрного */
+/* Сайдбар: профессиональный slate вместо чистого чёрного.
+   Bootstrap на широких экранах принудительно делает фон .offcanvas-lg
+   прозрачным, поэтому цвет задаём ещё и фоновым градиентом. */
 .admin-sidebar {
-    background: var(--admin-sidebar-bg) !important;
-    color: var(--admin-sidebar-fg) !important;
+    background-color: var(--admin-sidebar-bg);
+    background-image: linear-gradient(var(--admin-sidebar-bg), var(--admin-sidebar-bg));
+    color: var(--admin-sidebar-fg);
 }
 
 .admin-sidebar .nav-link {
-    color: var(--admin-sidebar-fg) !important;
+    border-radius: .5rem;
+    padding: .4rem .6rem;
+    margin-bottom: 1px;
+    color: var(--admin-sidebar-fg);
 }
 
 .admin-sidebar .nav-link:hover {
-    color: #fff !important;
+    color: #fff;
     background: rgba(148, 163, 184, .14);
 }
 
 .admin-sidebar .nav-link.active {
-    color: #fff !important;
-    background: #4f46e5 !important;
+    color: #fff;
+    background: #4f46e5;
 }
 
-.admin-sidebar .link-light {
-    color: var(--admin-sidebar-fg) !important;
-}
-
-.admin-sidebar .link-light:hover {
-    color: #fff !important;
+.admin-sidebar .nav-link.disabled {
+    color: rgba(255, 255, 255, .35);
 }
 
 /* Верхняя панель */
 .navbar.sticky-top {
-    background: var(--bs-body-bg) !important;
+    background: var(--bs-body-bg);
 }
 
 /* Карточки — белые на slate-фоне, аккуратные границы */
@@ -326,12 +329,6 @@
 #design { scroll-margin-top: 72px; }
 
 /* --- Навигация: группы разделов ------------------------------------------ */
-
-.admin-sidebar .nav-link {
-    border-radius: .5rem;
-    padding: .4rem .6rem;
-    margin-bottom: 1px;
-}
 
 .admin-nav-title {
     margin: 1rem .35rem .35rem;
@@ -581,14 +578,14 @@
 }
 
 .settings-nav .nav-link.active {
-    background: var(--bs-primary, #0d6efd) !important;
-    border-color: var(--bs-primary, #0d6efd) !important;
-    color: #fff !important;
+    background: var(--bs-primary, #0d6efd);
+    border-color: var(--bs-primary, #0d6efd);
+    color: #fff;
 }
 
 .settings-nav .nav-link.active:hover {
-    background: var(--bs-primary, #0d6efd) !important;
-    color: #fff !important;
+    background: var(--bs-primary, #0d6efd);
+    color: #fff;
 }
 
 .settings-nav-mobile summary {
@@ -667,4 +664,64 @@
     --bs-btn-disabled-color: var(--bs-secondary-color);
     --bs-btn-disabled-bg: var(--bs-body-bg);
     --bs-btn-disabled-border-color: var(--bs-border-color);
+}
+
+/* ============================================================
+   Правила бренда админки.
+   Объединено с Admin Theme, чтобы админку обслуживал один файл.
+   ============================================================ */
+
+/* Primary-кнопки контурные (Bootstrap компилирует цвета, поэтому переменные) */
+.btn-outline-primary {
+    --bs-btn-color: var(--mt-brand);
+    --bs-btn-border-color: var(--mt-brand);
+    --bs-btn-hover-bg: var(--mt-brand);
+    --bs-btn-hover-border-color: var(--mt-brand);
+    --bs-btn-active-bg: var(--mt-brand-strong);
+    --bs-btn-active-border-color: var(--mt-brand-strong);
+}
+
+/* Каркас админки */
+.admin-shell { min-height: 100vh; }
+
+.admin-brand a { color: #fff; text-decoration: none; font-weight: 700; }
+
+/* ≥lg — постоянный сайдбар слева; <lg — offcanvas с гамбургером в шапке. */
+@media (min-width: 992px) {
+    .admin-sidebar.offcanvas-lg {
+        width: 235px;
+        flex: 0 0 235px;
+    }
+}
+@media (max-width: 991.98px) {
+    .admin-sidebar.offcanvas-lg {
+        --bs-offcanvas-width: 280px;
+        max-width: 85vw;
+    }
+}
+
+/* Адаптивность навигации админки */
+@media (max-width: 768px) {
+    .admin-sidebar .nav-link { padding-top: .5rem; padding-bottom: .5rem; }
+}
+
+/* Служебное текстовое утилиты */
+.pre-line { white-space: pre-line; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Редактор поста: место под кнопки «+» и «⋮», чтобы они не наезжали на сайдбар */
+.editorjs {
+    min-height: 420px;
+    padding: 1rem 1.25rem 1rem 4.25rem;
+    position: relative;
+    z-index: 2;
+}
+.editorjs .ce-block__content,
+.editorjs .ce-toolbar__content { max-width: 100%; }
+.editorjs .ce-toolbar,
+.editorjs .ce-popover,
+.editorjs .ce-inline-toolbar { z-index: 5; }
+
+/* Медиабиблиотека */
+.media-tile img { width: 100%; height: 120px; object-fit: cover; }
 }

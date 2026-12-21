@@ -6,11 +6,13 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Images\ImageProcessor;
+use App\Services\Images\UploadException;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Themes\ThemeInstaller;
 use App\Services\Themes\ThemeManager;
 use Hleb\Base\Controller;
+use Hleb\Static\Log;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
@@ -143,8 +145,16 @@ final class ThemeController extends Controller
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
             try {
                 $image = (new ImageProcessor())->storeUpload($file, 'uploads/branding');
-            } catch (\Throwable $e) {
+            } catch (UploadException $e) {
                 Session::setFlash('admin_error', $e->getMessage());
+                Redirect::to(route('admin.themes.index') . '#design');
+                return;
+            } catch (\Throwable $e) {
+                Log::error('theme.logo: ' . $e->getMessage(), [
+                    'request_id' => $this->container->requestId()->get(),
+                    'place' => $e->getFile() . ':' . $e->getLine(),
+                ]);
+                Session::setFlash('admin_error', $this->t('admin.upload_failed'));
                 Redirect::to(route('admin.themes.index') . '#design');
                 return;
             }

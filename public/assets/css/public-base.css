@@ -1,12 +1,5 @@
+@layer base {
 /* Минимум утилит для публичных страниц: Bootstrap на них не подключается. */
-.d-none {
-    display: none !important;
-}
-
-[hidden] {
-    display: none !important;
-}
-
 .icon {
     display: inline-block;
     width: 1em;
@@ -35,86 +28,15 @@
     top: 8px;
     color: #ffffff;
 }
-/* Печать: только текст статьи, без интерфейса. */
-@media print {
-    * {
-        background: transparent !important;
-        color: #000 !important;
-        box-shadow: none !important;
-        text-shadow: none !important;
-    }
-
-    body { background: #fff !important; }
-
-    header,
-    nav,
-    aside,
-    footer,
-    #comments,
-    .m-related,
-    .h-related,
-    .m-comments,
-    .h-comments,
-    .skip-link,
-    .m-progress,
-    .h-progress,
-    .m-theme-toggle,
-    [data-reaction-box],
-    form,
-    button {
-        display: none !important;
-    }
-
-    main,
-    article,
-    .m-article,
-    .j-article,
-    .h-article {
-        display: block !important;
-        max-width: none !important;
-        width: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-
-    a { color: #000 !important; text-decoration: underline; }
-    a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 85%; word-break: break-all; }
-
-    img { max-width: 100% !important; }
-
-    h1, h2, h3 { page-break-after: avoid; }
-    pre, blockquote, table, figure, img { page-break-inside: avoid; }
-    p, li { orphans: 3; widows: 3; }
-}
 
 /* Единая рамка фокуса для всех тем; темы могут уточнить цвет и отступ. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--m-accent, #4f46e5);
     outline-offset: 2px;
 }
-
-/* Кнопка-дополнение к полю ввода (глазок у пароля, копирование секрета).
-   Обычный btn-outline-secondary рисует рамку #6c757d — она темнее рамки
-   .form-control (--bs-border-color, #dee2e6), и в input-group виден шов.
-   Здесь рамка берётся из тех же переменных Bootstrap 5.3, что у поля,
-   поэтому совпадает и в светлой, и в тёмной теме.
-   Селектор из двух классов: bootstrap.min.css подключается после этого файла
-   и его .btn перебил бы одиночный .btn-input. */
-.btn.btn-input {
-    --bs-btn-color: var(--bs-secondary-color);
-    --bs-btn-bg: var(--bs-body-bg);
-    --bs-btn-border-color: var(--bs-border-color);
-    --bs-btn-hover-color: var(--bs-body-color);
-    --bs-btn-hover-bg: var(--bs-tertiary-bg);
-    --bs-btn-hover-border-color: var(--bs-border-color);
-    --bs-btn-active-color: var(--bs-body-color);
-    --bs-btn-active-bg: var(--bs-secondary-bg);
-    --bs-btn-active-border-color: var(--bs-border-color);
-    --bs-btn-disabled-color: var(--bs-secondary-color);
-    --bs-btn-disabled-bg: var(--bs-body-bg);
-    --bs-btn-disabled-border-color: var(--bs-border-color);
 }
 
+@layer components {
 /* Lightbox галерей в тексте записи — лёгкий оверлей в манере Медиума. */
 .m-lightbox {
     position: fixed;
@@ -204,10 +126,8 @@
     gap: 8px 16px;
     margin-bottom: 14px;
 }
-.comments-head .m-comments-title,
-.comments-head .h-comments-title {
-    margin: 0;
-}
+/* Сброс отступа заголовка внутри .comments-head лежит в слое theme,
+   чтобы тема (например, notebook) могла уточнить его своим правилом. */
 .comments-sort {
     display: inline-flex;
     align-items: center;
@@ -293,6 +213,18 @@
     text-align: left;
 }
 
+/* Карточки форм входа: по центру, без растягивания на всю ширину. */
+.auth-card {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.auth-card-wide {
+    max-width: 680px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
 /* Страница автора: вкладки «Публикации» / «Комментарии» и список комментариев.
    Разметка общая (themes/default/blog/parts/author-*.twig) и переиспользуется
    всеми темами, поэтому цвета берутся от currentColor и токена акцента темы —
@@ -369,4 +301,691 @@ a.author-comment-post:hover {
 .author-comment-text {
     margin: 0;
     white-space: pre-line;
+}
+
+/* ══════ Кнопки: единый компонент для всей публичной части ══════
+   Живёт в общем слое (до темы) и читает --m-* переменные с fallback,
+   поэтому работает в любой теме и плагины могут его переиспользовать.
+   Форму (радиус) тема может переопределить через --btn-radius:
+   например в «Хабре» кнопки квадратные (--btn-radius: 0).
+   Кнопки Bootstrap (btn-primary, btn-outline-*, btn-sm и т.п.) и .btn-input
+   не перехватываем: на страницах входа и в кабинете они остаются за Bootstrap. */
+.btn:not(.btn-primary):not(.btn-secondary):not(.btn-success):not(.btn-danger):not(.btn-warning):not(.btn-info):not(.btn-light):not(.btn-dark):not(.btn-link):not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-light):not(.btn-outline-dark):not(.btn-sm):not(.btn-lg):not(.btn-input) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: var(--btn-radius, 999px);
+    background: transparent;
+    color: var(--m-text, inherit);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .15s ease, border-color .15s ease,
+                color .15s ease, filter .15s ease;
+}
+.btn:not(.btn-primary):not(.btn-secondary):not(.btn-success):not(.btn-danger):not(.btn-warning):not(.btn-info):not(.btn-light):not(.btn-dark):not(.btn-link):not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-light):not(.btn-outline-dark):not(.btn-sm):not(.btn-lg):not(.btn-input):hover {
+    border-color: var(--m-accent, #4f46e5);
+    color: var(--m-accent, #4f46e5);
+    text-decoration: none;
+}
+.btn--primary {
+    border-color: transparent;
+    background: var(--m-accent, #4f46e5);
+    color: #fff;
+}
+.btn--primary:hover {
+    border-color: transparent;
+    background: var(--m-accent, #4f46e5);
+    color: #fff;
+    filter: brightness(.93);
+}
+.btn--danger {
+    border-color: color-mix(in srgb, #dc2626 45%, var(--m-border, #d9d9d9));
+    color: #b91c1c;
+}
+.btn--danger:hover {
+    border-color: #dc2626;
+    background: color-mix(in srgb, #dc2626 10%, transparent);
+    color: #b91c1c;
+}
+.btn--small {
+    padding: 5px 12px;
+    font-size: 13px;
+}
+.btn--wide {
+    width: 100%;
+}
+/* Пилюля в любом случае: переопределяет радиус темы (например «Хабра» с
+   квадратными кнопками) для кнопок, которым форма-пилюля нужна намеренно
+   (кнопка подписки и т.п.). */
+.btn--pill {
+    border-radius: 999px;
+}
+.btn.is-disabled {
+    opacity: .45;
+    pointer-events: none;
+}
+
+/* ══════ Примечания: единое мелкое пояснение под текстом ══════
+   Заменяет h-note / m-note из тем. Цвет от --m-muted (тема задаёт),
+   размер через --note-font-size, чтобы каждая тема могла подстроить
+   (например «Хабра» — более плотная типографика). */
+.note {
+    color: var(--m-muted, #6b7280);
+    font-size: var(--note-font-size, 13px);
+    line-height: 1.4;
+}
+
+/* ══════ Общие элементы служебных страниц и плагинов ══════ */
+.page-heading {
+    font-size: clamp(1.5rem, 3.5vw, 1.9rem);
+    line-height: 1.22;
+    margin: 0 0 24px;
+    color: var(--m-heading, var(--m-text, inherit));
+}
+.page-lead {
+    font-size: 1.15rem;
+    line-height: 1.45;
+    color: var(--m-muted, #6b7280);
+    margin: 18px 0 0;
+}
+.item-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.item-list > li {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--m-border, #d9d9d9);
+}
+.item-list > li:last-child { border-bottom: 0; }
+.item-list > li > a,
+.item-list > li > strong {
+    color: var(--m-text, inherit);
+    text-decoration: none;
+    font-size: 1.05rem;
+}
+.item-list > li > a:hover { color: var(--m-accent, #4f46e5); }
+.item-list__meta {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 12.5px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--m-muted, #6b7280);
+}
+.item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 6px;
+}
+.item-action-form {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    line-height: 1;
+}
+.item-action {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--m-muted, #6b7280);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.item-action:hover { color: var(--m-accent, #4f46e5); }
+.item-action--danger:hover { color: #dc2626; }
+.page-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 20px 0;
+    font-size: 14px;
+    color: var(--m-muted, #6b7280);
+}
+.page-pager a {
+    color: var(--m-accent, #4f46e5);
+    text-decoration: none;
+}
+.page-pager a:hover { text-decoration: underline; }
+.empty-state {
+    padding: 28px 0 8px;
+    color: var(--m-muted, #6b7280);
+    font-size: 15px;
+}
+
+/* ══════ Статистика автора (/feeds/stats) ══════
+   Общий компонент плагина feeds: работает в любой теме через --m-* токены. */
+.stats-page { padding: 6px 0 10px; }
+
+.stats-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 24px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--m-border, #d9d9d9);
+}
+.stats-head__text { min-width: 0; }
+.stats-title { margin: 0; font-size: 24px; font-weight: normal; }
+.stats-intro {
+    margin: 6px 0 0;
+    max-width: 640px;
+    font-size: 13px;
+    color: var(--m-muted, #6b7280);
+}
+.stats-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.stats-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+}
+.stats-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-top: 3px solid var(--m-border, #d9d9d9);
+    background: var(--m-surface, #ffffff);
+}
+.stats-card__label {
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--m-muted, #6b7280);
+}
+.stats-card__value {
+    font-size: 28px;
+    font-weight: normal;
+    line-height: 1.1;
+    color: var(--m-heading, var(--m-text, #111827));
+    font-variant-numeric: tabular-nums;
+}
+.stats-card--all       { border-top-color: var(--m-cat, #6da3bd); }
+.stats-card--published { border-top-color: var(--m-success-fg, #2a6b2a); }
+.stats-card--draft     { border-top-color: var(--m-muted, #6b7280); }
+.stats-card--scheduled { border-top-color: var(--m-warning-fg, #664d03); }
+.stats-card--views {
+    border-top-color: var(--m-accent, #4f46e5);
+    background: color-mix(in srgb, var(--m-accent, #4f46e5) 5%, var(--m-surface, #ffffff));
+}
+.stats-card--views .stats-card__value { color: var(--m-accent, #4f46e5); }
+
+.stats-subtitle {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--m-muted, #6b7280);
+}
+.stats-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--m-border, #d9d9d9);
+    background: var(--m-surface, #ffffff);
+}
+.stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+.stats-table th {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--m-border, #d9d9d9);
+    background: var(--m-panel, #f6f7f9);
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: .05em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--m-muted, #6b7280);
+    white-space: nowrap;
+}
+.stats-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--m-row, #eef0f3);
+    vertical-align: middle;
+}
+.stats-table tbody tr:last-child td { border-bottom: 0; }
+.stats-table tbody tr:hover td { background: var(--m-row-hover, #f3f5f8); }
+
+.stats-table .is-num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.stats-table__post { min-width: 260px; }
+.stats-table__date { color: var(--m-muted, #6b7280); white-space: nowrap; }
+.stats-dash { color: var(--m-muted, #6b7280); }
+
+.stats-post-title {
+    display: block;
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--m-heading, var(--m-text, #111827));
+}
+a.stats-post-title { color: var(--m-link, var(--m-accent, #2f6bb0)); }
+a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
+
+.stats-edit {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--m-muted, #6b7280);
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+.stats-edit:hover { color: var(--m-link-hover, #c00); }
+
+.stats-views {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.stats-bar {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 56px;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--m-row, #eef0f3);
+    overflow: hidden;
+}
+.stats-bar::-webkit-progress-bar { background: var(--m-row, #eef0f3); border-radius: 2px; }
+.stats-bar::-webkit-progress-value { background: var(--m-accent, #4f46e5); border-radius: 2px; }
+.stats-bar::-moz-progress-bar { background: var(--m-accent, #4f46e5); border-radius: 2px; }
+
+.stats-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 24px;
+    border: 1px dashed var(--m-border, #d9d9d9);
+    background: var(--m-surface-alt, #fafafa);
+    color: var(--m-muted, #6b7280);
+}
+.stats-empty p { margin: 0; font-style: italic; }
+
+.stats-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+}
+.stats-pager__info { font-size: 12px; color: var(--m-muted, #6b7280); }
+
+@media (max-width: 720px) {
+    .stats-head { align-items: flex-start; }
+    .stats-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .stats-card--views { grid-column: 1 / -1; }
+    .stats-card__value { font-size: 22px; }
+
+    .stats-table-wrap { border: 0; background: none; overflow: visible; }
+    .stats-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+    .stats-table,
+    .stats-table tbody,
+    .stats-table tr,
+    .stats-table td { display: block; width: 100%; }
+
+    .stats-table tr {
+        margin-bottom: 10px;
+        border: 1px solid var(--m-border, #d9d9d9);
+        background: var(--m-surface, #ffffff);
+    }
+    .stats-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 7px 12px;
+        border-bottom: 1px solid var(--m-row, #eef0f3);
+        text-align: right;
+    }
+    .stats-table td[data-label]::before {
+        content: attr(data-label);
+        font-size: 11px;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        color: var(--m-muted, #6b7280);
+        text-align: left;
+    }
+    .stats-table td.stats-table__post {
+        display: block;
+        min-width: 0;
+        padding: 10px 12px;
+        background: var(--m-panel, #f6f7f9);
+        text-align: left;
+    }
+    .stats-table tbody tr:hover td { background: none; }
+    .stats-table tbody tr:hover .stats-table__post { background: var(--m-panel, #f6f7f9); }
+
+    .stats-pager { flex-wrap: wrap; justify-content: center; }
+    .stats-pager__info { order: -1; width: 100%; text-align: center; }
+}
+}
+
+@layer shared {
+/* Кнопка-дополнение к полю ввода (глазок у пароля, копирование секрета).
+   Обычный btn-outline-secondary рисует рамку #6c757d — она темнее рамки
+   .form-control (--bs-border-color, #dee2e6), и в input-group виден шов.
+   Здесь рамка берётся из тех же переменных Bootstrap 5.3, что у поля,
+   поэтому совпадает и в светлой, и в тёмной теме.
+   Слой shared выше vendor, поэтому значения перекрывают Bootstrap .btn. */
+.btn.btn-input {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-bg: var(--bs-body-bg);
+    --bs-btn-border-color: var(--bs-border-color);
+    --bs-btn-hover-color: var(--bs-body-color);
+    --bs-btn-hover-bg: var(--bs-tertiary-bg);
+    --bs-btn-hover-border-color: var(--bs-border-color);
+    --bs-btn-active-color: var(--bs-body-color);
+    --bs-btn-active-bg: var(--bs-secondary-bg);
+    --bs-btn-active-border-color: var(--bs-border-color);
+    --bs-btn-disabled-color: var(--bs-secondary-color);
+    --bs-btn-disabled-bg: var(--bs-body-bg);
+    --bs-btn-disabled-border-color: var(--bs-border-color);
+}
+
+/* ══════ Бейджи статуса: общий компонент для тем и плагинов ══════ */
+.badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: 999px;
+    background-color: var(--m-bg, #f3f4f6);
+    font-size: 11.5px;
+    font-weight: normal;
+    line-height: 1.4;
+    color: var(--m-muted, #6b7280);
+    white-space: nowrap;
+}
+.badge.badge-success {
+    background-color: var(--m-success-bg, #eaf6ea);
+    border-color: var(--m-success-border, #bfe0bf);
+    color: var(--m-success-fg, #2a6b2a);
+}
+.badge.badge-warning {
+    background-color: var(--m-warning-bg, #fff3cd);
+    border-color: var(--m-warning-border, #ffe69c);
+    color: var(--m-warning-fg, #664d03);
+}
+.badge.badge-muted {
+    background-color: var(--m-muted-bg, #f3f4f6);
+    border-color: var(--m-border, #d9d9d9);
+    color: var(--m-muted, #6b7280);
+}
+.badge.badge-primary {
+    background-color: var(--m-accent, #4f46e5);
+    border-color: var(--m-accent, #4f46e5);
+    color: #ffffff;
+}
+
+/* ══════ «Мои комментарии» в личном кабинете ══════
+   Шаблоны auth/* общие для всех тем, поэтому обёртка .account-comments
+   оформляется здесь через --m-* токены активной темы. */
+
+.account-comments { display: block; }
+
+.account-comments .alert {
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: var(--m-radius, 0);
+    background: var(--m-panel, #f6f7f9);
+    color: var(--m-text, #1f2937);
+    font-size: 13px;
+}
+.account-comments .alert-success {
+    background: var(--m-success-bg, #eaf6ea);
+    border-color: var(--m-success-border, #bfe0bf);
+    color: var(--m-success-fg, #2a6b2a);
+}
+.account-comments .alert-danger {
+    background: var(--m-danger-bg, #fdecec);
+    border-color: var(--m-danger-border, #f0bdbd);
+    color: var(--m-danger-fg, #922222);
+}
+.account-comments .alert-secondary {
+    background: var(--m-panel, #f6f7f9);
+    border-color: var(--m-border, #d9d9d9);
+    color: var(--m-muted, #6b7280);
+}
+
+/* Bootstrap-утилиты цвета сами помечены приоритетными, поэтому не
+   переопределяем их — подменяем переменную на палитру темы. */
+.account-comments {
+    --bs-secondary-rgb: 118 118 118;
+}
+[data-bs-theme="dark"] .account-comments {
+    --bs-secondary-rgb: 152 163 174;
+}
+.account-comments > p.text-secondary,
+.account-comments p.text-secondary.small {
+    font-size: 12px;
+}
+
+.account-comments .list-group {
+    border: 1px solid var(--m-border, #d9d9d9);
+    background: var(--m-surface, #ffffff);
+}
+.account-comments .list-group-item {
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--m-row, #eef0f3);
+    background: var(--m-surface, #ffffff);
+    color: var(--m-text, #1f2937);
+}
+.account-comments .list-group-item:last-child { border-bottom: 0; }
+.account-comments .list-group-item:hover { background: var(--m-row-hover, #f3f5f8); }
+
+.account-comments .list-group-item a.small {
+    color: var(--m-link, var(--m-accent, #2f6bb0));
+    font-size: 12px;
+}
+.account-comments .list-group-item a.small:hover { color: var(--m-link-hover, #c00); }
+
+.account-comments .list-group-item .u-pre-line {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--m-text, #1f2937);
+}
+
+.account-comments .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: var(--btn-radius, 3px);
+    background: var(--m-panel, #f6f7f9);
+    color: var(--m-text, #1f2937);
+    font-size: 13px;
+    line-height: 1.3;
+    text-decoration: none;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.account-comments .btn:hover {
+    border-color: var(--m-link, var(--m-accent, #2f6bb0));
+    background: var(--m-active, #eef2ff);
+    color: var(--m-link, var(--m-accent, #2f6bb0));
+}
+.account-comments .btn.btn-primary {
+    border-color: var(--m-button-border, var(--m-accent, #2f6bb0));
+    background: var(--m-link, var(--m-accent, #2f6bb0));
+    color: #ffffff;
+}
+.account-comments .btn.btn-primary:hover {
+    background: var(--m-button-hover, var(--m-accent, #2f6bb0));
+    border-color: var(--m-button-hover, var(--m-accent, #2f6bb0));
+    color: #ffffff;
+}
+[data-bs-theme="dark"] .account-comments .btn.btn-primary { color: var(--m-bg, #0d1217); }
+.account-comments .btn.btn-outline-danger {
+    background: transparent;
+    color: var(--m-danger, #b91c1c);
+    border-color: currentColor;
+}
+.account-comments .btn.btn-outline-danger:hover {
+    background: var(--m-danger-bg, #fdecec);
+    border-color: var(--m-danger, #b91c1c);
+    color: var(--m-danger, #b91c1c);
+}
+.account-comments .btn:disabled { opacity: .45; pointer-events: none; }
+
+.account-comments details summary.small {
+    display: inline-flex;
+    align-items: center;
+    color: var(--m-link, var(--m-accent, #2f6bb0));
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+.account-comments details summary.small:hover { color: var(--m-link-hover, #c00); }
+.account-comments details .form-control {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: 0;
+    background: var(--m-surface, #ffffff);
+    color: var(--m-text, #1f2937);
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+}
+.account-comments details .form-control:focus {
+    outline: none;
+    border-color: var(--m-link, var(--m-accent, #2f6bb0));
+}
+
+.account-comments nav {
+    margin-top: 16px;
+}
+.account-comments nav .btn-outline-secondary {
+    background: var(--m-panel, #f6f7f9);
+    border-color: var(--m-border, #d9d9d9);
+    color: var(--m-text, #1f2937);
+}
+.account-comments nav .btn-outline-secondary:hover {
+    border-color: var(--m-link, var(--m-accent, #2f6bb0));
+    background: var(--m-active, #eef2ff);
+    color: var(--m-link, var(--m-accent, #2f6bb0));
+}
+
+.account-comments > a.btn.btn-outline-secondary {
+    margin-top: 4px;
+    background: var(--m-panel, #f6f7f9);
+    border-color: var(--m-border, #d9d9d9);
+    color: var(--m-text, #1f2937);
+}
+.account-comments > a.btn.btn-outline-secondary:hover {
+    border-color: var(--m-link, var(--m-accent, #2f6bb0));
+    background: var(--m-active, #eef2ff);
+    color: var(--m-link, var(--m-accent, #2f6bb0));
+}
+}
+
+@layer theme {
+/* Заголовок в общей шапке комментариев: базовый отступ снимаем,
+   но тема может уточнить размеры/отступы своим правилом в том же слое. */
+.comments-head .m-comments-title,
+.comments-head .h-comments-title {
+    margin: 0;
+}
+}
+
+@layer overrides {
+    /* Печать: только текст статьи, без интерфейса. Слой overrides выше темы и утилит. */
+    @media print {
+        * {
+            background: transparent;
+            color: #000;
+            box-shadow: none;
+            text-shadow: none;
+        }
+
+        body { background: #fff; }
+
+        header,
+        nav,
+        aside,
+        footer,
+        #comments,
+        .m-related,
+        .h-related,
+        .m-comments,
+        .h-comments,
+        .skip-link,
+        .m-progress,
+        .h-progress,
+        .m-theme-toggle,
+        [data-reaction-box],
+        form,
+        button {
+            display: none;
+        }
+
+        main,
+        article,
+        .m-article,
+        .j-article,
+        .h-article {
+            display: block;
+            max-width: none;
+            width: auto;
+            margin: 0;
+            padding: 0;
+        }
+
+        a { color: #000; text-decoration: underline; }
+        a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 85%; word-break: break-all; }
+
+        img { max-width: 100%; }
+
+        h1, h2, h3 { page-break-after: avoid; }
+        pre, blockquote, table, figure, img { page-break-inside: avoid; }
+        p, li { orphans: 3; widows: 3; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        *, *::before, *::after {
+            animation-duration: .01ms;
+            transition-duration: .01ms;
+        }
+    }
 }

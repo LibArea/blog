@@ -8,10 +8,12 @@
     <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
     <meta name="robots" content="noindex, noarchive">
     <title>{{ __('admin.page_title') }} — {{ title|e('html') }}</title>
+    <link rel="stylesheet" href="{{ asset('css/layers.css') }}?v={{ asset_version('css/layers.css') }}">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap/bootstrap.min.css') }}?v={{ asset_version('css/vendor/bootstrap/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}?v={{ asset_version('css/vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/brand.css') }}?v={{ asset_version('css/brand.css') }}">
     <link rel="stylesheet" href="{{ asset('css/admin-theme.css') }}?v={{ asset_version('css/admin-theme.css') }}">
+    {#- Стили инструментов EditorJS: нужны на всех страницах редактора (записи, страницы, типы), поэтому подключаются здесь, а не в block head каждого шаблона. #}
+    <link rel="stylesheet" href="{{ asset('css/editor-tools.css') }}?v={{ asset_version('css/editor-tools.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {{ do_action('admin.head') }}
@@ -19,7 +21,7 @@
 </head>
 <body class="bg-body-tertiary">
 <div class="d-flex admin-shell">
-    <div class="offcanvas-lg offcanvas-start admin-sidebar bg-dark text-white" tabindex="-1" id="adminMenu" aria-labelledby="adminMenuLabel">
+    <div class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="adminMenu" aria-labelledby="adminMenuLabel">
         <div class="offcanvas-header d-lg-none border-bottom border-secondary">
             <span class="fs-5 fw-semibold" id="adminMenuLabel">{{ site_name|e('html') }}</span>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#adminMenu" aria-label="{{ __('common.close') }}"></button>
@@ -116,7 +118,7 @@
     </div>
 
     <div class="flex-grow-1 d-flex flex-column minw-0">
-        <header class="navbar bg-body border-bottom px-3 sticky-top justify-content-between gap-2">
+        <header class="navbar border-bottom px-3 sticky-top justify-content-between gap-2">
             <div class="d-flex align-items-center gap-2">
                 <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"
                         data-bs-toggle="offcanvas" data-bs-target="#adminMenu" aria-controls="adminMenu" aria-label="{{ __('nav.menu') }}">

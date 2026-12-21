@@ -1,12 +1,12 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<div class="h-page-title m-page-title">{{ heading|e('html') }}</div>
+<div class="page-heading">{{ heading|e('html') }}</div>
 {% if intro is not empty %}
-    <p class="h-lead m-lead">{{ intro|e('html') }}</p>
+    <p class="page-lead">{{ intro|e('html') }}</p>
 {% endif %}
 
-<nav class="h-pager m-pager" aria-label="{{ labels.my_posts_title|e('html') }}">
+<nav class="page-pager" aria-label="{{ labels.my_posts_title|e('html') }}">
     {% if write_url is not empty %}
         <a href="{{ write_url|e('html') }}">{{ labels.nav_write|e('html') }}</a>
     {% endif %}
@@ -14,9 +14,9 @@
 </nav>
 
 {% if my_posts_all is empty %}
-    <p class="h-empty m-empty">{{ labels.my_empty|e('html') }}</p>
+    <p class="empty-state">{{ labels.my_empty|e('html') }}</p>
 {% else %}
-    <ul class="h-list m-list">
+    <ul class="item-list">
         {% for item in my_posts_all %}
             {% set status_label = item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft) %}
             <li>
@@ -25,7 +25,7 @@
                 {% else %}
                     <strong>{{ item.title|e('html') }}</strong>
                 {% endif %}
-                <span class="h-list-meta m-list-meta">
+                <span class="item-list__meta">
                     · {{ status_label|e('html') }}
                     {% if item.scheduled and item.published_at %}
                         · <time datetime="{{ item.published_at|e('html') }}">{{ item.published_at|date_locale('short') }}</time>
@@ -33,21 +33,21 @@
                         · <time datetime="{{ item.created_at|e('html') }}">{{ item.created_at|date_locale('short') }}</time>
                     {% endif %}
                 </span>
-                <span class="h-comment-actions m-comment-actions">
+                <span class="item-actions">
                     {% if item.status == 'published' and not item.scheduled and item.slug is not empty %}
-                        <a class="h-comment-action m-comment-action" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ labels.open|e('html') }}</a>
+                        <a class="item-action" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ labels.open|e('html') }}</a>
                     {% endif %}
                     {% if item.preview_url %}
-                        <a class="h-comment-action m-comment-action" href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
+                        <a class="item-action" href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
                     {% endif %}
                     {% if item.edit_url %}
-                        <a class="h-comment-action m-comment-action" href="{{ item.edit_url|e('html') }}">{{ labels.edit|e('html') }}</a>
+                        <a class="item-action" href="{{ item.edit_url|e('html') }}">{{ labels.edit|e('html') }}</a>
                     {% endif %}
                     {% if item.delete_url %}
-                        <form method="post" action="{{ item.delete_url|e('html') }}" class="h-comment-action-form m-comment-action-form"
+                        <form method="post" action="{{ item.delete_url|e('html') }}" class="item-action-form"
                               data-confirm="{{ labels.delete_confirm|e('html') }}">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                            <button type="submit" class="h-comment-action h-comment-action-danger m-comment-action m-comment-action-danger">{{ labels.delete|e('html') }}</button>
+                            <button type="submit" class="item-action item-action--danger">{{ labels.delete|e('html') }}</button>
                         </form>
                     {% endif %}
                 </span>
@@ -57,11 +57,11 @@
 {% endif %}
 
 {% if pager.pages > 1 %}
-    <nav class="h-pager m-pager" aria-label="{{ labels.my_posts_title|e('html') }}">
+    <nav class="page-pager" aria-label="{{ labels.my_posts_title|e('html') }}">
         {% if pager.page > 1 %}
             <a href="{{ posts_url|e('html') }}?page={{ pager.page - 1 }}">{{ labels.pager_prev|e('html') }}</a>
         {% endif %}
-        <span class="h-list-meta m-list-meta">{{ t('plugin.feeds.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
+        <span class="item-list__meta">{{ t('plugin.feeds.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
         {% if pager.page < pager.pages %}
             <a href="{{ posts_url|e('html') }}?page={{ pager.page + 1 }}">{{ labels.pager_next|e('html') }}</a>
         {% endif %}

@@ -38,7 +38,7 @@ final class ThemeVars
             }
         }
 
-        return ':root{' . $body . '}';
+        return '@layer tokens{:root{' . $body . '}}';
     }
 
     /** Версия CSS для ссылки: меняется вместе с настройками оформления. */

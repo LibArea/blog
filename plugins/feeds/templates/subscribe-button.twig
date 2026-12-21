@@ -1,22 +1,9 @@
 {# Кнопка подписки на автора, выводится на странице автора. #}
-<style nonce="{{ csp_nonce() }}">
-    .plugin-subscribe { display: inline-flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-    .plugin-subscribe__btn {
-        display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px;
-        border: 1px solid currentColor; border-radius: 999px; cursor: pointer;
-        font-size: 13px; font-weight: 600; line-height: 1.4; text-decoration: none;
-        background: transparent; transition: background .15s, color .15s;
-    }
-    .plugin-subscribe__btn.is-on { background: var(--m-accent, #07c); border-color: transparent; color: #fff; }
-    .plugin-subscribe__btn:hover { opacity: .9; }
-    .plugin-subscribe__msg { font-size: 12px; color: var(--m-muted, #6b7280); margin: 0; }
-</style>
-
 {% if not guest %}
     <form class="plugin-subscribe" method="post"
           action="{{ (subscribed ? unsubscribe_url : subscribe_url)|e('html') }}">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-        <button type="submit" class="plugin-subscribe__btn{{ subscribed ? ' is-on' : '' }}">
+        <button type="submit" class="btn btn--pill{{ subscribed ? ' btn--primary' : '' }}">
             {{ (subscribed ? __('plugin.feeds.unsubscribe_label') : __('plugin.feeds.subscribe_label'))|e('html') }}
         </button>
     </form>

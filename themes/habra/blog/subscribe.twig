@@ -4,7 +4,7 @@
 <div class="h-subscribe">
     <div class="h-page-title">{{ __('subscribe.title') }}</div>
 
-    <p class="h-note">{{ __('subscribe.intro') }}</p>
+    <p class="note">{{ __('subscribe.intro') }}</p>
 
     <ul class="h-list">
         <li><a href="{{ content_url('/feed')|e('html') }}">RSS 2.0</a> <span class="h-list-meta">· /feed</span></li>
@@ -30,6 +30,7 @@
         </ul>
     {% endif %}
 
-    <p class="h-note">{{ __('subscribe.no_email_note') }}</p>
+    <p class="note">{{ __('subscribe.no_email_note') }}</p>
 </div>
 {% endblock %}
+

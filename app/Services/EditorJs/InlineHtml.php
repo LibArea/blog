@@ -7,12 +7,20 @@ namespace App\Services\EditorJs;
 /**
  * Inline-разметка EditorJS → безопасный HTML.
  *
- * Разрешены только безопасные теги (жирный, курсив, код, ссылки и т.п.),
- * остальное превращается в текст. Используется рендерерами блоков.
+ * Единственный санитайзер inline-разметки: используется рендерерами блоков
+ * (rich) и анонсами ленты через App\Services\Content\InlineHtml (sanitize
+ * с белым списком EXCERPT_TAGS). Разрешены только безопасные теги,
+ * остальное превращается в текст.
  */
 final class InlineHtml
 {
     public const INLINE_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'del', 'code', 'mark', 'sub', 'sup'];
+
+    /** Теги анонса в лентах: без ссылок, mark, del, sub и sup. */
+    public const EXCERPT_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'code', 'br'];
+
+    /** Полный набор тегов rich-разметки: INLINE_TAGS, перенос строки и ссылки. */
+    private const RICH_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'del', 'code', 'mark', 'sub', 'sup', 'br', 'a'];
 
     public static function escape(string $value): string
     {
@@ -20,6 +28,19 @@ final class InlineHtml
     }
 
     public static function rich(string $value): string
+    {
+        return self::sanitize($value, self::RICH_TAGS);
+    }
+
+    /**
+     * Очистить inline-разметку с заданным белым списком тегов.
+     *
+     * Неизвестные санитайзеру теги из списка игнорируются: даже если передать
+     * 'script', он не попадёт в результат.
+     *
+     * @param list<string> $allowedTags
+     */
+    public static function sanitize(string $value, array $allowedTags = self::RICH_TAGS): string
     {
         $value = trim($value);
         if ($value === '') {
@@ -33,6 +54,8 @@ final class InlineHtml
 
             return self::escape($value);
         }
+
+        $tags = array_values(array_intersect($allowedTags, self::RICH_TAGS));
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -48,7 +71,7 @@ final class InlineHtml
             return self::escape($value);
         }
 
-        return self::sanitizeNode($root);
+        return self::sanitizeNode($root, $tags);
     }
 
     /** Очистка URL: только http/https/mailto/относительные. */
@@ -61,6 +84,13 @@ final class InlineHtml
 
         $decoded = htmlspecialchars_decode($url, ENT_QUOTES);
 
+        // Протокол-относительные адреса (//host/path) и их обходы с обратным
+        // слэшем (/\host) или управляющими символами браузер нормализует в
+        // //host — это ссылка на чужой домен. Разрешены только пути от одного /.
+        if (preg_match('#^/[/\\\\]#', $decoded) === 1 || preg_match('/[\x00-\x1F\x7F]/', $decoded) === 1) {
+            return '';
+        }
+
         if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $decoded) && !preg_match('#^(https?|mailto):#i', $decoded)) {
             return '';
         }
@@ -72,12 +102,14 @@ final class InlineHtml
         return $decoded;
     }
 
-    private static function sanitizeNode(\DOMNode $node): string
+    /** @param list<string> $tags */
+    private static function sanitizeNode(\DOMNode $node, array $tags): string
     {
         $html = '';
 
         foreach ($node->childNodes as $child) {
-            if ($child->nodeType === XML_TEXT_NODE) {
+            // Внутри <script>/<style> libxml хранит текст как CDATA-секцию.
+            if ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE) {
                 $html .= self::escape((string) $child->nodeValue);
                 continue;
             }
@@ -89,27 +121,29 @@ final class InlineHtml
             $tag = strtolower($child->nodeName);
 
             if ($tag === 'br') {
-                $html .= '<br>';
+                if (in_array('br', $tags, true)) {
+                    $html .= '<br>';
+                }
                 continue;
             }
 
-            if ($tag === 'a') {
+            if ($tag === 'a' && in_array('a', $tags, true)) {
                 $href = self::cleanUrl((string) $child->getAttribute('href'));
                 if ($href === '') {
-                    $html .= self::sanitizeNode($child);
+                    $html .= self::sanitizeNode($child, $tags);
                     continue;
                 }
                 $html .= '<a href="' . self::escape($href) . '" target="_blank" rel="noopener noreferrer">'
-                    . self::sanitizeNode($child) . '</a>';
+                    . self::sanitizeNode($child, $tags) . '</a>';
                 continue;
             }
 
-            if (!in_array($tag, self::INLINE_TAGS, true)) {
-                $html .= self::sanitizeNode($child);
+            if (!in_array($tag, $tags, true)) {
+                $html .= self::sanitizeNode($child, $tags);
                 continue;
             }
 
-            $html .= "<{$tag}>" . self::sanitizeNode($child) . "</{$tag}>";
+            $html .= "<{$tag}>" . self::sanitizeNode($child, $tags) . "</{$tag}>";
         }
 
         return $html;

@@ -1,3 +1,4 @@
+@layer theme {
 /* Тема «Тетрадь»: одноколоночная раскладка дневника. */
 
 body.t11-body {
@@ -31,6 +32,8 @@ body.t11-body {
     font-size: 30px;
     line-height: 1.2;
     margin: 0 0 .2em;
+    /* Гасим верхний отступ из Twenty Eleven — иначе шапка «уезжает» вниз. */
+    padding: 0;
 }
 
 #site-title a {
@@ -82,8 +85,121 @@ body.t11-body {
     padding-left: 1.25em;
 }
 
-#access .t11-dark-menu-item {
+#access .t11-header-tools {
     float: right;
+    display: flex;
+    align-items: center;
+    height: 40px;
+    padding-right: .6em;
+}
+
+#access .t11-header-auth {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#access .t11-header-auth > a {
+    padding: 0 .6em;
+    color: #eeeeee;
+    font-size: 13px;
+    line-height: 40px;
+}
+
+#access .t11-header-auth > a:hover,
+#access .t11-header-auth > a:focus-visible {
+    color: #ffffff;
+    text-decoration: underline;
+}
+
+#access .user-menu {
+    padding-right: 30px;
+}
+
+#access .user-menu__toggle {
+    padding: 2px 6px 2px 2px;
+    color: #d7d5d0;
+    font-size: 13px;
+}
+
+#access .user-menu__toggle:hover,
+#access .user-menu__toggle[aria-expanded="true"] {
+    color: #ffffff;
+    background: #303135;
+}
+
+#access .user-menu__avatar {
+    /* Вендорское #branding img растягивает аватар на всю ширину — возвращаем размер. */
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    max-width: 28px;
+    object-fit: cover;
+    background: #45464a;
+    color: #eeeeeb;
+}
+
+#access .user-menu__name {
+    color: inherit;
+    font-weight: 600;
+}
+
+#access .user-menu__caret {
+    font-size: 9px;
+    opacity: .7;
+}
+
+#access .notify-bell {
+    color: #d7d5d0;
+}
+
+#access .notify-bell:hover,
+#access .notify-bell:focus-visible {
+    color: #ffffff;
+    background: #303135;
+}
+
+#access .user-menu__panel {
+    right: 30px;
+}
+
+/* Панели внутри тёмной навигационной полосы: сбрасываем стили #access a. */
+#access .user-menu__panel .user-menu__item {
+    padding: 8px 10px;
+    color: var(--m-text, #242424);
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+#access .user-menu__panel .user-menu__item:hover,
+#access .user-menu__panel .user-menu__item:focus-visible {
+    color: var(--m-text, #242424);
+}
+
+#access .notify-menu__panel a {
+    padding: 10px 12px;
+    color: var(--m-text, #242424);
+    line-height: 1.4;
+}
+
+#access .notify-menu__panel .notify-menu__item:hover,
+#access .notify-menu__panel .notify-menu__item:focus-visible {
+    color: var(--m-text, #242424);
+}
+
+#access .notify-menu__head a {
+    display: inline;
+    padding: 0;
+    color: var(--m-accent, #1b8be0);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+#access .notify-menu__panel .notify-menu__foot {
+    display: block;
+    padding: 10px 12px;
+    color: var(--m-accent, #1b8be0);
+    text-align: center;
 }
 
 #access .t11-mode-toggle {
@@ -491,49 +607,106 @@ html.t11-dark .t11-moon {
 /* ---------------- Тёмная схема ---------------- */
 
 html.t11-dark body {
-    background: #111111 !important;
-    color: #d4d2ce !important;
+    background: #111111;
+    color: #d4d2ce;
 }
 
 html.t11-dark #page,
 html.t11-dark #main {
-    background: #242528 !important;
+    background: #242528;
 }
 
 html.t11-dark #content,
 html.t11-dark #primary {
-    color: #d4d2ce !important;
+    color: #d4d2ce;
 }
 
 html.t11-dark #branding {
-    background: #242528 !important;
-    border-color: #45464a !important;
+    background: #242528;
+    border-color: #45464a;
 }
 
 html.t11-dark #site-title a {
-    color: #eeeeeb !important;
+    color: #eeeeeb;
 }
 
 html.t11-dark #site-description {
-    color: #aaa9a5 !important;
+    color: #aaa9a5;
 }
 
 html.t11-dark #access {
-    background: #17181a !important;
-    border-color: #45464a !important;
+    background: #17181a;
+    border-color: #45464a;
 }
 
 html.t11-dark #access a {
-    color: #d7d5d0 !important;
+    color: #d7d5d0;
 }
 
 html.t11-dark #access li:hover > a {
-    background: #303135 !important;
-    color: #ffffff !important;
+    background: #303135;
+    color: #ffffff;
 }
 
 html.t11-dark #access .t11-mode-toggle {
-    color: #eeeeee !important;
+    color: #eeeeee;
+}
+
+html.t11-dark #access .user-menu__panel,
+html.t11-dark #access .notify-menu__panel {
+    border-color: #45464a;
+    background: #242528;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+
+html.t11-dark #access .user-menu__panel .user-menu__item,
+html.t11-dark #access .notify-menu__panel a {
+    color: #eeeeeb;
+}
+
+html.t11-dark #access .user-menu__panel .user-menu__item:hover,
+html.t11-dark #access .user-menu__panel .user-menu__item:focus-visible,
+html.t11-dark #access .notify-menu__panel .notify-menu__item:hover,
+html.t11-dark #access .notify-menu__panel .notify-menu__item:focus-visible {
+    background: #303135;
+    color: #ffffff;
+}
+
+html.t11-dark #access .user-menu__divider {
+    background: #45464a;
+}
+
+html.t11-dark #access .user-menu__logout button {
+    color: #d4d2ce;
+}
+
+html.t11-dark #access .user-menu__logout button:hover,
+html.t11-dark #access .user-menu__logout button:focus-visible {
+    background: #303135;
+    color: #ffffff;
+}
+
+html.t11-dark #access .notify-menu__head {
+    border-color: #45464a;
+    color: #aaa9a5;
+}
+
+html.t11-dark #access .notify-menu__panel .notify-menu__head a,
+html.t11-dark #access .notify-menu__panel .notify-menu__foot {
+    color: #8ec5f0;
+}
+
+html.t11-dark #access .notify-menu__panel .notify-menu__item {
+    border-color: #3a3b3e;
+}
+
+html.t11-dark #access .notify-menu__panel .notify-menu__item--unread {
+    background: rgba(27, 139, 224, .12);
+}
+
+html.t11-dark #access .notify-menu__time,
+html.t11-dark #access .notify-menu__empty {
+    color: #aaa9a5;
 }
 
 html.t11-dark .entry-title,
@@ -541,21 +714,21 @@ html.t11-dark .entry-title a,
 html.t11-dark .page-title h1,
 html.t11-dark .widget-title,
 html.t11-dark .t11-related h2 {
-    color: #eeeeeb !important;
+    color: #eeeeeb;
 }
 
 html.t11-dark .entry-content,
 html.t11-dark .entry-content p,
 html.t11-dark .entry-content li,
 html.t11-dark .entry-content blockquote {
-    color: #d4d2ce !important;
+    color: #d4d2ce;
 }
 
 html.t11-dark .entry-content h1,
 html.t11-dark .entry-content h2,
 html.t11-dark .entry-content h3,
 html.t11-dark .entry-content h4 {
-    color: #eeeeeb !important;
+    color: #eeeeeb;
 }
 
 html.t11-dark .entry-content blockquote {
@@ -592,7 +765,7 @@ html.t11-dark .t11-category-logo {
 }
 
 .t11-count {
-    color: #aaa9a5 !important;
+    color: #aaa9a5;
 }
 
 html.t11-dark .entry-meta a,
@@ -601,13 +774,13 @@ html.t11-dark .tag-links a,
 html.t11-dark .comments-link a,
 html.t11-dark #supplementary a,
 html.t11-dark #site-generator a {
-    color: #80b9e8 !important;
+    color: #80b9e8;
 }
 
 html.t11-dark .entry-meta a:hover,
 html.t11-dark #supplementary a:hover,
 html.t11-dark #site-generator a:hover {
-    color: #afd4f5 !important;
+    color: #afd4f5;
 }
 
 html.t11-dark .post,
@@ -618,7 +791,7 @@ html.t11-dark .t11-related li,
 html.t11-dark #supplementary li,
 html.t11-dark #colophon,
 html.t11-dark #site-generator {
-    border-color: #45464a !important;
+    border-color: #45464a;
 }
 
 html.t11-dark .t11-paginate .page {
@@ -647,22 +820,22 @@ html.t11-dark .more-link {
 
 html.t11-dark #colophon,
 html.t11-dark #supplementary {
-    background: #191a1c !important;
-    color: #d4d2ce !important;
+    background: #191a1c;
+    color: #d4d2ce;
 }
 
 html.t11-dark #colophon p,
 html.t11-dark #colophon span,
 html.t11-dark #colophon li {
-    color: #d4d2ce !important;
+    color: #d4d2ce;
 }
 
 html.t11-dark input,
 html.t11-dark textarea,
 html.t11-dark select {
-    background: #303135 !important;
-    color: #eeeeeb !important;
-    border: 1px solid #55565a !important;
+    background: #303135;
+    color: #eeeeeb;
+    border: 1px solid #55565a;
 }
 
 @media (max-width: 767px) {
@@ -730,7 +903,14 @@ html.t11-dark select {
     #colophon,
     .t11-pagination,
     .entry-toggle {
-        display: none !important;
+        display: none;
+    }
+
+    html.t11-dark,
+    html.t11-dark body,
+    html.t11-dark #page,
+    html.t11-dark #main {
+        background: #ffffff;
     }
 }
 
@@ -838,19 +1018,6 @@ html.t11-dark select {
     border-color: #1b8be0;
 }
 
-.t11-body .m-button {
-    border-radius: 0;
-    background: #1b8be0;
-    border-color: #1b8be0;
-    color: #ffffff;
-    padding: 8px 18px;
-}
-
-.t11-body .m-button:hover {
-    background: #12679f;
-    border-color: #12679f;
-}
-
 .t11-body .m-comment-action {
     color: #7a7a7a;
 }
@@ -898,16 +1065,11 @@ html.t11-dark .t11-body .m-form textarea {
     color: #e4e2dd;
 }
 
-html.t11-dark .t11-body .m-button {
-    background: #1b8be0;
-    border-color: #1b8be0;
-    color: #ffffff;
-}
-
 html.t11-dark .t11-body .m-comment-action {
     color: #aaa9a5;
 }
 .t11-author-about {
     margin-top: 6px;
     white-space: pre-line;
+}
 }

@@ -1,37 +1,18 @@
 {# Пустое состояние ленты «Моя лента»: что делать, если записей нет. #}
-<style nonce="{{ csp_nonce() }}">
-    .plugin-feeds-empty { padding: 20px; margin: 0 0 24px; border: 1px solid var(--m-border, #e3e6ea); border-radius: 14px; background: var(--m-surface, transparent); }
-    .plugin-feeds-empty__title { margin: 0 0 6px; font-size: 19px; line-height: 1.3; }
-    .plugin-feeds-empty__text { margin: 0 0 12px; color: var(--m-muted, #6b7280); }
-    .plugin-feeds-empty__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
-    .plugin-feeds-empty__link { display: inline-flex; align-items: center; padding: 7px 14px; border: 1px solid var(--m-border, #d9d9d9); border-radius: 999px; font-size: 13px; line-height: 1.4; color: var(--m-text, inherit); text-decoration: none; }
-    .plugin-feeds-empty__link:hover { border-color: currentColor; }
-    .plugin-feeds-empty__link--primary { border-color: transparent; background: var(--m-accent, #07c); color: #fff; font-weight: 600; }
-    .plugin-feeds-empty__subtitle { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
-    .plugin-feeds-authors { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
-    .plugin-feeds-author { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--m-border, #e3e6ea); }
-    .plugin-feeds-author__name { color: var(--m-text, inherit); font-weight: 600; text-decoration: none; }
-    .plugin-feeds-author__name:hover { text-decoration: underline; }
-    .plugin-feeds-author__meta { color: var(--m-muted, #6b7280); font-size: 12.5px; }
-    .plugin-feeds-author__subscribe { margin: 0 0 0 auto; }
-    .plugin-feeds-author__btn { display: inline-flex; align-items: center; padding: 5px 12px; border: 1px solid var(--m-accent, #07c); border-radius: 999px; background: transparent; color: var(--m-accent, #07c); font-size: 12.5px; font-weight: 600; line-height: 1.4; cursor: pointer; }
-    .plugin-feeds-author__btn:hover { background: var(--m-accent, #07c); color: #fff; }
-</style>
-
 <section class="plugin-feeds-empty">
     {% if guest %}
         <h2 class="plugin-feeds-empty__title">{{ __('plugin.feeds.empty_my_guest_title')|e('html') }}</h2>
         <p class="plugin-feeds-empty__text">{{ __('plugin.feeds.empty_my_guest_text')|e('html') }}</p>
         <div class="plugin-feeds-empty__actions">
-            <a class="plugin-feeds-empty__link plugin-feeds-empty__link--primary" href="{{ login_url|e('html') }}">{{ __('plugin.feeds.empty_my_login')|e('html') }}</a>
-            <a class="plugin-feeds-empty__link" href="{{ latest_url|e('html') }}">{{ __('plugin.feeds.empty_my_latest')|e('html') }}</a>
+            <a class="btn btn--primary btn--pill btn--small" href="{{ login_url|e('html') }}">{{ __('plugin.feeds.empty_my_login')|e('html') }}</a>
+            <a class="btn btn--pill btn--small" href="{{ latest_url|e('html') }}">{{ __('plugin.feeds.empty_my_latest')|e('html') }}</a>
         </div>
     {% else %}
         <h2 class="plugin-feeds-empty__title">{{ __('plugin.feeds.empty_my_title')|e('html') }}</h2>
         <p class="plugin-feeds-empty__text">{{ __('plugin.feeds.empty_my_text')|e('html') }}</p>
         {% if authors is empty %}
             <div class="plugin-feeds-empty__actions">
-                <a class="plugin-feeds-empty__link" href="{{ latest_url|e('html') }}">{{ __('plugin.feeds.empty_my_latest')|e('html') }}</a>
+                <a class="btn btn--pill btn--small" href="{{ latest_url|e('html') }}">{{ __('plugin.feeds.empty_my_latest')|e('html') }}</a>
             </div>
         {% else %}
             <h3 class="plugin-feeds-empty__subtitle">{{ __('plugin.feeds.empty_my_suggest_title')|e('html') }}</h3>
@@ -42,7 +23,7 @@
                         <span class="plugin-feeds-author__meta">{{ __('plugin.feeds.empty_my_posts_count', {count: author.posts_count})|e('html') }}</span>
                         <form class="plugin-feeds-author__subscribe" method="post" action="{{ plugin_route('feeds.subscribe', {author_id: author.id}, 'post')|e('html') }}">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                            <button type="submit" class="plugin-feeds-author__btn">{{ __('plugin.feeds.subscribe_label')|e('html') }}</button>
+                            <button type="submit" class="btn btn--pill btn--small">{{ __('plugin.feeds.subscribe_label')|e('html') }}</button>
                         </form>
                     </li>
                 {% endfor %}

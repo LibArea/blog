@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Health;
 
+use App\Bootstrap\Env;
 use App\Models\Db;
 use App\Models\UserQuery;
 use App\Services\Http\Url;
@@ -46,8 +47,7 @@ final class Readiness
 
         $checks[] = $this->item('schema', $this->schemaReady(), 'error');
 
-        $debugOn = filter_var(getenv('APP_DEBUG') ?: 'false', FILTER_VALIDATE_BOOL);
-        $checks[] = $this->item('debug', !$debugOn, 'error');
+        $checks[] = $this->item('debug', !Env::debug(), 'error');
 
         [$keyOk, $keySeverity, $keyHint] = $this->appKeyState();
         $checks[] = $this->item('app_key', $keyOk, $keySeverity, [], $keyHint);

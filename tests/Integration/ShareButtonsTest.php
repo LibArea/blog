@@ -83,14 +83,15 @@ final class ShareButtonsTest extends TestCase
         $this->assertStringContainsString('data-sb-copy', $result['body']);
         $this->assertStringContainsString('t.me/share/url', $result['body']);
         $this->assertStringContainsString('connect.ok.ru/offer', $result['body']);
+        $this->assertStringContainsString('/plugin/share-buttons/assets/share-buttons.css', $result['body']);
         $this->assertStringContainsString('/plugin/share-buttons/assets/share.js', $result['body']);
     }
 
     public function testShareButtonsHiddenOnNonPostPage(): void
     {
         // На странице без поста (главная) сам блок не выводится.
-        // CSS-селекторы .sb-share в <style> присутствуют всегда — проверяем
-        // именно появление HTML-блока кнопок (data-sb-url), а не стилей.
+        // CSS плагина подключается в head всегда — проверяем именно
+        // появление HTML-блока кнопок (data-sb-url), а не стилей.
         $result = $this->client->get('/');
         $this->assertSame(200, $result['status']);
         $this->assertStringNotContainsString('data-sb-url=', $result['body']);

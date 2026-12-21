@@ -10,6 +10,7 @@
     "author": "Evgeny Konchik",
     "class": "Plugins\\Karma\\Plugin",
     "file": "plugin.php",
+    "assets": "assets",
     "settings": {
         "fields": {
             "show_card": {

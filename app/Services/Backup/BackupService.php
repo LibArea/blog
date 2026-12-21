@@ -13,13 +13,15 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Резервная копия: дамп базы и загруженные файлы.
+ * Резервная копия: дамп базы, отметка установки и загруженные файлы.
  *
- * По умолчанию в архив не включаются `.env` и `storage/installed.lock` — .env
- * содержит секреты (DB_PASS и конфиг) и не должен попадать в бэкап, а
- * installed.lock пересоздаётся установкой. Параметр $includeEnv добавляет их для
- * переноса сайта на другой сервер. Архив кладётся в storage/backups, старые
- * копии сверх лимита удаляются.
+ * В архив всегда входят db.sql, storage/installed.lock (как installed.lock)
+ * и файлы public/uploads: без отметки установки восстановленный сайт ушёл бы
+ * на мастер установки, а тот не завершается, если администратор уже есть в
+ * базе. `.env` содержит секреты (DB_PASS и конфиг) и по умолчанию не
+ * включается; параметр $includeEnv добавляет его для переноса сайта на
+ * другой сервер. Архив кладётся в storage/backups, старые копии сверх лимита
+ * удаляются.
  *
  * Используется командой `php console backup` и ежедневным обслуживанием.
  */
@@ -30,7 +32,7 @@ final class BackupService
     }
 
     /**
-     * @param bool $includeEnv включить в архив `.env` и `storage/installed.lock`.
+     * @param bool $includeEnv включить в архив `.env` (installed.lock входит всегда).
      *                         По умолчанию выключено: `.env` содержит секреты и не
      *                         должен попадать в бэкап. Включайте только для переноса
      *                         на другой сервер.
@@ -78,13 +80,14 @@ final class BackupService
             $archive = new PharData($tarPath);
             $archive->addFile($dump, 'db.sql');
 
-            if ($includeEnv) {
-                if (is_file($this->root . '/.env')) {
-                    $archive->addFile($this->root . '/.env', '.env');
-                }
-                if (is_file($this->root . '/storage/installed.lock')) {
-                    $archive->addFile($this->root . '/storage/installed.lock', 'installed.lock');
-                }
+            if ($includeEnv && is_file($this->root . '/.env')) {
+                $archive->addFile($this->root . '/.env', '.env');
+            }
+
+            // Отметка установки нужна при восстановлении: без неё сайт уйдёт
+            // на мастер, а тот не завершится, если администратор уже есть.
+            if (is_file($this->root . '/storage/installed.lock')) {
+                $archive->addFile($this->root . '/storage/installed.lock', 'installed.lock');
             }
 
             $files = $this->collectUploads($this->root . '/public/uploads');

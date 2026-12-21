@@ -1,0 +1,68 @@
+@layer plugins {
+/* Плагин «Серии статей»: блок серии под записью и страница серии. */
+
+.series-box {
+    margin: 28px 0 8px;
+    padding: 16px 18px;
+    border: 1px solid var(--m-border, #e3e6ea);
+    border-radius: 8px;
+}
+.series-box__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: baseline;
+    margin-bottom: 4px;
+}
+.series-box__label {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--m-muted, #6b7280);
+}
+.series-box__title { font-weight: 600; }
+.series-box__part {
+    font-size: 14px;
+    color: var(--m-muted, #6b7280);
+    margin-bottom: 10px;
+}
+.series-box__list {
+    margin: 0;
+    padding-left: 22px;
+}
+.series-box__list li { margin: 4px 0; }
+.series-box__list li[aria-current] { font-weight: 600; }
+.series-box__nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 14px;
+}
+.series-box__empty { flex: 1; }
+
+.series-page {
+    margin: 28px 0;
+    padding: 0;
+    list-style: none;
+}
+.series-page__item {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--m-border, #e3e6ea);
+}
+.series-page__num {
+    min-width: 28px;
+    color: var(--m-muted, #6b7280);
+    font-variant-numeric: tabular-nums;
+}
+.series-page__time {
+    margin-left: auto;
+    color: var(--m-muted, #6b7280);
+    font-size: 13px;
+    white-space: nowrap;
+}
+}

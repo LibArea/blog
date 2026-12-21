@@ -1,102 +1,137 @@
 {% extends 'layout.twig' %}
 
+{# Рабочая страница: без сайдбара, ширина как у шапки и подвала. #}
+{% set wide_content = true %}
+{% set hide_sidebar = true %}
+
 {% block content %}
-<div class="h-page-title m-page-title">{{ heading|e('html') }}</div>
-{% if intro is not empty %}
-    <p class="h-lead m-lead">{{ intro|e('html') }}</p>
-{% endif %}
+{# Максимум просмотров на странице — для относительной полосы в таблице. #}
+{% set max_views = 1 %}
+{% for p in stats_posts %}
+    {% if p.views > max_views %}{% set max_views = p.views %}{% endif %}
+{% endfor %}
 
-<nav class="h-pager m-pager" aria-label="{{ labels.stats_title|e('html') }}">
-    {% if write_url is not empty %}
-        <a href="{{ write_url|e('html') }}">{{ labels.nav_write|e('html') }}</a>
-    {% endif %}
-    <a href="{{ posts_url|e('html') }}">{{ labels.my_posts_title|e('html') }}</a>
-</nav>
+<div class="stats-page">
 
-<section class="u-stat-grid" aria-label="{{ labels.stats_title|e('html') }}">
-    <div class="u-stat-card">
-        <span class="h-list-meta m-list-meta">{{ labels.stat_all|e('html') }}</span>
-        <strong>{{ stats.all }}</strong>
-    </div>
-    <div class="u-stat-card">
-        <span class="h-list-meta m-list-meta">{{ labels.stat_published|e('html') }}</span>
-        <strong>{{ stats.published }}</strong>
-    </div>
-    <div class="u-stat-card">
-        <span class="h-list-meta m-list-meta">{{ labels.stat_draft|e('html') }}</span>
-        <strong>{{ stats.draft }}</strong>
-    </div>
-    <div class="u-stat-card">
-        <span class="h-list-meta m-list-meta">{{ labels.stat_scheduled|e('html') }}</span>
-        <strong>{{ stats.scheduled }}</strong>
-    </div>
-    <div class="u-stat-card">
-        <span class="h-list-meta m-list-meta">{{ labels.stat_views|e('html') }}</span>
-        <strong>{{ stats.views }}</strong>
-    </div>
-</section>
-
-<div class="h-related-title m-related-title">{{ labels.stats_posts_title|e('html') }}</div>
-{% if stats_posts is empty %}
-    <p class="h-empty m-empty">{{ labels.my_empty|e('html') }}</p>
-{% else %}
-    <div class="u-table-wrap">
-        <div class="h-content m-content">
-            <table>
-                <thead>
-                <tr>
-                    <th>{{ labels.stats_col_post|e('html') }}</th>
-                    <th>{{ labels.stats_col_status|e('html') }}</th>
-                    <th class="u-num">{{ labels.stats_col_views|e('html') }}</th>
-                    <th class="u-num">{{ labels.stats_col_comments|e('html') }}</th>
-                    <th class="u-num">{{ labels.stats_col_reactions|e('html') }}</th>
-                    <th>{{ labels.stats_col_date|e('html') }}</th>
-                </tr>
-                </thead>
-                <tbody>
-                {% for item in stats_posts %}
-                    {% set status_label = item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft) %}
-                    <tr>
-                        <td>
-                            {% if item.status == 'published' and not item.scheduled and item.slug is not empty %}
-                                <a href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ item.title|e('html') }}</a>
-                            {% else %}
-                                <strong>{{ item.title|e('html') }}</strong>
-                            {% endif %}
-                            {% if item.edit_url %}
-                                <span class="h-comment-actions m-comment-actions">
-                                    <a class="h-comment-action m-comment-action" href="{{ item.edit_url|e('html') }}">{{ labels.edit|e('html') }}</a>
-                                </span>
-                            {% endif %}
-                        </td>
-                        <td>{{ status_label|e('html') }}</td>
-                        <td class="u-num">{{ item.views }}</td>
-                        <td class="u-num">{{ item.comments }}</td>
-                        <td class="u-num">{{ item.reactions }}</td>
-                        <td>
-                            {% if item.published_at %}
-                                <time datetime="{{ item.published_at|e('html') }}">{{ item.published_at|date_locale('short') }}</time>
-                            {% elseif item.created_at %}
-                                <time datetime="{{ item.created_at|e('html') }}">{{ item.created_at|date_locale('short') }}</time>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
+    <header class="stats-head">
+        <div class="stats-head__text">
+            <h1 class="stats-title">{{ heading|e('html') }}</h1>
+            {% if intro is not empty %}
+                <p class="stats-intro">{{ intro|e('html') }}</p>
+            {% endif %}
         </div>
-    </div>
-{% endif %}
+        <nav class="stats-actions" aria-label="{{ labels.stats_title|e('html') }}">
+            {% if write_url is not empty %}
+                <a class="btn btn--primary" href="{{ write_url|e('html') }}">
+                    {% include 'blog/parts/icon.twig' with {name: 'plus'} only %}
+                    <span>{{ labels.nav_write|e('html') }}</span>
+                </a>
+            {% endif %}
+            <a class="btn" href="{{ posts_url|e('html') }}">{{ labels.my_posts_title|e('html') }}</a>
+        </nav>
+    </header>
 
-{% if pager.pages > 1 %}
-    <nav class="h-pager m-pager" aria-label="{{ labels.stats_title|e('html') }}">
-        {% if pager.page > 1 %}
-            <a href="{{ stats_url|e('html') }}?page={{ pager.page - 1 }}">{{ labels.pager_prev|e('html') }}</a>
+    {% set cards = [
+        {label: labels.stat_all,       value: stats.all,       mod: 'all'},
+        {label: labels.stat_published, value: stats.published, mod: 'published'},
+        {label: labels.stat_draft,     value: stats.draft,     mod: 'draft'},
+        {label: labels.stat_scheduled, value: stats.scheduled, mod: 'scheduled'},
+        {label: labels.stat_views,     value: stats.views,     mod: 'views'}
+    ] %}
+
+    <section class="stats-cards" aria-label="{{ labels.stats_title|e('html') }}">
+        {% for card in cards %}
+            <div class="stats-card stats-card--{{ card.mod }}">
+                <span class="stats-card__label">{{ card.label|e('html') }}</span>
+                <strong class="stats-card__value">{{ card.value|default(0)|number_format(0, ',', ' ') }}</strong>
+            </div>
+        {% endfor %}
+    </section>
+
+    <section class="stats-posts">
+        <h2 class="stats-subtitle">{{ labels.stats_posts_title|e('html') }}</h2>
+
+        {% if stats_posts is empty %}
+            <div class="stats-empty">
+                <p>{{ labels.my_empty|e('html') }}</p>
+                {% if write_url is not empty %}
+                    <a class="btn btn--primary" href="{{ write_url|e('html') }}">{{ labels.nav_write|e('html') }}</a>
+                {% endif %}
+            </div>
+        {% else %}
+            <div class="stats-table-wrap">
+                <table class="stats-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ labels.stats_col_post|e('html') }}</th>
+                        <th scope="col">{{ labels.stats_col_status|e('html') }}</th>
+                        <th scope="col" class="is-num">{{ labels.stats_col_views|e('html') }}</th>
+                        <th scope="col" class="is-num">{{ labels.stats_col_comments|e('html') }}</th>
+                        <th scope="col" class="is-num">{{ labels.stats_col_reactions|e('html') }}</th>
+                        <th scope="col">{{ labels.stats_col_date|e('html') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for item in stats_posts %}
+                        {% set status_key = item.scheduled ? 'scheduled' : (item.status == 'published' ? 'published' : 'draft') %}
+                        {% set badge_class = status_key == 'published' ? 'success' : (status_key == 'scheduled' ? 'warning' : 'muted') %}
+                        {% set status_label = item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft) %}
+                        {% set item_date = item.published_at ?: item.created_at %}
+                        <tr>
+                            <td class="stats-table__post">
+                                {% if status_key == 'published' and item.slug is not empty %}
+                                    <a class="stats-post-title" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ item.title|e('html') }}</a>
+                                {% else %}
+                                    <span class="stats-post-title">{{ item.title|e('html') }}</span>
+                                {% endif %}
+                                {% if item.edit_url %}
+                                    <a class="stats-edit" href="{{ item.edit_url|e('html') }}">{{ labels.edit|e('html') }}</a>
+                                {% endif %}
+                            </td>
+                            <td data-label="{{ labels.stats_col_status|e('html') }}">
+                                <span class="badge badge-{{ badge_class }}">{{ status_label|e('html') }}</span>
+                            </td>
+                            <td class="is-num" data-label="{{ labels.stats_col_views|e('html') }}">
+                                <span class="stats-views">
+                                    <progress class="stats-bar" value="{{ item.views|default(0) }}" max="{{ max_views }}" aria-hidden="true"></progress>
+                                    <span>{{ item.views|default(0)|number_format(0, ',', ' ') }}</span>
+                                </span>
+                            </td>
+                            <td class="is-num" data-label="{{ labels.stats_col_comments|e('html') }}">{{ item.comments|default(0)|number_format(0, ',', ' ') }}</td>
+                            <td class="is-num" data-label="{{ labels.stats_col_reactions|e('html') }}">{{ item.reactions|default(0)|number_format(0, ',', ' ') }}</td>
+                            <td class="stats-table__date" data-label="{{ labels.stats_col_date|e('html') }}">
+                                {% if item_date %}
+                                    <time datetime="{{ item_date|e('html') }}">{{ item_date|date_locale('short') }}</time>
+                                {% else %}
+                                    <span class="stats-dash">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         {% endif %}
-        <span class="h-list-meta m-list-meta">{{ t('plugin.feeds.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
-        {% if pager.page < pager.pages %}
-            <a href="{{ stats_url|e('html') }}?page={{ pager.page + 1 }}">{{ labels.pager_next|e('html') }}</a>
-        {% endif %}
-    </nav>
-{% endif %}
+    </section>
+
+    {% if pager.pages > 1 %}
+        <nav class="stats-pager" aria-label="{{ labels.stats_title|e('html') }}">
+            {% if pager.page > 1 %}
+                <a class="btn btn--small" href="{{ (stats_url ~ '?page=' ~ (pager.page - 1))|e('html') }}" rel="prev">← {{ labels.pager_prev|e('html') }}</a>
+            {% else %}
+                <span class="btn btn--small is-disabled" aria-hidden="true">← {{ labels.pager_prev|e('html') }}</span>
+            {% endif %}
+
+            <span class="stats-pager__info">{{ t('plugin.feeds.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
+
+            {% if pager.page < pager.pages %}
+                <a class="btn btn--small" href="{{ (stats_url ~ '?page=' ~ (pager.page + 1))|e('html') }}" rel="next">{{ labels.pager_next|e('html') }} →</a>
+            {% else %}
+                <span class="btn btn--small is-disabled" aria-hidden="true">{{ labels.pager_next|e('html') }} →</span>
+            {% endif %}
+        </nav>
+    {% endif %}
+
+</div>
 {% endblock %}
+

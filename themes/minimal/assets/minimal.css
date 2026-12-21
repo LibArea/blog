@@ -1,3 +1,4 @@
+@layer theme {
 /* ==========================================================================
    Minimal — одноколоночная лента в духе shipachev.com.
    Цвета и ширина берутся из дизайн-токенов темы (--theme-*).
@@ -10,14 +11,14 @@
 }
 
 :root {
-    --ml-accent: var(--theme-accent, #5c89d3);
-    --ml-bg: var(--theme-bg, #ffffff);
-    --ml-text: var(--theme-text, #333333);
-    --ml-muted: var(--theme-muted, #888888);
-    --ml-border: var(--theme-border, #eaeae8);
-    --ml-radius: var(--theme-radius, 0px);
-    --ml-font: var(--theme-font, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
-    --ml-width: var(--theme-width, 1140px);
+    --m-accent: var(--theme-accent, #5c89d3);
+    --m-bg: var(--theme-bg, #ffffff);
+    --m-text: var(--theme-text, #333333);
+    --m-muted: var(--theme-muted, #888888);
+    --m-border: var(--theme-border, #eaeae8);
+    --m-radius: var(--theme-radius, 0px);
+    --m-font: var(--theme-font, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+    --m-width: var(--theme-width, 1140px);
 }
 
 html {
@@ -27,9 +28,9 @@ html {
 
 body {
     margin: 0;
-    background: var(--ml-bg);
-    color: var(--ml-text);
-    font-family: var(--ml-font);
+    background: var(--m-bg);
+    color: var(--m-text);
+    font-family: var(--m-font);
     font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -38,7 +39,7 @@ body {
 }
 
 a {
-    color: var(--ml-accent);
+    color: var(--m-accent);
     text-decoration: none;
     background-color: transparent;
 }
@@ -62,7 +63,7 @@ hr {
 /* ── Шапка ─────────────────────────────────────────────────────────────── */
 
 .site-header {
-    max-width: var(--ml-width);
+    max-width: var(--m-width);
     margin: 0 auto 3rem;
     padding: 1rem 20px 0;
     display: grid;
@@ -100,11 +101,11 @@ hr {
 }
 
 .site-header .site-title a {
-    color: var(--ml-text);
+    color: var(--m-text);
 }
 
 .site-header .site-title a:hover {
-    color: var(--ml-text);
+    color: var(--m-text);
 }
 
 .site-nav {
@@ -119,17 +120,17 @@ hr {
 }
 
 .site-nav a {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 .site-nav a[aria-current="page"] {
-    color: var(--ml-text);
+    color: var(--m-text);
 }
 
 /* ── Основной контейнер ────────────────────────────────────────────────── */
 
 .site-main {
-    max-width: var(--ml-width);
+    max-width: var(--m-width);
     margin: 0 auto;
     padding: 0 20px;
     min-height: 40vh;
@@ -166,7 +167,7 @@ hr {
 .postlist-date {
     flex: none;
     min-width: 3.2em;
-    color: var(--ml-muted);
+    color: var(--m-muted);
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
@@ -177,7 +178,7 @@ hr {
 }
 
 .postlist-link {
-    color: var(--ml-accent);
+    color: var(--m-accent);
     white-space: normal;
 }
 
@@ -192,13 +193,13 @@ hr {
     top: -0.1rem;
     padding: 0;
     font-size: 0.8rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
     background: transparent;
     border-radius: 1rem;
 }
 
 .postlist .post-tag:hover {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 /* ── Пагинация ─────────────────────────────────────────────────────────── */
@@ -213,7 +214,7 @@ hr {
 }
 
 .pagination a {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 .pagination .next {
@@ -236,14 +237,14 @@ hr {
 .page-header .page-meta,
 .page-header time {
     font-size: 0.8rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 .back-link {
     display: inline-block;
     margin-bottom: 1rem;
     font-size: 0.9rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 /* ── Статья ────────────────────────────────────────────────────────────── */
@@ -262,11 +263,11 @@ hr {
 
 .article-meta {
     font-size: 0.9rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 .article-meta a {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 .article-cover {
@@ -279,7 +280,7 @@ hr {
     max-width: 800px;
     margin: 0 0 1.5rem;
     font-size: 1.15rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 .article-content {
@@ -387,7 +388,7 @@ hr {
 .article-content th,
 .article-content td {
     padding: 0.5rem;
-    border: 1px solid var(--ml-border);
+    border: 1px solid var(--m-border);
     text-align: left;
 }
 
@@ -402,13 +403,13 @@ hr {
     display: inline-block;
     padding: 0.3rem 0.6rem;
     font-size: 0.85rem;
-    color: var(--ml-text);
+    color: var(--m-text);
     background: #eee;
     border-radius: 1rem;
 }
 
 .article-tags a:hover {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 .article-comments {
@@ -436,11 +437,11 @@ hr {
 }
 
 .archive-month {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 .archive-month .count {
-    color: var(--ml-muted);
+    color: var(--m-muted);
     font-size: 0.85rem;
 }
 
@@ -459,7 +460,7 @@ hr {
 .term-count {
     margin-left: 0.35rem;
     font-size: 0.85rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 /* ── Поиск и формы ─────────────────────────────────────────────────────── */
@@ -483,14 +484,14 @@ hr {
 
 .search-form input[type="search"]:focus {
     outline: 0;
-    border-color: var(--ml-accent);
+    border-color: var(--m-accent);
 }
 
 .search-form button,
 .form button {
     padding: 0.6rem 1rem;
-    border: 1px solid var(--ml-accent);
-    background: var(--ml-accent);
+    border: 1px solid var(--m-accent);
+    background: var(--m-accent);
     color: #fff;
     font: inherit;
     cursor: pointer;
@@ -521,7 +522,7 @@ hr {
 .form input:focus,
 .form textarea:focus {
     outline: 0;
-    border-color: var(--ml-accent);
+    border-color: var(--m-accent);
 }
 
 .form textarea {
@@ -538,7 +539,7 @@ hr {
     max-width: 640px;
     margin: 0 0 1rem;
     padding: 1rem;
-    border: 1px solid var(--ml-border);
+    border: 1px solid var(--m-border);
 }
 
 .alert-ok {
@@ -553,11 +554,10 @@ hr {
 
 .note {
     max-width: 800px;
-    color: var(--ml-muted);
 }
 
 .empty {
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 /* ── Автор ─────────────────────────────────────────────────────────────── */
@@ -596,7 +596,7 @@ hr {
 .author-meta {
     margin: 0.25rem 0;
     font-size: 0.9rem;
-    color: var(--ml-muted);
+    color: var(--m-muted);
 }
 
 .author-about {
@@ -619,7 +619,7 @@ hr {
 }
 
 .site-footer .wrap {
-    max-width: var(--ml-width);
+    max-width: var(--m-width);
     margin: 0 auto;
     padding: 0 20px;
     display: flex;
@@ -636,7 +636,7 @@ hr {
 }
 
 .site-footer a {
-    color: var(--ml-accent);
+    color: var(--m-accent);
 }
 
 /* ── Адаптив ───────────────────────────────────────────────────────────── */
@@ -694,4 +694,5 @@ hr {
     .postlist-item {
         gap: 0.4rem;
     }
+}
 }

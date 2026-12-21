@@ -1,8 +1,14 @@
-﻿{% extends 'layout.twig' %}
+{% extends 'layout.twig' %}
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'tag', 'title': title|default(''), 'tag': tag is defined ? tag : null}) }}
 <div class="h-page-title">{{ __('tag.title', {name: title|e('html')}) }}</div>
 {{ do_action('listing.header.after', {'type': 'tag', 'title': title|default(''), 'tag': tag is defined ? tag : null}) }}
-{% include 'blog/parts/list.twig' with {posts: posts, empty_text: __('tag.empty')} %}
+{% if posts %}
+    {% for post in posts %}
+        {% include 'blog/parts/post-card.twig' with {post: post} only %}
+    {% endfor %}
+{% else %}
+    <p class="h-empty">{{ __('tag.empty') }}</p>
+{% endif %}
 {% endblock %}

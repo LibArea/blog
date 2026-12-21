@@ -847,10 +847,10 @@ return $this->container->viewFinder()->render('@plugin-portfolio/album', [
   указывает прямо в папку шаблонов плагина;
 - для публичной страницы объявите маршрут в `routes.php` без `"admin": true` —
   адрес будет вида `/plugin/portfolio/album/{id}`;
-- CSP: инлайн-`<style>` в разметке плагина обязателен с nonce — в Twig
-  `<style nonce="{{ csp_nonce() }}">`, в PHP `htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8')`.
-  Без nonce стиль заблокирует `style-src` (на кэшированных страницах движок сам
-  подставляет nonce текущего запроса). Инлайн-скрипты запрещены — код кладите
+- CSP: стили плагина кладите в `assets/` (в манифесте `"assets": "assets"`) и подключайте
+  через `PluginAssets::url()` в `head.end` или `plugin_asset()` в шаблоне. Если без инлайн-`<style>`
+  не обойтись, он обязателен с nonce — в Twig `<style nonce="{{ csp_nonce() }}">`, в PHP
+  `htmlspecialchars(\App\Services\Security\Csp::nonce(), ENT_QUOTES, 'UTF-8')`. Инлайн-скрипты запрещены — код кладите
   в `assets/` и подключайте внешним файлом. Для сторонних библиотек (например,
   EditorJS), которые сами вставляют `<style>`, используйте общий helper
   `public/assets/js/csp-nonce.js`: шаблоны подключают его через мета-тег

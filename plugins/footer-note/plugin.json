@@ -5,6 +5,7 @@
     "description": "plugin.footer-note.description",
     "author": "Evgeny Konchik",
     "class": "Plugins\\FooterNote\\Plugin",
+    "assets": "assets",
     "settings": {
         "fields": {
             "text": {
