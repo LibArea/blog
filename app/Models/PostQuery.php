@@ -405,6 +405,37 @@ final class PostQuery
         return self::findPublishedLocalized('post', $slug, false);
     }
 
+    /**
+     * Опубликованная статья для карточки внутренней ссылки в редакторе.
+     *
+     * Возвращает только публичные опубликованные записи типа post; язык можно
+     * передать из разобранного адреса, иначе поиск идёт без его ограничения.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedPostForLink(string $slug, ?string $locale = null): ?array
+    {
+        $slug = trim($slug);
+        if ($slug === '' || strlen($slug) > 191) {
+            return null;
+        }
+
+        $sql = self::PUBLIC_SELECT . "
+             WHERE p.`type` = 'post' AND p.`slug` = ?
+               AND " . PublishedScope::where('p', 'post');
+        $params = [$slug];
+
+        if ($locale !== null && $locale !== '') {
+            $sql .= ' AND p.`locale` = ?';
+            $params[] = $locale;
+        }
+
+        $sql .= ' ORDER BY p.`published_at` DESC, p.`id` DESC LIMIT 1';
+        $row = Db::run($sql, $params)->fetch();
+
+        return $row === false ? null : $row;
+    }
+
     /** Опубликованная запись по id (для реакций и подобных действий).
      * @return array<string, mixed>|null */
     public static function findPublishedById(int $id): ?array

@@ -14,6 +14,8 @@ use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\EditorJs\PostLinkResolver;
+use App\Services\Http\BinaryResponse;
 use App\Services\I18n\ContentI18n;
 use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
@@ -271,5 +273,31 @@ final class PostController extends Controller
         }
 
         return (string) json_encode($this->forms()->autosave($id, (int) (new AuthService())->id()));
+    }
+
+    /** Данные карточки статьи по ссылке для блока EditorJS (JSON). */
+    public function linkPreview(): void
+    {
+        $this->authorizeCreate('post');
+
+        $param = $this->request()->get('url');
+        $url = $param !== null ? $param->value() : '';
+        $url = is_string($url) ? $url : (is_scalar($url) ? (string) $url : '');
+
+        if (trim($url) === '') {
+            $payload = ['ok' => false, 'error' => 'invalid'];
+        } else {
+            $post = (new PostLinkResolver())->resolve($url);
+            $payload = $post === null
+                ? ['ok' => false, 'error' => 'not_found']
+                : ['ok' => true, 'post' => $post];
+        }
+
+        // BinaryResponse: в режиме отладки фреймворк не допишет панель в JSON.
+        BinaryResponse::send(
+            $this->json($payload),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
     }
 }

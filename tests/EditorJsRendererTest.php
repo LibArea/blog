@@ -21,6 +21,53 @@ final class EditorJsRendererTest extends TestCase
         $this->assertSame('<p>Привет</p>', $html);
     }
 
+    public function testRendersPostLinkCard(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'postLink', 'data' => [
+                'post_id' => 7,
+                'url' => '/interesting-post',
+                'title' => 'Интересная <статья>',
+                'excerpt' => 'Короткий анонс',
+                'image' => '/uploads/cover-640.webp',
+            ]],
+        ]));
+
+        $this->assertStringContainsString('class="post-link-card"', $html);
+        $this->assertStringContainsString('href="/interesting-post"', $html);
+        $this->assertStringContainsString('src="/uploads/cover-640.webp"', $html);
+        $this->assertStringContainsString('Интересная &lt;статья&gt;', $html);
+        $this->assertStringContainsString('Короткий анонс', $html);
+    }
+
+    public function testRendersPostLinkCardWithoutImage(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'postLink', 'data' => [
+                'post_id' => 7,
+                'url' => '/without-cover',
+                'title' => 'Без обложки',
+            ]],
+        ]));
+
+        $this->assertStringContainsString('class="post-link-card"', $html);
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringNotContainsString('post-link-card__excerpt', $html);
+    }
+
+    public function testDropsPostLinkCardWithDangerousUrl(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'postLink', 'data' => [
+                'post_id' => 7,
+                'url' => 'javascript:alert(1)',
+                'title' => 'Плохая ссылка',
+            ]],
+        ]));
+
+        $this->assertSame('', $html);
+    }
+
     public function testDropsRawBlock(): void
     {
         $html = (new EditorJsRenderer())->render($this->json([

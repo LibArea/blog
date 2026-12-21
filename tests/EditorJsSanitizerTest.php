@@ -167,6 +167,32 @@ final class EditorJsSanitizerTest extends TestCase
         $this->assertNull($sanitizer->sanitize(''));
     }
 
+    public function testSanitizesPostLinkCard(): void
+    {
+        $out = $this->decode((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'postLink', 'data' => [
+                'post_id' => '7',
+                'url' => '/interesting-post',
+                'title' => 'Интересная статья',
+                'excerpt' => 'Короткий анонс',
+                'image' => '/uploads/cover-640.webp',
+                'evil' => '<script>alert(1)</script>',
+            ]],
+            ['type' => 'postLink', 'data' => ['post_id' => 0, 'url' => '/x', 'title' => 'Без id']],
+            ['type' => 'postLink', 'data' => ['post_id' => 5, 'url' => 'javascript:alert(1)', 'title' => 'Плохая ссылка']],
+        ])));
+
+        $this->assertCount(1, $out['blocks']);
+        $this->assertSame('postLink', $out['blocks'][0]['type']);
+        $this->assertSame([
+            'post_id' => 7,
+            'url' => '/interesting-post',
+            'title' => 'Интересная статья',
+            'excerpt' => 'Короткий анонс',
+            'image' => '/uploads/cover-640.webp',
+        ], $out['blocks'][0]['data']);
+    }
+
     public function testDropsBlocksWithEmptyContainers(): void
     {
         $this->assertNull((new EditorJsSanitizer())->sanitize($this->json([

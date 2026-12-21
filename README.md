@@ -834,7 +834,7 @@ and removes the originals.
 
 ## Built with
 
-Runs on **HLEB2** (v2.2.4). Domain logic is decoupled from the framework behind small interfaces, so the core is easy to test and swap.
+Runs on [**HLEB2**](https://github.com/phphleb) (v2.2.4). Domain logic is decoupled from the framework behind small interfaces, so the core is easy to test and swap.
 
 ## License
 

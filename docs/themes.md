@@ -247,6 +247,16 @@ shared, utilities, plugins, overrides` (порядок объявляет `layer
 `overrides` — для печати и `prefers-reduced-motion`; поэтому каскад не зависит от
 специфичности и `!important`.
 
+Собственный CSS темы оборачивайте в `@layer theme { … }`: тогда его правила
+предсказуемо перекрывают `base` и `vendor`, но уступают `components`, `shared`,
+`utilities` и `overrides` независимо от специфичности селекторов. Не используйте
+`!important` и обходы специфичности (`html:root:root` и т. п.): для точечных правок
+общих компонентов предназначен слой `shared`, для служебных переопределений (печать,
+`prefers-reduced-motion`) — `overrides`. Вендорские файлы храните отдельно в
+`assets/vendor/{название}/` и подключайте через `theme_asset()`, не смешивая с
+собственным CSS; стили плагинов кладите в `assets/` плагина и подключайте через
+`plugin_asset()` или хук `head.end`.
+
 Админка, вход, страницы ошибок и `maintenance.twig` строятся на Bootstrap и лежат в
 `themes/default/auth/layout.twig`; активная тема на них не влияет. Публичные страницы
 Bootstrap не подключают — только `css/public-base.css` с парой утилит (`.d-none`) и

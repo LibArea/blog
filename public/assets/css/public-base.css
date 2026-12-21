@@ -695,6 +695,61 @@ a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
     .stats-pager { flex-wrap: wrap; justify-content: center; }
     .stats-pager__info { order: -1; width: 100%; text-align: center; }
 }
+
+/* Карточка внутренней статьи в тексте (блок EditorJS postLink). */
+.post-link-card {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    margin: 1.35em 0;
+    padding: 12px;
+    border: 1px solid var(--m-border, #e5e7eb);
+    border-radius: 10px;
+    background: var(--m-bg, #ffffff);
+    color: var(--m-text, #111827);
+    text-decoration: none;
+    transition: border-color .15s ease;
+}
+.post-link-card:hover {
+    border-color: var(--m-accent, #4f46e5);
+    color: var(--m-text, #111827);
+    text-decoration: none;
+}
+.post-link-card__image {
+    display: block;
+    flex: 0 0 160px;
+    width: 160px;
+    height: 110px;
+    object-fit: cover;
+    border-radius: 7px;
+    background: var(--m-border, #e5e7eb);
+}
+.post-link-card__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+.post-link-card__title {
+    display: block;
+    color: var(--m-text, #111827);
+    font-size: 1.05em;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.post-link-card__excerpt {
+    display: block;
+    margin-top: 6px;
+    color: var(--m-muted, #6b7280);
+    font-size: .9em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+    .post-link-card { align-items: flex-start; gap: 12px; }
+    .post-link-card__image { flex-basis: 96px; width: 96px; height: 80px; }
+}
 }
 
 @layer shared {

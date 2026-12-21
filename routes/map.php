@@ -168,6 +168,7 @@ Route::get('/posts', null)->controller(PostController::class, 'index')->name('ad
 Route::get('/posts/create', null)->controller(PostController::class, 'create')->name('admin.posts.create');
 Route::post('/posts', null)->controller(PostController::class, 'store')->name('admin.posts.store');
 Route::post('/posts/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check')->name('admin.posts.spellcheck');
+Route::get('/posts/link-preview', null)->controller(PostController::class, 'linkPreview')->name('admin.posts.link-preview');
 Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit')->where(['id' => '[0-9]+'])->name('admin.posts.edit');
 Route::post('/posts/bulk', null)->controller(PostActionsController::class, 'bulk')->name('admin.posts.bulk');
 Route::post('/posts/{id}', null)->controller(PostController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.posts.update');

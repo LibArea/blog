@@ -16,6 +16,7 @@ use App\Services\EditorJs\Renderer\ImageRenderer;
 use App\Services\EditorJs\Renderer\LinkRenderer;
 use App\Services\EditorJs\Renderer\ListRenderer;
 use App\Services\EditorJs\Renderer\ParagraphRenderer;
+use App\Services\EditorJs\Renderer\PostLinkRenderer;
 use App\Services\EditorJs\Renderer\QuoteRenderer;
 use App\Services\EditorJs\Renderer\TableRenderer;
 use App\Services\Hooks\Hooks;
@@ -56,6 +57,7 @@ final class EditorJsRenderer
             new ImageRenderer(),
             new GalleryRenderer(),
             new LinkRenderer(),
+            new PostLinkRenderer(),
             new TableRenderer(),
         ];
     }

@@ -11,6 +11,7 @@ use App\Services\EditorJs\Sanitizer\GalleryRule;
 use App\Services\EditorJs\Sanitizer\ImageRule;
 use App\Services\EditorJs\Sanitizer\LinkRule;
 use App\Services\EditorJs\Sanitizer\ListRule;
+use App\Services\EditorJs\Sanitizer\PostLinkRule;
 use App\Services\EditorJs\Sanitizer\TableRule;
 use App\Services\EditorJs\Sanitizer\TextRule;
 use App\Services\EditorJs\TextSanitizer;
@@ -35,7 +36,7 @@ final class EditorJsSanitizer
     /** Разрешённые типы блоков. */
     private const TYPES = [
         'paragraph', 'header', 'list', 'quote', 'code', 'checklist',
-        'image', 'gallery', 'table', 'delimiter', 'linkTool', 'link',
+        'image', 'gallery', 'table', 'delimiter', 'linkTool', 'link', 'postLink',
     ];
 
     /** @var list<BlockRule>|null */
@@ -204,6 +205,7 @@ final class EditorJsSanitizer
             new GalleryRule(),
             new TableRule(),
             new LinkRule(),
+            new PostLinkRule(),
         ];
     }
 }

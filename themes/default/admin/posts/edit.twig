@@ -71,7 +71,7 @@
                     </button>
                 </div>
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.posts.link-preview')|e('html') }}"></div>
                 </div>
             </div>
             <div id="spellcheck-result" class="alert alert-info small d-none" role="status"></div>

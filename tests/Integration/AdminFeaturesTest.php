@@ -349,6 +349,72 @@ final class AdminFeaturesTest extends TestCase
         }
     }
 
+    /** Блок «Карточка статьи»: админский эндпоинт отдаёт только опубликованную статью. */
+    public function testPostLinkPreviewReturnsPublishedPostOnly(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'link-card-' . bin2hex(random_bytes(3));
+        $title = 'Статья для карточки';
+        $draftSlug = 'link-card-draft-' . bin2hex(random_bytes(3));
+        $sourceSlug = 'link-card-source-' . bin2hex(random_bytes(3));
+
+        $postId = $this->createPost([
+            'title' => $title,
+            'slug' => $slug,
+            'excerpt' => 'Короткий анонс для карточки',
+        ]);
+        $this->createPost([
+            'title' => 'Черновик',
+            'slug' => $draftSlug,
+            'status' => 'draft',
+            'published_at' => null,
+        ]);
+        $this->createPost([
+            'title' => 'Источник карточки',
+            'slug' => $sourceSlug,
+            'content_json' => json_encode(['time' => 0, 'blocks' => [[
+                'type' => 'postLink',
+                'data' => [
+                    'post_id' => $postId,
+                    'url' => '/' . $slug,
+                    'title' => $title,
+                    'excerpt' => 'Короткий анонс для карточки',
+                    'image' => '',
+                ],
+            ]]], JSON_UNESCAPED_UNICODE),
+        ]);
+
+        try {
+            $response = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('/' . $slug));
+            $this->assertSame(200, $response['status']);
+            $data = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+
+            $this->assertTrue($data['ok'] ?? false);
+            $this->assertSame($postId, $data['post']['post_id'] ?? null);
+            $this->assertSame($title, $data['post']['title'] ?? null);
+            $this->assertSame('/' . $slug, $data['post']['url'] ?? null);
+            $this->assertSame('Короткий анонс для карточки', $data['post']['excerpt'] ?? null);
+
+            $draft = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('/' . $draftSlug));
+            $draftData = json_decode($draft['body'], true, 512, JSON_THROW_ON_ERROR);
+            $this->assertFalse($draftData['ok'] ?? true);
+            $this->assertSame('not_found', $draftData['error'] ?? null);
+
+            $external = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('https://evil.example/' . $slug));
+            $externalData = json_decode($external['body'], true, 512, JSON_THROW_ON_ERROR);
+            $this->assertFalse($externalData['ok'] ?? true);
+
+            $source = $this->client->get('/' . $sourceSlug);
+            $this->assertSame(200, $source['status']);
+            $this->assertStringContainsString('class="post-link-card"', $source['body']);
+            $this->assertStringContainsString('href="/' . $slug . '"', $source['body']);
+            $this->assertStringContainsString($title, $source['body']);
+            $this->assertStringContainsString('Короткий анонс для карточки', $source['body']);
+        } finally {
+            $pdo->exec("DELETE FROM posts WHERE slug IN ('" . $slug . "', '" . $draftSlug . "', '" . $sourceSlug . "')");
+        }
+    }
+
     public function testHealthzReturnsJsonWithoutDebugPanel(): void
     {
         $response = $this->client->get('/healthz');
