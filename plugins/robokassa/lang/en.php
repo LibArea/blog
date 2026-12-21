@@ -18,4 +18,6 @@ return [
     'settings_hash_help' => 'Must match the hash algorithm configured in Robokassa technical settings.',
     'settings_test_label' => 'Test mode',
     'settings_test_help' => 'Send IsTest=1. Use the test passwords from your Robokassa account.',
+    'settings_currency_label' => 'Shop currency',
+    'settings_currency_help' => 'Settlement currency configured in your Robokassa account. Orders in another currency are not sent for payment.',
 ];

@@ -18,4 +18,6 @@ return [
     'settings_hash_help' => 'Должен совпадать с алгоритмом расчёта хэша в технических настройках Robokassa.',
     'settings_test_label' => 'Тестовый режим',
     'settings_test_help' => 'Передавать IsTest=1. Используйте тестовые пароли из кабинета Robokassa.',
+    'settings_currency_label' => 'Валюта магазина',
+    'settings_currency_help' => 'Валюта расчётов, указанная в личном кабинете Robokassa. Заказы в другой валюте не отправляются на оплату.',
 ];

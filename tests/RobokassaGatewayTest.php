@@ -83,6 +83,35 @@ final class RobokassaGatewayTest extends TestCase
         (new RobokassaGateway(['enabled' => false]))->createPayment(['id' => 1, 'amount' => 100], 'https://example.com', 'idem');
     }
 
+    public function testCreatePaymentRejectsCurrencyDifferentFromShopCurrency(): void
+    {
+        $order = ['id' => 42, 'amount' => 29900, 'title' => 'Закрытая статья'];
+
+        foreach (['USD', 'EUR'] as $currency) {
+            try {
+                $this->gateway()->createPayment($order + ['currency' => $currency], 'https://example.com/pay/return', 'idem');
+                $this->fail('Ожидался отказ для валюты ' . $currency);
+            } catch (RuntimeException $e) {
+                $this->assertSame('robokassa_currency_unsupported', $e->getMessage());
+            }
+        }
+
+        $this->assertSame('RUB', $this->gateway()->currency());
+
+        $usdGateway = new RobokassaGateway([
+            'enabled' => true,
+            'login' => 'demo-login',
+            'password1' => 'password1',
+            'password2' => 'password2',
+            'hash_algorithm' => 'md5',
+            'currency' => 'USD',
+            'test_mode' => false,
+        ]);
+        $this->assertSame('USD', $usdGateway->currency());
+        $result = $usdGateway->createPayment($order + ['currency' => 'USD'], 'https://example.com/pay/return', 'idem');
+        $this->assertSame('42', $result['payment_id']);
+    }
+
     public function testVerifyResultAcceptsValidMd5SignatureAndShpParams(): void
     {
         $params = [

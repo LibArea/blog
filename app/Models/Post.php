@@ -343,8 +343,8 @@ final class Post
             isset($data['visibility']) ? \App\Services\Content\PostAccess::normalizeVisibility((string) $data['visibility']) : null,
             array_key_exists('password_hash', $data) ? 1 : 0,
             $data['password_hash'] ?? null,
-            array_key_exists('price', $data) ? max(0, (int) $data['price']) : null,
-            array_key_exists('currency', $data) ? \App\Services\Content\PostAccess::normalizeCurrency((string) $data['currency']) : null,
+            isset($data['price']) ? max(0, (int) $data['price']) : null,
+            isset($data['currency']) ? \App\Services\Content\PostAccess::normalizeCurrency((string) $data['currency']) : null,
             $title,
             $data['slug'] ?? '',
             $data['excerpt'] ?? null,
@@ -416,9 +416,10 @@ final class Post
      * Пароль записи (password_hash) и производный search_text не выгружаются:
      * хеш пароля — секрет, а поисковый текст пересчитывается при импорте.
      */
-    public const EXPORT_COLUMNS = '`id`, `type`, `status`, `visibility`, `title`, `slug`, `excerpt`, `content_json`,
-        `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`,
-        `published_at`, `created_at`, `updated_at`, `deleted_at`, `reading_minutes`, `views`, `version`';
+    public const EXPORT_COLUMNS = '`id`, `type`, `locale`, `translation_group`, `status`, `visibility`, `price`, `currency`,
+        `title`, `slug`, `excerpt`, `content_json`, `cover_id`, `author_id`, `seo_title`, `seo_description`,
+        `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`,
+        `reading_minutes`, `views`, `version`';
 
     /**
      * Все записи и страницы в исходном порядке — для экспорта контента.
@@ -440,16 +441,27 @@ final class Post
      */
     public static function importCreate(array $data): int
     {
+        $locale = \App\Services\I18n\Locales::canonical((string) ($data['locale'] ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
+        $group = trim((string) ($data['translation_group'] ?? ''));
+        if ($group === '') {
+            $group = null;
+        }
+
         Db::run(
             "INSERT INTO `posts`
-             (`type`, `status`, `visibility`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
-              `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`,
-              `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (`type`, `locale`, `translation_group`, `status`, `visibility`, `price`, `currency`, `title`, `slug`, `excerpt`,
+              `content_json`, `search_text`, `reading_minutes`, `cover_id`, `author_id`, `seo_title`, `seo_description`,
+              `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`, `deleted_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $data['type'] ?? 'post',
+                $locale,
+                $group,
                 $data['status'] ?? 'draft',
                 \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
+                max(0, (int) ($data['price'] ?? 0)),
+                \App\Services\Content\PostAccess::normalizeCurrency((string) ($data['currency'] ?? 'RUB')),
                 $data['title'],
                 $data['slug'],
                 $data['excerpt'] ?? '',

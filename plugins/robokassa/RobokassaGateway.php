@@ -24,11 +24,14 @@ final class RobokassaGateway implements PaymentGateway
     /** @var list<string> */
     private const HASH_ALGORITHMS = ['md5', 'sha1', 'sha256', 'sha512'];
 
-    /** @var array{enabled: bool, login: string, password1: string, password2: string, hash: string, test: bool}|null */
+    /** @var list<string> */
+    public const CURRENCIES = ['RUB', 'USD', 'EUR'];
+
+    /** @var array{enabled: bool, login: string, password1: string, password2: string, hash: string, currency: string, test: bool}|null */
     private ?array $configOverride;
 
     /**
-     * @param array{enabled?: bool, login?: string, password1?: string, password2?: string, hash?: string, test?: bool}|null $config
+     * @param array{enabled?: bool, login?: string, password1?: string, password2?: string, hash?: string, currency?: string, test?: bool}|null $config
      */
     public function __construct(?array $config = null)
     {
@@ -79,6 +82,11 @@ final class RobokassaGateway implements PaymentGateway
         }
 
         $config = $this->config();
+        $currency = strtoupper(trim((string) ($order['currency'] ?? 'RUB')));
+        if ($currency !== $config['currency']) {
+            throw new \RuntimeException('robokassa_currency_unsupported');
+        }
+
         $outSum = self::formatAmount($amount);
         $description = self::description((string) ($order['title'] ?? ''));
 
@@ -213,7 +221,13 @@ final class RobokassaGateway implements PaymentGateway
         return mb_substr($title, 0, 100);
     }
 
-    /** @return array{enabled: bool, login: string, password1: string, password2: string, hash: string, test: bool} */
+    /** Валюта расчётов магазина Robokassa: сумма платежа приходит только числом. */
+    public function currency(): string
+    {
+        return $this->config()['currency'];
+    }
+
+    /** @return array{enabled: bool, login: string, password1: string, password2: string, hash: string, currency: string, test: bool} */
     private function config(): array
     {
         if ($this->configOverride !== null) {
@@ -231,11 +245,12 @@ final class RobokassaGateway implements PaymentGateway
 
     /**
      * @param array<string, mixed> $values
-     * @return array{enabled: bool, login: string, password1: string, password2: string, hash: string, test: bool}
+     * @return array{enabled: bool, login: string, password1: string, password2: string, hash: string, currency: string, test: bool}
      */
     private function normalizeConfig(array $values): array
     {
         $hash = strtolower(trim((string) ($values['hash_algorithm'] ?? 'md5')));
+        $currency = strtoupper(trim((string) ($values['currency'] ?? 'RUB')));
 
         return [
             'enabled' => (bool) ($values['enabled'] ?? false),
@@ -243,6 +258,7 @@ final class RobokassaGateway implements PaymentGateway
             'password1' => trim((string) ($values['password1'] ?? '')),
             'password2' => trim((string) ($values['password2'] ?? '')),
             'hash' => in_array($hash, self::HASH_ALGORITHMS, true) ? $hash : 'md5',
+            'currency' => in_array($currency, self::CURRENCIES, true) ? $currency : 'RUB',
             'test' => (bool) ($values['test_mode'] ?? false),
         ];
     }

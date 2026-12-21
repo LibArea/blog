@@ -1651,6 +1651,8 @@ final class Plugin extends AbstractPlugin
                 'slug' => 'imported-deleted-post',
                 'excerpt' => '',
                 'content_json' => null,
+                'price' => 0,
+                'currency' => 'RUB',
                 'created_at' => '2026-01-01 10:00:00',
                 'updated_at' => '2026-01-01 10:00:00',
                 'deleted_at' => '2026-01-02 10:00:00',
@@ -1712,6 +1714,8 @@ final class Plugin extends AbstractPlugin
             'title' => 'Импорт видимости',
             'excerpt' => '',
             'content_json' => null,
+            'price' => 0,
+            'currency' => 'RUB',
             'created_at' => '2026-01-01 10:00:00',
             'updated_at' => '2026-01-01 10:00:00',
         ];
@@ -1764,6 +1768,91 @@ final class Plugin extends AbstractPlugin
             $this->assertSame($status, $row['status'], $slug);
             $this->assertSame($visibility, $row['visibility'], $slug);
             $this->assertNull($row['password_hash'], $slug);
+        }
+
+        $notice = $this->client->get('/admin/import');
+        $this->assertSame(200, $notice['status']);
+        $this->assertStringContainsString('черновиками', $notice['body']);
+
+        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+    }
+
+    /** Импорт переносит цену, валюту, язык и связывает переводы новой группой. */
+    public function testImportRestoresPriceLocaleAndTranslationGroups(): void
+    {
+        $pdo = self::$app->pdo();
+        $base = 'import-priced-' . bin2hex(random_bytes(3));
+        $old = 'import-old-' . bin2hex(random_bytes(3));
+        $bad = 'import-bad-' . bin2hex(random_bytes(3));
+        $in = implode(', ', array_map(static fn (string $slug): string => "'" . $slug . "'", [$base, $old, $bad]));
+        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+
+        $common = [
+            'type' => 'post',
+            'status' => 'published',
+            'excerpt' => '',
+            'content_json' => null,
+            'created_at' => '2026-01-01 10:00:00',
+            'updated_at' => '2026-01-01 10:00:00',
+        ];
+        $export = [
+            'meta' => ['format' => ContentImport::FORMAT, 'format_version' => 2],
+            'posts' => [
+                [
+                    'id' => 1, 'slug' => $base, 'title' => 'Русская версия',
+                    'locale' => 'ru', 'translation_group' => 'source-group',
+                    'price' => 29900, 'currency' => 'USD',
+                ] + $common,
+                [
+                    'id' => 2, 'slug' => $base, 'title' => 'English version',
+                    'locale' => 'en', 'translation_group' => 'source-group',
+                    'price' => 0, 'currency' => 'RUB',
+                ] + $common,
+                ['id' => 3, 'slug' => $old, 'title' => 'Старый архив'] + $common,
+                [
+                    'id' => 4, 'slug' => $bad, 'title' => 'Плохая цена',
+                    'price' => -5, 'currency' => 'XYZ',
+                ] + $common,
+            ],
+        ];
+
+        $page = $this->client->get('/admin/import');
+        $result = $this->client->postMultipart('/admin/import/export', [
+            'csrf' => $this->client->csrf($page['body']),
+        ], [
+            'export_file' => [
+                'name' => 'export.json',
+                'type' => 'application/json',
+                'content' => (string) json_encode($export, JSON_UNESCAPED_UNICODE),
+            ],
+        ]);
+        $this->assertSame(302, $result['status'], $result['body']);
+
+        $rows = $pdo->query(
+            "SELECT id, title, locale, translation_group, price, currency, status FROM posts
+             WHERE slug = '" . $base . "' ORDER BY id ASC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertCount(2, $rows);
+        $this->assertSame('ru', $rows[0]['locale']);
+        $this->assertSame('en', $rows[1]['locale']);
+        $this->assertSame(29900, (int) $rows[0]['price']);
+        $this->assertSame('USD', $rows[0]['currency']);
+        $this->assertSame(0, (int) $rows[1]['price']);
+        $this->assertSame('RUB', $rows[1]['currency']);
+        $this->assertSame('published', $rows[0]['status']);
+        $this->assertSame('published', $rows[1]['status']);
+        $this->assertNotEmpty($rows[0]['translation_group']);
+        $this->assertSame($rows[0]['translation_group'], $rows[1]['translation_group']);
+        $this->assertNotSame('source-group', $rows[0]['translation_group']);
+
+        foreach ([$old, $bad] as $slug) {
+            $row = $pdo->query(
+                "SELECT status, price, currency FROM posts WHERE slug = '" . $slug . "'"
+            )->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($row, $slug);
+            $this->assertSame('draft', $row['status'], $slug);
+            $this->assertSame(0, (int) $row['price'], $slug);
+            $this->assertSame('RUB', $row['currency'], $slug);
         }
 
         $notice = $this->client->get('/admin/import');
@@ -2798,6 +2887,161 @@ final class Plugin extends AbstractPlugin
             @unlink($control);
             @unlink($controlMeta);
             $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        }
+    }
+
+    /** Ссылка из оплаченного заказа ведёт на версию записи того же языка. */
+    public function testPaidOrderLinksToPostLanguageVersion(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'order-locale-' . bin2hex(random_bytes(3));
+        $group = 'order-group-' . bin2hex(random_bytes(4));
+        $ruId = $this->createPost([
+            'title' => 'Русская версия заказа',
+            'slug' => $slug,
+            'locale' => 'ru',
+            'translation_group' => $group,
+            'price' => 29900,
+            'currency' => 'RUB',
+        ]);
+        $enId = $this->createPost([
+            'title' => 'English order version',
+            'slug' => $slug,
+            'locale' => 'en',
+            'translation_group' => $group,
+            'price' => 29900,
+            'currency' => 'RUB',
+        ]);
+
+        $pdo->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES
+                ('content_i18n.enabled','1'),
+                ('content_i18n.url_strategy','prefix'),
+                ('content_i18n.locales','[\"ru\",\"en\"]')
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+        );
+        @touch(self::$app->dir . '/routes/map.php');
+        $this->clearCache();
+
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")->fetchColumn();
+        $stmt = $pdo->prepare(
+            "INSERT INTO payment_orders
+                (user_id, kind, resource_type, resource_id, title, amount, currency, status, provider, paid_at, created_at, updated_at)
+             VALUES (?, 'post', 'post', ?, 'English order version', 29900, 'RUB', 'paid', 'robokassa', NOW(), NOW(), NOW())"
+        );
+        $stmt->execute([$adminId, $enId]);
+        $orderId = (int) $pdo->lastInsertId();
+
+        try {
+            $page = $this->client->get('/pay/order/' . $orderId);
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('href="/en/' . $slug . '"', $page['body']);
+            $this->assertStringNotContainsString('href="/' . $slug . '"', $page['body']);
+
+            $english = $this->client->get('/en/' . $slug);
+            $this->assertSame(200, $english['status']);
+            $this->assertStringContainsString('English order version', $english['body']);
+            $russian = $this->client->get('/' . $slug);
+            $this->assertSame(200, $russian['status']);
+            $this->assertStringContainsString('Русская версия заказа', $russian['body']);
+        } finally {
+            $pdo->exec('DELETE FROM payment_orders WHERE id = ' . $orderId);
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
+            @touch(self::$app->dir . '/routes/map.php');
+            $this->clearCache();
+        }
+    }
+
+    /** После отключения второго языка его материалы пропадают из ленты. */
+    public function testDisabledLanguagePostsAreHiddenFromFeed(): void
+    {
+        $pdo = self::$app->pdo();
+        $ruSlug = 'feed-locale-ru-' . bin2hex(random_bytes(3));
+        $enSlug = 'feed-locale-en-' . bin2hex(random_bytes(3));
+        $ruTitle = 'Лента только русская ' . bin2hex(random_bytes(2));
+        $enTitle = 'Hidden English feed post ' . bin2hex(random_bytes(2));
+        $ruId = $this->createPost([
+            'title' => $ruTitle,
+            'slug' => $ruSlug,
+            'locale' => 'ru',
+            'translation_group' => 'feed-group-' . bin2hex(random_bytes(4)),
+        ]);
+        $enId = $this->createPost([
+            'title' => $enTitle,
+            'slug' => $enSlug,
+            'locale' => 'en',
+            'translation_group' => 'feed-group-' . bin2hex(random_bytes(4)),
+        ]);
+        $pdo->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES
+                ('content_i18n.enabled','1'),
+                ('content_i18n.url_strategy','none'),
+                ('content_i18n.locales','[\"ru\"]')
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+        );
+        $this->clearCache();
+
+        try {
+            $home = $this->client->get('/?sort=latest');
+            $this->assertSame(200, $home['status']);
+            $this->assertStringContainsString($ruTitle, $home['body']);
+            $this->assertStringNotContainsString($enTitle, $home['body']);
+            $this->assertSame(404, $this->client->get('/' . $enSlug)['status']);
+        } finally {
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
+            $this->clearCache();
+        }
+    }
+
+    /** Отложенный перевод не скрывает опубликованный оригинал до своей даты. */
+    public function testScheduledTranslationKeepsOriginalUntilPublished(): void
+    {
+        $pdo = self::$app->pdo();
+        $group = 'scheduled-group-' . bin2hex(random_bytes(4));
+        $ruTitle = 'Оригинал до перевода ' . bin2hex(random_bytes(2));
+        $enTitle = 'Scheduled English translation ' . bin2hex(random_bytes(2));
+        $ruId = $this->createPost([
+            'title' => $ruTitle,
+            'slug' => 'sched-orig-' . bin2hex(random_bytes(3)),
+            'locale' => 'ru',
+            'translation_group' => $group,
+        ]);
+        $enId = $this->createPost([
+            'title' => $enTitle,
+            'slug' => 'sched-en-' . bin2hex(random_bytes(3)),
+            'locale' => 'en',
+            'translation_group' => $group,
+            'published_at' => '2099-01-01 00:00:00',
+        ]);
+        $pdo->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES
+                ('content_i18n.enabled','1'),
+                ('content_i18n.url_strategy','prefix'),
+                ('content_i18n.locales','[\"ru\",\"en\"]')
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
+        );
+        @touch(self::$app->dir . '/routes/map.php');
+        $this->clearCache();
+
+        try {
+            $before = $this->client->get('/en?sort=latest');
+            $this->assertSame(200, $before['status']);
+            $this->assertStringContainsString($ruTitle, $before['body']);
+            $this->assertStringNotContainsString($enTitle, $before['body']);
+
+            $pdo->exec("UPDATE posts SET published_at = NOW() - INTERVAL 1 MINUTE WHERE id = " . $enId);
+            $this->clearCache();
+            $after = $this->client->get('/en?sort=latest');
+            $this->assertSame(200, $after['status']);
+            $this->assertStringContainsString($enTitle, $after['body']);
+            $this->assertStringNotContainsString($ruTitle, $after['body']);
+        } finally {
+            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
+            @touch(self::$app->dir . '/routes/map.php');
+            $this->clearCache();
         }
     }
 

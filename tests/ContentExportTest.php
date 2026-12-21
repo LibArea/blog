@@ -37,6 +37,10 @@ final class ContentExportTest extends TestCase
 
         $this->assertStringContainsString('`visibility`', $columns);
         $this->assertStringContainsString('`status`', $columns);
+        $this->assertStringContainsString('`price`', $columns);
+        $this->assertStringContainsString('`currency`', $columns);
+        $this->assertStringContainsString('`locale`', $columns);
+        $this->assertStringContainsString('`translation_group`', $columns);
         $this->assertStringNotContainsString('password_hash', $columns);
         $this->assertStringNotContainsString('`search_text`', $columns);
         $this->assertStringNotContainsString('*', $columns);

@@ -169,7 +169,8 @@ final class PaymentCheckoutController extends Controller
             && (int) ($order['resource_id'] ?? 0) > 0) {
             $post = PostQuery::findPublishedByIdAnyVisibility((int) $order['resource_id']);
             if ($post !== null) {
-                $postUrl = Url::post((string) $post['slug']);
+                $locale = trim((string) ($post['locale'] ?? ''));
+                $postUrl = Url::post((string) $post['slug'], $locale !== '' ? $locale : null);
             }
         }
 

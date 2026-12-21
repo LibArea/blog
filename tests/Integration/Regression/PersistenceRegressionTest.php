@@ -81,6 +81,79 @@ final class PersistenceRegressionTest extends ReviewTestCase
         self::assertSame(0444, fileperms($lock) & 0777);
     }
 
+    public function testRestoreWithConfigRollsBackWithoutLocalLock(): void
+    {
+        $pdo = $this->app->pdo();
+        $originalName = (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'site.name'")->fetchColumn();
+        $envPath = $this->app->dir . '/.env';
+        $envBefore = (string) file_get_contents($envPath);
+        $uploads = $this->app->dir . '/public/uploads';
+        if (!is_dir($uploads)) {
+            mkdir($uploads, 0775, true);
+        }
+        $sample = $uploads . '/restore-rollback-sample.txt';
+        file_put_contents($sample, 'sample');
+
+        try {
+            $result = $this->php('-r', <<<'PHP'
+                require 'vendor/autoload.php';
+                App\Bootstrap\Env::load('.env');
+                if (getenv('DB_NAME') !== $argv[1] || !preg_match('/^myblog_it_[a-f0-9]{8}$/D', $argv[1])) {
+                    throw new RuntimeException('Ожидалась отдельная база TestApp.');
+                }
+                $db = App\Services\Backup\BackupService::connection();
+                if ($db->query('SELECT DATABASE()')->fetchColumn() !== $argv[1]) {
+                    throw new RuntimeException('Подключение не к базе TestApp.');
+                }
+                $backup = (new App\Services\Backup\BackupService(getcwd()))->create(7, true);
+                if (!$backup['ok']) {
+                    throw new RuntimeException($backup['error']);
+                }
+                $db->exec("UPDATE settings SET setting_value = 'Before restore' WHERE setting_key = 'site.name'");
+                file_put_contents('.env', "\n# before-restore\n", FILE_APPEND);
+                $lock = getcwd() . '/storage/installed.lock';
+                $lockContent = is_file($lock) ? file_get_contents($lock) : null;
+                if (is_file($lock)) {
+                    @chmod($lock, 0666);
+                    if (!unlink($lock)) {
+                        throw new RuntimeException('Не удалось убрать installed.lock.');
+                    }
+                }
+                if (!mkdir($lock)) {
+                    throw new RuntimeException('Не удалось создать каталог вместо installed.lock.');
+                }
+                try {
+                    $restore = (new App\Services\Backup\RestoreService(getcwd()))->restore($backup['path'], true);
+                    $after = (string) $db->query("SELECT setting_value FROM settings WHERE setting_key = 'site.name'")->fetchColumn();
+                    echo json_encode([
+                        'ok' => $restore['ok'],
+                        'error' => $restore['error'] ?? '',
+                        'after' => $after,
+                        'env_kept' => str_contains((string) file_get_contents('.env'), 'before-restore'),
+                    ]);
+                } finally {
+                    @rmdir($lock);
+                    if ($lockContent !== null) {
+                        file_put_contents($lock, $lockContent);
+                        @chmod($lock, 0444);
+                    }
+                }
+                PHP, '--', $this->app->db);
+            $decoded = json_decode($result, true);
+            self::assertIsArray($decoded, 'Ответ скрипта: ' . $result);
+
+            self::assertFalse($decoded['ok']);
+            self::assertSame('Before restore', $decoded['after'], (string) $decoded['error']);
+            self::assertStringContainsString('Состояние возвращено из страховочной копии', (string) $decoded['error']);
+            self::assertTrue($decoded['env_kept']);
+        } finally {
+            file_put_contents($envPath, $envBefore);
+            @unlink($sample);
+            $stmt = $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_key = 'site.name'");
+            $stmt->execute([$originalName]);
+        }
+    }
+
     public function testRepeatedImportReusesCover(): void
     {
         $media = ['id' => 1, 'path' => 'uploads/probe.webp', 'mime' => 'image/webp', 'purpose' => 'post'];

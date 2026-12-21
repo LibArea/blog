@@ -64,7 +64,7 @@ final class ResultController extends PluginController
             $gateway->id(),
             (string) $orderId,
             $amount,
-            null,
+            $gateway->currency(),
             'robokassa:result:' . hash('sha256', http_build_query($params)),
             $payload
         );

@@ -95,6 +95,40 @@ final class PostTranslationTest extends TestCase
         $this->assertContains('en', $queries[1][1]);
     }
 
+    public function testLocaleConditionHidesDisabledLanguageTranslations(): void
+    {
+        ContentI18n::useConfig([
+            'enabled' => true,
+            'default_locale' => 'ru',
+            'locales' => ['ru'],
+        ]);
+        ContentLocale::set(null);
+
+        [$sql, $params] = \App\Models\PostQuery::localeCondition();
+
+        $this->assertSame(' AND p.`locale` = ?', $sql);
+        $this->assertSame(['ru'], $params);
+    }
+
+    public function testLocaleFallbackSubqueryRequiresPublishedDate(): void
+    {
+        ContentI18n::useConfig([
+            'enabled' => true,
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+            'fallback' => true,
+        ]);
+        ContentLocale::set('en');
+
+        [$sql, $params] = \App\Models\PostQuery::localeCondition();
+
+        $this->assertStringContainsString("tr.`status` = 'published'", $sql);
+        $this->assertStringContainsString('tr.`deleted_at` IS NULL', $sql);
+        $this->assertStringContainsString('tr.`published_at` IS NOT NULL', $sql);
+        $this->assertStringContainsString('tr.`published_at` <= NOW()', $sql);
+        $this->assertSame(['en', 'ru', 'en'], $params);
+    }
+
     public function testCreateTranslationRejectsUnsupportedLocale(): void
     {
         ContentI18n::useConfig([

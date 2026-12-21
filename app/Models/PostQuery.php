@@ -40,13 +40,15 @@ final class PostQuery
         if (!\App\Services\I18n\ContentI18n::enabled()) {
             return ['', []];
         }
-        if (count(\App\Services\I18n\ContentI18n::contentLocales()) < 2) {
-            return ['', []];
-        }
 
         $current = \App\Services\I18n\ContentLocale::current();
         $default = \App\Services\I18n\ContentI18n::defaultLocale();
-        if ($current === $default || !\App\Services\I18n\ContentI18n::fallbackEnabled()) {
+        // При одном активном языке переводы других языков скрыты: отключённый
+        // язык остаётся в базе до повторного включения.
+        if (count(\App\Services\I18n\ContentI18n::contentLocales()) < 2
+            || $current === $default
+            || !\App\Services\I18n\ContentI18n::fallbackEnabled()
+        ) {
             return [' AND ' . $alias . '.`locale` = ?', [$current]];
         }
 
@@ -54,7 +56,8 @@ final class PostQuery
             ' AND (' . $alias . '.`locale` = ? OR (' . $alias . '.`locale` = ?'
             . ' AND (' . $alias . '.`translation_group` IS NULL'
             . ' OR NOT EXISTS (SELECT 1 FROM `posts` tr WHERE tr.`translation_group` = ' . $alias . '.`translation_group`'
-            . " AND tr.`locale` = ? AND tr.`status` = 'published' AND tr.`deleted_at` IS NULL))))",
+            . " AND tr.`locale` = ? AND tr.`status` = 'published' AND tr.`deleted_at` IS NULL"
+            . ' AND tr.`published_at` IS NOT NULL AND tr.`published_at` <= NOW()))))',
             [$current, $default, $current],
         ];
     }

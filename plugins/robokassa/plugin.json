@@ -54,6 +54,17 @@
                 "label": "plugin.robokassa.settings_test_label",
                 "default": false,
                 "help": "plugin.robokassa.settings_test_help"
+            },
+            "currency": {
+                "type": "select",
+                "label": "plugin.robokassa.settings_currency_label",
+                "default": "RUB",
+                "help": "plugin.robokassa.settings_currency_help",
+                "options": {
+                    "RUB": "₽ RUB",
+                    "USD": "$ USD",
+                    "EUR": "€ EUR"
+                }
             }
         }
     }

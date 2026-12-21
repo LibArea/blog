@@ -392,28 +392,36 @@ final class PageCache
     /** @return list<string> */
     private static function pathTags(string $path): array
     {
-        if ($path === '/') {
+        // Теги раздела общие для всех языков: языковой префикс (/en) в пути не мешает.
+        $parsed = \App\Services\I18n\ContentLocale::parsePath($path);
+        $routePath = $parsed['path'];
+        $queryPos = strpos($routePath, '?');
+        if ($queryPos !== false) {
+            $routePath = substr($routePath, 0, $queryPos);
+        }
+
+        if ($routePath === '/') {
             return [CacheTags::HOME];
         }
-        if ($path === '/archive' || str_starts_with($path, '/archive/')) {
+        if ($routePath === '/archive' || str_starts_with($routePath, '/archive/')) {
             return [CacheTags::ARCHIVE];
         }
-        if ($path === '/categories') {
+        if ($routePath === '/categories') {
             return [CacheTags::CATEGORIES];
         }
-        if ($path === '/search') {
+        if ($routePath === '/search') {
             return [CacheTags::SEARCH];
         }
-        if ($path === '/questions' || str_starts_with($path, '/questions/ask')) {
+        if ($routePath === '/questions' || str_starts_with($routePath, '/questions/ask')) {
             return [CacheTags::QUESTIONS];
         }
-        if (preg_match('#^/category/([^/]+)$#', $path, $m) === 1) {
+        if (preg_match('#^/category/([^/]+)$#', $routePath, $m) === 1) {
             return [CacheTags::termSlug('category', rawurldecode($m[1]))];
         }
-        if (preg_match('#^/tag/([^/]+)$#', $path, $m) === 1) {
+        if (preg_match('#^/tag/([^/]+)$#', $routePath, $m) === 1) {
             return [CacheTags::termSlug('tag', rawurldecode($m[1]))];
         }
-        if (preg_match('#^/author/([^/]+)$#', $path, $m) === 1) {
+        if (preg_match('#^/author/([^/]+)$#', $routePath, $m) === 1) {
             return [CacheTags::author(rawurldecode($m[1]))];
         }
 

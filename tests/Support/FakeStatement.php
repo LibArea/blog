@@ -24,7 +24,7 @@ final class FakeStatement extends PDOStatement
         $mode = null,
         $cursorOrientation = null,
         $cursorOffset = null
-    ) {
+    ): mixed {
         $row = reset($this->rows);
 
         return $row === false ? false : $row;
@@ -37,7 +37,7 @@ final class FakeStatement extends PDOStatement
     }
 
     /** @return mixed */
-    public function fetchColumn($column = 0)
+    public function fetchColumn($column = 0): mixed
     {
         $row = reset($this->rows);
         if ($row === false) {

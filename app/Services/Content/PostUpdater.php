@@ -70,8 +70,6 @@ final class PostUpdater
             'slug' => $data['slug'],
             'excerpt' => $data['excerpt'],
             'content_json' => $data['content_json'],
-            'price' => $has('price') ? $data['price'] : null,
-            'currency' => $has('currency') ? $data['currency'] : null,
             // Поля, которых нет во входе, сохраняются как были: плагин/API
             // может присылать только заголовок, текст и таксономии.
             'cover_id' => $has('cover_id') ? $data['cover_id'] : ((int) ($post['cover_id'] ?? 0) ?: null),
@@ -83,6 +81,13 @@ final class PostUpdater
             // null при status=published сохраняет прежнюю дату (или ставит NOW()).
             'published_at' => $has('published_at') ? $data['published_at'] : null,
         ];
+
+        if ($has('price')) {
+            $updateData['price'] = $data['price'];
+        }
+        if ($has('currency')) {
+            $updateData['currency'] = $data['currency'];
+        }
 
         $locale = (string) ($post['locale'] ?? '');
         $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId, $locale): bool {

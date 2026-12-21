@@ -83,10 +83,16 @@ final class RestoreService
      *                      installed.lock восстанавливается всегда
      * @param bool $uploads распаковывать файлы из архива
      * @param bool $rollback откатываться на страховочную копию при ошибке дампа
+     * @param bool $allowMissingLock внутренний откат: до восстановления отметки могло не быть
      * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
      */
-    public function restore(string $file, bool $withEnv = false, bool $uploads = true, bool $rollback = true): array
-    {
+    public function restore(
+        string $file,
+        bool $withEnv = false,
+        bool $uploads = true,
+        bool $rollback = true,
+        bool $allowMissingLock = false
+    ): array {
         $source = $this->resolveArchive($file);
         if ($source === null) {
             return ['ok' => false, 'error' => 'Архив не найден в storage/backups: ' . basename($file)];
@@ -147,7 +153,7 @@ final class RestoreService
         // нельзя, откажемся до изменения базы и не оставим полусостояние.
         $configPlan = [];
         try {
-            $configPlan = $this->stageConfigFiles($working, $withEnv);
+            $configPlan = $this->stageConfigFiles($working, $withEnv, $allowMissingLock);
         } catch (Throwable $e) {
             unset($archive);
             @unlink($working);
@@ -196,15 +202,22 @@ final class RestoreService
             @unlink($working);
 
             $rolledBack = false;
+            $rollbackError = '';
             if ($rollback) {
-                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false);
+                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false, true);
                 $rolledBack = $rollbackResult['ok'];
+                if (!$rolledBack) {
+                    $rollbackError = (string) ($rollbackResult['error'] ?? '');
+                }
             }
 
             return [
                 'ok' => false,
                 'error' => 'Дамп не применён: ' . $e->getMessage()
-                    . ($rolledBack ? ' Состояние возвращено из страховочной копии.' : ' Откат не удался — восстановите вручную: ' . basename($safety['path'])),
+                    . ($rolledBack
+                        ? ' Состояние возвращено из страховочной копии.'
+                        : ' Откат не удался (страховочная копия ' . basename($safety['path'])
+                            . ($rollbackError !== '' ? ': ' . $rollbackError : '') . '). Восстановите вручную.'),
             ];
         }
 
@@ -222,9 +235,13 @@ final class RestoreService
             @unlink($working);
 
             $rolledBack = false;
+            $rollbackError = '';
             if ($rollback) {
-                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false);
+                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false, true);
                 $rolledBack = !empty($rollbackResult['ok']);
+                if (!$rolledBack) {
+                    $rollbackError = (string) ($rollbackResult['error'] ?? '');
+                }
             }
 
             return [
@@ -232,7 +249,9 @@ final class RestoreService
                 'error' => 'База восстановлена, но файлы восстановлены не полностью: ' . $e->getMessage()
                     . ($rolledBack
                         ? ' Состояние возвращено из страховочной копии.'
-                        : ' Повторите восстановление из архива ' . basename($source) . '.'),
+                        : ' Откат не удался (страховочная копия ' . basename($safety['path'])
+                            . ($rollbackError !== '' ? ': ' . $rollbackError : '')
+                            . '). Повторите восстановление из архива ' . basename($source) . '.'),
             ];
         }
 
@@ -663,7 +682,7 @@ final class RestoreService
      *
      * @return list<array{name:string,tmp:string,dest:string}>
      */
-    private function stageConfigFiles(string $archivePath, bool $withEnv = false): array
+    private function stageConfigFiles(string $archivePath, bool $withEnv = false, bool $allowMissingLock = false): array
     {
         $prefix = 'phar://' . $archivePath . '/';
         $plan = [];
@@ -687,7 +706,7 @@ final class RestoreService
             }
 
             if ($lockName === null) {
-                if ($withEnv) {
+                if ($withEnv && !$allowMissingLock) {
                     throw new RuntimeException('в архиве нет installed.lock — отметка установки не восстановлена в storage');
                 }
             } else {

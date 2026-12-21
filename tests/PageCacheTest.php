@@ -122,6 +122,30 @@ final class PageCacheTest extends TestCase
         $this->assertNotNull($this->read('/categories'));
     }
 
+    public function testLocalizedHomeAndArchiveAreInvalidatedBySectionTags(): void
+    {
+        \App\Services\I18n\ContentI18n::useConfig([
+            'default_locale' => 'ru',
+            'locales' => ['ru', 'en'],
+            'url' => ['strategy' => 'prefix', 'default_locale_prefix' => false],
+        ]);
+
+        try {
+            foreach (['/', '/en', '/archive', '/en/archive'] as $path) {
+                $this->cache($path, 'page ' . $path);
+            }
+
+            $removed = PageCache::forgetTags(\App\Services\Cache\CacheInvalidator::forComment(71));
+            $this->assertSame(4, $removed);
+
+            foreach (['/', '/en', '/archive', '/en/archive'] as $path) {
+                $this->assertNull($this->read($path), $path);
+            }
+        } finally {
+            \App\Services\I18n\ContentI18n::clear();
+        }
+    }
+
     public function testSetPostAddsPostTag(): void
     {
         $_SERVER['REQUEST_URI'] = '/post';

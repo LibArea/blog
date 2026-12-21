@@ -443,6 +443,80 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringNotContainsString('id="post-form"', $guestEdit['body']);
     }
 
+    public function testFrontEndEditPreservesPriceAndCurrency(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'frontend-paid-' . bin2hex(random_bytes(3));
+        $create = $this->client->post('/publish', [
+            'csrf' => $this->client->csrf($this->client->get('/publish')['body']),
+            'title' => 'Платная запись',
+            'slug' => $slug,
+            'excerpt' => 'Анонс',
+            'status' => 'published',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        $this->assertSame(200, $create['status']);
+
+        $id = (int) $pdo->query("SELECT id FROM posts WHERE slug = '" . $slug . "'")->fetchColumn();
+        $this->assertGreaterThan(0, $id);
+        $pdo->prepare('UPDATE posts SET price = ?, currency = ? WHERE id = ?')->execute([29900, 'USD', $id]);
+
+        $edit = $this->client->get('/publish/edit/' . $id);
+        $version = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id)->fetchColumn();
+        $update = $this->client->post('/publish/edit/' . $id, [
+            'csrf' => $this->client->csrf($edit['body']),
+            'version' => (string) $version,
+            'title' => 'Платная запись после правки',
+            'slug' => $slug,
+            'excerpt' => 'Анонс',
+            'status' => 'published',
+            'category_id' => '',
+            'tags' => '',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Новый текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        $this->assertSame(200, $update['status']);
+        $this->assertStringContainsString('Изменения сохранены', $update['body']);
+
+        $saved = $pdo->query('SELECT status, price, currency FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($saved);
+        $this->assertSame('published', $saved['status']);
+        $this->assertSame(29900, (int) $saved['price']);
+        $this->assertSame('USD', $saved['currency']);
+
+        // Явный price=0 в админке по-прежнему снимает плату.
+        $adminPage = $this->client->get('/admin/posts/' . $id . '/edit');
+        $adminVersion = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id)->fetchColumn();
+        $adminUpdate = $this->client->post('/admin/posts/' . $id, [
+            'csrf' => $this->client->csrf($adminPage['body']),
+            'version' => (string) $adminVersion,
+            'title' => 'Платная запись после правки',
+            'slug' => $slug,
+            'status' => 'published',
+            'excerpt' => 'Анонс',
+            'content_json' => json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Новый текст']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'price' => '',
+            'currency' => 'RUB',
+        ]);
+        $this->assertSame(200, $adminUpdate['status']);
+
+        $cleared = $pdo->query('SELECT status, price, currency FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($cleared);
+        $this->assertSame('published', $cleared['status']);
+        $this->assertSame(0, (int) $cleared['price']);
+        $this->assertSame('RUB', $cleared['currency']);
+    }
+
     public function testValidationErrorsAreShownWithoutSaving(): void
     {
         $pdo = self::$app->pdo();

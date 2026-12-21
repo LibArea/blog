@@ -17,6 +17,8 @@ use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostTypes;
+use App\Services\I18n\ContentI18n;
+use App\Services\I18n\Locales;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
 use PharData;
@@ -97,6 +99,7 @@ final class ContentImport
                 $mediaMap = [];
                 $termMap = [];
                 $postMap = [];
+                $groupMap = [];
                 $commentMap = [];
 
                 // 1. Пользователи: существующих ищем по email, новых создаём без пароля.
@@ -241,14 +244,32 @@ final class ContentImport
                         }
                     }
 
+                    $pricing = self::importedPrice($post);
+                    if ($pricing['warning'] !== null) {
+                        $warnings[] = $pricing['warning'];
+                        if ($status !== 'trash') {
+                            $status = 'draft';
+                        }
+                    }
+
                     $title = (string) ($post['title'] ?? '');
-                    $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title);
+                    $locale = self::importedLocale($post);
+                    $oldGroup = trim((string) ($post['translation_group'] ?? ''));
+                    $translationGroup = null;
+                    if ($oldGroup !== '') {
+                        $translationGroup = $groupMap[$oldGroup] ??= Post::newTranslationGroup();
+                    }
+                    $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title, $locale);
                     $contentJson = $post['content_json'] ?? null;
 
                     $postMap[$oldId] = Post::importCreate([
                         'type' => $type,
+                        'locale' => $locale,
+                        'translation_group' => $translationGroup,
                         'status' => $status,
                         'visibility' => $visibility['visibility'],
+                        'price' => $pricing['price'],
+                        'currency' => $pricing['currency'],
                         'title' => $title,
                         'slug' => $slug,
                         'excerpt' => (string) ($post['excerpt'] ?? ''),
@@ -462,6 +483,53 @@ final class ContentImport
     }
 
     /**
+     * Язык записи из экспорта; у старых архивов без поля — язык по умолчанию.
+     *
+     * @param array<string, mixed> $post
+     */
+    public static function importedLocale(array $post): string
+    {
+        return Locales::canonical((string) ($post['locale'] ?? '')) ?? ContentI18n::defaultLocale();
+    }
+
+    /**
+     * Цена и валюта записи из экспорта. Если полей нет (старый архив) или
+     * значения некорректны, стоимость восстановить нельзя: запись переносится
+     * бесплатной черновиком с предупреждением, чтобы её проверили вручную.
+     *
+     * @param array<string, mixed> $post
+     * @return array{price: int, currency: string, warning: string|null}
+     */
+    public static function importedPrice(array $post): array
+    {
+        if (!array_key_exists('price', $post) && !array_key_exists('currency', $post)) {
+            return ['price' => 0, 'currency' => 'RUB', 'warning' => 'export.import_price_unknown_draft'];
+        }
+
+        $rawPrice = $post['price'] ?? null;
+        $rawCurrency = $post['currency'] ?? null;
+        $currency = is_string($rawCurrency) ? strtoupper(trim($rawCurrency)) : '';
+
+        $price = null;
+        if (is_int($rawPrice)) {
+            $price = $rawPrice;
+        } elseif (is_string($rawPrice) && preg_match('/^\d+$/', trim($rawPrice)) === 1) {
+            $price = (int) trim($rawPrice);
+        }
+
+        if ($price === null
+            || $price < 0
+            || $price > PostAccess::MAX_PRICE
+            || ($price > 0 && $price < PostAccess::MIN_PRICE)
+            || !in_array($currency, PostAccess::CURRENCIES, true)
+        ) {
+            return ['price' => 0, 'currency' => 'RUB', 'warning' => 'export.import_price_invalid_draft'];
+        }
+
+        return ['price' => $price, 'currency' => $currency, 'warning' => null];
+    }
+
+    /**
      * Прочитать export.json из ZIP или из отдельного файла.
      *
      * @return array{json:array<string,mixed>}|array{error:string}
@@ -580,14 +648,14 @@ final class ContentImport
         }
     }
 
-    private function uniqueSlug(string $slug, string $title): string
+    private function uniqueSlug(string $slug, string $title, string $locale): string
     {
         $slug = trim($slug);
         if ($slug === '') {
             $slug = trim($title) !== '' ? $title : 'item-' . bin2hex(random_bytes(3));
         }
 
-        return Post::uniqueSlug($slug);
+        return Post::uniqueSlug($slug, null, $locale);
     }
 
     private function uniqueUsername(string $username): string

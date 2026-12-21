@@ -14,4 +14,6 @@ return [
     'export.import_unknown_type' => 'A post of an unknown type was skipped.',
     'export.import_password_draft' => 'Password-protected posts were imported as drafts: passwords are not transferred, set a new one and publish them.',
     'export.import_unknown_visibility' => 'Posts with an unknown visibility mode were imported as private drafts: review them before publishing.',
+    'export.import_price_unknown_draft' => 'The old archive has no post price or currency: posts were imported as drafts — check whether they are paid and publish them.',
+    'export.import_price_invalid_draft' => 'Posts with an invalid price or currency were imported as free drafts: review them before publishing.',
 ];

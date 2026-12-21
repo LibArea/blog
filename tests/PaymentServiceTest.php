@@ -213,6 +213,23 @@ final class PaymentServiceTest extends TestCase
         $this->assertSame('amount_mismatch', $result['error']);
     }
 
+    public function testCompletePaymentRejectsCurrencyMismatch(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'USD'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'USD', 'status' => 'pending'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->completePayment('robokassa', '42', 29900, 'RUB');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('currency_mismatch', $result['error']);
+    }
+
     public function testAdminPageSearchUsesEscapedLike(): void
     {
         $mock = new MockDatabase();

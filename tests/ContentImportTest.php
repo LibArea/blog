@@ -151,6 +151,48 @@ final class ContentImportTest extends TestCase
         }
     }
 
+    public function testImportedPriceKeepsPaidAndFreePosts(): void
+    {
+        $paid = ContentImport::importedPrice(['price' => 29900, 'currency' => 'USD']);
+        $this->assertSame(['price' => 29900, 'currency' => 'USD', 'warning' => null], $paid);
+
+        $free = ContentImport::importedPrice(['price' => 0, 'currency' => 'RUB']);
+        $this->assertSame(['price' => 0, 'currency' => 'RUB', 'warning' => null], $free);
+    }
+
+    public function testOldArchiveWithoutPriceRequiresDraft(): void
+    {
+        $resolved = ContentImport::importedPrice(['title' => 'Старая запись']);
+
+        $this->assertSame(0, $resolved['price']);
+        $this->assertSame('RUB', $resolved['currency']);
+        $this->assertSame('export.import_price_unknown_draft', $resolved['warning']);
+    }
+
+    public function testInvalidPriceOrCurrencyRequiresDraft(): void
+    {
+        foreach ([
+            ['price' => -1, 'currency' => 'RUB'],
+            ['price' => 50, 'currency' => 'RUB'],
+            ['price' => 'abc', 'currency' => 'RUB'],
+            ['price' => 1000, 'currency' => 'GBP'],
+            ['price' => 1000],
+        ] as $raw) {
+            $resolved = ContentImport::importedPrice($raw);
+
+            $this->assertSame(0, $resolved['price']);
+            $this->assertSame('RUB', $resolved['currency']);
+            $this->assertSame('export.import_price_invalid_draft', $resolved['warning']);
+        }
+    }
+
+    public function testImportedLocaleFallsBackToDefault(): void
+    {
+        $this->assertSame('en', ContentImport::importedLocale(['locale' => 'en']));
+        $this->assertSame('ru', ContentImport::importedLocale([]));
+        $this->assertSame('ru', ContentImport::importedLocale(['locale' => 'de']));
+    }
+
     private function write(string $name, string $content): string
     {
         $path = $this->base . '/' . $name;
