@@ -57,6 +57,7 @@ return [
     'post.excerpt' => 'Short description (for feed and SEO)',
     'post.title' => 'Post title',
     'post.back_to_all' => '← All posts',
+    'post.back_to_top' => 'Back to top',
     'post.language_switcher' => 'Content language',
     'post.reading_min' => '{count} min read',
     'post.views' => 'Views: {count}',

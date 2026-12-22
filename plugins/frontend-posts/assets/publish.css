@@ -192,10 +192,17 @@ textarea.fp-input {
 
 .fp-editor {
     min-height: 52vh;
-    padding: 8px 12px 28px;
+    padding: 8px 12px 28px 4.25rem;
     border: 1px solid var(--fp-border);
     border-radius: 12px;
     background: var(--fp-bg);
+}
+
+/* Как в админке: содержимое и панель на всю ширину редактора, а кнопки «+» и «⋮»
+   живут в левом отступе, а не переезжают вправо в узком режиме EditorJS. */
+.fp-editor .ce-block__content,
+.fp-editor .ce-toolbar__content {
+    max-width: 100%;
 }
 
 .fp-editor:focus-within {
@@ -442,6 +449,109 @@ a.fp-my-title:hover {
     border: 0;
 }
 
+.fp-tags-field {
+    position: relative;
+}
+
+.fp-tags-field .tags-suggest {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    display: block;
+    max-height: 260px;
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid var(--fp-border);
+    border-radius: 10px;
+    background: var(--fp-surface);
+    color: var(--fp-text);
+    box-shadow: var(--fp-shadow);
+}
+
+.fp-tags-field .tags-suggest[hidden] {
+    display: none;
+}
+
+.fp-tags-field .tags-suggest-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fp-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.fp-tags-field .tags-suggest-item:hover,
+.fp-tags-field .tags-suggest-item.active {
+    background: color-mix(in srgb, var(--fp-accent) 12%, transparent);
+}
+
+.fp-tags-field .tags-suggest-count {
+    flex: none;
+    padding: 0 8px;
+    border: 1px solid var(--fp-border);
+    border-radius: 10px;
+    background: var(--fp-bg);
+    color: var(--fp-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.fp-price-field {
+    display: flex;
+    gap: 8px;
+}
+
+.fp-price-field .fp-currency-select {
+    flex: none;
+    width: 104px;
+}
+
+.fp-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: var(--fp-text);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fp-check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--fp-accent);
+}
+
+.fp-coauthors-search {
+    margin-bottom: 10px;
+}
+
+.fp-coauthors-select {
+    min-height: 140px;
+    padding: 6px;
+}
+
+.fp-coauthors-select option {
+    padding: 5px 8px;
+    border-radius: 6px;
+}
+
+.fp-coauthors .fp-coauthors-not-found.d-none {
+    display: none;
+}
+
 @media (max-width: 960px) {
     .fp-layout {
         grid-template-columns: minmax(0, 1fr);
@@ -456,4 +566,11 @@ a.fp-my-title:hover {
         min-height: 42vh;
     }
 }
+}
+
+/* EditorJS вставляет свои стили в head без @layer, а объявления без слоя
+   всегда сильнее слоёных — поэтому эти переопределения должны быть вне слоя. */
+.fp-editor .ce-block__content,
+.fp-editor .ce-toolbar__content {
+    max-width: 100%;
 }

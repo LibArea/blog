@@ -148,13 +148,80 @@
                             </select>
                             <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
                             <div class="fp-field fp-field--top">
+                                <label class="fp-label" for="visibility">{{ labels.visibility_label|e('html') }}</label>
+                                <select id="visibility" name="visibility" class="fp-input">
+                                    <option value="public" {{ form.visibility == 'public' ? 'selected' : '' }}>{{ labels.visibility_public|e('html') }}</option>
+                                    <option value="unlisted" {{ form.visibility == 'unlisted' ? 'selected' : '' }}>{{ labels.visibility_unlisted|e('html') }}</option>
+                                    <option value="members" {{ form.visibility == 'members' ? 'selected' : '' }}>{{ labels.visibility_members|e('html') }}</option>
+                                    <option value="private" {{ form.visibility == 'private' ? 'selected' : '' }}>{{ labels.visibility_private|e('html') }}</option>
+                                    <option value="password" {{ form.visibility == 'password' ? 'selected' : '' }}>{{ labels.visibility_password|e('html') }}</option>
+                                </select>
+                                <p class="fp-hint">{{ labels.visibility_hint|e('html') }}</p>
+                                <label class="fp-label" for="password">{{ labels.password_label|e('html') }}</label>
+                                <input type="password" id="password" name="password" class="fp-input"
+                                       autocomplete="new-password"
+                                       placeholder="{{ (has_password ? labels.password_keep : labels.password_new)|e('html') }}">
+                                <p class="fp-hint">{{ labels.password_hint|e('html') }}</p>
+                                {% if has_password %}
+                                    <label class="fp-check" for="remove_password">
+                                        <input type="checkbox" id="remove_password" name="remove_password" value="1">
+                                        <span>{{ labels.password_remove|e('html') }}</span>
+                                    </label>
+                                {% endif %}
+                            </div>
+                            <div class="fp-field fp-field--top">
                                 <label class="fp-label" for="published_at">{{ labels.published_at_label|e('html') }}</label>
                                 <input type="datetime-local" id="published_at" name="published_at" class="fp-input"
                                        value="{{ form.published_at|e('html') }}">
                                 <p class="fp-hint">{{ labels.published_at_hint|e('html') }}</p>
                             </div>
+                            <label class="fp-check" for="is_pinned">
+                                <input type="checkbox" id="is_pinned" name="is_pinned" value="1" {{ form.is_pinned ? 'checked' : '' }}>
+                                <span>{{ labels.pinned_label|e('html') }}</span>
+                            </label>
+                            <p class="fp-hint">{{ labels.pinned_hint|e('html') }}</p>
+                            <label class="fp-check" for="comments_closed">
+                                <input type="checkbox" id="comments_closed" name="comments_closed" value="1" {{ form.comments_closed ? 'checked' : '' }}>
+                                <span>{{ labels.comments_closed_label|e('html') }}</span>
+                            </label>
+                            <p class="fp-hint">{{ labels.comments_closed_hint|e('html') }}</p>
                             <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
                                     data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
+                        </section>
+
+                        <section class="fp-card fp-side-card">
+                            <div class="fp-field fp-field--last">
+                                <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
+                                <div class="fp-price-field">
+                                    <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
+                                           value="{{ form.price|e('html') }}" placeholder="0">
+                                    <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
+                                        <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>₽ RUB</option>
+                                        <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
+                                        <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>€ EUR</option>
+                                    </select>
+                                </div>
+                                <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
+                            </div>
+                        </section>
+
+                        <section class="fp-card fp-side-card fp-coauthors" data-coauthors
+                                 data-suggest-url="{{ route('plugin.frontend-posts.coauthors-suggest') }}">
+                            <div class="fp-label">{{ labels.coauthors_label|e('html') }}</div>
+                            {% if co_author_users is not empty %}
+                                <input type="search" class="fp-input fp-coauthors-search" data-coauthors-search
+                                       placeholder="{{ labels.coauthors_search_placeholder|e('html') }}"
+                                       aria-label="{{ labels.coauthors_search_aria|e('html') }}" autocomplete="off">
+                                <select name="co_authors[]" class="fp-input fp-coauthors-select" multiple size="6" data-coauthors-select>
+                                    {% for u in co_author_users %}
+                                        <option value="{{ u.id }}" {{ u.id in form.co_author_ids ? 'selected' : '' }}>{{ u.username|e('html') }} — {{ u.role|e('html') }}</option>
+                                    {% endfor %}
+                                </select>
+                                <p class="fp-hint">{{ labels.coauthors_hint|e('html') }}</p>
+                                <p class="fp-hint fp-coauthors-not-found d-none" data-coauthors-not-found>{{ labels.coauthors_not_found|e('html') }}</p>
+                            {% else %}
+                                <p class="fp-hint">{{ labels.coauthors_empty|e('html') }}</p>
+                            {% endif %}
                         </section>
 
                         {% if can_media %}
@@ -199,9 +266,12 @@
 
                             <div class="fp-field">
                                 <label class="fp-label" for="tags">{{ labels.tags_label|e('html') }}</label>
-                                <input type="text" id="tags" name="tags" class="fp-input" autocomplete="off"
-                                       value="{{ form.tags|e('html') }}"
-                                       placeholder="{{ labels.tags_placeholder|e('html') }}">
+                                <div class="fp-tags-field" data-tags-autocomplete
+                                     data-fetch-url="{{ route('plugin.frontend-posts.tags-suggest') }}">
+                                    <input type="text" id="tags" name="tags" class="fp-input" autocomplete="off"
+                                           value="{{ form.tags|e('html') }}"
+                                           placeholder="{{ labels.tags_placeholder|e('html') }}">
+                                </div>
                                 <p class="fp-hint">{{ labels.tags_hint|e('html') }}</p>
                             </div>
 
@@ -250,6 +320,8 @@
             <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
         {% endif %}
         <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
+        <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
+        <script src="{{ asset('js/coauthors.js') }}?v={{ asset_version('js/coauthors.js') }}"></script>
         <script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
     {% endif %}
 {% endblock %}

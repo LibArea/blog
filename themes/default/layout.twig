@@ -113,7 +113,7 @@
     {{ do_action('header.end') }}
 </header>
 
-<main class="m-wrap m-main" id="content">
+<main class="m-wrap m-main page-shell{{ hide_sidebar is defined and hide_sidebar ? ' page-shell--single' : '' }}{{ wide_content is defined and wide_content ? ' page-shell--wide' : '' }}" id="content">
     {% block content %}{% endblock %}
 </main>
 

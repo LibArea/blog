@@ -101,7 +101,7 @@
     {{ do_action('header.end') }}
 </header>
 
-<main id="content" class="site-main">
+<main id="content" class="site-main page-shell{{ hide_sidebar is defined and hide_sidebar ? ' page-shell--single' : '' }}{{ wide_content is defined and wide_content ? ' page-shell--wide' : '' }}">
     {{ block('content') }}
 </main>
 

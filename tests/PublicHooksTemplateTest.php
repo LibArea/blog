@@ -36,6 +36,19 @@ final class PublicHooksTemplateTest extends TestCase
         }
     }
 
+    public function testLayoutsSharePageShellContract(): void
+    {
+        $root = dirname(__DIR__) . '/themes';
+        foreach (['default', 'habra', 'journal', 'minimal', 'notebook'] as $theme) {
+            $html = (string) file_get_contents($root . '/' . $theme . '/layout.twig');
+
+            $this->assertStringContainsString('page-shell', $html, $theme . ': page-shell');
+            $this->assertStringContainsString('page-shell--wide', $html, $theme . ': wide_content');
+            $this->assertStringContainsString('page-shell--single', $html, $theme . ': hide_sidebar');
+            $this->assertStringContainsString('wide_content', $html, $theme . ': wide_content variable');
+        }
+    }
+
     public function testCardsAndListingHeadersHaveHooksInEveryTheme(): void
     {
         $root = dirname(__DIR__) . '/themes';

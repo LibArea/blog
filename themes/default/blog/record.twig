@@ -42,6 +42,8 @@
     {% block record_after %}{% endblock %}
 </article>
 
+{% include 'blog/parts/back-to-top.twig' %}
+
 {# Блок вне статьи: комментарии, формы, скрипты. #}
 {% block record_after_article %}{% endblock %}
 {% endblock %}

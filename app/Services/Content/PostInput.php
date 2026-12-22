@@ -6,6 +6,7 @@ namespace App\Services\Content;
 
 use App\Models\Media;
 use App\Models\Post;
+use App\Models\PostAdminQuery;
 use App\Models\Taxonomy;
 
 /**
@@ -25,9 +26,10 @@ final class PostInput
 
     /**
      * @param array<string, mixed> $input title, slug, excerpt, content_json, status, category_id, tags,
-     *                                    cover_id, seo_title, seo_description, published_at
+     *                                    cover_id, seo_title, seo_description, published_at,
+     *                                    visibility, password, remove_password, price, currency
      * @return array{ok: bool, errors: list<string>, data: ?array{
-     *     type: string, status: string, visibility: string, password_hash: null,
+     *     type: string, status: string, visibility: string, password_hash: ?string,
      *     price: int, currency: string, title: string, slug: string, excerpt: ?string,
      *     content_json: string, category_id: ?int, tags: list<string>, cover_id: ?int,
      *     seo_title: ?string, seo_description: ?string, published_at: ?string
@@ -71,6 +73,8 @@ final class PostInput
             $errors[] = 'price_invalid';
         }
         $currency = PostAccess::normalizeCurrency((string) ($input['currency'] ?? 'RUB'));
+        $visibility = PostAccess::normalizeVisibility((string) ($input['visibility'] ?? PostAccess::PUBLIC));
+        $passwordHash = self::passwordHash($input, $visibility, $excludeId, $errors);
 
         if ($errors !== []) {
             return ['ok' => false, 'errors' => $errors, 'data' => null];
@@ -84,8 +88,8 @@ final class PostInput
             'data' => [
                 'type' => 'post',
                 'status' => $status,
-                'visibility' => PostAccess::normalizeVisibility((string) ($input['visibility'] ?? PostAccess::PUBLIC)),
-                'password_hash' => null,
+                'visibility' => $visibility,
+                'password_hash' => $passwordHash,
                 'price' => max(0, $price),
                 'currency' => $currency,
                 'title' => $title,
@@ -100,6 +104,46 @@ final class PostInput
                 'published_at' => $publishedAt,
             ],
         ];
+    }
+
+    /**
+     * Пароль записи: новый пароль заменяет прежний, пустой — сохраняет существующий.
+     *
+     * @param array<string, mixed> $input
+     * @param list<string> $errors
+     */
+    private static function passwordHash(array $input, string $visibility, ?int $excludeId, array &$errors): ?string
+    {
+        if ($visibility !== PostAccess::PASSWORD) {
+            return null;
+        }
+
+        $existing = '';
+        if ($excludeId !== null && $excludeId > 0) {
+            try {
+                $existing = (string) PostAdminQuery::passwordHash($excludeId);
+            } catch (\Throwable) {
+                $existing = '';
+            }
+        }
+
+        $new = is_scalar($input['password'] ?? null) ? trim((string) $input['password']) : '';
+        $remove = (bool) ($input['remove_password'] ?? false);
+        $hash = null;
+
+        if (!$remove && $new !== '') {
+            $hash = password_hash($new, PASSWORD_DEFAULT);
+        } elseif (!$remove && $existing !== '') {
+            $hash = $existing;
+        }
+
+        if ($hash === null) {
+            $errors[] = 'password_required';
+
+            return null;
+        }
+
+        return $hash;
     }
 
     /** @param list<string> $errors */

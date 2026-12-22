@@ -20,7 +20,7 @@ final class YandexSpeller
      */
     public static function check(string $text): array
     {
-        $text = trim($text);
+        $text = self::plainText($text);
         if ($text === '') {
             return ['ok' => true, 'error' => '', 'errors' => []];
         }
@@ -65,6 +65,22 @@ final class YandexSpeller
         }
 
         return ['ok' => true, 'error' => '', 'errors' => $errors];
+    }
+
+    /**
+     * Текст без HTML-разметки редактора и раскодированных сущностей.
+     *
+     * EditorJS хранит в блоках готовый HTML (жирный, ссылки, сущности);
+     * спеллер не должен принимать теги за слова.
+     */
+    public static function plainText(string $text): string
+    {
+        $plain = strip_tags($text);
+        $plain = html_entity_decode($plain, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plain = strip_tags($plain);
+        $plain = preg_replace('/[\s\x{00A0}]+/u', ' ', $plain) ?? $plain;
+
+        return trim($plain);
     }
 
     /**

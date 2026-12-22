@@ -1,0 +1,11 @@
+{#-
+    Кнопка «Наверх» для страницы статьи.
+
+    Показывается только на широких экранах (порог — в public-base.css) и после
+    прокрутки вниз; поведение и плавная прокрутка — в public/assets/js/theme.js.
+    Без JS кнопка скрыта, поэтому не мешает и не выглядит нерабочей.
+-#}
+<button type="button" class="back-to-top" data-back-to-top
+        aria-label="{{ __('post.back_to_top') }}" title="{{ __('post.back_to_top') }}">
+    {% include 'blog/parts/icon.twig' with {name: 'arrow-up'} only %}
+</button>

@@ -116,6 +116,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             $this->assertStringContainsString('class="h-util"', $page['body']);
             $this->assertStringContainsString('class="h-auth-links"', $page['body']);
             $this->assertStringContainsString('h-wrap--single h-wrap--wide', $page['body']);
+            $this->assertStringContainsString('page-shell page-shell--single page-shell--wide', $page['body']);
             $this->assertStringNotContainsString('class="fp-top"', $page['body']);
             $this->assertStringNotContainsString('class="h-side"', $page['body']);
             $this->assertStringContainsString('id="post-form"', $page['body']);
@@ -124,6 +125,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             $this->assertSame(200, $list['status']);
             $this->assertStringContainsString('class="h-util"', $list['body']);
             $this->assertStringContainsString('h-wrap--single h-wrap--wide', $list['body']);
+            $this->assertStringContainsString('page-shell page-shell--single page-shell--wide', $list['body']);
             $this->assertStringNotContainsString('class="fp-top"', $list['body']);
         } finally {
             $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('site.theme', ?)
@@ -515,6 +517,296 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame('published', $cleared['status']);
         $this->assertSame(0, (int) $cleared['price']);
         $this->assertSame('RUB', $cleared['currency']);
+    }
+
+    public function testPublishFormHasTagSuggestions(): void
+    {
+        $page = $this->client->get('/publish');
+        $this->assertSame(200, $page['status']);
+        $this->assertStringContainsString('data-tags-autocomplete', $page['body']);
+        $this->assertStringContainsString('data-fetch-url="/publish/tags-suggest"', $page['body']);
+        $this->assertStringContainsString('/assets/js/admin-tags.js', $page['body']);
+
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $name = 'тег-подсказка-' . $suffix;
+        $stmt = $pdo->prepare(
+            "INSERT INTO taxonomies (taxonomy, locale, translation_group, name, slug)
+             VALUES ('tag', 'ru', ?, ?, ?)"
+        );
+        $stmt->execute([bin2hex(random_bytes(8)), $name, 'tag-suggest-' . $suffix]);
+        $tagId = (int) $pdo->lastInsertId();
+
+        try {
+            $found = $this->client->get('/publish/tags-suggest?q=' . rawurlencode($suffix));
+            $this->assertSame(200, $found['status']);
+            $data = json_decode($found['body'], true);
+            $this->assertIsArray($data);
+            $names = array_column($data['items'] ?? [], 'name');
+            $this->assertContains($name, $names);
+
+            $guest = self::$app->client();
+            $denied = $guest->get('/publish/tags-suggest?q=' . rawurlencode($suffix));
+            $this->assertSame(403, $denied['status']);
+            $this->assertSame(['items' => []], json_decode($denied['body'], true));
+        } finally {
+            $pdo->exec('DELETE FROM taxonomies WHERE id = ' . $tagId);
+        }
+    }
+
+    public function testPublishFormHasCoauthorPickerAndSavesCoauthors(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $username = 'coauthor-' . $suffix;
+        $stmt = $pdo->prepare(
+            "INSERT INTO users (username, email, password, role, is_active, email_verified_at, created_at, updated_at)
+             VALUES (?, ?, ?, 'editor', 1, NOW(), NOW(), NOW())"
+        );
+        $stmt->execute([$username, $username . '@example.com', password_hash('CoauthorPass-2026!', PASSWORD_DEFAULT)]);
+        $coauthorId = (int) $pdo->lastInsertId();
+
+        $slug = 'frontend-coauthor-' . $suffix;
+        $postId = 0;
+
+        try {
+            $page = $this->client->get('/publish');
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('data-coauthors', $page['body']);
+            $this->assertStringContainsString('name="co_authors[]"', $page['body']);
+            $this->assertStringContainsString('data-suggest-url="/publish/coauthors-suggest"', $page['body']);
+            $this->assertStringContainsString('/assets/js/coauthors.js', $page['body']);
+            $this->assertStringContainsString($username, $page['body']);
+
+            $found = $this->client->get('/publish/coauthors-suggest?q=' . rawurlencode($suffix));
+            $this->assertSame(200, $found['status']);
+            $data = json_decode($found['body'], true);
+            $this->assertIsArray($data);
+            $this->assertContains($username, array_column($data['items'] ?? [], 'username'));
+
+            $guest = self::$app->client();
+            $denied = $guest->get('/publish/coauthors-suggest?q=' . rawurlencode($suffix));
+            $this->assertSame(403, $denied['status']);
+            $this->assertSame(['items' => []], json_decode($denied['body'], true));
+
+            $csrf = $this->client->csrf($page['body']);
+            $content = json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст заметки с соавтором']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            $created = $this->client->post('/publish', [
+                'csrf' => $csrf,
+                'title' => 'Запись с соавтором ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'co_authors' => [(string) $coauthorId, '1', '999999'],
+            ]);
+            $this->assertSame(200, $created['status']);
+
+            $post = $pdo->query("SELECT id, author_id FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($post);
+            $postId = (int) $post['id'];
+            $this->assertSame(1, (int) $post['author_id']);
+
+            $saved = $pdo->query('SELECT user_id, role FROM post_authors WHERE post_id = ' . $postId)->fetchAll(PDO::FETCH_ASSOC);
+            $this->assertCount(1, $saved, 'Владелец и несуществующие id не должны попадать в соавторы');
+            $this->assertSame($coauthorId, (int) $saved[0]['user_id']);
+            $this->assertSame('coauthor', $saved[0]['role']);
+
+            $edit = $this->client->get('/publish/edit/' . $postId);
+            $this->assertSame(200, $edit['status']);
+            $this->assertStringContainsString('<option value="' . $coauthorId . '" selected>', $edit['body']);
+
+            $csrf = $this->client->csrf($edit['body']);
+            $updated = $this->client->post('/publish/edit/' . $postId, [
+                'csrf' => $csrf,
+                'version' => '1',
+                'title' => 'Запись без соавтора ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+            ]);
+            $this->assertSame(200, $updated['status']);
+            $left = (int) $pdo->query('SELECT COUNT(*) FROM post_authors WHERE post_id = ' . $postId)->fetchColumn();
+            $this->assertSame(0, $left, 'Снятый соавтор должен удаляться из записи');
+        } finally {
+            if ($postId > 0) {
+                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
+                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            }
+            $pdo->exec('DELETE FROM users WHERE id = ' . $coauthorId);
+        }
+    }
+
+    public function testPublishFormSavesPricePinnedAndClosedComments(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $slug = 'frontend-paid-' . $suffix;
+        $postId = 0;
+
+        try {
+            $page = $this->client->get('/publish');
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('name="price"', $page['body']);
+            $this->assertStringContainsString('name="currency"', $page['body']);
+            $this->assertStringContainsString('name="is_pinned"', $page['body']);
+            $this->assertStringContainsString('name="comments_closed"', $page['body']);
+
+            $csrf = $this->client->csrf($page['body']);
+            $content = json_encode([
+                'time' => time(),
+                'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Платная заметка с фронта']]],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            $created = $this->client->post('/publish', [
+                'csrf' => $csrf,
+                'title' => 'Платная запись ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'price' => '150.50',
+                'currency' => 'USD',
+                'is_pinned' => '1',
+                'comments_closed' => '1',
+            ]);
+            $this->assertSame(200, $created['status']);
+
+            $post = $pdo->query("SELECT id, price, currency, is_pinned, comments_closed FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($post);
+            $postId = (int) $post['id'];
+            $this->assertSame(15050, (int) $post['price']);
+            $this->assertSame('USD', $post['currency']);
+            $this->assertSame(1, (int) $post['is_pinned']);
+            $this->assertSame(1, (int) $post['comments_closed']);
+
+            $edit = $this->client->get('/publish/edit/' . $postId);
+            $this->assertSame(200, $edit['status']);
+            $this->assertStringContainsString('value="150.5"', $edit['body']);
+            $this->assertStringContainsString('<option value="USD" selected>', $edit['body']);
+
+            $csrf = $this->client->csrf($edit['body']);
+            $updated = $this->client->post('/publish/edit/' . $postId, [
+                'csrf' => $csrf,
+                'version' => '1',
+                'title' => 'Бесплатная запись ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'price' => '',
+                'currency' => 'RUB',
+            ]);
+            $this->assertSame(200, $updated['status']);
+
+            $post = $pdo->query('SELECT price, currency, is_pinned, comments_closed FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($post);
+            $this->assertSame(0, (int) $post['price']);
+            $this->assertSame('RUB', $post['currency']);
+            $this->assertSame(0, (int) $post['is_pinned']);
+            $this->assertSame(0, (int) $post['comments_closed']);
+        } finally {
+            if ($postId > 0) {
+                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
+                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            }
+        }
+    }
+
+    public function testPublishFormSavesVisibilityAndPassword(): void
+    {
+        $pdo = self::$app->pdo();
+        $suffix = bin2hex(random_bytes(3));
+        $slug = 'frontend-password-' . $suffix;
+        $postId = 0;
+        $content = json_encode([
+            'time' => time(),
+            'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Закрытая запись с фронта']]],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        try {
+            $page = $this->client->get('/publish');
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('name="visibility"', $page['body']);
+            $this->assertStringContainsString('name="password"', $page['body']);
+            $csrf = $this->client->csrf($page['body']);
+
+            $missing = $this->client->post('/publish', [
+                'csrf' => $csrf,
+                'title' => 'Закрытая без пароля ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'visibility' => 'password',
+            ]);
+            $this->assertSame(200, $missing['status']);
+            $this->assertStringContainsString('задайте пароль', $missing['body']);
+            $count = (int) $pdo->query("SELECT COUNT(*) FROM posts WHERE slug = " . $pdo->quote($slug))->fetchColumn();
+            $this->assertSame(0, $count);
+
+            $created = $this->client->post('/publish', [
+                'csrf' => $csrf,
+                'title' => 'Закрытая запись ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'visibility' => 'password',
+                'password' => 'Secret-2026!',
+            ]);
+            $this->assertSame(200, $created['status']);
+
+            $post = $pdo->query("SELECT id, visibility, password_hash FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($post);
+            $postId = (int) $post['id'];
+            $this->assertSame('password', $post['visibility']);
+            $this->assertNotSame('Secret-2026!', (string) $post['password_hash']);
+            $this->assertTrue(password_verify('Secret-2026!', (string) $post['password_hash']));
+            $storedHash = (string) $post['password_hash'];
+
+            $edit = $this->client->get('/publish/edit/' . $postId);
+            $this->assertSame(200, $edit['status']);
+            $this->assertStringContainsString('name="remove_password"', $edit['body']);
+            $this->assertStringContainsString('прежний пароль сохранится', $edit['body']);
+
+            $csrf = $this->client->csrf($edit['body']);
+            $kept = $this->client->post('/publish/edit/' . $postId, [
+                'csrf' => $csrf,
+                'version' => '1',
+                'title' => 'Закрытая запись без нового пароля ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'visibility' => 'password',
+                'password' => '',
+            ]);
+            $this->assertSame(200, $kept['status']);
+            $after = $pdo->query('SELECT visibility, password_hash FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($after);
+            $this->assertSame('password', $after['visibility']);
+            $this->assertSame($storedHash, (string) $after['password_hash']);
+
+            $csrf = $this->client->csrf($kept['body']);
+            $opened = $this->client->post('/publish/edit/' . $postId, [
+                'csrf' => $csrf,
+                'version' => '2',
+                'title' => 'Открытая запись ' . $suffix,
+                'slug' => $slug,
+                'status' => 'draft',
+                'content_json' => $content,
+                'visibility' => 'public',
+            ]);
+            $this->assertSame(200, $opened['status']);
+            $after = $pdo->query('SELECT visibility, password_hash FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $this->assertIsArray($after);
+            $this->assertSame('public', $after['visibility']);
+            $this->assertNull($after['password_hash']);
+        } finally {
+            if ($postId > 0) {
+                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
+                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            }
+        }
     }
 
     public function testValidationErrorsAreShownWithoutSaving(): void

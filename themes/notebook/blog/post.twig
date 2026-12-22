@@ -66,6 +66,8 @@
     </footer>
 </article>
 
+{% include 'blog/parts/back-to-top.twig' %}
+
 {% include 'blog/parts/reactions.twig' with {
     'reactions_type': 'post',
     'reactions_id': post.id,

@@ -56,6 +56,29 @@
         update();
     }
 
+    // Кнопка «Наверх» на странице статьи (data-back-to-top): появляется после
+    // прокрутки вниз; на узких экранах её скрывает CSS.
+    function initBackToTop() {
+        var button = document.querySelector('[data-back-to-top]');
+        if (!button) {
+            return;
+        }
+
+        var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+        function update() {
+            var threshold = Math.max(360, window.innerHeight * 0.6);
+            button.classList.toggle('is-visible', window.scrollY > threshold);
+        }
+
+        button.addEventListener('click', function () {
+            window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+        });
+        window.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update);
+        update();
+    }
+
     // Кнопки «скопировать» рядом с секретом TOTP: без inline-обработчиков,
     // чтобы работало под строгим CSP (script-src 'self').
     function bindCopy() {
@@ -230,6 +253,7 @@
         bindUserMenu();
         bindNotifyMenu();
         initProgress();
+        initBackToTop();
     }
 
     if (document.readyState === 'loading') {

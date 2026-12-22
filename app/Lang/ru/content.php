@@ -57,6 +57,7 @@ return [
     'post.excerpt' => 'Краткое описание (для ленты и SEO)',
     'post.title' => 'Заголовок поста',
     'post.back_to_all' => '← Все записи',
+    'post.back_to_top' => 'Наверх',
     'post.language_switcher' => 'Язык материала',
     'post.reading_min' => '{count} мин чтения',
     'post.views' => 'Просмотров: {count}',

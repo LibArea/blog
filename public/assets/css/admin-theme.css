@@ -725,3 +725,12 @@
 /* Медиабиблиотека */
 .media-tile img { width: 100%; height: 120px; object-fit: cover; }
 }
+
+/* EditorJS вставляет <style> в head без @layer, а объявления без слоя сильнее
+   слоёных (@layer theme) — поэтому переопределения ширины и z-index редактора
+   должны лежать вне слоя, иначе содержимое остаётся в колонке 650px. */
+.editorjs .ce-block__content,
+.editorjs .ce-toolbar__content { max-width: 100%; }
+.editorjs .ce-toolbar,
+.editorjs .ce-popover,
+.editorjs .ce-inline-toolbar { z-index: 5; }

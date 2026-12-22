@@ -22,6 +22,16 @@ final class SeoIntegrationTest extends TestCase
         self::assertTrue(IndexNow::validKey($key));
     }
 
+    public function testSpellerStripsEditorHtml(): void
+    {
+        self::assertSame(
+            'Атличный текст ссылка',
+            YandexSpeller::plainText('<b>Атличный</b> текст <a href="https://example.com/foo">ссылка</a>')
+        );
+        self::assertSame('Цитата &lt;b&gt;', YandexSpeller::plainText('<p>Цитата &amp;lt;b&amp;gt;</p>'));
+        self::assertSame('', YandexSpeller::plainText('<p> </p>'));
+    }
+
     public function testSpellerSkipsEmptyText(): void
     {
         $result = YandexSpeller::check('   ');

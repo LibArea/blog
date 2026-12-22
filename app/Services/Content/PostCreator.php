@@ -8,6 +8,7 @@ use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
+use App\Models\PostAuthor;
 use App\Models\PostRevision;
 use App\Models\PostSlug;
 use App\Services\Cache\CacheInvalidator;
@@ -35,7 +36,9 @@ final class PostCreator
      *
      * Ожидаемые ключи $input: title, slug, excerpt, content_json (сырой JSON EditorJS),
      * status (draft|published), category_id, tags (строка через запятую или массив),
-     * cover_id, seo_title, seo_description, published_at (пусто — сейчас, будущая дата — расписание).
+     * cover_id, seo_title, seo_description, published_at (пусто — сейчас, будущая дата — расписание),
+     * co_author_ids (список id соавторов; владелец и несуществующие id отбрасываются),
+     * is_pinned, comments_closed (флаги 0/1).
      *
      * @param array<string, mixed> $input
      * @return array{ok: bool, errors: list<string>, id: ?int, slug: ?string, status: string}
@@ -64,10 +67,15 @@ final class PostCreator
         }
 
         $data = $prepared['data'];
-        $id = Db::transaction(function () use ($data, $authorId): int {
+        $coAuthorIds = $this->coAuthorIds($input);
+        $isPinned = (int) (bool) ($input['is_pinned'] ?? 0);
+        $commentsClosed = (int) (bool) ($input['comments_closed'] ?? 0);
+        $id = Db::transaction(function () use ($data, $authorId, $coAuthorIds, $isPinned, $commentsClosed): int {
             $id = Post::createPost([
                 'type' => $data['type'],
                 'status' => $data['status'],
+                'visibility' => $data['visibility'],
+                'password_hash' => $data['password_hash'],
                 'title' => $data['title'],
                 'slug' => $data['slug'],
                 'excerpt' => $data['excerpt'],
@@ -79,9 +87,12 @@ final class PostCreator
                 'seo_title' => $data['seo_title'],
                 'seo_description' => $data['seo_description'],
                 'published_at' => $data['published_at'],
+                'is_pinned' => $isPinned,
+                'comments_closed' => $commentsClosed,
             ]);
 
             PostTaxonomies::sync($id, $data['category_id'], $data['tags']);
+            PostAuthor::sync($id, $coAuthorIds, $authorId);
 
             $created = PostAdminQuery::findForEdit($id);
             if ($created !== null) {
@@ -109,5 +120,22 @@ final class PostCreator
             'slug' => $data['slug'],
             'status' => $data['status'],
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return list<int>
+     */
+    private function coAuthorIds(array $input): array
+    {
+        $raw = $input['co_author_ids'] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('intval', $raw),
+            static fn (int $id): bool => $id > 0
+        )));
     }
 }

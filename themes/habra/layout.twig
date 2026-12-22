@@ -104,7 +104,8 @@
 
 {% set sidebar_on = theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}
 {% set is_single = (post is defined and post) or (hide_sidebar is defined and hide_sidebar) or not sidebar_on %}
-<div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}{{ wide_content is defined and wide_content ? ' h-wrap--wide' : '' }}">
+{% set is_wide = wide_content is defined and wide_content %}
+<div class="h-wrap {{ is_single ? 'h-wrap--single' : '' }}{{ is_wide ? ' h-wrap--wide' : '' }} page-shell{{ is_single ? ' page-shell--single' : '' }}{{ is_wide ? ' page-shell--wide' : '' }}">
     <main class="h-main" id="content">
         {% block content %}{% endblock %}
     </main>

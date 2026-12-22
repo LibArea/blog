@@ -103,7 +103,8 @@
 {% block layout %}
 {% set sidebar_on = theme_supports('sidebar') and setting('design.show_sidebar', '1') == '1' %}
 {% set no_sidebar = hide_sidebar|default(false) or not sidebar_on %}
-<div class="j-wrap j-shell{% if no_sidebar %} j-shell-single{% endif %}">
+{% set is_wide = wide_content is defined and wide_content %}
+<div class="j-wrap j-shell{% if no_sidebar %} j-shell-single{% endif %} page-shell{% if no_sidebar %} page-shell--single{% endif %}{% if is_wide %} page-shell--wide{% endif %}">
     <main class="j-main" id="content">
         {% block content %}{% endblock %}
     </main>

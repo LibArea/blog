@@ -9,15 +9,20 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\Taxonomy;
+use App\Models\UserQuery;
 use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
+use App\Services\Content\PostAccess;
 use App\Services\Content\PostCreator;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostUpdater;
 use App\Services\Hooks\Hooks;
+use App\Services\Http\BinaryResponse;
+use App\Services\I18n\ContentI18n;
 use App\Services\Plugins\PluginController;
 use App\Services\Security\Audit;
 use App\Services\Security\Gate;
+use App\Services\Security\RoleRegistry;
 use App\Services\Security\Throttle;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
@@ -97,6 +102,31 @@ final class PublishController extends PluginController
         'success_scheduled',
         'success_deleted',
         'badge_scheduled',
+        'coauthors_label',
+        'coauthors_search_placeholder',
+        'coauthors_search_aria',
+        'coauthors_hint',
+        'coauthors_not_found',
+        'coauthors_empty',
+        'price_label',
+        'currency_label',
+        'price_hint',
+        'pinned_label',
+        'pinned_hint',
+        'comments_closed_label',
+        'comments_closed_hint',
+        'visibility_label',
+        'visibility_public',
+        'visibility_unlisted',
+        'visibility_members',
+        'visibility_private',
+        'visibility_password',
+        'visibility_hint',
+        'password_label',
+        'password_keep',
+        'password_new',
+        'password_remove',
+        'password_hint',
     ];
 
     private const ERROR_KEYS = [
@@ -116,6 +146,8 @@ final class PublishController extends PluginController
         'seo_description_too_long',
         'cover_not_found',
         'published_at_invalid',
+        'price_invalid',
+        'password_required',
         'save_failed',
     ];
 
@@ -151,6 +183,73 @@ final class PublishController extends PluginController
             'success' => $this->flashed(self::FLASH_SUCCESS),
             'published_slug' => $publishedSlug,
         ]));
+    }
+
+    /** Подсказки существующих тегов для формы публикации с фронта (JSON). */
+    public function tagsSuggest(): string
+    {
+        $user = $this->currentUser();
+        if ($user === null || !$this->canPublish($user)) {
+            http_response_code(403);
+            BinaryResponse::send(
+                '{"items":[]}',
+                'application/json; charset=utf-8',
+                ['Cache-Control' => 'no-store']
+            );
+        }
+
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
+        $locale = ContentI18n::enabled() ? ContentI18n::defaultLocale() : null;
+        $items = [];
+
+        foreach (Taxonomy::suggestTags($query, 8, $locale) as $row) {
+            $items[] = [
+                'name' => (string) $row['name'],
+                'slug' => (string) $row['slug'],
+                'count' => (int) $row['cnt'],
+            ];
+        }
+
+        $body = json_encode(['items' => $items], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        BinaryResponse::send(
+            $body !== false ? $body : '{"items":[]}',
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+    /** Подсказки пользователей для поля «Соавторы» на форме публикации (JSON). */
+    public function coauthorsSuggest(): string
+    {
+        $user = $this->currentUser();
+        if ($user === null || !$this->canPublish($user)) {
+            http_response_code(403);
+            BinaryResponse::send(
+                '{"items":[]}',
+                'application/json; charset=utf-8',
+                ['Cache-Control' => 'no-store']
+            );
+        }
+
+        $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
+        $items = [];
+
+        foreach (UserQuery::suggestCoauthors($query, 20) as $row) {
+            $items[] = [
+                'id' => $row['id'],
+                'username' => $row['username'],
+                'role' => RoleRegistry::label($row['role']),
+            ];
+        }
+
+        $body = json_encode(['items' => $items], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        BinaryResponse::send(
+            $body !== false ? $body : '{"items":[]}',
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
     }
 
     public function store(): string
@@ -381,7 +480,16 @@ final class PublishController extends PluginController
      */
     private function editPageParams(array $post, array $user, array $labels, array $extra = []): array
     {
+        $coAuthorIds = is_array($extra['form']['co_author_ids'] ?? null)
+            ? array_map('intval', $extra['form']['co_author_ids'])
+            : array_map(
+                static fn (array $row): int => (int) $row['id'],
+                PostAuthor::forPost((int) ($post['id'] ?? 0))
+            );
+
         return array_merge($this->pageData($user), [
+            'co_author_users' => $this->coauthorUsers($coAuthorIds),
+            'has_password' => $this->hasPostPassword((int) ($post['id'] ?? 0)),
             'mode' => 'edit',
             'post_id' => (int) ($post['id'] ?? 0),
             'post_version' => (int) ($post['version'] ?? 1),
@@ -399,7 +507,7 @@ final class PublishController extends PluginController
 
     /**
      * @param array<string, mixed> $post
-     * @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string}
+     * @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:string,currency:string,is_pinned:bool,comments_closed:bool,visibility:string}
      */
     private function formFromPost(array $post): array
     {
@@ -425,14 +533,45 @@ final class PublishController extends PluginController
             'seo_title' => (string) ($post['seo_title'] ?? ''),
             'seo_description' => (string) ($post['seo_description'] ?? ''),
             'published_at' => $this->datetimeLocal((string) ($post['published_at'] ?? '')),
+            'co_author_ids' => array_map(
+                static fn (array $row): int => (int) $row['id'],
+                PostAuthor::forPost((int) ($post['id'] ?? 0))
+            ),
+            'price' => $this->priceInput((int) ($post['price'] ?? 0)),
+            'currency' => (string) ($post['currency'] ?? 'RUB'),
+            'is_pinned' => (int) ($post['is_pinned'] ?? 0) === 1,
+            'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
+            'visibility' => PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)),
         ];
+    }
+
+    private function hasPostPassword(int $postId): bool
+    {
+        if ($postId < 1) {
+            return false;
+        }
+
+        try {
+            return PostAdminQuery::passwordHash($postId) !== '';
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function priceInput(int $kopeks): string
+    {
+        if ($kopeks < 1) {
+            return '';
+        }
+
+        return rtrim(rtrim(number_format($kopeks / 100, 2, '.', ''), '0'), '.');
     }
 
     /**
      * Данные формы и начальный JSON редактора из входных полей.
      *
-     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string} $input
-     * @return array{form: array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string}, initial_json:string, cover_url:string}
+     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:int,currency:string,is_pinned:bool,comments_closed:bool,visibility:string,password:string,remove_password:bool} $input
+     * @return array{form: array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:string,currency:string,is_pinned:bool,comments_closed:bool,visibility:string}, initial_json:string, cover_url:string}
      */
     private function formState(array $input): array
     {
@@ -448,6 +587,12 @@ final class PublishController extends PluginController
                 'seo_title' => $input['seo_title'],
                 'seo_description' => $input['seo_description'],
                 'published_at' => $this->datetimeLocal($input['published_at']),
+                'co_author_ids' => $input['co_author_ids'],
+                'price' => $input['price'] >= 0 ? $this->priceInput($input['price']) : '',
+                'currency' => $input['currency'],
+                'is_pinned' => $input['is_pinned'],
+                'comments_closed' => $input['comments_closed'],
+                'visibility' => $input['visibility'],
             ],
             'initial_json' => $this->initialJson($input['content_json']),
             'cover_url' => $this->coverUrl($input['cover_id']),
@@ -566,7 +711,15 @@ final class PublishController extends PluginController
                 'seo_title' => '',
                 'seo_description' => '',
                 'published_at' => '',
+                'co_author_ids' => [],
+                'price' => '',
+                'currency' => 'RUB',
+                'is_pinned' => false,
+                'comments_closed' => false,
+                'visibility' => 'public',
             ],
+            'co_author_users' => [],
+            'has_password' => false,
             'cover_url' => '',
             'initial_json' => '{"time":0,"blocks":[]}',
             'errors' => [],
@@ -604,6 +757,7 @@ final class PublishController extends PluginController
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
             'categories' => $this->categories(),
+            'co_author_users' => $this->coauthorUsers(),
             'my_posts' => $this->postsForList($this->recentPostRows((int) ($user['id'] ?? 0))),
             'my_posts_url' => $feedsActive ? route('plugin.feeds.posts') : '',
             'stats_url' => $feedsActive ? route('plugin.feeds.stats') : '',
@@ -625,6 +779,26 @@ final class PublishController extends PluginController
         $id = (int) ($user['id'] ?? 0);
 
         return $id > 0 && Gate::allows($id, 'media.manage', $user);
+    }
+
+    /**
+     * Пользователи для выбора соавторов — в том же виде, что и в админке.
+     *
+     * @param list<int> $includeIds
+     * @return list<array{id:int,username:string,role:string}>
+     */
+    private function coauthorUsers(array $includeIds = []): array
+    {
+        $users = [];
+        foreach (UserQuery::forCoauthorPicker($includeIds) as $row) {
+            $users[] = [
+                'id' => (int) $row['id'],
+                'username' => (string) $row['username'],
+                'role' => RoleRegistry::label((string) $row['role']),
+            ];
+        }
+
+        return $users;
     }
 
     /** @return list<array{id:int,name:string}> */
@@ -654,7 +828,7 @@ final class PublishController extends PluginController
         return $rows;
     }
 
-    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string} */
+    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:int,currency:string,is_pinned:bool,comments_closed:bool,visibility:string,password:string,remove_password:bool} */
     private function inputFromRequest(): array
     {
         $request = $this->request();
@@ -664,6 +838,13 @@ final class PublishController extends PluginController
 
             return is_scalar($value) ? (string) $value : '';
         };
+        $rawCoAuthors = $request->post('co_authors')->value();
+        $coAuthorIds = is_array($rawCoAuthors)
+            ? array_values(array_unique(array_filter(
+                array_map('intval', $rawCoAuthors),
+                static fn (int $id): bool => $id > 0
+            )))
+            : [];
 
         return [
             // Обычный текст читаем без HTML-преобразования: экранирует шаблон.
@@ -678,6 +859,14 @@ final class PublishController extends PluginController
             'seo_title' => trim($raw('seo_title')),
             'seo_description' => trim($raw('seo_description')),
             'published_at' => trim($raw('published_at')),
+            'co_author_ids' => $coAuthorIds,
+            'price' => PostAccess::parsePriceInput($raw('price')) ?? -1,
+            'currency' => trim($raw('currency')) !== '' ? trim($raw('currency')) : 'RUB',
+            'is_pinned' => $raw('is_pinned') === '1',
+            'comments_closed' => $raw('comments_closed') === '1',
+            'visibility' => $raw('visibility') !== '' ? $raw('visibility') : 'public',
+            'password' => $raw('password'),
+            'remove_password' => $raw('remove_password') === '1',
         ];
     }
 

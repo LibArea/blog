@@ -94,6 +94,72 @@ final class FrontendPostsPluginTest extends TestCase
         $this->assertStringNotContainsString('FILTER_USER_MENU_ITEMS', (string) file_get_contents($root . '/plugin.php'));
     }
 
+    public function testPublishFormHasTagAutocomplete(): void
+    {
+        $root = dirname(__DIR__) . '/plugins/frontend-posts';
+
+        $template = (string) file_get_contents($root . '/templates/publish.twig');
+        $this->assertStringContainsString('data-tags-autocomplete', $template);
+        $this->assertStringContainsString('plugin.frontend-posts.tags-suggest', $template);
+        $this->assertStringContainsString("asset('js/admin-tags.js')", $template);
+
+        $routes = (string) file_get_contents($root . '/routes.php');
+        $this->assertStringContainsString("'/tags-suggest'", $routes);
+        $this->assertStringContainsString('plugin.frontend-posts.tags-suggest', $routes);
+
+        $controller = (string) file_get_contents($root . '/PublishController.php');
+        $this->assertStringContainsString('public function tagsSuggest(): string', $controller);
+        $this->assertStringContainsString('Taxonomy::suggestTags', $controller);
+        $this->assertStringContainsString('BinaryResponse::send', $controller);
+
+        $css = (string) file_get_contents($root . '/assets/publish.css');
+        $this->assertStringContainsString('.fp-tags-field .tags-suggest', $css);
+        $this->assertStringContainsString('.fp-tags-field .tags-suggest-item', $css);
+    }
+
+    public function testPublishFormHasCoauthorPicker(): void
+    {
+        $root = dirname(__DIR__) . '/plugins/frontend-posts';
+
+        $template = (string) file_get_contents($root . '/templates/publish.twig');
+        $this->assertStringContainsString('data-coauthors', $template);
+        $this->assertStringContainsString('name="co_authors[]"', $template);
+        $this->assertStringContainsString('plugin.frontend-posts.coauthors-suggest', $template);
+        $this->assertStringContainsString("asset('js/coauthors.js')", $template);
+
+        $routes = (string) file_get_contents($root . '/routes.php');
+        $this->assertStringContainsString("'/coauthors-suggest'", $routes);
+        $this->assertStringContainsString('plugin.frontend-posts.coauthors-suggest', $routes);
+
+        $controller = (string) file_get_contents($root . '/PublishController.php');
+        $this->assertStringContainsString('public function coauthorsSuggest(): string', $controller);
+        $this->assertStringContainsString('UserQuery::suggestCoauthors', $controller);
+        $this->assertStringContainsString('PostAuthor::forPost', $controller);
+
+        $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostCreator.php');
+        $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostUpdater.php');
+        $this->assertStringContainsString('PostAuthor::sync', $creator);
+        $this->assertStringContainsString('PostAuthor::sync', $updater);
+
+        $css = (string) file_get_contents($root . '/assets/publish.css');
+        $this->assertStringContainsString('.fp-coauthors-select', $css);
+        $this->assertStringContainsString('.fp-coauthors-not-found', $css);
+        $this->assertStringContainsString('.fp-price-field', $css);
+        $this->assertStringContainsString('.fp-check', $css);
+    }
+
+    public function testPublishEditorUsesWideLayoutAndLeftToolbar(): void
+    {
+        $css = (string) file_get_contents(dirname(__DIR__) . '/plugins/frontend-posts/assets/publish.css');
+        $base = (string) file_get_contents(dirname(__DIR__) . '/public/assets/css/public-base.css');
+
+        $this->assertStringContainsString('.page-shell--wide', $base);
+        $this->assertStringNotContainsString(':has(', $css);
+        $this->assertStringContainsString('.fp-editor .ce-block__content', $css);
+        $this->assertStringContainsString('.fp-editor .ce-toolbar__content', $css);
+        $this->assertStringContainsString('padding: 8px 12px 28px 4.25rem;', $css);
+    }
+
     public function testPluginLangFilesHaveSameKeys(): void
     {
         $base = dirname(__DIR__) . '/plugins/frontend-posts/lang';
