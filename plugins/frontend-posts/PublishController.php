@@ -570,11 +570,13 @@ final class PublishController extends PluginController
     /**
      * Данные формы и начальный JSON редактора из входных полей.
      *
-     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:int,currency:string,is_pinned:bool,comments_closed:bool,visibility:string,password:string,remove_password:bool} $input
+     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} $input
      * @return array{form: array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:string,currency:string,is_pinned:bool,comments_closed:bool,visibility:string}, initial_json:string, cover_url:string}
      */
     private function formState(array $input): array
     {
+        $price = $input['price'] ?? 0;
+
         return [
             'form' => [
                 'title' => $input['title'],
@@ -588,11 +590,11 @@ final class PublishController extends PluginController
                 'seo_description' => $input['seo_description'],
                 'published_at' => $this->datetimeLocal($input['published_at']),
                 'co_author_ids' => $input['co_author_ids'],
-                'price' => $input['price'] >= 0 ? $this->priceInput($input['price']) : '',
-                'currency' => $input['currency'],
+                'price' => $price >= 0 ? $this->priceInput($price) : '',
+                'currency' => $input['currency'] ?? 'RUB',
                 'is_pinned' => $input['is_pinned'],
                 'comments_closed' => $input['comments_closed'],
-                'visibility' => $input['visibility'],
+                'visibility' => $input['visibility'] ?? 'public',
             ],
             'initial_json' => $this->initialJson($input['content_json']),
             'cover_url' => $this->coverUrl($input['cover_id']),
@@ -828,7 +830,7 @@ final class PublishController extends PluginController
         return $rows;
     }
 
-    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:int,currency:string,is_pinned:bool,comments_closed:bool,visibility:string,password:string,remove_password:bool} */
+    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} */
     private function inputFromRequest(): array
     {
         $request = $this->request();
@@ -846,7 +848,7 @@ final class PublishController extends PluginController
             )))
             : [];
 
-        return [
+        $input = [
             // Обычный текст читаем без HTML-преобразования: экранирует шаблон.
             'title' => trim($raw('title')),
             'slug' => trim($raw('slug')),
@@ -860,14 +862,26 @@ final class PublishController extends PluginController
             'seo_description' => trim($raw('seo_description')),
             'published_at' => trim($raw('published_at')),
             'co_author_ids' => $coAuthorIds,
-            'price' => PostAccess::parsePriceInput($raw('price')) ?? -1,
-            'currency' => trim($raw('currency')) !== '' ? trim($raw('currency')) : 'RUB',
             'is_pinned' => $raw('is_pinned') === '1',
             'comments_closed' => $raw('comments_closed') === '1',
-            'visibility' => $raw('visibility') !== '' ? $raw('visibility') : 'public',
-            'password' => $raw('password'),
-            'remove_password' => $raw('remove_password') === '1',
         ];
+
+        // Поля, которых нет в запросе, не трогаем: так старые клиенты и тесты
+        // сохраняют цену, валюту и видимость, а пустое поле цены в форме — 0.
+        if ($request->post('price')->value() !== null) {
+            $input['price'] = PostAccess::parsePriceInput($raw('price')) ?? -1;
+        }
+        if ($request->post('currency')->value() !== null) {
+            $input['currency'] = trim($raw('currency')) !== '' ? trim($raw('currency')) : 'RUB';
+        }
+        if ($request->post('visibility')->value() !== null) {
+            $rawVisibility = $raw('visibility');
+            $input['visibility'] = $rawVisibility !== '' ? $rawVisibility : 'public';
+            $input['password'] = $raw('password');
+            $input['remove_password'] = $raw('remove_password') === '1';
+        }
+
+        return $input;
     }
 
     private function initialJson(string $raw): string
