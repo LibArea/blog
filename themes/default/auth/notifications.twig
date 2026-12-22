@@ -3,71 +3,98 @@
 
 {% block account_title %}{{ __('notify.page_title') }}{% endblock %}
 
-{% block account_body %}
-{% if get_flash('account_success') %}
-    <div class="alert alert-success">{{ get_flash('account_success')|e('html') }}</div>
-{% endif %}
-{% if get_flash('account_error') %}
-    <div class="alert alert-danger">{{ get_flash('account_error')|e('html') }}</div>
-{% endif %}
-
-<div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
-    <p class="text-secondary small mb-0">
+{% block account_intro %}
+    <p class="intro">
         {% if unread > 0 %}
             {{ __('notify.unread_count', {count: unread}) }}
         {% else %}
             {{ __('notify.all_read') }}
         {% endif %}
     </p>
+{% endblock %}
+
+{% block account_actions %}
     {% if unread > 0 %}
         <form method="post" action="{{ route('notifications.read-all', {}, 'post') }}" class="mb-0">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-            <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('notify.read_all') }}</button>
+            <button type="submit" class="btn btn--primary btn--small">{{ __('notify.read_all') }}</button>
         </form>
     {% endif %}
-</div>
+{% endblock %}
 
-{% if items is empty %}
-    <div class="alert alert-secondary">{{ __('notify.empty') }}</div>
-{% else %}
-    <div class="list-group mb-3">
-        {% for n in items %}
-            {% set d = n.data %}
-            <div class="list-group-item notify-item {{ not n.read_at ? 'notify-item--unread' : '' }}">
-                <div class="d-flex justify-content-between align-items-start gap-3">
-                    <div class="min-w-0">
-                        <div class="notify-item__text">{{ notif.text(n) }}</div>
-                        {% if d.excerpt|default('') %}
-                            <div class="small text-secondary notify-item__excerpt">{{ d.excerpt|e('html') }}</div>
-                        {% endif %}
-                    </div>
-                    <div class="text-end text-nowrap">
-                        {% if n.url %}
-                            <a class="small" href="{{ route('notifications.open', {id: n.id}) }}">{{ __('notify.open') }}</a>
-                        {% endif %}
-                        <div class="small text-secondary">{{ n.created_at|date_locale('short_time') }}</div>
-                        {% if not n.read_at %}
-                            <form method="post" action="{{ route('notifications.read', {}, 'post') }}" class="mt-1 mb-0">
-                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                <input type="hidden" name="id" value="{{ n.id }}">
-                                <button type="submit" class="btn btn-sm btn-link p-0" title="{{ __('notify.mark_read') }}">
-                                    <i class="bi bi-check2" aria-hidden="true"></i>
-                                    <span class="visually-hidden">{{ __('notify.mark_read') }}</span>
-                                </button>
-                            </form>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        {% endfor %}
-    </div>
-
-    {% if pager.last_page > 1 %}
-        <nav class="h-pager d-flex gap-3 align-items-center">
-            {% if pager.page > 1 %}<a href="{{ route('notifications.index') }}?page={{ pager.page - 1 }}">{{ __('pager.newer') }}</a>{% endif %}
-            <span class="small text-secondary">{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
-            {% if pager.page < pager.last_page %}<a href="{{ route('notifications.index') }}?page={{ pager.page + 1 }}">{{ __('pager.older') }}</a>{% endif %}
-        </nav>
+{% block account_body %}
+<div class="stats-page">
+    {% if get_flash('account_success') %}
+        <div class="note">{{ get_flash('account_success')|e('html') }}</div>
     {% endif %}
-{% endif %}
+    {% if get_flash('account_error') %}
+        <div class="note">{{ get_flash('account_error')|e('html') }}</div>
+    {% endif %}
+
+    {% if items is empty %}
+        <div class="stats-empty">
+            <p>{{ __('notify.empty') }}</p>
+        </div>
+    {% else %}
+        <div class="stats-table-wrap">
+            <table class="stats-table">
+                <thead>
+                <tr>
+                    <th scope="col">{{ __('notify.col_notification') }}</th>
+                    <th scope="col">{{ __('notify.col_actions') }}</th>
+                    <th scope="col" class="is-num">{{ __('notify.col_date') }}</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for n in items %}
+                    {% set d = n.data %}
+                    <tr class="{{ not n.read_at ? 'notify-item--unread' : '' }}">
+                        <td class="stats-table__post notify-item">
+                            <span class="stats-post-title">{{ notif.text(n) }}</span>
+                            {% if d.excerpt|default('') %}
+                                <div class="notify-item__excerpt">{{ d.excerpt|e('html') }}</div>
+                            {% endif %}
+                        </td>
+                        <td data-label="{{ __('notify.col_actions') }}">
+                            <span class="stats-post-actions">
+                                {% if n.url %}
+                                    <a class="stats-edit" href="{{ route('notifications.open', {id: n.id}) }}">{{ __('notify.open') }}</a>
+                                {% endif %}
+                                {% if not n.read_at %}
+                                    <form method="post" action="{{ route('notifications.read', {}, 'post') }}" class="stats-edit-form">
+                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                        <input type="hidden" name="id" value="{{ n.id }}">
+                                        <button type="submit" class="stats-edit">{{ __('notify.mark_read') }}</button>
+                                    </form>
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td class="stats-table__date is-num" data-label="{{ __('notify.col_date') }}">
+                            <time datetime="{{ n.created_at|e('html') }}">{{ n.created_at|date_locale('short_time') }}</time>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if pager.last_page > 1 %}
+            <nav class="stats-pager" aria-label="{{ __('notify.page_title') }}">
+                {% if pager.page > 1 %}
+                    <a class="btn btn--small" href="{{ route('notifications.index') }}?page={{ pager.page - 1 }}" rel="prev">← {{ __('pager.newer') }}</a>
+                {% else %}
+                    <span class="btn btn--small is-disabled" aria-hidden="true">← {{ __('pager.newer') }}</span>
+                {% endif %}
+
+                <span class="stats-pager__info">{{ __('pager.page_x_of_y', {page: pager.page, last_page: pager.last_page}) }}</span>
+
+                {% if pager.page < pager.last_page %}
+                    <a class="btn btn--small" href="{{ route('notifications.index') }}?page={{ pager.page + 1 }}" rel="next">{{ __('pager.older') }}</a>
+                {% else %}
+                    <span class="btn btn--small is-disabled" aria-hidden="true">{{ __('pager.older') }}</span>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% endif %}
+</div>
 {% endblock %}

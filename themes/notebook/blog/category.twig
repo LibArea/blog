@@ -2,13 +2,8 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'category', 'title': category.name|default(title|default('')), 'category': category|default(null)}) }}
-<header class="page-title t11-category-head">
-    {% if category.logo_path %}<img class="t11-category-logo t11-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
-    <div>
-        <h1>{{ category.name|e('html') }}</h1>
-        {% if category.description %}<div class="archive-meta">{{ category.description|e('html') }}</div>{% endif %}
-    </div>
-</header>
+{% if category.logo_path %}<img class="t11-category-logo t11-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
+{% include 'blog/parts/page-head.twig' with {title: category.name, intro: category.description|default('')} only %}
 {{ do_action('listing.header.after', {'type': 'category', 'title': category.name|default(title|default('')), 'category': category|default(null)}) }}
 
 {% if posts %}

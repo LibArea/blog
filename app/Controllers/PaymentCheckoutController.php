@@ -181,6 +181,7 @@ final class PaymentCheckoutController extends Controller
 
         return $this->container->viewFinder()->render('blog/payment-order', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => $title,
             'seo' => [
                 'title' => $title,

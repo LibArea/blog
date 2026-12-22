@@ -2,10 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'tag', 'title': tag.name|default(title|default('')), 'tag': tag|default(null)}) }}
-<header class="page-title">
-    <h1>{{ tag.name|e('html') }}</h1>
-    {% if tag.description %}<div class="archive-meta">{{ tag.description|e('html') }}</div>{% endif %}
-</header>
+{% include 'blog/parts/page-head.twig' with {title: tag.name, intro: tag.description|default('')} only %}
 {{ do_action('listing.header.after', {'type': 'tag', 'title': tag.name|default(title|default('')), 'tag': tag|default(null)}) }}
 
 {% if posts %}

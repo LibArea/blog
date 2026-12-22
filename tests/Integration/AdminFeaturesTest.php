@@ -130,7 +130,7 @@ final class AdminFeaturesTest extends TestCase
         $this->assertStringContainsString('name="notify_activity"', $account);
 
         $totp = $this->client->get('/account/totp/setup')['body'];
-        $this->assertStringContainsString('account-tabs', $totp);
+        $this->assertStringContainsString('nav-underline', $totp);
     }
     /** Системное уведомление (сбой бэкапа) отображается с текстом ошибки. */
     public function testSystemNotificationIsRendered(): void
@@ -154,7 +154,7 @@ final class AdminFeaturesTest extends TestCase
     {
         foreach (['/account', '/account/comments', '/notifications'] as $path) {
             $body = $this->client->get($path)['body'];
-            $this->assertStringContainsString('account-tabs', $body, $path);
+            $this->assertStringContainsString('nav-underline', $body, $path);
             $this->assertStringContainsString('href="/account/comments"', $body, $path);
             $this->assertStringContainsString('href="/notifications"', $body, $path);
         }
@@ -2937,6 +2937,9 @@ final class Plugin extends AbstractPlugin
             $this->assertSame(200, $page['status']);
             $this->assertStringContainsString('href="/en/' . $slug . '"', $page['body']);
             $this->assertStringNotContainsString('href="/' . $slug . '"', $page['body']);
+            $this->assertStringContainsString('class="content-shell stats-page"', $page['body']);
+            $this->assertStringContainsString('class="pay-panel"', $page['body']);
+            $this->assertStringContainsString('pay-panel__status--paid', $page['body']);
 
             $english = $this->client->get('/en/' . $slug);
             $this->assertSame(200, $english['status']);
@@ -2950,6 +2953,30 @@ final class Plugin extends AbstractPlugin
             $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
             @touch(self::$app->dir . '/routes/map.php');
             $this->clearCache();
+        }
+    }
+
+    /** Страница платного материала без доступа оформлена общими компонентами. */
+    public function testPaidPostPaywallUsesSharedDesign(): void
+    {
+        $pdo = self::$app->pdo();
+        $slug = 'paid-design-' . bin2hex(random_bytes(3));
+        $postId = $this->createPost([
+            'title' => 'Платный материал для проверки дизайна',
+            'slug' => $slug,
+            'price' => 100,
+            'currency' => 'RUB',
+        ]);
+
+        try {
+            $guest = new TestClient(self::$app);
+            $page = $guest->get('/' . $slug);
+            $this->assertSame(200, $page['status']);
+            $this->assertStringContainsString('class="content-shell stats-page"', $page['body']);
+            $this->assertStringContainsString('class="pay-panel"', $page['body']);
+            $this->assertStringNotContainsString('class="card border-0', $page['body']);
+        } finally {
+            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
         }
     }
 
@@ -3043,6 +3070,24 @@ final class Plugin extends AbstractPlugin
             @touch(self::$app->dir . '/routes/map.php');
             $this->clearCache();
         }
+    }
+
+    /** Сообщение о сохранении настроек плагина подставляет переведённое имя. */
+    public function testPluginSettingsMessageUsesTranslatedName(): void
+    {
+        $page = $this->client->get('/admin/plugins/yookassa');
+        $this->assertSame(200, $page['status']);
+
+        $saved = $this->client->post('/admin/plugins/yookassa', [
+            'csrf' => $this->client->csrf($page['body']),
+            'enabled' => '1',
+            'shop_id' => '',
+            'secret_key' => '',
+        ]);
+
+        $this->assertSame(200, $saved['status']);
+        $this->assertStringContainsString('Настройки плагина «ЮKassa» сохранены', $saved['body']);
+        $this->assertStringNotContainsString('plugin.yookassa.name', $saved['body']);
     }
 
     private function makePng(): string

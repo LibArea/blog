@@ -1,7 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<h1 class="m-page-title">{{ title|e('html') }}</h1>
+{% include 'blog/parts/page-head.twig' with {title: title} only %}
 
 {% if posts %}
     <ul class="m-list">

@@ -2,9 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'categories'}) }}
-<header class="page-title">
-    <h1>{{ __('categories.title') }}</h1>
-</header>
+{% include 'blog/parts/page-head.twig' with {title: __('categories.title')} only %}
 {{ do_action('listing.header.after', {'type': 'categories'}) }}
 
 {% if categories %}

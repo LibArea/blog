@@ -44,7 +44,7 @@ use Hleb\Static\Session;
         }
 
         $display = $manifest;
-        $display['name'] = PluginText::translate($slug, (string) ($manifest['name'] ?? ''));
+        $display['name'] = $this->pluginName($slug, $manifest);
         $display['description'] = PluginText::translate($slug, (string) ($manifest['description'] ?? ''));
 
         return $this->container->viewFinder()->render($template, [
@@ -66,10 +66,11 @@ use Hleb\Static\Session;
 
 
         $store = new PluginSettings($slug, (array) ($manifest['settings']['fields'] ?? []));
+        $displayName = $this->pluginName($slug, $manifest);
 
         if ($this->request()->post('action')->asString() === 'reset') {
             $store->reset();
-            Session::setFlash('admin', $this->t('admin.plugin_settings_reset', ['name' => (string) $manifest['name']]));
+            Session::setFlash('admin', $this->t('admin.plugin_settings_reset', ['name' => $displayName]));
             Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
         }
 
@@ -79,8 +80,18 @@ use Hleb\Static\Session;
         }
 
         $store->save($input);
-        Session::setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => (string) $manifest['name']]));
+        Session::setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => $displayName]));
         Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
+    }
+
+    /**
+     * Отображаемое имя плагина: перевод из манифеста (`plugin.{slug}.name`).
+     *
+     * @param array<string, mixed> $manifest
+     */
+    private function pluginName(string $slug, array $manifest): string
+    {
+        return PluginText::translate($slug, (string) ($manifest['name'] ?? ''));
     }
 
     /**

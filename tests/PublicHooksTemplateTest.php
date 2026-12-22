@@ -49,6 +49,37 @@ final class PublicHooksTemplateTest extends TestCase
         }
     }
 
+    public function testListingAndAuthPagesUseSharedPageHead(): void
+    {
+        $root = dirname(__DIR__);
+        $partial = $root . '/themes/default/blog/parts/page-head.twig';
+        $this->assertFileExists($partial);
+        $this->assertStringContainsString('class="head"', (string) file_get_contents($partial));
+        $this->assertStringContainsString('class="head__text"', (string) file_get_contents($partial));
+        $this->assertStringContainsString('class="title"', (string) file_get_contents($partial));
+
+        foreach (['default', 'habra', 'journal', 'minimal', 'notebook'] as $theme) {
+            foreach (['archive', 'categories', 'search', 'tag'] as $page) {
+                $file = $root . '/themes/' . $theme . '/blog/' . $page . '.twig';
+                $this->assertFileExists($file);
+                $this->assertStringContainsString(
+                    "blog/parts/page-head.twig",
+                    (string) file_get_contents($file),
+                    $theme . '/blog/' . $page
+                );
+            }
+        }
+
+        foreach (['login', 'register', 'forgot', 'reset', 'two-factor', 'access'] as $auth) {
+            $file = $root . '/themes/default/auth/' . $auth . '.twig';
+            $this->assertStringContainsString(
+                "blog/parts/page-head.twig",
+                (string) file_get_contents($file),
+                'auth/' . $auth
+            );
+        }
+    }
+
     public function testCardsAndListingHeadersHaveHooksInEveryTheme(): void
     {
         $root = dirname(__DIR__) . '/themes';

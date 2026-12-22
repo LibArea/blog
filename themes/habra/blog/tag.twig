@@ -2,7 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'tag', 'title': title|default(''), 'tag': tag is defined ? tag : null}) }}
-<div class="h-page-title">{{ __('tag.title', {name: title|e('html')}) }}</div>
+{% include 'blog/parts/page-head.twig' with {title: __('tag.title', {name: title})} only %}
 {{ do_action('listing.header.after', {'type': 'tag', 'title': title|default(''), 'tag': tag is defined ? tag : null}) }}
 {% if posts %}
     {% for post in posts %}

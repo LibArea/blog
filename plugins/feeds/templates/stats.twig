@@ -11,16 +11,16 @@
     {% if p.views > max_views %}{% set max_views = p.views %}{% endif %}
 {% endfor %}
 
-<div class="stats-page">
+<div class="stats-page content-shell">
 
-    <header class="stats-head">
-        <div class="stats-head__text">
-            <h1 class="stats-title">{{ heading|e('html') }}</h1>
+    <header class="head">
+        <div class="head__text">
+            <h1 class="title">{{ heading|e('html') }}</h1>
             {% if intro is not empty %}
-                <p class="stats-intro">{{ intro|e('html') }}</p>
+                <p class="intro">{{ intro|e('html') }}</p>
             {% endif %}
         </div>
-        <nav class="stats-actions" aria-label="{{ labels.stats_title|e('html') }}">
+        <nav class="head__actions" aria-label="{{ labels.stats_title|e('html') }}">
             {% if write_url is not empty %}
                 <a class="btn btn--primary" href="{{ write_url|e('html') }}">
                     {% include 'blog/parts/icon.twig' with {name: 'plus'} only %}
@@ -68,7 +68,7 @@
                         <th scope="col" class="is-num">{{ labels.stats_col_views|e('html') }}</th>
                         <th scope="col" class="is-num">{{ labels.stats_col_comments|e('html') }}</th>
                         <th scope="col" class="is-num">{{ labels.stats_col_reactions|e('html') }}</th>
-                        <th scope="col">{{ labels.stats_col_date|e('html') }}</th>
+                        <th scope="col" class="is-num">{{ labels.stats_col_date|e('html') }}</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -99,7 +99,7 @@
                             </td>
                             <td class="is-num" data-label="{{ labels.stats_col_comments|e('html') }}">{{ item.comments|default(0)|number_format(0, ',', ' ') }}</td>
                             <td class="is-num" data-label="{{ labels.stats_col_reactions|e('html') }}">{{ item.reactions|default(0)|number_format(0, ',', ' ') }}</td>
-                            <td class="stats-table__date" data-label="{{ labels.stats_col_date|e('html') }}">
+                            <td class="stats-table__date is-num" data-label="{{ labels.stats_col_date|e('html') }}">
                                 {% if item_date %}
                                     <time datetime="{{ item_date|e('html') }}">{{ item_date|date_locale('short') }}</time>
                                 {% else %}

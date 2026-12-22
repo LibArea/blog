@@ -836,7 +836,9 @@ return $this->container->viewFinder()->render('@plugin-portfolio/album', [
 - пути ищутся в активной теме, затем в родительских, затем в `themes/default`,
   поэтому `extends 'layout.twig'` подхватывает оформление сайта;
 - по умолчанию страница плагина расширяет `layout.twig` и получает общую шапку
-  и подвал активной темы; для одной широкой колонки передайте `hide_sidebar => true`;
+  и подвал активной темы; для одной широкой колонки передайте `hide_sidebar => true`,
+  а для рабочей области до 1280px (редакторы, таблицы, дашборды) — ещё и
+  `wide_content => true` (общие классы `page-shell--single` / `page-shell--wide`);
   для полностью автономной страницы без шапки, сайдбара и подвала темы
   используйте `{% extends 'layout-bare.twig' %}` (шаблон лежит в `themes/default`):
   блоки `head`, `content`, `scripts`, необязательный `body_class`, плюс хуки

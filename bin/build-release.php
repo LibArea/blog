@@ -183,9 +183,6 @@ foreach (['', '/cache', '/keys', '/logs', '/backups'] as $sub) {
 if (is_file($root . '/storage/.htaccess')) {
     @copy($root . '/storage/.htaccess', $temp . '/storage/.htaccess');
 }
-if (!is_file($temp . '/public/uploads/.gitkeep')) {
-    file_put_contents($temp . '/public/uploads/.gitkeep', '');
-}
 if (is_file($root . '/public/uploads/.htaccess')) {
     @copy($root . '/public/uploads/.htaccess', $temp . '/public/uploads/.htaccess');
 }

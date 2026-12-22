@@ -1346,23 +1346,6 @@ a.m-user:hover { color: var(--m-accent); }
     text-align: center;
 }
 
-/* ── Вкладки личного кабинета и уведомления ── */
-.account-tabs { gap: 4px; }
-.account-tabs .nav-link {
-    padding: 6px 12px;
-    border-radius: 6px;
-    color: var(--m-muted);
-    font-size: 14px;
-}
-.account-tabs .nav-link:hover { color: var(--m-text); }
-.account-tabs .nav-link.active { background: var(--m-accent); color: #fff; }
-.list-group-item.notify-item { border-left: 3px solid transparent; }
-.list-group-item.notify-item--unread {
-    border-left-color: var(--m-accent);
-    background: color-mix(in srgb, var(--m-accent) 6%, transparent);
-}
-.notify-item__text { font-size: .95rem; }
-.notify-item__excerpt { margin-top: 4px; }
 .min-w-0 { min-width: 0; }
 
 /* ── Выпадающий список уведомлений ── */
@@ -1430,32 +1413,6 @@ a.m-user:hover { color: var(--m-accent); }
 }
 
 /* ── Секции страницы настроек ── */
-.account-section {
-    margin-bottom: 12px;
-    border: 1px solid var(--m-border);
-    border-radius: 10px;
-    background: var(--m-bg);
-}
-.account-section > summary {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    color: var(--m-text);
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-    list-style: none;
-}
-.account-section > summary::-webkit-details-marker { display: none; }
-.account-section > summary::after {
-    content: '▾';
-    color: var(--m-muted);
-    font-size: 12px;
-}
-.account-section[open] > summary { border-bottom: 1px solid var(--m-border); }
-.account-section[open] > summary::after { content: '▴'; }
-.account-section__body { padding: 16px; }
 
 /* ������ ��������������� � ��������� ����� (����� ����������� post.edit). */
 .m-post-actions { margin: 2px 0 14px; }

@@ -96,7 +96,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('id="editorjs"', $page['body']);
         $this->assertStringContainsString('/plugin/frontend-posts/assets/publish.js', $page['body']);
         $this->assertStringContainsString('name="content_json"', $page['body']);
-        $this->assertStringContainsString('class="fp-layout"', $page['body']);
+        $this->assertStringContainsString('class="content-shell fp-shell"', $page['body']);
         $this->assertStringNotContainsString('class="h-side"', $page['body'], 'Страница публикации не должна наследовать сайдбар темы');
         $this->assertStringNotContainsString('class="fp-top"', $page['body'], 'У плагина не должно быть собственной шапки');
         $this->assertMatchesRegularExpression('/<header class="(m-header|h-util|site-header|j-header)/', $page['body'], 'Страница публикации должна использовать общую шапку темы');
@@ -331,15 +331,17 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
         $this->assertSame(200, $result['status']);
         $this->assertStringContainsString('Черновик сохранён', $result['body']);
-        $this->assertStringContainsString($title, $result['body']);
+        $this->assertStringNotContainsString('fp-my', $result['body']);
 
         $stmt = $pdo->prepare('SELECT id, status FROM posts WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
         $this->assertSame('draft', $row['status']);
-        $this->assertStringContainsString('/publish/edit/' . (int) $row['id'], $result['body']);
-        $this->assertStringNotContainsString('/admin/posts/' . (int) $row['id'] . '/edit', $result['body']);
+
+        $myPosts = $this->client->get('/feeds/my-posts');
+        $this->assertSame(200, $myPosts['status']);
+        $this->assertStringContainsString($title, $myPosts['body']);
 
         $public = $this->client->get('/' . $slug);
         $this->assertSame(404, $public['status']);

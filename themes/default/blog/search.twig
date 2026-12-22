@@ -2,7 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
-<h1 class="m-page-title">{{ __('search.title') }}</h1>
+{% include 'blog/parts/page-head.twig' with {title: __('search.title')} only %}
 
 <form method="get" action="{{ content_route('search') }}" class="m-search">
     <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">

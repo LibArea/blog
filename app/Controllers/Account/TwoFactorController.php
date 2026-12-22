@@ -48,6 +48,7 @@ final class TwoFactorController extends Controller
 
         return $this->container->viewFinder()->render('auth/totp-setup', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => $this->t('auth.title.two_factor'),
             'csrf' => Csrf::token(),
             'secret' => $secret,

@@ -72,12 +72,28 @@ final class FeedsPluginTest extends TestCase
         $this->assertStringContainsString('plugin.feeds.unsubscribe', $routes);
 
         $stats = (string) file_get_contents($root . '/templates/stats.twig');
-        $this->assertStringContainsString('class="stats-title"', $stats);
+        $this->assertStringContainsString('class="head"', $stats);
+        $this->assertStringContainsString('class="head__text"', $stats);
+        $this->assertStringContainsString('class="title"', $stats);
+        $this->assertStringContainsString('class="intro"', $stats);
+        $this->assertStringContainsString('class="head__actions"', $stats);
         $this->assertStringContainsString('stats-cards', $stats);
         $this->assertStringContainsString('stats-card', $stats);
         $this->assertStringContainsString('stats-table', $stats);
         $this->assertStringNotContainsString('h-stats', $stats);
         $this->assertStringNotContainsString('fp-', $stats);
+
+        $myPosts = (string) file_get_contents($root . '/templates/my-posts.twig');
+        $this->assertStringContainsString('class="head"', $myPosts);
+        $this->assertStringContainsString('class="head__text"', $myPosts);
+        $this->assertStringContainsString('class="title"', $myPosts);
+        $this->assertStringContainsString('class="intro"', $myPosts);
+        $this->assertStringContainsString('class="head__actions"', $myPosts);
+        $this->assertStringContainsString('btn btn--primary', $myPosts);
+        $this->assertStringContainsString('stats-table', $myPosts);
+        $this->assertStringContainsString('stats-pager', $myPosts);
+        $this->assertStringNotContainsString('class="page-pager"', $myPosts);
+        $this->assertStringNotContainsString('class="item-list"', $myPosts);
 
         $button = (string) file_get_contents($root . '/templates/subscribe-button.twig');
         $this->assertStringContainsString('application/json', $button);

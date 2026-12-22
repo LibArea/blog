@@ -7,14 +7,16 @@
 
 {% block content %}
 <div class="fp-page">
-    <div class="fp-shell">
-        <header class="fp-head">
-            <h1 class="fp-title">{{ heading|e('html') }}</h1>
-            {% if intro is not empty %}
-                <p class="fp-intro">{{ intro|e('html') }}</p>
-            {% endif %}
+    <div class="content-shell fp-shell">
+        <header class="head">
+            <div class="head__text">
+                <h1 class="title">{{ heading|e('html') }}</h1>
+                {% if intro is not empty %}
+                    <p class="intro">{{ intro|e('html') }}</p>
+                {% endif %}
+            </div>
             {% if mode == 'edit' and preview_url %}
-                <div class="fp-head-actions">
+                <div class="head__actions">
                     <a class="btn btn--small" href="{{ preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
                 </div>
             {% endif %}
@@ -37,7 +39,7 @@
                 <div class="fp-alert fp-alert--success" role="status">
                     <span>{{ success|e('html') }}</span>
                     {% if published_slug %}
-                        <a class="fp-alert-link" href="{{ content_url('/' ~ published_slug)|e('html') }}">{{ labels.open|e('html') }} →</a>
+                        <a class="fp-alert-link" href="{{ content_url('/' ~ published_slug)|e('html') }}">{{ labels.open|e('html') }} в†’</a>
                     {% endif %}
                 </div>
             {% endif %}
@@ -62,236 +64,178 @@
                 <input type="hidden" name="content_json" id="content-json" value="">
                 <script type="application/json" id="initial-content">{{ initial_json|json_script }}</script>
 
-                <div class="fp-layout">
-                    <div class="fp-main-col">
-                        <label class="fp-visually-hidden" for="title">{{ labels.title_label|e('html') }}</label>
-                        <input type="text" id="title" name="title" class="fp-title-input"
-                               maxlength="200" required autocomplete="off"
-                               placeholder="{{ labels.title_placeholder|e('html') }}"
-                               value="{{ form.title|e('html') }}">
+                <label class="fp-visually-hidden" for="title">{{ labels.title_label|e('html') }}</label>
+                <input type="text" id="title" name="title" class="fp-title-input"
+                       maxlength="200" required autocomplete="off"
+                       placeholder="{{ labels.title_placeholder|e('html') }}"
+                       value="{{ form.title|e('html') }}">
 
-                        <section class="fp-card fp-card--editor">
-                            <div class="fp-label">{{ labels.content_label|e('html') }}</div>
-                            <p class="fp-hint fp-hint--top">{{ labels.content_hint|e('html') }}</p>
-                            <div id="editorjs" class="editorjs fp-editor"
-                                 data-csp-nonce="{{ csp_nonce() }}"
-                                 data-can-media="{{ can_media ? '1' : '0' }}"
-                                 data-upload-url="{{ route('media.upload', {}, 'post') }}"
-                                 data-lang="{{ current_locale|e('html') }}"></div>
-                        </section>
+                <section class="fp-card fp-card--editor">
+                    <div class="fp-label">{{ labels.content_label|e('html') }}</div>
+                    <p class="fp-hint fp-hint--top">{{ labels.content_hint|e('html') }}</p>
+                    <div id="editorjs" class="editorjs fp-editor"
+                         data-csp-nonce="{{ csp_nonce() }}"
+                         data-can-media="{{ can_media ? '1' : '0' }}"
+                         data-upload-url="{{ route('media.upload', {}, 'post') }}"
+                         data-lang="{{ current_locale|e('html') }}"></div>
+                </section>
 
-                        <section class="fp-card">
-                            <label class="fp-label" for="excerpt">{{ labels.excerpt_label|e('html') }}</label>
-                            <textarea id="excerpt" name="excerpt" class="fp-input" rows="3"
-                                      maxlength="500" placeholder="{{ labels.excerpt_placeholder|e('html') }}">{{ form.excerpt|e('html') }}</textarea>
-                            <p class="fp-hint">{{ labels.excerpt_hint|e('html') }}</p>
-                        </section>
+                <section class="fp-card">
+                    <label class="fp-label" for="excerpt">{{ labels.excerpt_label|e('html') }}</label>
+                    <textarea id="excerpt" name="excerpt" class="fp-input" rows="3"
+                              maxlength="500" placeholder="{{ labels.excerpt_placeholder|e('html') }}">{{ form.excerpt|e('html') }}</textarea>
+                    <p class="fp-hint">{{ labels.excerpt_hint|e('html') }}</p>
+                </section>
 
-                        <section class="fp-my" aria-labelledby="fp-my-title">
-                            <div class="fp-my-head">
-                                <h2 class="fp-my-heading" id="fp-my-title">{{ labels.my_title|e('html') }}</h2>
-                                {% if stats_url is not empty or my_posts_url is not empty %}
-                                    <span class="fp-my-links">
-                                        {% if stats_url is not empty %}
-                                            <a class="fp-my-all" href="{{ stats_url|e('html') }}">{{ labels.stats_title|e('html') }}</a>
-                                        {% endif %}
-                                        {% if my_posts_url is not empty %}
-                                            <a class="fp-my-all" href="{{ my_posts_url|e('html') }}">{{ labels.my_all|e('html') }}</a>
-                                        {% endif %}
-                                    </span>
-                                {% endif %}
-                            </div>
-                            {% if my_posts is empty %}
-                                <p class="fp-muted">{{ labels.my_empty|e('html') }}</p>
-                            {% else %}
-                                <ul class="fp-my-list">
-                                    {% for item in my_posts %}
-                                        <li class="fp-my-item">
-                                            <div class="fp-my-main">
-                                                {% set badge = item.scheduled ? 'warning' : (item.status == 'published' ? 'success' : 'muted') %}
-                                                <span class="badge badge-{{ badge }}">
-                                                    {{ (item.scheduled ? labels.badge_scheduled : (item.status == 'published' ? labels.badge_published : labels.badge_draft))|e('html') }}
-                                                </span>
-                                                {% if item.status == 'published' and not item.scheduled %}
-                                                    <a class="fp-my-title" href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ item.title|e('html') }}</a>
-                                                {% else %}
-                                                    <span class="fp-my-title">{{ item.title|e('html') }}</span>
-                                                {% endif %}
-                                            </div>
-                                            <div class="fp-my-meta">
-                                                {% if item.scheduled and item.published_at %}
-                                                    <time datetime="{{ item.published_at|e('html') }}">{{ item.published_at|date_locale('short') }}</time>
-                                                {% elseif item.created_at %}
-                                                    <time datetime="{{ item.created_at|e('html') }}">{{ item.created_at|date_locale('short') }}</time>
-                                                {% endif %}
-                                                {% if item.status == 'published' and not item.scheduled %}
-                                                    <a href="{{ content_url('/' ~ item.slug)|e('html') }}">{{ labels.open|e('html') }}</a>
-                                                {% endif %}
-                                                {% if item.preview_url %}
-                                                    <a href="{{ item.preview_url|e('html') }}" target="_blank" rel="noopener">{{ labels.preview|e('html') }}</a>
-                                                {% endif %}
-                                                <a href="{{ route('plugin.frontend-posts.edit', {id: item.id}) }}">{{ labels.edit|e('html') }}</a>
-                                            </div>
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% endif %}
-                        </section>
+                <section class="fp-card">
+                    <label class="fp-label" for="status">{{ labels.status_label|e('html') }}</label>
+                    <select id="status" name="status" class="fp-input">
+                        <option value="draft" {{ form.status != 'published' ? 'selected' : '' }}>{{ labels.status_draft|e('html') }}</option>
+                        <option value="published" {{ form.status == 'published' ? 'selected' : '' }}>{{ labels.status_published|e('html') }}</option>
+                    </select>
+                    <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
+                    <div class="fp-field fp-field--top">
+                        <label class="fp-label" for="visibility">{{ labels.visibility_label|e('html') }}</label>
+                        <select id="visibility" name="visibility" class="fp-input">
+                            <option value="public" {{ form.visibility == 'public' ? 'selected' : '' }}>{{ labels.visibility_public|e('html') }}</option>
+                            <option value="unlisted" {{ form.visibility == 'unlisted' ? 'selected' : '' }}>{{ labels.visibility_unlisted|e('html') }}</option>
+                            <option value="members" {{ form.visibility == 'members' ? 'selected' : '' }}>{{ labels.visibility_members|e('html') }}</option>
+                            <option value="private" {{ form.visibility == 'private' ? 'selected' : '' }}>{{ labels.visibility_private|e('html') }}</option>
+                            <option value="password" {{ form.visibility == 'password' ? 'selected' : '' }}>{{ labels.visibility_password|e('html') }}</option>
+                        </select>
+                        <p class="fp-hint">{{ labels.visibility_hint|e('html') }}</p>
+                        <label class="fp-label" for="password">{{ labels.password_label|e('html') }}</label>
+                        <input type="password" id="password" name="password" class="fp-input"
+                               autocomplete="new-password"
+                               placeholder="{{ (has_password ? labels.password_keep : labels.password_new)|e('html') }}">
+                        <p class="fp-hint">{{ labels.password_hint|e('html') }}</p>
+                        {% if has_password %}
+                            <label class="fp-check" for="remove_password">
+                                <input type="checkbox" id="remove_password" name="remove_password" value="1">
+                                <span>{{ labels.password_remove|e('html') }}</span>
+                            </label>
+                        {% endif %}
+                    </div>
+                    <div class="fp-field fp-field--top">
+                        <label class="fp-label" for="published_at">{{ labels.published_at_label|e('html') }}</label>
+                        <input type="datetime-local" id="published_at" name="published_at" class="fp-input"
+                               value="{{ form.published_at|e('html') }}">
+                        <p class="fp-hint">{{ labels.published_at_hint|e('html') }}</p>
+                    </div>
+                    <label class="fp-check" for="is_pinned">
+                        <input type="checkbox" id="is_pinned" name="is_pinned" value="1" {{ form.is_pinned ? 'checked' : '' }}>
+                        <span>{{ labels.pinned_label|e('html') }}</span>
+                    </label>
+                    <p class="fp-hint">{{ labels.pinned_hint|e('html') }}</p>
+                    <label class="fp-check" for="comments_closed">
+                        <input type="checkbox" id="comments_closed" name="comments_closed" value="1" {{ form.comments_closed ? 'checked' : '' }}>
+                        <span>{{ labels.comments_closed_label|e('html') }}</span>
+                    </label>
+                    <p class="fp-hint">{{ labels.comments_closed_hint|e('html') }}</p>
+                    <div class="fp-field fp-field--last">
+                        <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
+                        <div class="fp-price-field">
+                            <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
+                                   value="{{ form.price|e('html') }}" placeholder="0">
+                            <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
+                                <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>в‚Ѕ RUB</option>
+                                <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
+                                <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>в‚¬ EUR</option>
+                            </select>
+                        </div>
+                        <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
+                    </div>
+                </section>
+
+                <section class="fp-card fp-coauthors" data-coauthors
+                         data-suggest-url="{{ route('plugin.frontend-posts.coauthors-suggest') }}">
+                    <div class="fp-label">{{ labels.coauthors_label|e('html') }}</div>
+                    {% if co_author_users is not empty %}
+                        <input type="search" class="fp-input fp-coauthors-search" data-coauthors-search
+                               placeholder="{{ labels.coauthors_search_placeholder|e('html') }}"
+                               aria-label="{{ labels.coauthors_search_aria|e('html') }}" autocomplete="off">
+                        <select name="co_authors[]" class="fp-input fp-coauthors-select" multiple size="6" data-coauthors-select>
+                            {% for u in co_author_users %}
+                                <option value="{{ u.id }}" {{ u.id in form.co_author_ids ? 'selected' : '' }}>{{ u.username|e('html') }} — {{ u.role|e('html') }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="fp-hint">{{ labels.coauthors_hint|e('html') }}</p>
+                        <p class="fp-hint fp-coauthors-not-found d-none" data-coauthors-not-found>{{ labels.coauthors_not_found|e('html') }}</p>
+                    {% else %}
+                        <p class="fp-hint">{{ labels.coauthors_empty|e('html') }}</p>
+                    {% endif %}
+                </section>
+
+                {% if can_media %}
+                <section class="fp-card">
+                    <div class="fp-field fp-field--last">
+                        <label class="fp-label" for="cover-file">{{ labels.cover_label|e('html') }}</label>
+                        <input type="hidden" id="cover_id" name="cover_id" value="{{ form.cover_id ? form.cover_id : '' }}">
+                        <div class="fp-cover{{ cover_url is empty ? ' fp-cover--empty' : '' }}" id="fp-cover">
+                            <img id="fp-cover-img" src="{{ cover_url|e('html') }}" alt="" class="fp-cover-img{{ cover_url is empty ? ' fp-hidden' : '' }}">
+                            <span class="fp-cover-empty">{{ labels.cover_upload|e('html') }}</span>
+                        </div>
+                        <input type="file" id="cover-file" accept="image/*" class="fp-file-input" data-upload-url="{{ route('media.upload', {}, 'post') }}">
+                        <div class="fp-cover-actions">
+                            <label class="btn btn--small fp-cover-pick" for="cover-file">{{ labels.cover_upload|e('html') }}</label>
+                            <button type="button" class="btn btn--small" id="fp-cover-clear"{{ cover_url is empty ? ' hidden' : '' }}>{{ labels.cover_remove|e('html') }}</button>
+                        </div>
+                        <span id="fp-cover-status" class="fp-hint" role="status"></span>
+                        <p class="fp-hint">{{ labels.cover_hint|e('html') }}</p>
+                    </div>
+                </section>
+                {% endif %}
+
+                <section class="fp-card">
+                    <div class="fp-field">
+                        <label class="fp-label" for="slug">{{ labels.slug_label|e('html') }}</label>
+                        <input type="text" id="slug" name="slug" class="fp-input"
+                               maxlength="180" autocomplete="off"
+                               placeholder="{{ labels.slug_placeholder|e('html') }}"
+                               value="{{ form.slug|e('html') }}">
+                        <p class="fp-hint">{{ labels.slug_hint|e('html') }}</p>
                     </div>
 
-                    <aside class="fp-side-col">
-                        <section class="fp-card fp-side-card">
-                            <label class="fp-label" for="status">{{ labels.status_label|e('html') }}</label>
-                            <select id="status" name="status" class="fp-input">
-                                <option value="draft" {{ form.status != 'published' ? 'selected' : '' }}>{{ labels.status_draft|e('html') }}</option>
-                                <option value="published" {{ form.status == 'published' ? 'selected' : '' }}>{{ labels.status_published|e('html') }}</option>
-                            </select>
-                            <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
-                            <div class="fp-field fp-field--top">
-                                <label class="fp-label" for="visibility">{{ labels.visibility_label|e('html') }}</label>
-                                <select id="visibility" name="visibility" class="fp-input">
-                                    <option value="public" {{ form.visibility == 'public' ? 'selected' : '' }}>{{ labels.visibility_public|e('html') }}</option>
-                                    <option value="unlisted" {{ form.visibility == 'unlisted' ? 'selected' : '' }}>{{ labels.visibility_unlisted|e('html') }}</option>
-                                    <option value="members" {{ form.visibility == 'members' ? 'selected' : '' }}>{{ labels.visibility_members|e('html') }}</option>
-                                    <option value="private" {{ form.visibility == 'private' ? 'selected' : '' }}>{{ labels.visibility_private|e('html') }}</option>
-                                    <option value="password" {{ form.visibility == 'password' ? 'selected' : '' }}>{{ labels.visibility_password|e('html') }}</option>
-                                </select>
-                                <p class="fp-hint">{{ labels.visibility_hint|e('html') }}</p>
-                                <label class="fp-label" for="password">{{ labels.password_label|e('html') }}</label>
-                                <input type="password" id="password" name="password" class="fp-input"
-                                       autocomplete="new-password"
-                                       placeholder="{{ (has_password ? labels.password_keep : labels.password_new)|e('html') }}">
-                                <p class="fp-hint">{{ labels.password_hint|e('html') }}</p>
-                                {% if has_password %}
-                                    <label class="fp-check" for="remove_password">
-                                        <input type="checkbox" id="remove_password" name="remove_password" value="1">
-                                        <span>{{ labels.password_remove|e('html') }}</span>
-                                    </label>
-                                {% endif %}
-                            </div>
-                            <div class="fp-field fp-field--top">
-                                <label class="fp-label" for="published_at">{{ labels.published_at_label|e('html') }}</label>
-                                <input type="datetime-local" id="published_at" name="published_at" class="fp-input"
-                                       value="{{ form.published_at|e('html') }}">
-                                <p class="fp-hint">{{ labels.published_at_hint|e('html') }}</p>
-                            </div>
-                            <label class="fp-check" for="is_pinned">
-                                <input type="checkbox" id="is_pinned" name="is_pinned" value="1" {{ form.is_pinned ? 'checked' : '' }}>
-                                <span>{{ labels.pinned_label|e('html') }}</span>
-                            </label>
-                            <p class="fp-hint">{{ labels.pinned_hint|e('html') }}</p>
-                            <label class="fp-check" for="comments_closed">
-                                <input type="checkbox" id="comments_closed" name="comments_closed" value="1" {{ form.comments_closed ? 'checked' : '' }}>
-                                <span>{{ labels.comments_closed_label|e('html') }}</span>
-                            </label>
-                            <p class="fp-hint">{{ labels.comments_closed_hint|e('html') }}</p>
-                            <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
-                                    data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
-                        </section>
+                    <div class="fp-field">
+                        <label class="fp-label" for="category_id">{{ labels.category_label|e('html') }}</label>
+                        <select id="category_id" name="category_id" class="fp-input">
+                            <option value="">{{ labels.no_category|e('html') }}</option>
+                            {% for category in categories %}
+                                <option value="{{ category.id }}" {{ form.category_id == category.id ? 'selected' : '' }}>{{ category.name|e('html') }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
 
-                        <section class="fp-card fp-side-card">
-                            <div class="fp-field fp-field--last">
-                                <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
-                                <div class="fp-price-field">
-                                    <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
-                                           value="{{ form.price|e('html') }}" placeholder="0">
-                                    <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
-                                        <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>₽ RUB</option>
-                                        <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
-                                        <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>€ EUR</option>
-                                    </select>
-                                </div>
-                                <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
-                            </div>
-                        </section>
+                    <div class="fp-field">
+                        <label class="fp-label" for="tags">{{ labels.tags_label|e('html') }}</label>
+                        <div class="fp-tags-field" data-tags-autocomplete
+                             data-fetch-url="{{ route('plugin.frontend-posts.tags-suggest') }}">
+                            <input type="text" id="tags" name="tags" class="fp-input" autocomplete="off"
+                                   value="{{ form.tags|e('html') }}"
+                                   placeholder="{{ labels.tags_placeholder|e('html') }}">
+                        </div>
+                        <p class="fp-hint">{{ labels.tags_hint|e('html') }}</p>
+                    </div>
 
-                        <section class="fp-card fp-side-card fp-coauthors" data-coauthors
-                                 data-suggest-url="{{ route('plugin.frontend-posts.coauthors-suggest') }}">
-                            <div class="fp-label">{{ labels.coauthors_label|e('html') }}</div>
-                            {% if co_author_users is not empty %}
-                                <input type="search" class="fp-input fp-coauthors-search" data-coauthors-search
-                                       placeholder="{{ labels.coauthors_search_placeholder|e('html') }}"
-                                       aria-label="{{ labels.coauthors_search_aria|e('html') }}" autocomplete="off">
-                                <select name="co_authors[]" class="fp-input fp-coauthors-select" multiple size="6" data-coauthors-select>
-                                    {% for u in co_author_users %}
-                                        <option value="{{ u.id }}" {{ u.id in form.co_author_ids ? 'selected' : '' }}>{{ u.username|e('html') }} — {{ u.role|e('html') }}</option>
-                                    {% endfor %}
-                                </select>
-                                <p class="fp-hint">{{ labels.coauthors_hint|e('html') }}</p>
-                                <p class="fp-hint fp-coauthors-not-found d-none" data-coauthors-not-found>{{ labels.coauthors_not_found|e('html') }}</p>
-                            {% else %}
-                                <p class="fp-hint">{{ labels.coauthors_empty|e('html') }}</p>
-                            {% endif %}
-                        </section>
+                    <div class="fp-field">
+                        <label class="fp-label" for="seo_title">{{ labels.seo_title_label|e('html') }}</label>
+                        <input type="text" id="seo_title" name="seo_title" class="fp-input"
+                               maxlength="191" autocomplete="off"
+                               placeholder="{{ labels.seo_title_placeholder|e('html') }}"
+                               value="{{ form.seo_title|e('html') }}">
+                    </div>
 
-                        {% if can_media %}
-                        <section class="fp-card fp-side-card">
-                            <div class="fp-field fp-field--last">
-                                <label class="fp-label" for="cover-file">{{ labels.cover_label|e('html') }}</label>
-                                <input type="hidden" id="cover_id" name="cover_id" value="{{ form.cover_id ? form.cover_id : '' }}">
-                                <div class="fp-cover{{ cover_url is empty ? ' fp-cover--empty' : '' }}" id="fp-cover">
-                                    <img id="fp-cover-img" src="{{ cover_url|e('html') }}" alt="" class="fp-cover-img{{ cover_url is empty ? ' fp-hidden' : '' }}">
-                                    <span class="fp-cover-empty">{{ labels.cover_upload|e('html') }}</span>
-                                </div>
-                                <input type="file" id="cover-file" accept="image/*" class="fp-file-input" data-upload-url="{{ route('media.upload', {}, 'post') }}">
-                                <div class="fp-cover-actions">
-                                    <label class="btn btn--small fp-cover-pick" for="cover-file">{{ labels.cover_upload|e('html') }}</label>
-                                    <button type="button" class="btn btn--small" id="fp-cover-clear"{{ cover_url is empty ? ' hidden' : '' }}>{{ labels.cover_remove|e('html') }}</button>
-                                </div>
-                                <span id="fp-cover-status" class="fp-hint" role="status"></span>
-                                <p class="fp-hint">{{ labels.cover_hint|e('html') }}</p>
-                            </div>
-                        </section>
-                        {% endif %}
+                    <div class="fp-field fp-field--last">
+                        <label class="fp-label" for="seo_description">{{ labels.seo_description_label|e('html') }}</label>
+                        <textarea id="seo_description" name="seo_description" class="fp-input" rows="3"
+                                  maxlength="255" placeholder="{{ labels.seo_description_placeholder|e('html') }}">{{ form.seo_description|e('html') }}</textarea>
+                        <p class="fp-hint">{{ labels.seo_description_hint|e('html') }}</p>
+                    </div>
+                </section>
 
-                        <section class="fp-card fp-side-card">
-                            <div class="fp-field">
-                                <label class="fp-label" for="slug">{{ labels.slug_label|e('html') }}</label>
-                                <input type="text" id="slug" name="slug" class="fp-input"
-                                       maxlength="180" autocomplete="off"
-                                       placeholder="{{ labels.slug_placeholder|e('html') }}"
-                                       value="{{ form.slug|e('html') }}">
-                                <p class="fp-hint">{{ labels.slug_hint|e('html') }}</p>
-                            </div>
+                <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
+                        data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
 
-                            <div class="fp-field">
-                                <label class="fp-label" for="category_id">{{ labels.category_label|e('html') }}</label>
-                                <select id="category_id" name="category_id" class="fp-input">
-                                    <option value="">{{ labels.no_category|e('html') }}</option>
-                                    {% for category in categories %}
-                                        <option value="{{ category.id }}" {{ form.category_id == category.id ? 'selected' : '' }}>{{ category.name|e('html') }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-
-                            <div class="fp-field">
-                                <label class="fp-label" for="tags">{{ labels.tags_label|e('html') }}</label>
-                                <div class="fp-tags-field" data-tags-autocomplete
-                                     data-fetch-url="{{ route('plugin.frontend-posts.tags-suggest') }}">
-                                    <input type="text" id="tags" name="tags" class="fp-input" autocomplete="off"
-                                           value="{{ form.tags|e('html') }}"
-                                           placeholder="{{ labels.tags_placeholder|e('html') }}">
-                                </div>
-                                <p class="fp-hint">{{ labels.tags_hint|e('html') }}</p>
-                            </div>
-
-                            <div class="fp-field">
-                                <label class="fp-label" for="seo_title">{{ labels.seo_title_label|e('html') }}</label>
-                                <input type="text" id="seo_title" name="seo_title" class="fp-input"
-                                       maxlength="191" autocomplete="off"
-                                       placeholder="{{ labels.seo_title_placeholder|e('html') }}"
-                                       value="{{ form.seo_title|e('html') }}">
-                            </div>
-
-                            <div class="fp-field fp-field--last">
-                                <label class="fp-label" for="seo_description">{{ labels.seo_description_label|e('html') }}</label>
-                                <textarea id="seo_description" name="seo_description" class="fp-input" rows="3"
-                                          maxlength="255" placeholder="{{ labels.seo_description_placeholder|e('html') }}">{{ form.seo_description|e('html') }}</textarea>
-                                <p class="fp-hint">{{ labels.seo_description_hint|e('html') }}</p>
-                            </div>
-                        </section>
-                    </aside>
-                </div>
             </form>
 
             {% if mode == 'edit' %}

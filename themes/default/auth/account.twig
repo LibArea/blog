@@ -1,6 +1,7 @@
 {% extends 'auth/account-layout.twig' %}
 
 {% block account_body %}
+<div class="stats-page">
 {% if get_flash('account_success') %}
     <div class="alert alert-success">{{ get_flash('account_success')|e('html') }}</div>
 {% endif %}
@@ -251,4 +252,5 @@
 {% else %}
     <div class="alert alert-secondary">{{ __('auth.not_logged_in') }} <a href="{{ route('login') }}" class="alert-link">{{ __('nav.login') }}</a></div>
 {% endif %}
+</div>
 {% endblock %}

@@ -1,49 +1,58 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<article class="m-article">
-    <a href="{{ content_url('/')|e('html') }}" class="m-back">{{ __('post.back_to_all') }}</a>
+<div class="content-shell stats-page">
+    <a class="pay-panel__back" href="{{ content_url('/')|e('html') }}">{{ __('post.back_to_all') }}</a>
 
-    <h1 class="m-title">{{ post.title|e('html') }}</h1>
-
-    <div class="m-meta">
-        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>{% endif %}
-        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ post.category_slug)|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
-        {% if post.author_name %} · <a class="m-user" href="{{ author_url(post.author_name)|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
-    </div>
-
-    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
-        {% set coverSize = image_size(post.cover_path, 1024) %}<img class="m-cover"
-             src="{{ image_path(post.cover_path, 1024) }}"
-             {%- if image_srcset(post.cover_path) %} srcset="{{ image_srcset(post.cover_path) }}" sizes="(max-width: 800px) 100vw, 720px"{% endif %}
-             {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
-             alt="{{ post.title|e('html') }}" fetchpriority="high" decoding="async">
-    {% endif %}
-
-    {% if post.excerpt %}
-        <p class="m-lead">{{ post.excerpt|e('html') }}</p>
-    {% endif %}
-
-    <div class="card border-0 bg-body-tertiary my-4">
-        <div class="card-body p-4 text-center">
-            <div class="fs-4 fw-bold mb-2">{{ price_text|e('html') }}</div>
-            <h2 class="h5">{{ __('post.paid_title') }}</h2>
-            <p class="text-secondary mb-3">{{ __('post.paid_intro') }}</p>
-            {% if error %}
-                <div class="alert alert-danger">{{ error|e('html') }}</div>
-            {% endif %}
-            {% if not is_logged_in %}
-                <a class="btn btn-primary" href="{{ route('login') }}">{{ __('post.paid_login') }}</a>
-            {% elseif gateway_label is not empty %}
-                <form method="post" action="{{ route('pay.start', {id: post.id}, 'post') }}">
-                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                    <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
-                    <button type="submit" class="btn btn-primary">{{ __('post.paid_buy', {gateway: gateway_label}) }}</button>
-                </form>
-            {% else %}
-                <div class="alert alert-secondary mb-0">{{ __('post.paid_unavailable') }}</div>
+    <header class="head">
+        <div class="head__text">
+            <h1 class="title">{{ post.title|e('html') }}</h1>
+            {% if post.excerpt %}
+                <p class="intro">{{ post.excerpt|e('html') }}</p>
             {% endif %}
         </div>
-    </div>
-</article>
+    </header>
+
+    {% if post.published_at or post.category_name or post.author_name %}
+        <p class="note">
+            {% if post.published_at %}
+                <time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('long') }}</time>
+            {% endif %}
+            {% if post.category_name %} · <a href="{{ content_url('/category/' ~ post.category_slug)|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
+            {% if post.author_name %} · <a href="{{ author_url(post.author_name)|e('html') }}">{{ post.author_name|e('html') }}</a>{% endif %}
+        </p>
+    {% endif %}
+
+    {% if post.cover_path and setting('design.show_cover', '1') == '1' %}
+        <img class="pay-cover" src="{{ image_path(post.cover_path, 1024) }}" alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
+    {% endif %}
+
+    <section class="pay-panel">
+        <div class="pay-panel__head">
+            <div class="pay-panel__title">{{ __('post.paid_title') }}</div>
+            <div class="pay-panel__amount">{{ price_text|e('html') }}</div>
+        </div>
+        <div class="pay-panel__body">
+            <p class="note">{{ __('post.paid_intro') }}</p>
+            {% if error %}
+                <div class="pay-panel__error">{{ error|e('html') }}</div>
+            {% endif %}
+            {% if not is_logged_in %}
+                <div class="pay-panel__actions">
+                    <a class="btn btn--primary" href="{{ route('login') }}">{{ __('post.paid_login') }}</a>
+                </div>
+            {% elseif gateway_label is not empty %}
+                <div class="pay-panel__actions">
+                    <form method="post" action="{{ route('pay.start', {id: post.id}, 'post') }}">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                        <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
+                        <button type="submit" class="btn btn--primary">{{ __('post.paid_buy', {gateway: gateway_label}) }}</button>
+                    </form>
+                </div>
+            {% else %}
+                <p class="note">{{ __('post.paid_unavailable') }}</p>
+            {% endif %}
+        </div>
+    </section>
+</div>
 {% endblock %}

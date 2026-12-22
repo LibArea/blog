@@ -2,10 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
-<header class="page-title">
-    <h1>{{ __('search.title') }}</h1>
-    {% if query %}<div class="archive-meta">«{{ query|e('html') }}»</div>{% endif %}
-</header>
+{% include 'blog/parts/page-head.twig' with {title: __('search.title'), intro: query ? ('«' ~ query ~ '»') : ''} only %}
 
 <form method="get" action="{{ content_url('/search')|e('html') }}" class="t11-search-page" role="search">
     <label for="s-page" class="assistive-text">{{ __('nav.search') }}</label>

@@ -41,6 +41,7 @@ return [
     'my_posts_title' => 'Мои записи',
     'my_posts_intro' => 'Все ваши опубликованные записи и черновики.',
     'my_empty' => 'Пока нет записей — первая появится здесь.',
+    'my_posts_col_actions' => 'Действия',
     'badge_draft' => 'Черновик',
     'badge_published' => 'Опубликовано',
     'badge_scheduled' => 'Запланировано',

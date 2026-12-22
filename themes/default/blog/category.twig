@@ -7,11 +7,11 @@
 {% block content %}
 <a href="{{ content_url('/categories')|e('html') }}" class="m-back">{{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
-<header class="m-category-head">
+<header class="head m-category-head">
     {% if category.logo_path %}<img class="m-category-logo m-category-logo-lg" src="{{ image_path(category.logo_path, 160) }}" width="96" height="96" alt="" decoding="async">{% endif %}
-    <div class="m-category-head-text">
-        <h1 class="m-page-title">{{ title|e('html') }}</h1>
-        {% if category.description %}<p class="m-lead">{{ category.description|e('html') }}</p>{% endif %}
+    <div class="head__text">
+        <h1 class="title">{{ title|e('html') }}</h1>
+        {% if category.description %}<p class="intro">{{ category.description|e('html') }}</p>{% endif %}
     </div>
 </header>
 {{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}

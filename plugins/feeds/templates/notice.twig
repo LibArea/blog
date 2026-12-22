@@ -2,15 +2,23 @@
 
 {% block content %}
 <div class="auth-card-wide">
-    {% if not logged_in %}
-        <div class="page-heading">{{ labels.auth_notice_title|e('html') }}</div>
-        <p class="note">{{ labels.auth_notice_text|e('html') }}</p>
-        <p><a class="btn btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a></p>
-    {% else %}
-        <div class="page-heading">{{ labels.no_rights_title|e('html') }}</div>
-        <p class="note">{{ labels.no_rights_text|e('html') }}</p>
-        <p><a class="btn btn--primary" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a></p>
-    {% endif %}
+    <div class="head">
+        <div class="head__text">
+            {% if not logged_in %}
+                <h1 class="title">{{ labels.auth_notice_title|e('html') }}</h1>
+                <p class="intro">{{ labels.auth_notice_text|e('html') }}</p>
+            {% else %}
+                <h1 class="title">{{ labels.no_rights_title|e('html') }}</h1>
+                <p class="intro">{{ labels.no_rights_text|e('html') }}</p>
+            {% endif %}
+        </div>
+    </div>
+    <p>
+        {% if not logged_in %}
+            <a class="btn btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
+        {% else %}
+            <a class="btn btn--primary" href="{{ content_url('/')|e('html') }}">{{ labels.home|e('html') }}</a>
+        {% endif %}
+    </p>
 </div>
 {% endblock %}
-

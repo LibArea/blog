@@ -5,32 +5,31 @@
     уведомлениями без выпадающего меню. -#}
 {% block content %}
 {% set account_path = current_path() %}
-<div class="row">
-    <div class="col-12">
-        <h1 class="h4 mb-3">{% block account_title %}{{ __('auth.account_title') }}{% endblock %}</h1>
+<div class="content-shell">
+    <header class="head">
+        <div class="head__text">
+            <h1 class="title">{% block account_title %}{{ __('auth.account_title') }}{% endblock %}</h1>
+            {% block account_intro %}{% endblock %}
+        </div>
+        {% block account_actions %}{% endblock %}
+    </header>
 
-        <ul class="nav nav-pills account-tabs mb-3">
-            <li class="nav-item">
-                <a class="nav-link {{ account_path == '/account' or account_path starts with '/account/totp' ? 'active' : '' }}" href="{{ route('account.index') }}">{{ __('auth.tab_profile') }}</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {{ account_path == '/account/comments' ? 'active' : '' }}" href="{{ route('account.comments') }}">{{ __('auth.tab_comments') }}</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {{ account_path == '/notifications' ? 'active' : '' }}" href="{{ route('notifications.index') }}">
-                    {{ __('nav.notifications') }}
-                    {% set unread = unread_notifications_count() %}
-                    {% if unread > 0 %}<span class="badge badge-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}
-                </a>
-            </li>
-            {% if auth.check() and auth.user().show_author_page|default(1) %}
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ author_url(auth.user().username)|e('html') }}">{{ __('nav.author_page') }}</a>
-                </li>
-            {% endif %}
-        </ul>
+    <ul class="nav nav-underline mb-3">
+        <li class="nav-item">
+            <a class="nav-link text-decoration-none {{ account_path == '/account' or account_path starts with '/account/totp' ? 'active' : '' }}" href="{{ route('account.index') }}">{{ __('auth.tab_profile') }}</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link text-decoration-none {{ account_path == '/account/comments' ? 'active' : '' }}" href="{{ route('account.comments') }}">{{ __('auth.tab_comments') }}</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link text-decoration-none {{ account_path == '/notifications' ? 'active' : '' }}" href="{{ route('notifications.index') }}">
+                {{ __('nav.notifications') }}
+                {% set unread = unread_notifications_count() %}
+                {% if unread > 0 %}<span class="badge badge-primary ms-1">{{ unread > 99 ? '99+' : unread }}</span>{% endif %}
+            </a>
+        </li>
+    </ul>
 
-        {% block account_body %}{% endblock %}
-    </div>
+    {% block account_body %}{% endblock %}
 </div>
 {% endblock %}

@@ -387,95 +387,89 @@ a.author-comment-post:hover {
 }
 
 /* ══════ Общие элементы служебных страниц и плагинов ══════ */
-.page-heading {
-    font-size: clamp(1.5rem, 3.5vw, 1.9rem);
-    line-height: 1.22;
-    margin: 0 0 24px;
-    color: var(--m-heading, var(--m-text, inherit));
-}
-.page-lead {
-    font-size: 1.15rem;
-    line-height: 1.45;
-    color: var(--m-muted, #6b7280);
-    margin: 18px 0 0;
-}
-.item-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-.item-list > li {
-    padding: 16px 0;
-    border-bottom: 1px solid var(--m-border, #d9d9d9);
-}
-.item-list > li:last-child { border-bottom: 0; }
-.item-list > li > a,
-.item-list > li > strong {
-    color: var(--m-text, inherit);
-    text-decoration: none;
-    font-size: 1.05rem;
-}
-.item-list > li > a:hover { color: var(--m-accent, #4f46e5); }
-.item-list__meta {
-    display: inline-block;
-    margin-top: 4px;
-    font-size: 12.5px;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    color: var(--m-muted, #6b7280);
-}
-.item-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin-top: 6px;
-}
-.item-action-form {
-    display: inline-flex;
-    align-items: center;
-    margin: 0;
-    line-height: 1;
-}
-.item-action {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: var(--m-muted, #6b7280);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-.item-action:hover { color: var(--m-accent, #4f46e5); }
-.item-action--danger:hover { color: #dc2626; }
-.page-pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 20px 0;
-    font-size: 14px;
-    color: var(--m-muted, #6b7280);
-}
-.page-pager a {
-    color: var(--m-accent, #4f46e5);
-    text-decoration: none;
-}
-.page-pager a:hover { text-decoration: underline; }
 .empty-state {
     padding: 28px 0 8px;
     color: var(--m-muted, #6b7280);
     font-size: 15px;
 }
 
+/* ══════ Платёжные страницы: заказ и платный доступ ══════
+   Работают в любой теме через --m-* токены; Bootstrap на публичных
+   страницах не подключается. */
+.pay-panel {
+    margin: 0 0 20px;
+    padding: 20px;
+    border: 1px solid var(--m-border, #d9d9d9);
+    border-radius: var(--m-radius, 8px);
+    background: var(--m-surface, #ffffff);
+}
+.pay-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--m-border, #d9d9d9);
+}
+.pay-panel__title {
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.pay-panel__amount {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+.pay-panel__body { margin-top: 16px; }
+.pay-panel__body .note { margin: 0 0 14px; }
+.pay-panel__status {
+    margin: 0 0 14px;
+    font-size: 15px;
+}
+.pay-panel__status--paid { color: var(--m-success-fg, #2a6b2a); }
+.pay-panel__status--pending { color: var(--m-warning-fg, #664d03); }
+.pay-panel__status--muted { color: var(--m-muted, #6b7280); }
+.pay-panel__error {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, #dc2626 45%, var(--m-border, #d9d9d9));
+    background: color-mix(in srgb, #dc2626 8%, transparent);
+    color: #b91c1c;
+    font-size: 14px;
+}
+.pay-panel__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.pay-panel__back {
+    display: inline-block;
+    margin: 0 0 12px;
+    color: var(--m-accent, #4f46e5);
+    font-size: 13px;
+    text-decoration: none;
+}
+.pay-panel__back:hover { text-decoration: underline; }
+.pay-cover {
+    display: block;
+    width: 100%;
+    max-height: 420px;
+    margin: 0 0 18px;
+    object-fit: cover;
+    border-radius: var(--m-radius, 8px);
+}
+
 /* ══════ Статистика автора (/feeds/stats) ══════
    Общий компонент плагина feeds: работает в любой теме через --m-* токены. */
 .stats-page { padding: 6px 0 10px; }
 
-.stats-head {
+/* Шапка публичной страницы: единый компонент для всех страниц и тем. */
+.head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -485,19 +479,49 @@ a.author-comment-post:hover {
     margin-bottom: 18px;
     border-bottom: 1px solid var(--m-border, #d9d9d9);
 }
-.stats-head__text { min-width: 0; }
-.stats-title { margin: 0; font-size: 24px; font-weight: normal; }
-.stats-intro {
+.head__text { min-width: 0; }
+.head .title { margin: 0; font-size: 24px; font-weight: normal; }
+.head .intro {
     margin: 6px 0 0;
     max-width: 640px;
     font-size: 13px;
     color: var(--m-muted, #6b7280);
 }
-.stats-actions {
+.head__actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
 }
+
+/* Секции настроек личного кабинета: без рамок и карточек, как разделы
+   на страницах статистики и уведомлений. */
+.account-section {
+    margin: 0 0 24px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.account-section > summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 0 10px;
+    margin: 0 0 14px;
+    border-bottom: 1px solid var(--m-border, #d9d9d9);
+    color: var(--m-heading, var(--m-text, inherit));
+    font-size: 18px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+.account-section > summary::-webkit-details-marker { display: none; }
+.account-section > summary::after {
+    content: '▾';
+    color: var(--m-muted, #6b7280);
+    font-size: 12px;
+}
+.account-section[open] > summary::after { content: '▴'; }
+.account-section__body { padding: 0 0 8px; }
 
 .stats-cards {
     display: grid;
@@ -588,20 +612,32 @@ a.author-comment-post:hover {
     display: block;
     font-size: 14px;
     line-height: 1.35;
-    color: var(--m-heading, var(--m-text, #111827));
 }
-a.stats-post-title { color: var(--m-link, var(--m-accent, #2f6bb0)); }
-a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
 
 .stats-edit {
     display: inline-block;
     margin-top: 3px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
     font-size: 11.5px;
     color: var(--m-muted, #6b7280);
     text-decoration: underline dotted;
     text-underline-offset: 2px;
+    cursor: pointer;
 }
 .stats-edit:hover { color: var(--m-link-hover, #c00); }
+.stats-edit--danger:hover { color: #dc2626; }
+.stats-post-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.stats-post-actions .stats-edit { margin-top: 0; }
+.stats-table__post .stats-post-actions { margin-top: 3px; }
+.stats-edit-form { display: inline-flex; margin: 0; line-height: 1; }
 
 .stats-views {
     display: inline-flex;
@@ -645,7 +681,7 @@ a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
 .stats-pager__info { font-size: 12px; color: var(--m-muted, #6b7280); }
 
 @media (max-width: 720px) {
-    .stats-head { align-items: flex-start; }
+    .head { align-items: flex-start; }
     .stats-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .stats-card--views { grid-column: 1 / -1; }
     .stats-card__value { font-size: 22px; }
@@ -848,170 +884,16 @@ a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
     border-color: var(--m-accent, #4f46e5);
     color: #ffffff;
 }
-
-/* ══════ «Мои комментарии» в личном кабинете ══════
-   Шаблоны auth/* общие для всех тем, поэтому обёртка .account-comments
-   оформляется здесь через --m-* токены активной темы. */
-
-.account-comments { display: block; }
-
-.account-comments .alert {
-    padding: 8px 12px;
-    margin-bottom: 12px;
-    border: 1px solid var(--m-border, #d9d9d9);
-    border-radius: var(--m-radius, 0);
-    background: var(--m-panel, #f6f7f9);
-    color: var(--m-text, #1f2937);
-    font-size: 13px;
-}
-.account-comments .alert-success {
-    background: var(--m-success-bg, #eaf6ea);
-    border-color: var(--m-success-border, #bfe0bf);
-    color: var(--m-success-fg, #2a6b2a);
-}
-.account-comments .alert-danger {
-    background: var(--m-danger-bg, #fdecec);
-    border-color: var(--m-danger-border, #f0bdbd);
-    color: var(--m-danger-fg, #922222);
-}
-.account-comments .alert-secondary {
-    background: var(--m-panel, #f6f7f9);
-    border-color: var(--m-border, #d9d9d9);
+.notify-item__excerpt {
+    margin-top: 4px;
+    font-size: 12px;
     color: var(--m-muted, #6b7280);
 }
-
-/* Bootstrap-утилиты цвета сами помечены приоритетными, поэтому не
-   переопределяем их — подменяем переменную на палитру темы. */
-.account-comments {
-    --bs-secondary-rgb: 118 118 118;
+.stats-table tbody tr.notify-item--unread td {
+    background: color-mix(in srgb, var(--m-accent, #4f46e5) 5%, transparent);
 }
-[data-bs-theme="dark"] .account-comments {
-    --bs-secondary-rgb: 152 163 174;
-}
-.account-comments > p.text-secondary,
-.account-comments p.text-secondary.small {
-    font-size: 12px;
-}
-
-.account-comments .list-group {
-    border: 1px solid var(--m-border, #d9d9d9);
-    background: var(--m-surface, #ffffff);
-}
-.account-comments .list-group-item {
-    padding: 12px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--m-row, #eef0f3);
-    background: var(--m-surface, #ffffff);
-    color: var(--m-text, #1f2937);
-}
-.account-comments .list-group-item:last-child { border-bottom: 0; }
-.account-comments .list-group-item:hover { background: var(--m-row-hover, #f3f5f8); }
-
-.account-comments .list-group-item a.small {
-    color: var(--m-link, var(--m-accent, #2f6bb0));
-    font-size: 12px;
-}
-.account-comments .list-group-item a.small:hover { color: var(--m-link-hover, #c00); }
-
-.account-comments .list-group-item .u-pre-line {
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--m-text, #1f2937);
-}
-
-.account-comments .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 14px;
-    border: 1px solid var(--m-border, #d9d9d9);
-    border-radius: var(--btn-radius, 3px);
-    background: var(--m-panel, #f6f7f9);
-    color: var(--m-text, #1f2937);
-    font-size: 13px;
-    line-height: 1.3;
-    text-decoration: none;
-    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
-}
-.account-comments .btn:hover {
-    border-color: var(--m-link, var(--m-accent, #2f6bb0));
-    background: var(--m-active, #eef2ff);
-    color: var(--m-link, var(--m-accent, #2f6bb0));
-}
-.account-comments .btn.btn-primary {
-    border-color: var(--m-button-border, var(--m-accent, #2f6bb0));
-    background: var(--m-link, var(--m-accent, #2f6bb0));
-    color: #ffffff;
-}
-.account-comments .btn.btn-primary:hover {
-    background: var(--m-button-hover, var(--m-accent, #2f6bb0));
-    border-color: var(--m-button-hover, var(--m-accent, #2f6bb0));
-    color: #ffffff;
-}
-[data-bs-theme="dark"] .account-comments .btn.btn-primary { color: var(--m-bg, #0d1217); }
-.account-comments .btn.btn-outline-danger {
-    background: transparent;
-    color: var(--m-danger, #b91c1c);
-    border-color: currentColor;
-}
-.account-comments .btn.btn-outline-danger:hover {
-    background: var(--m-danger-bg, #fdecec);
-    border-color: var(--m-danger, #b91c1c);
-    color: var(--m-danger, #b91c1c);
-}
-.account-comments .btn:disabled { opacity: .45; pointer-events: none; }
-
-.account-comments details summary.small {
-    display: inline-flex;
-    align-items: center;
-    color: var(--m-link, var(--m-accent, #2f6bb0));
-    font-size: 12px;
-    cursor: pointer;
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
-}
-.account-comments details summary.small:hover { color: var(--m-link-hover, #c00); }
-.account-comments details .form-control {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 6px 8px;
-    border: 1px solid var(--m-border, #d9d9d9);
-    border-radius: 0;
-    background: var(--m-surface, #ffffff);
-    color: var(--m-text, #1f2937);
-    font: inherit;
-    font-size: 13px;
-    resize: vertical;
-}
-.account-comments details .form-control:focus {
-    outline: none;
-    border-color: var(--m-link, var(--m-accent, #2f6bb0));
-}
-
-.account-comments nav {
-    margin-top: 16px;
-}
-.account-comments nav .btn-outline-secondary {
-    background: var(--m-panel, #f6f7f9);
-    border-color: var(--m-border, #d9d9d9);
-    color: var(--m-text, #1f2937);
-}
-.account-comments nav .btn-outline-secondary:hover {
-    border-color: var(--m-link, var(--m-accent, #2f6bb0));
-    background: var(--m-active, #eef2ff);
-    color: var(--m-link, var(--m-accent, #2f6bb0));
-}
-
-.account-comments > a.btn.btn-outline-secondary {
-    margin-top: 4px;
-    background: var(--m-panel, #f6f7f9);
-    border-color: var(--m-border, #d9d9d9);
-    color: var(--m-text, #1f2937);
-}
-.account-comments > a.btn.btn-outline-secondary:hover {
-    border-color: var(--m-link, var(--m-accent, #2f6bb0));
-    background: var(--m-active, #eef2ff);
-    color: var(--m-link, var(--m-accent, #2f6bb0));
+.stats-table tbody tr.notify-item--unread td:first-child {
+    box-shadow: inset 3px 0 0 var(--m-accent, #4f46e5);
 }
 }
 
@@ -1093,5 +975,12 @@ a.stats-post-title:hover { color: var(--m-link-hover, #c00); }
 @layer components {
     .page-shell--wide {
         max-width: 1280px;
+    }
+
+    .content-shell {
+        width: 100%;
+        max-width: 920px;
+        margin-right: auto;
+        margin-left: auto;
     }
 }

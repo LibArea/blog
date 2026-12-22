@@ -1,11 +1,9 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<header class="page-header">
-    <h1>{{ __('subscribe.title') }}</h1>
-</header>
+{% include 'blog/parts/page-head.twig' with {title: __('subscribe.title'), intro: __('subscribe.intro')} only %}
 
-<p class="note">{{ __('subscribe.intro') }}</p>
+
 
 <ul class="term-list">
     <li><a href="{{ content_url('/feed')|e('html') }}">RSS 2.0</a> <span class="term-count">/feed</span></li>

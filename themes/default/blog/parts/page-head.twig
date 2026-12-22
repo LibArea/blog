@@ -1,0 +1,10 @@
+{# Единая шапка публичной страницы для всех тем.
+   Параметры: title (строка), intro (строка, необязательно). #}
+<header class="head">
+    <div class="head__text">
+        <h1 class="title">{{ title|default('')|e('html') }}</h1>
+        {% if intro is defined and intro is not empty %}
+            <p class="intro">{{ intro|e('html') }}</p>
+        {% endif %}
+    </div>
+</header>

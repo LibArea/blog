@@ -7,8 +7,8 @@
 {% block content %}
 <a href="{{ content_url('/categories')|e('html') }}" class="m-back">{{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
-<h1 class="j-page-title">{{ title|e('html') }}</h1>
-{% if category.description %}<p class="j-lead-excerpt">{{ category.description|e('html') }}</p>{% endif %}
+{% include 'blog/parts/page-head.twig' with {title: title, intro: category.description} only %}
+
 {{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 
 {% include 'blog/parts/cards.twig' with {posts: posts, empty_text: __('category.empty')} %}

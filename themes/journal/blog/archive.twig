@@ -2,7 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'archive', 'title': title|default(''), 'year': year is defined ? year : null, 'month': month is defined ? month : null}) }}
-<h1 class="j-page-title">{{ title|e('html') }}</h1>
+{% include 'blog/parts/page-head.twig' with {title: title} only %}
 
 {% if months %}
     <div class="j-chips">

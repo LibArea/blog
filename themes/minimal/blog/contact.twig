@@ -1,11 +1,9 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<header class="page-header">
-    <h1>{{ __('contact.title') }}</h1>
-</header>
+{% include 'blog/parts/page-head.twig' with {title: __('contact.title'), intro: __('contact.intro')} only %}
 
-<p class="note">{{ __('contact.intro') }}</p>
+
 
 {% if sent %}
     <div class="alert alert-ok">{{ __('contact.sent') }}</div>

@@ -2,9 +2,9 @@
 
 {% block content %}
 <div class="h-subscribe">
-    <div class="h-page-title">{{ __('subscribe.title') }}</div>
+    {% include 'blog/parts/page-head.twig' with {title: __('subscribe.title'), intro: __('subscribe.intro')} only %}
 
-    <p class="note">{{ __('subscribe.intro') }}</p>
+    
 
     <ul class="h-list">
         <li><a href="{{ content_url('/feed')|e('html') }}">RSS 2.0</a> <span class="h-list-meta">· /feed</span></li>

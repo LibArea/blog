@@ -2,9 +2,7 @@
 
 {% block content %}
 {{ do_action('listing.header.before', {'type': 'archive', 'title': title|default(''), 'year': year is defined ? year : null, 'month': month is defined ? month : null}) }}
-<header class="page-title">
-    <h1>{{ __('nav.archive') }}{% if year %} · {{ month ? month ~ '.' : '' }}{{ year }}{% endif %}</h1>
-</header>
+{% include 'blog/parts/page-head.twig' with {title: __('nav.archive') ~ (year ? (' · ' ~ (month ? month ~ '.' : '') ~ year) : '')} only %}
 {{ do_action('listing.header.after', {'type': 'archive', 'title': title|default(''), 'year': year is defined ? year : null, 'month': month is defined ? month : null}) }}
 
 {% if posts %}

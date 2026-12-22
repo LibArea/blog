@@ -425,6 +425,7 @@ final class PostController extends Controller
 
         return $this->container->viewFinder()->render('blog/paid', [
             'hide_sidebar' => true,
+            'wide_content' => true,
             'title' => (string) $post['title'],
             'seo' => [
                 'title' => (string) ($post['seo_title'] ?: $post['title']),

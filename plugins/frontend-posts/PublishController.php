@@ -10,7 +10,6 @@ use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\Taxonomy;
 use App\Models\UserQuery;
-use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostCreator;
@@ -72,18 +71,11 @@ final class PublishController extends PluginController
         'submit',
         'save_changes',
         'saving',
-        'my_title',
-        'my_empty',
-        'badge_draft',
-        'badge_published',
-        'edit',
         'open',
         'success_draft',
         'success_published',
         'success_updated',
         'error_title',
-        'my_all',
-        'stats_title',
         'seo_label',
         'seo_title_label',
         'seo_title_placeholder',
@@ -644,35 +636,6 @@ final class PublishController extends PluginController
     }
 
     /**
-     * @param array<int, array<string, mixed>> $rows
-     * @return list<array{id:int,title:string,slug:string,status:string,scheduled:bool,published_at:string,created_at:string,preview_url:string,views:int,comments:int,reactions:int}>
-     */
-    private function postsForList(array $rows): array
-    {
-        $posts = [];
-
-        foreach ($rows as $row) {
-            $status = (string) ($row['status'] ?? 'draft');
-            $id = (int) ($row['id'] ?? 0);
-            $posts[] = [
-                'id' => $id,
-                'title' => (string) ($row['title'] ?? ''),
-                'slug' => (string) ($row['slug'] ?? ''),
-                'status' => $status,
-                'scheduled' => $status === 'published' && $this->isScheduledRow($row),
-                'published_at' => (string) ($row['published_at'] ?? ''),
-                'created_at' => (string) ($row['created_at'] ?? ''),
-                'preview_url' => $id > 0 ? Post::previewUrl($id) : '',
-                'views' => (int) ($row['views'] ?? 0),
-                'comments' => (int) ($row['comments_count'] ?? 0),
-                'reactions' => (int) ($row['reactions_count'] ?? 0),
-            ];
-        }
-
-        return $posts;
-    }
-
-    /**
      * @param array<string, mixed> $params
      */
     private function renderPage(array $params = []): string
@@ -701,7 +664,6 @@ final class PublishController extends PluginController
             'can_publish' => false,
             'can_media' => false,
             'categories' => [],
-            'my_posts' => [],
             'form' => [
                 'title' => '',
                 'slug' => '',
@@ -748,21 +710,12 @@ final class PublishController extends PluginController
      */
     private function pageData(array $user): array
     {
-        $feedsActive = false;
-        try {
-            $feedsActive = BaseContainer::instance()->plugins()->isActive('feeds');
-        } catch (\Throwable) {
-        }
-
         return [
             'logged_in' => true,
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
             'categories' => $this->categories(),
             'co_author_users' => $this->coauthorUsers(),
-            'my_posts' => $this->postsForList($this->recentPostRows((int) ($user['id'] ?? 0))),
-            'my_posts_url' => $feedsActive ? route('plugin.feeds.posts') : '',
-            'stats_url' => $feedsActive ? route('plugin.feeds.stats') : '',
         ];
     }
 
@@ -816,18 +769,6 @@ final class PublishController extends PluginController
         }
 
         return $categories;
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    private function recentPostRows(int $userId): array
-    {
-        if ($userId < 1) {
-            return [];
-        }
-
-        [$rows] = PostAdminQuery::adminPage('post', '', 'all', 8, 0, $userId);
-
-        return $rows;
     }
 
     /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} */

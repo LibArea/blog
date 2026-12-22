@@ -34,6 +34,7 @@ final class UserContentController extends PluginController
         'my_posts_title',
         'my_posts_intro',
         'my_empty',
+        'my_posts_col_actions',
         'badge_draft',
         'badge_published',
         'badge_scheduled',

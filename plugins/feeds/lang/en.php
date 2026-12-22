@@ -41,6 +41,7 @@ return [
     'my_posts_title' => 'My posts',
     'my_posts_intro' => 'All your published posts and drafts.',
     'my_empty' => 'No posts yet — your first one will appear here.',
+    'my_posts_col_actions' => 'Actions',
     'badge_draft' => 'Draft',
     'badge_published' => 'Published',
     'badge_scheduled' => 'Scheduled',
