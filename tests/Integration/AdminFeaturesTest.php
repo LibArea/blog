@@ -1172,7 +1172,7 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('<title>Своё SEO-название категории —', $page);
         $this->assertStringContainsString('<meta name="description" content="Своё SEO-описание для выдачи.">', $page);
         // Обычное описание остаётся в тексте страницы, но не в meta.
-        $this->assertStringContainsString('<p class="m-lead">Обычное описание категории</p>', $page);
+        $this->assertStringContainsString('<p class="intro">Обычное описание категории</p>', $page);
 
         // Пустые SEO-поля — возврат к автоматике из обычного описания.
         $id = (int) $row[0]['id'];
