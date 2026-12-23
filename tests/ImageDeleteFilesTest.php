@@ -16,7 +16,7 @@ final class ImageDeleteFilesTest extends TestCase
 
     protected function setUp(): void
     {
-        // HLEB_PUBLIC_DIR не определён в юнит-тестах, берётся реальный public/ проекта.
+        // APP_PUBLIC_DIR не определён в юнит-тестах, берётся реальный public/ проекта.
         $this->publicDir = dirname(__DIR__) . '/public';
         $this->uploadsDir = $this->publicDir . '/uploads';
     }

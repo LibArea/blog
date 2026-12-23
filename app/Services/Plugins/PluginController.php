@@ -4,26 +4,33 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
-use App\Services\Auth\AuthService;
+use App\Models\HlebRequestAdapter;
 use App\Services\I18n\TranslatorService;
-use App\Services\Security\Csrf;
-use App\Services\Security\Gate;
 use Hleb\Base\Controller;
 use Hleb\Http403ForbiddenException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
- * Базовый контроллер плагина: единые помощники для прав, CSRF, редиректов
- * и рендера шаблонов из namespace `@plugin-{slug}`.
+ * Базовый контроллер плагина: тонкая обёртка над Hleb-контроллером.
  *
- * Плагин наследует этот класс вместо Hleb\Base\Controller и реализует
- * pluginSlug().
+ * Вся логика помощников (права, CSRF, flash-сообщения, редиректы, переводы,
+ * настройки плагина) вынесена в App\Services\Plugins\PluginHost. Здесь остаются
+ * только Hleb-контроллер (запрос и контейнер) и штатная 403-ошибка фреймворка.
+ * Плагин наследует этот класс вместо Hleb\Base\Controller и реализует pluginSlug().
  */
 abstract class PluginController extends Controller
 {
+    private ?PluginHost $pluginHost = null;
+
     /** Slug плагина из манифеста (например, frontend-posts). */
     abstract protected function pluginSlug(): string;
+
+    private function host(): PluginHost
+    {
+        return $this->pluginHost ??= new PluginHost(
+            $this->pluginSlug(),
+            new HlebRequestAdapter($this->request()),
+        );
+    }
 
     /**
      * Текущий авторизованный пользователь или null.
@@ -32,19 +39,19 @@ abstract class PluginController extends Controller
      */
     protected function currentUser(): ?array
     {
-        return AuthService::current();
+        return $this->host()->currentUser();
     }
 
     /** Есть ли у текущего пользователя право. */
     protected function can(string $capability): bool
     {
-        return Gate::allowsCurrent($capability);
+        return $this->host()->can($capability);
     }
 
     /** Требовать право или вернуть 403. */
     protected function requireCapability(string $capability): void
     {
-        if (!$this->can($capability)) {
+        if (!$this->host()->can($capability)) {
             throw new Http403ForbiddenException(TranslatorService::instance()->t('error.403.title'));
         }
     }
@@ -56,7 +63,7 @@ abstract class PluginController extends Controller
      */
     protected function requireUser(): array
     {
-        $user = $this->currentUser();
+        $user = $this->host()->currentUser();
         if ($user === null) {
             throw new Http403ForbiddenException(TranslatorService::instance()->t('error.403.title'));
         }
@@ -67,7 +74,7 @@ abstract class PluginController extends Controller
     /** Проверить CSRF из POST-поля. */
     protected function validCsrf(): bool
     {
-        return Csrf::validate((string) $this->request()->post('csrf')->asString());
+        return $this->host()->validCsrf();
     }
 
     /**
@@ -78,26 +85,13 @@ abstract class PluginController extends Controller
      */
     protected function validateCsrfOrRedirect(string $redirect, string $flashKey = 'admin_error', ?string $message = null): bool
     {
-        if ($this->validCsrf()) {
-            return true;
-        }
-
-        Session::setFlash($flashKey, $message ?? TranslatorService::instance()->t('error.session_short'));
-        Redirect::to($redirect);
-
-        return false;
+        return $this->host()->validateCsrfOrRedirect($redirect, $flashKey, $message);
     }
 
     /** Есть ли у текущего пользователя хотя бы одно из прав. */
     protected function canAny(string ...$capabilities): bool
     {
-        foreach ($capabilities as $capability) {
-            if ($this->can($capability)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->host()->canAny(...$capabilities);
     }
 
     /**
@@ -112,24 +106,19 @@ abstract class PluginController extends Controller
      */
     protected function authorizeUser(callable $allow, callable $denied): array|string
     {
-        $user = $this->currentUser();
-        if ($user === null || !$allow($user)) {
-            return $denied($user);
-        }
-
-        return $user;
+        return $this->host()->authorizeUser($allow, $denied);
     }
 
     /** Токен CSRF для форм плагина. */
     protected function csrfToken(): string
     {
-        return Csrf::token();
+        return $this->host()->csrfToken();
     }
 
     /** Пришёл ли запрос через AJAX/fetch. */
     protected function isAjax(): bool
     {
-        return $this->request()->isAjax();
+        return $this->host()->isAjax();
     }
 
     /**
@@ -139,37 +128,31 @@ abstract class PluginController extends Controller
      */
     protected function json(array $payload, int $status = 200): string
     {
-        http_response_code($status);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        return '';
+        return $this->host()->json($payload, $status);
     }
 
     /** Числовой параметр маршрута (0, если отсутствует или не положительное число). */
     protected function routeParamInt(string $name): int
     {
-        return $this->request()->param($name)->asPositiveInt();
+        return $this->host()->routeParamInt($name);
     }
 
     /** Редирект на внутренний адрес. */
     protected function redirect(string $path): void
     {
-        Redirect::to($path);
+        $this->host()->redirect($path);
     }
 
     /** Записать сообщение во flash-память (например, перед редиректом). */
     protected function flash(string $key, string $message): void
     {
-        Session::setFlash($key, $message);
+        $this->host()->flash($key, $message);
     }
 
     /** Прочитать flash-сообщение как строку или null, если его нет. */
     protected function flashed(string $key): ?string
     {
-        $value = Session::getFlash($key);
-
-        return is_string($value) && $value !== '' ? $value : null;
+        return $this->host()->flashed($key);
     }
 
     /**
@@ -181,15 +164,7 @@ abstract class PluginController extends Controller
      */
     protected function errorMessages(array $errors, array $messages, string $fallbackKey = 'save_failed'): array
     {
-        $fallback = (string) ($messages[$fallbackKey] ?? $fallbackKey);
-        $result = [];
-
-        foreach ($errors as $code) {
-            $key = is_string($code) ? $code : $fallbackKey;
-            $result[] = (string) ($messages[$key] ?? $fallback);
-        }
-
-        return $result;
+        return $this->host()->errorMessages($errors, $messages, $fallbackKey);
     }
 
     /**
@@ -200,25 +175,13 @@ abstract class PluginController extends Controller
      */
     protected function translateKeys(array $keys, string $prefix = ''): array
     {
-        $translator = TranslatorService::instance();
-        $base = 'plugin.' . $this->pluginSlug() . '.';
-        $prefix = trim($prefix, '.');
-        if ($prefix !== '') {
-            $base .= $prefix . '.';
-        }
-
-        $result = [];
-        foreach ($keys as $key) {
-            $result[$key] = $translator->t($base . $key);
-        }
-
-        return $result;
+        return $this->host()->translateKeys($keys, $prefix);
     }
 
     /** Настройки текущего плагина из манифеста. */
     protected function pluginSettings(): PluginSettings
     {
-        return PluginSettings::for($this->pluginSlug());
+        return $this->host()->pluginSettings();
     }
 
     /**

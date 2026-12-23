@@ -13,16 +13,20 @@ define('HLEB_START', microtime(true));
 define('HLEB_PUBLIC_DIR', realpath(__DIR__));
 define('HLEB_GLOBAL_DIR', realpath(__DIR__ . '/../'));
 
+// Собственные пути приложения (не зависят от констант фреймворка).
+define('APP_PUBLIC_DIR', realpath(__DIR__));
+define('APP_ROOT', realpath(__DIR__ . '/../'));
+
 // Настройки окружения из .env (если файл есть).
-require_once HLEB_GLOBAL_DIR . '/app/Bootstrap/Env.php';
-\App\Bootstrap\Env::load(HLEB_GLOBAL_DIR . '/.env');
+require_once APP_ROOT . '/app/Bootstrap/Env.php';
+\App\Bootstrap\Env::load(APP_ROOT . '/.env');
 
 // Классы плагинов нужны уже при разборе их маршрутов (до boot плагинов).
-require_once HLEB_GLOBAL_DIR . '/app/Services/Plugins/PluginAutoloader.php';
-\App\Services\Plugins\PluginAutoloader::register(HLEB_GLOBAL_DIR);
+require_once APP_ROOT . '/app/Services/Plugins/PluginAutoloader.php';
+\App\Services\Plugins\PluginAutoloader::register(APP_ROOT);
 
 // Пока нет отметки об установке — ведём на мастер установки.
-if (PHP_SAPI !== 'cli' && !is_file(HLEB_GLOBAL_DIR . '/storage/installed.lock')) {
+if (PHP_SAPI !== 'cli' && !is_file(APP_ROOT . '/storage/installed.lock')) {
     header('Location: /install.php', true, 302);
     exit;
 }
@@ -38,8 +42,8 @@ if (PHP_SAPI !== 'cli') {
     // CSP: в production — строгий (script-src 'self'); в debug режиме разрешаем
     // inline-скрипты, т.к. debug-панель фреймворка их подключает.
     // Политика строится в едином месте — App\Services\Security\Csp.
-    require_once HLEB_GLOBAL_DIR . '/app/Services/Security/Csp.php';
-    require_once HLEB_GLOBAL_DIR . '/app/Services/Security/SessionPolicy.php';
+    require_once APP_ROOT . '/app/Services/Security/Csp.php';
+    require_once APP_ROOT . '/app/Services/Security/SessionPolicy.php';
     $debugOn = \App\Bootstrap\Env::debug();
     header('Content-Security-Policy: ' . \App\Services\Security\Csp::policy($debugOn));
 

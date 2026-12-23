@@ -1,9 +1,14 @@
 # История изменений
 
-## v0.9.0 — в работе
+## v0.9.0 — 23 декабря 2026
 
 - админка: исправлена 500-я ошибка на вкладке SEO (`/admin/settings?tab=seo`) — `SettingsController` передаёт `indexnowKeyUrl`, а шаблон `admin/settings/parts/seo.twig` проверяет наличие переменной через `is defined`;
-- установщик: `public/install.php` подключает `Installer.php` и `SessionPolicy.php` через `require_once`, чтобы не конфликтовать с автозагрузчиком Composer и не падать с `Cannot declare class`.
+- установщик: `public/install.php` подключает `Installer.php` и `SessionPolicy.php` через `require_once`, чтобы не конфликтовать с автозагрузчиком Composer и не падать с `Cannot declare class`;
+- ядро: зависимости от Hleb вынесены за контракты-обёртки — `UrlRouter` (генерация адресов), `Request` (параметры, заголовки, файлы, метод, URI), `MigrationRunner` (миграции через `phphleb/migration`); фасад `UrlRouter` и адаптер `HlebMigrationAdapter` оставляют движком Hleb, поведение не менялось;
+- ядро: помощники контроллеров плагинов вынесены в `PluginHost`, проверка CSRF — в `CsrfGuard`, заголовки безопасности — в `ResponseHeaders`, публичный путь — в `PublicPath` (своя константа `APP_PUBLIC_DIR`); `PluginController` и `ControllerEvent` стали тонкими обёртками;
+- DI: контракты `Database`, `Session`, `Redirect`, `RuntimeConfig`, `UrlRouter`, `MigrationRunner` зарегистрированы в `ContainerFactory` (те же адаптеры Hleb);
+- проверки: `bin/check-framework-in-services.php` дополнительно ловит `Phphleb\*`, константы `HLEB_*` и глобальный фасад `Route::`; известный долг выводится отдельным списком и сейчас пуст; добавлен отчёт по слоям `bin/report-framework-surface.php`;
+- стиль: исправлены 9 файлов, из-за которых падал `php-cs-fixer --dry-run` в CI.
 
 ## v0.8.9 — 22 декабря 2026
 

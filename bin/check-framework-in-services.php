@@ -3,16 +3,26 @@
 declare(strict_types=1);
 
 /**
- * Проверка: в app/Services и app/Models не должно быть зависимостей от Hleb.
+ * Проверка: в бизнес-слое (app/Services, app/Models, app/helpers.php) не должно быть
+ * зависимостей от фреймворка Hleb — ни классов, ни констант.
  *
  * Правило слоёв (см. docs/architecture.md «Слои»): бизнес-логика (сервисы,
  * модели, валидаторы) не знает про фреймворк — она ходит только через наши
  * интерфейсы App\Contracts\* (Database, Session, Request, RuntimeConfig и др.).
  *
  * Единственное легальное место, где вызывается Hleb, — адаптеры
- * app/Models/Hleb*Adapter.php (оборачивают фреймворк за интерфейсом). В остальных
- * файлах Services и Models не должно быть ни `use Hleb\...`, ни прямых вызовов
- * (любой namespace `Hleb\*`: Static, Reference, Base\Container, исключения и т. п.).
+ * app/Models/Hleb*Adapter.php (оборачивают фреймворк за интерфейсом) и
+ * PluginController (базовый класс для контроллеров плагинов). В остальных
+ * файлах бизнес-слоя ловится:
+ *   - namespace `Hleb\*`    (классы фреймворка);
+ *   - namespace `Phphleb\*` (пакет миграций фреймворка);
+ *   - константы `HLEB_*`    (например HLEB_PUBLIC_DIR);
+ *   - глобальный фасад `Route::` (маршруты Hleb).
+ * Комментарии и строковые литералы не считаются — сканер разбирает токены.
+ *
+ * Известный технический долг из $knownDebt выводится отдельно и не валит
+ * --check: иначе проверка была бы «красной» на существующем коде. Новое
+ * нарушение — в том числе другой вид зависимости в том же файле — её уронит.
  *
  *   php bin/check-framework-in-services.php            # показ проблем
  *   php bin/check-framework-in-services.php --check    # CI: ненулевой код при проблемах
@@ -25,10 +35,16 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
+require_once __DIR__ . '/lib/framework-scan.php';
+
 $ci = in_array('--check', $argv, true);
 
-// Каталоги, в которых запрещён Hleb, кроме легальных адаптеров.
-$scanDirs = [$root . '/app/Services', $root . '/app/Models'];
+// Каталоги и файлы, в которых запрещён Hleb, кроме легальных адаптеров.
+$scanPaths = [
+    $root . '/app/Services',
+    $root . '/app/Models',
+    $root . '/app/helpers.php',
+];
 
 // Имена файлов, которым разрешено знать Hleb (обёртки фреймворка за интерфейсом
 // и базовый хостинг-класс для плагинов — наследник Hleb\Controller).
@@ -38,66 +54,52 @@ $allowedFiles = [
     'HlebRequestAdapter.php',
     'HlebConfigAdapter.php',
     'HlebRedirectAdapter.php',
+    'HlebUrlRouterAdapter.php',
+    'HlebMigrationAdapter.php',
     'PluginController.php',
 ];
 
-// Запрещённый namespace Hleb в области `use` и вызовах (любой Hleb\*, включая
-// Hleb\Base\Container и исключения Hleb\Http*).
-$patterns = [
-    'Hleb\\',
-];
+// Известный технический долг: путь => [вид зависимости => причина].
+// Выводится в отчёте, но не блокирует --check; повод убрать — см. колонку «причина».
+$knownDebt = [];
 
 $violations = [];
+$debt = [];
 
-foreach ($scanDirs as $dir) {
-    if (!is_dir($dir)) {
+foreach (frameworkScanPaths($scanPaths) as $path) {
+    if (in_array(basename($path), $allowedFiles, true)) {
         continue;
     }
 
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
-    );
+    $relative = frameworkRelativePath($path, $root);
 
-    foreach ($iterator as $file) {
-        if ($file->getExtension() !== 'php') {
-            continue;
-        }
-        $path = $file->getPathname();
-        $baseName = $file->getFilename();
+    foreach (frameworkScanFile($path) as $use) {
+        $entry = sprintf('%s:%d: [%s] %s', $relative, $use['line'], $use['kind'], $use['text']);
 
-        if (in_array($baseName, $allowedFiles, true)) {
+        if (isset($knownDebt[$relative][$use['kind']])) {
+            $debt[] = $entry . ' — ' . $knownDebt[$relative][$use['kind']];
             continue;
         }
 
-        $content = file_get_contents($path);
-        if ($content === false) {
-            continue;
-        }
+        $violations[] = $entry;
+    }
+}
 
-        foreach ($patterns as $needle) {
-            $pos = 0;
-            while (($pos = strpos($content, $needle, $pos)) !== false) {
-                $line = substr_count(substr($content, 0, $pos), "\n") + 1;
-                $violations[] = sprintf(
-                    '%s:%d: %s',
-                    str_replace($root . DIRECTORY_SEPARATOR, '', $path),
-                    $line,
-                    trim(explode("\n", substr($content, $pos))[0])
-                );
-                $pos += strlen($needle);
-            }
-        }
+if ($debt !== []) {
+    fwrite(STDOUT, "Известный долг (не блокирует --check):\n");
+    foreach ($debt as $entry) {
+        fwrite(STDOUT, "  $entry\n");
     }
 }
 
 if ($violations !== []) {
-    fwrite(STDERR, "Hleb в бизнес-слое (см. docs/architecture.md «Слои»; только Hleb*Adapter можно):\n");
+    fwrite(STDERR, "Hleb в бизнес-слое (см. docs/architecture.md «Слои»; только Hleb*Adapter и PluginController можно):\n");
     foreach ($violations as $v) {
         fwrite(STDERR, "  $v\n");
     }
     exit($ci ? 1 : 0);
 }
 
-$dirs = array_map(fn (string $d): string => str_replace($root . DIRECTORY_SEPARATOR, '', $d), $scanDirs);
-fwrite(STDOUT, "OK: " . implode(', ', $dirs) . " без зависимостей от Hleb\n");
+$dirs = array_map(fn (string $d): string => str_replace($root . DIRECTORY_SEPARATOR, '', $d), $scanPaths);
+fwrite(STDOUT, "OK: " . implode(', ', $dirs) . " без новых зависимостей от Hleb\n");
 exit(0);

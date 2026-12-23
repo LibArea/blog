@@ -16,7 +16,8 @@ require_once __DIR__ . '/Security/SessionPolicy.php';
  *
  * Класс намеренно не зависит от фреймворка (кроме автозагрузки зависимостей),
  * чтобы работать до настройки приложения. Миграции выполняются внутри PHP
- * через phphleb/migration — без exec() и консоли: на обычном хостинге это часто запрещено.
+ * через phphleb/migration (за контрактом App\Contracts\MigrationRunner) — без
+ * exec() и консоли: на обычном хостинге это часто запрещено.
  */
 final class Installer
 {
@@ -377,8 +378,8 @@ final class Installer
                 [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]
             );
 
-            $migration = new \Phphleb\Migration\Src\Migration($pdo, 'migrations', $dir);
-            $applied = $migration->run();
+            $runner = new \App\Models\HlebMigrationAdapter();
+            $applied = $runner->run($pdo, $dir, 'migrations');
             $legacyResult = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
             $pluginApplied = $this->migratePluginMigrations($pdo);
 
@@ -423,8 +424,8 @@ final class Installer
             }
 
             $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
-            $migration = new \Phphleb\Migration\Src\Migration($pdo, $table, $dir);
-            foreach ($migration->run() as $name) {
+            $runner = new \App\Models\HlebMigrationAdapter();
+            foreach ($runner->run($pdo, $dir, $table) as $name) {
                 $applied[] = $slug . ':' . (string) $name;
             }
         }

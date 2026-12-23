@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Plugins;
 
 use App\Bootstrap\Env;
+use App\Models\HlebMigrationAdapter;
 use PDO;
 use Throwable;
 
 /**
- * Миграции плагина: plugins/{slug}/migrations/*.php через phphleb/migration.
+ * Миграции плагина: plugins/{slug}/migrations/*.php через phphleb/migration
+ * (за контрактом App\Contracts\MigrationRunner).
  *
  * Выполняются при включении плагина. У каждого плагина своя таблица
  * учёта версий `migrations_plugin_{slug}`, чтобы миграции разных плагинов
@@ -56,8 +58,7 @@ final class PluginMigrator
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
             );
 
-            $migration = new \Phphleb\Migration\Src\Migration($pdo, $table, $migrations);
-            $applied = $migration->run();
+            $applied = (new HlebMigrationAdapter())->run($pdo, $migrations, $table);
 
             return ['ok' => true, 'output' => implode(', ', $applied), 'ran' => $applied !== []];
         } catch (Throwable $e) {

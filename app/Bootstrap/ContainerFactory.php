@@ -6,7 +6,19 @@ namespace App\Bootstrap;
 
 use App\Bootstrap\Services\RequestIdService;
 use App\Bootstrap\Services\RequestIdInterface;
+use App\Contracts\Database;
+use App\Contracts\MigrationRunner;
+use App\Contracts\Redirect;
+use App\Contracts\RuntimeConfig;
+use App\Contracts\Session;
 use App\Contracts\SettingsRepository;
+use App\Contracts\UrlRouter;
+use App\Models\HlebConfigAdapter;
+use App\Models\HlebDatabaseAdapter;
+use App\Models\HlebMigrationAdapter;
+use App\Models\HlebRedirectAdapter;
+use App\Models\HlebSessionAdapter;
+use App\Models\HlebUrlRouterAdapter;
 use App\Repositories\DbSettingsRepository;
 use App\Repositories\RuntimeDatabaseAdapter;
 use App\Services\Hooks\HookManager;
@@ -55,6 +67,15 @@ final class ContainerFactory extends BaseContainerFactory
                 self::getSingleton(SettingsRepository::class),
                 self::getSingleton(SettingsSchema::class),
             ),
+
+            // Контракты-обёртки над Hleb: те же адаптеры, что и за статическими фасадами.
+            // Доступны из контейнера и для внедрения через конструктор.
+            Database::class => new HlebDatabaseAdapter(),
+            Session::class => new HlebSessionAdapter(),
+            Redirect::class => new HlebRedirectAdapter(),
+            RuntimeConfig::class => new HlebConfigAdapter(),
+            UrlRouter::class => new HlebUrlRouterAdapter(),
+            MigrationRunner::class => new HlebMigrationAdapter(),
             // ... //
 
             default => null

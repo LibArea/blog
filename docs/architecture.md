@@ -44,11 +44,16 @@
 | `Request` | DTO `App\Http\Request` | `HlebRequestAdapter` | `Hleb\Reference\RequestInterface` |
 | `RuntimeConfig` | `App\Models\RuntimeConfig` | `HlebConfigAdapter` | `Hleb\Static\Settings` |
 | `Redirect` | `App\Models\Redirect` | `HlebRedirectAdapter` | `Hleb\Static\Redirect` |
+| `UrlRouter` | `App\Models\UrlRouter` | `HlebUrlRouterAdapter` | `Hleb\Static\Router` |
 
-Фасады (`App\Models\Db`, `Session`, `Redirect`, `RuntimeConfig`) — переходный
+Фасады (`App\Models\Db`, `Session`, `Redirect`, `RuntimeConfig`, `UrlRouter`) — переходный
 слой: статика, делегирующая адаптеру; точка подмены `setAdapter()` используется
 в юнит-тестах (MockDatabase, SessionMock и т.п.). При появлении DI-контейнера
 фасады снимаются, сервисы получают контракт через конструктор.
+
+Хелперы `route()`, `content_route()`, `plugin_route()`, `route_absolute()` идут
+через `App\Models\UrlRouter` → `App\Contracts\UrlRouter`, поэтому шаблоны тем не
+зависят от `Hleb\Static\Router` напрямую.
 
 Где Hleb **допустим** (пограничные слои): контроллеры (`extends Hleb\Controller`),
 консольные команды (`Hleb\Base\Task`), middleware, `app/Bootstrap`, базовый
@@ -454,10 +459,13 @@ OPcache сбрасываются. Доступно в админке («Сост
 `contact_messages`, `menu_items`, `audit_logs`, `rate_limits`,
 `auth_attempts`, `remember_tokens`, `password_resets`, `email_activations`.
 
-Миграции — `phphleb/migration`: файлы `db/migrations/Migration_<версия>_<имя>.php`,
-учёт применённых — таблица `migrations`. `phinxlog` осталась от прежних версий
-и в чистой установке её нет; код её не читает. Страница `/admin/status/schema`
-сверяет файлы миграций с `migrations` и показывает неприменённые.
+Миграции — `phphleb/migration` (движок Hleb) за контрактом
+`App\Contracts\MigrationRunner`: сервисы работают через адаптер
+`App\Models\HlebMigrationAdapter`, файлы `db/migrations/Migration_<версия>_<имя>.php`
+наследуют `Phphleb\Migration\Src\StandardMigration`, учёт применённых — таблица
+`migrations` (label, datecreate). `phinxlog` осталась от прежних версий и в чистой
+установке её нет; код её не читает. Страница `/admin/status/schema` сверяет файлы
+миграций с `migrations` и показывает неприменённые.
 
 Общий список полей и JOIN'ов для выборок записей — `App\Models\PostSelect`;
 его используют и публичные (`PostQuery`), и админские (`PostAdminQuery`)
@@ -565,7 +573,8 @@ php vendor/bin/phpunit            # юнит- и интеграционные т
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/check-db-in-services.php --check   # нет прямого SQL в app/Services
-php bin/check-framework-in-services.php --check  # сервисы/модели без Hleb
+php bin/check-framework-in-services.php --check  # бизнес-слой без Hleb (классы, Phphleb, HLEB_*, Route::); известный долг — отдельным списком
+php bin/report-framework-surface.php             # отчёт: где Hleb используется, по слоям (--files — список файлов)
 php bin/check-controller-request.php --check     # контроллеры без суперглобалов и дублей CSRF
 php bin/build-release.php         # архив для установки
 ```

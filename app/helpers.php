@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Bootstrap\BaseContainer;
 use App\Models\RuntimeConfig;
+use App\Models\UrlRouter;
 use App\Repositories\SettingsLocator;
 use App\Services\Auth\AuthService;
 use App\Services\Hooks\Hooks;
@@ -67,13 +68,13 @@ if (!function_exists('registration_enabled')) {
 
 if (!function_exists('route')) {
     /**
-     * Адрес по имени маршрута через генератор Hleb2.
+     * Адрес по имени маршрута через контракт App\Contracts\UrlRouter.
      *
      * @param array<string, scalar> $params
      */
     function route(string $name, array $params = [], string $method = 'get'): string
     {
-        return \Hleb\Static\Router::url($name, $params, true, strtolower($method));
+        return UrlRouter::route($name, $params, $method);
     }
 }
 

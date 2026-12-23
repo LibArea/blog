@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Images;
 
+use App\Services\Filesystem\PublicPath;
+
 /**
  * Пути загрузок, готовые варианты и адреса изображений.
  *
- * Публичная папка вычисляется только здесь: HLEB_PUBLIC_DIR определяют обе
- * точки входа, но в юнит-тестах её нет, поэтому остаётся фолбэк по расположению.
+ * Публичная папка вычисляется в App\Services\Filesystem\PublicPath: в вебе и
+ * консоли это APP_PUBLIC_DIR, в юнит-тестах — public/ проекта.
  */
 final class ImageFiles
 {
     public static function publicDir(): string
     {
-        return defined('HLEB_PUBLIC_DIR')
-            ? (string) HLEB_PUBLIC_DIR
-            : dirname(__DIR__, 3) . '/public';
+        return PublicPath::dir();
     }
 
     /**

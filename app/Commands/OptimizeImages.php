@@ -13,6 +13,7 @@ namespace App\Commands;
 
 use App\Models\Media;
 use App\Models\User;
+use App\Services\Filesystem\PublicPath;
 use App\Services\Images\ImageProcessor;
 use Hleb\Base\Task;
 
@@ -24,7 +25,7 @@ class OptimizeImages extends Task
     {
         $rows = Media::allPaths();
         $processor = new ImageProcessor();
-        $publicDir = defined('HLEB_PUBLIC_DIR') ? (string) HLEB_PUBLIC_DIR : dirname(__DIR__, 2) . '/public';
+        $publicDir = PublicPath::dir();
 
         $converted = 0;
         $skipped = 0;

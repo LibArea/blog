@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Bootstrap\Env;
 use App\Models\Db;
 use App\Services\Cache\PageCache;
+use App\Services\Filesystem\PublicPath;
 use Hleb\Base\Controller;
 
 /**
@@ -67,7 +68,7 @@ final class HealthController extends Controller
 
     private function uploadsWritable(): bool
     {
-        $dir = (defined('HLEB_PUBLIC_DIR') ? (string) HLEB_PUBLIC_DIR : dirname(__DIR__, 2) . '/public') . '/uploads';
+        $dir = PublicPath::dir() . '/uploads';
 
         return is_dir($dir) && is_writable($dir);
     }

@@ -14,8 +14,9 @@ use App\Services\Auth\AuthService;
 use App\Services\Access\SiteAccess;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
-use App\Services\Security\Csp;
 use App\Services\Security\Csrf;
+use App\Services\Security\CsrfGuard;
+use App\Services\Security\ResponseHeaders;
 use App\Services\I18n\TranslatorService;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
@@ -39,8 +40,9 @@ final class ControllerEvent extends Event
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
-        if ($this->csrfRequired() && !$this->csrfPassed()) {
-            $this->rejectCsrf();
+        $csrf = new CsrfGuard();
+        if ($csrf->required() && !$csrf->passed()) {
+            $this->rejectCsrf($csrf);
 
             return false;
         }
@@ -95,57 +97,14 @@ final class ControllerEvent extends Event
         return $arguments;
     }
 
-    /**
-     * Пути, где CSRF не применяется: у них своя проверка источника.
-     *
-     * Вебхуки платёжных плагинов проверяют подпись/платёж по протоколу
-     * провайдера, а /pay/return только перенаправляет на страницу заказа.
-     */
-    private const CSRF_EXEMPT = [
-        '/webmention',
-        '/pay/return',
-        '/plugin/yookassa/webhook',
-        '/plugin/robokassa/result',
-    ];
-
-    /** Изменяющий запрос требует CSRF-токен, кроме явных исключений. */
-    private function csrfRequired(): bool
-    {
-        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-
-        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
-            return false;
-        }
-
-        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-
-        return !in_array($path, self::CSRF_EXEMPT, true);
-    }
-
-    /** Токен из заголовка загрузчика или из поля формы. */
-    private function csrfPassed(): bool
-    {
-        $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-
-        if ($token === '') {
-            $token = (string) ($_POST['csrf'] ?? '');
-        }
-
-        return Csrf::validate($token);
-    }
-
     /** Отказ без CSRF: JSON для AJAX, возврат на исходную страницу для форм. */
-    private function rejectCsrf(): void
+    private function rejectCsrf(CsrfGuard $csrf): void
     {
         $message = TranslatorService::instance()->t('error.session_short');
 
         Session::setFlash('admin_error', $message);
 
-        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
-        $isAjax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest'
-            || ($accept !== '' && !str_contains($accept, 'text/html'));
-
-        if ($isAjax) {
+        if ($csrf->isAjaxRequest()) {
             Response::setHeader('Content-Type', 'application/json; charset=utf-8');
             // Тело только через ответ HLEB: echo до отправки статуса сбрасывает
             // заголовки при output_buffering=0 и отказ превращается в 200.
@@ -157,23 +116,7 @@ final class ControllerEvent extends Event
             return;
         }
 
-        Redirect::to($this->returnPath());
-    }
-
-    /** Адрес возврата: свой Referer, иначе корень админки или сайта. */
-    private function returnPath(): string
-    {
-        $referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
-        $host = parse_url($referer, PHP_URL_HOST);
-        $current = (string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
-
-        if (is_string($host) && $host !== '' && strcasecmp($host, $current) === 0) {
-            return (string) (parse_url($referer, PHP_URL_PATH) ?: '/');
-        }
-
-        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-
-        return str_starts_with($path, '/admin') ? '/admin' : '/';
+        Redirect::to($csrf->returnPath());
     }
     /**
      * После вызова контроллера: заголовки безопасности и сохранение
@@ -181,7 +124,7 @@ final class ControllerEvent extends Event
      */
     public function after(string $class, string $method, mixed &$result): void
     {
-        $this->securityHeaders();
+        ResponseHeaders::apply();
 
         // CSRF-cookie нужна на любой странице с формой, даже если она не попадёт
         // в кэш (новый посетитель с utm-меткой): иначе токен формы пуст.
@@ -230,7 +173,7 @@ final class ControllerEvent extends Event
     {
         $etag = PageCache::etag($cached['html']);
 
-        $this->securityHeaders();
+        ResponseHeaders::apply();
 
         // У посетителя может не быть CSRF-cookie: страница из кэша общая,
         // а токен формы привязан к конкретному браузеру.
@@ -398,78 +341,4 @@ final class ControllerEvent extends Event
         }
     }
 
-    /**
-     * Глобальная политика безопасности HTTP-заголовков.
-     *
-     * Применяется к ответу каждого HTML-контроллера и к страницам из кэша:
-     *   - X-Frame-Options: DENY            — запрет встраивания во фреймы (clickjacking)
-     *   - X-Content-Type-Options: nosniff   — запрет переопределения MIME-типа
-     *   - Referrer-Policy: strict-origin-when-cross-origin
-     *   - Permissions-Policy: ограничение чувствительных возможностей браузера
-     *   - Content-Security-Policy: CSP
-     *   - HSTS (только по HTTPS)
-     */
-    private function securityHeaders(): void
-    {
-        $secure = \App\Services\Security\SessionPolicy::isSecureRequest($_SERVER);
-
-        header('X-Frame-Options: DENY');
-        header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: strict-origin-when-cross-origin');
-        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-        $debugOn = Env::debug();
-
-        $cspScript = [];
-        $cspFrame = [];
-        $cspConnect = [];
-
-        // Домены капчи разрешаем, только если она настроена и включена.
-        try {
-            $captchaSources = \App\Services\Security\Captcha::cspSources();
-            if ($captchaSources !== []) {
-                $cspScript = array_merge($cspScript, $captchaSources['script']);
-                $cspFrame = array_merge($cspFrame, $captchaSources['frame']);
-                $cspConnect = array_merge($cspConnect, $captchaSources['connect']);
-            }
-        } catch (\Throwable) {
-            // Настройки недоступны — оставляем строгий CSP.
-        }
-
-        // Счётчики аналитики добавляют свои домены только когда включены.
-        try {
-            $analyticsSources = Analytics::cspSources();
-            $cspScript = array_merge($cspScript, $analyticsSources['script']);
-            $cspConnect = array_merge($cspConnect, $analyticsSources['connect']);
-        } catch (\Throwable) {
-            // Без аналитики CSP остаётся строгим.
-        }
-
-        // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()
-        // завершает запрос через exit, и отложенные заголовки Response до клиента
-        // не доходят — CSP оставался бы статическим из public/index.php, без доменов капчи.
-        // Сама политика — в едином App\Services\Security\Csp.
-        header('Content-Security-Policy: ' . Csp::policy($debugOn, $cspScript, $cspFrame, $cspConnect));
-
-        if ($secure) {
-            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
-        }
-
-        // Демо-стенд не должен попадать в поиск.
-        try {
-            if (\App\Repositories\SettingsLocator::get()->flag('service.demo')) {
-                header('X-Robots-Tag: noindex, nofollow');
-            }
-        } catch (\Throwable) {
-            // Настройки недоступны — заголовок просто не ставим.
-        }
-
-        // Запрет индексации: явный флаг site.noindex или любой закрытый режим.
-        try {
-            if (SiteAccess::noindex()) {
-                header('X-Robots-Tag: noindex, nofollow');
-            }
-        } catch (\Throwable) {
-            // Настройки недоступны — заголовок просто не ставим.
-        }
-    }
 }
