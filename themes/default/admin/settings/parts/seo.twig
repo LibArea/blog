@@ -44,7 +44,7 @@
                     <input type="text" id="seo_indexnow_key" name="seo_indexnow_key" class="form-control"
                            maxlength="128" autocomplete="off" value="{{ values['seo.indexnow_key']|e('html') }}">
                     <div class="form-text">{{ __('settings.seo_indexnow_key_hint') }}</div>
-                    {% if indexnowKeyUrl %}
+                    {% if indexnowKeyUrl is defined and indexnowKeyUrl %}
                         <div class="form-text">{{ __('settings.seo_indexnow_key_url') }} <code>{{ indexnowKeyUrl|e('html') }}</code></div>
                     {% endif %}
                 </div>

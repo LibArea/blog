@@ -1,5 +1,10 @@
 # История изменений
 
+## v0.9.0 — в работе
+
+- админка: исправлена 500-я ошибка на вкладке SEO (`/admin/settings?tab=seo`) — `SettingsController` передаёт `indexnowKeyUrl`, а шаблон `admin/settings/parts/seo.twig` проверяет наличие переменной через `is defined`;
+- установщик: `public/install.php` подключает `Installer.php` и `SessionPolicy.php` через `require_once`, чтобы не конфликтовать с автозагрузчиком Composer и не падать с `Cannot declare class`.
+
 ## v0.8.9 — 22 декабря 2026
 
 - страницы оплаты: заказ (`/pay/order/{id}`) и страница записи с платным доступом переведены на общие компоненты `.content-shell`, `.head`, `.pay-panel` и `.btn` из `public-base.css` вместо классов Bootstrap и темы `default`, которые на публичных страницах не подключались; добавлены общие стили `.pay-panel*` и `.pay-cover`, страницы получили `wide_content`;

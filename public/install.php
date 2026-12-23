@@ -7,8 +7,8 @@ declare(strict_types=1);
  * чтобы работать до того, как настроена база данных.
  */
 
-require __DIR__ . '/../app/Services/Installer.php';
-require __DIR__ . '/../app/Services/Security/SessionPolicy.php';
+require_once __DIR__ . '/../app/Services/Installer.php';
+require_once __DIR__ . '/../app/Services/Security/SessionPolicy.php';
 
 $installer = new \App\Services\Installer(dirname(__DIR__));
 

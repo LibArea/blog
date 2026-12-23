@@ -20,6 +20,7 @@ use App\Services\OAuth\OAuthRegistry;
 use App\Services\OAuth\OAuthService;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
+use App\Services\Seo\IndexNow;
 use Hleb\Base\Controller;
 use Hleb\Static\Redirect;
 use Hleb\Static\Session;
@@ -47,6 +48,8 @@ final class SettingsController extends Controller
         $settings = $this->container->typedSettings();
         $tab = SettingsTabs::normalize((string) ($this->request()->get('tab')?->asString() ?: ''));
         $values = $settings->withDefaults();
+        $indexnowKey = trim((string) ($values['seo.indexnow_key'] ?? ''));
+        $indexnowKeyUrl = IndexNow::validKey($indexnowKey) ? IndexNow::keyFileUrl($indexnowKey) : '';
 
         $oauthProviders = [];
         foreach (OAuthRegistry::all() as $provider) {
@@ -74,6 +77,7 @@ final class SettingsController extends Controller
             'active' => 'settings',
             'csrf' => Csrf::token(),
             'values' => $values,
+            'indexnowKeyUrl' => $indexnowKeyUrl,
             'languages' => Locales::options(),
             'contentLocales' => ContentI18n::contentLocales(),
             'contentDefaultLocale' => ContentI18n::defaultLocale(),
