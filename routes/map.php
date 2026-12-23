@@ -38,6 +38,7 @@ use App\Controllers\Auth\RegisterController;
 use App\Controllers\Account\CommentsController;
 use App\Controllers\AccessController;
 use App\Controllers\PaymentCheckoutController;
+use App\Controllers\SupportController;
 use App\Controllers\Content\ListingController;
 use App\Controllers\Content\PostController as PublicPostController;
 use App\Controllers\Content\CommentController as PublicCommentController;
@@ -128,6 +129,8 @@ Route::post('/pay/post/{id}', null)->controller(PaymentCheckoutController::class
 Route::get('/pay/return', null)->controller(PaymentCheckoutController::class, 'returnFromPayment')->name('pay.return');
 Route::post('/pay/return', null)->controller(PaymentCheckoutController::class, 'returnFromPayment')->name('pay.return.submit');
 Route::get('/pay/order/{id}', null)->controller(PaymentCheckoutController::class, 'showOrder')->where(['id' => '[0-9]+'])->name('pay.order');
+Route::post('/support/pay', null)->controller(SupportController::class, 'pay')->name('support.pay');
+Route::get('/support/return', null)->controller(SupportController::class, 'result')->name('support.return');
 Route::get('/login', null)->controller(LoginController::class, 'loginForm')->name('login');
 Route::post('/login', null)->controller(LoginController::class, 'login')->name('login.submit');
 Route::post('/logout', null)->controller(LoginController::class, 'logout')->name('logout');

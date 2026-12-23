@@ -199,4 +199,6 @@ return [
     'post.related' => 'Читайте также',
     'post.preview_title' => 'Превью записи',
     'post.preview_banner' => 'Черновик: запись не опубликована. Ссылка доступна только тому, кому её передали.',
+'content.code_copy' => 'Скопировать',
+'content.code_copied' => 'Скопировано',
 ];

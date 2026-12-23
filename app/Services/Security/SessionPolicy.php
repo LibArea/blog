@@ -64,6 +64,11 @@ final class SessionPolicy
      */
     public static function apply(bool $secure): void
     {
+        // После отправки заголовков session.* уже не изменить — не шумим предупреждениями.
+        if (headers_sent()) {
+            return;
+        }
+
         ini_set('session.cookie_httponly', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.cookie_samesite', 'Lax');

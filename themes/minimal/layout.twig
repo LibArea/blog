@@ -129,6 +129,8 @@
 {% if reactions_on() %}
     <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
 {% endif %}
+<script src="{{ asset('js/vendor/highlight/highlight.min.js') }}?v={{ asset_version('js/vendor/highlight/highlight.min.js') }}"></script>
+<script src="{{ asset('js/code-block.js') }}?v={{ asset_version('js/code-block.js') }}"></script>
 <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

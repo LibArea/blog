@@ -28,4 +28,9 @@ return [
     'payment.error_order_not_pending' => 'The order is no longer awaiting payment.',
     'payment.error_duplicate_payment' => 'This payment is already registered.',
     'payment.error_generic' => 'Could not start the payment. Please try again later.',
+    'payment.support_button' => 'Support the project',
+    'payment.support_amount_label' => 'Amount, ₽',
+    'payment.support_title' => 'Support the project',
+    'payment.support_return_title' => 'Support the project',
+    'payment.support_thanks' => 'Thank you for your support! Payment received.',
 ];

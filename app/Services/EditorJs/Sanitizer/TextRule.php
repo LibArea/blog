@@ -22,7 +22,13 @@ final class TextRule implements BlockRule
         }
 
         if ($type === 'code') {
-            return ['code' => TextSanitizer::text((string) ($data['code'] ?? $data['text'] ?? ''), Limits::MAX_TEXT)];
+            $out = ['code' => TextSanitizer::text((string) ($data['code'] ?? $data['text'] ?? ''), Limits::MAX_TEXT)];
+            $language = strtolower(trim((string) ($data['language'] ?? '')));
+            if ($language !== '' && preg_match('/^[a-z0-9_+#.-]{1,20}$/', $language) === 1) {
+                $out['language'] = $language;
+            }
+
+            return $out;
         }
 
         $out = ['text' => TextSanitizer::text((string) ($data['text'] ?? ''), Limits::MAX_TEXT)];

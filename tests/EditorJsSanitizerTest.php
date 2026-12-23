@@ -212,4 +212,15 @@ final class EditorJsSanitizerTest extends TestCase
         $this->assertStringNotContainsString('&nbsp;', $text);
         $this->assertStringContainsString("\u{00A0}", $text);
     }
+
+    public function testKeepsCodeLanguageAndDropsInvalid(): void
+    {
+        $out = $this->decode((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'code', 'data' => ['code' => 'echo 1;', 'language' => 'PHP']],
+            ['type' => 'code', 'data' => ['code' => 'echo 2;', 'language' => '"><script>']],
+        ])));
+
+        $this->assertSame('php', $out['blocks'][0]['data']['language']);
+        $this->assertArrayNotHasKey('language', $out['blocks'][1]['data']);
+    }
 }

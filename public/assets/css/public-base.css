@@ -34,6 +34,22 @@
     outline: 2px solid var(--m-accent, #4f46e5);
     outline-offset: 2px;
 }
+
+/* Светлая палитра токенов подсветки кода (highlight.js). Тёмные темы
+   переопределяют переменные в своём @layer theme. */
+:root {
+    --hl-comment: #6e7781;
+    --hl-keyword: #cf222e;
+    --hl-string: #0a3069;
+    --hl-number: #0550ae;
+    --hl-title: #8250df;
+    --hl-attr: #953800;
+    --hl-tag: #116329;
+    --hl-type: #8250df;
+    --hl-built: #0550ae;
+    --hl-meta: #6e7781;
+    --hl-deleted: #82071e;
+}
 }
 
 @layer components {
@@ -982,5 +998,129 @@ a.author-comment-post:hover {
         max-width: 920px;
         margin-right: auto;
         margin-left: auto;
+    }
+}
+
+/* ══════ Блок кода: шапка с языком и кнопкой «Скопировать», подсветка ══════ */
+@layer components {
+    .code-block {
+        position: relative;
+    }
+
+    .code-block__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 6px 10px 6px 14px;
+        border: 1px solid var(--m-border, #d9d9d9);
+        border-bottom: 0;
+        border-radius: 6px 6px 0 0;
+        background: color-mix(in srgb, var(--m-border, #d9d9d9) 22%, transparent);
+        color: var(--m-muted, #6b7280);
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .code-block__lang {
+        font-weight: 600;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+    }
+
+    .code-block__copy {
+        padding: 3px 10px;
+        border: 1px solid color-mix(in srgb, var(--m-muted, #6b7280) 30%, transparent);
+        border-radius: 999px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 12px;
+        line-height: 1.4;
+        cursor: pointer;
+        transition: color .15s ease, border-color .15s ease;
+    }
+
+    .code-block__copy:hover,
+    .code-block__copy:focus-visible,
+    .code-block__copy.is-copied {
+        color: var(--m-accent, #4f46e5);
+        border-color: var(--m-accent, #4f46e5);
+    }
+
+    .code-block pre {
+        margin-top: 0;
+        margin-bottom: 0;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+
+    /* Токены highlight.js: класс .hljs ставится на <code>. */
+    .code-block .hljs {
+        background: transparent;
+        color: inherit;
+    }
+
+    .code-block .hljs-comment,
+    .code-block .hljs-quote {
+        color: var(--hl-comment);
+        font-style: italic;
+    }
+
+    .code-block .hljs-keyword,
+    .code-block .hljs-selector-tag,
+    .code-block .hljs-doctag {
+        color: var(--hl-keyword);
+    }
+
+    .code-block .hljs-string,
+    .code-block .hljs-regexp,
+    .code-block .hljs-addition {
+        color: var(--hl-string);
+    }
+
+    .code-block .hljs-number,
+    .code-block .hljs-literal,
+    .code-block .hljs-variable,
+    .code-block .hljs-template-variable {
+        color: var(--hl-number);
+    }
+
+    .code-block .hljs-title,
+    .code-block .hljs-title\.function_,
+    .code-block .hljs-title\.class_,
+    .code-block .hljs-section {
+        color: var(--hl-title);
+    }
+
+    .code-block .hljs-attr,
+    .code-block .hljs-property {
+        color: var(--hl-attr);
+    }
+
+    .code-block .hljs-tag,
+    .code-block .hljs-name,
+    .code-block .hljs-selector-id,
+    .code-block .hljs-selector-class {
+        color: var(--hl-tag);
+    }
+
+    .code-block .hljs-type {
+        color: var(--hl-type);
+    }
+
+    .code-block .hljs-built_in,
+    .code-block .hljs-symbol,
+    .code-block .hljs-bullet,
+    .code-block .hljs-link {
+        color: var(--hl-built);
+    }
+
+    .code-block .hljs-meta {
+        color: var(--hl-meta);
+    }
+
+    .code-block .hljs-deletion {
+        color: var(--hl-deleted);
     }
 }

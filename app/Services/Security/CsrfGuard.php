@@ -23,6 +23,9 @@ final class CsrfGuard
         '/pay/return',
         '/plugin/yookassa/webhook',
         '/plugin/robokassa/result',
+        // One-click отписка из почтовых клиентов (RFC 8058): без CSRF-поля,
+        // запрос защищён секретным токеном подписчика в адресе.
+        '/newsletter/unsubscribe',
     ];
 
     /** Изменяющий запрос требует CSRF-токен, кроме явных исключений. */

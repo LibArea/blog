@@ -148,3 +148,31 @@
     color: #b42318;
 }
 }
+
+/* EditorJS вставляет .cdx-block{padding:.4em 0} вне @layer, и это перебивает
+   padding-bottom:50px у .image-tool--caption из @layer vendor — подпись
+   наезжает на фото. Возвращаем якорь и место под подпись вне слоя. */
+.cdx-block.image-tool {
+    position: relative;
+}
+.cdx-block.image-tool.image-tool--caption {
+    padding-bottom: 50px;
+}
+
+/* Блок «Код» в редакторе: выбор языка подсветки над полем ввода. */
+.ce-code.code-lang-tool {
+    margin: 0;
+    padding: 0;
+}
+.ce-code.code-lang-tool .ce-code__lang {
+    display: block;
+    width: auto;
+    margin-bottom: 6px;
+    padding: 4px 8px;
+    border: 1px solid #e1e3e8;
+    border-radius: 4px;
+    background: #ffffff;
+    color: #41314e;
+    font: inherit;
+    font-size: 12px;
+}

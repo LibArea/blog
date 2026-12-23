@@ -15,7 +15,8 @@
 }
 
 [data-bs-theme="dark"] {
-    /* На тёмном фоне исходный индиго даёт слабый контраст — осветляем. */
+    /* На тёмном фоне ис�
+одный индиго даёт слабый контраст — осветляем. */
     --m-accent: color-mix(in srgb, var(--m-accent-base) 58%, #ffffff);
     --m-text: #e5e7eb;
     --m-muted: #9ca3af;
@@ -451,6 +452,21 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
     border-radius: 3px;
 }
 
+/* Фон блока кода в этой теме тёмный — тёмная палитра токенов подсветки. */
+:root {
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-attr: #79c0ff;
+    --hl-tag: #7ee787;
+    --hl-type: #ffa657;
+    --hl-built: #ffa657;
+    --hl-meta: #8b949e;
+    --hl-deleted: #ffd7d5;
+}
+
 .m-content pre {
     background: #0f172a;
     color: #e2e8f0;
@@ -728,7 +744,8 @@ a.m-user:hover { color: var(--m-accent); }
     gap: 10px;
 }
 
-/* Навигация подвала: архив, категории и пользовательское меню. */
+/* Навигация подвала: ар�
+ив, категории и пользовательское меню. */
 .m-footer-nav {
     display: inline-flex;
     flex-wrap: wrap;
@@ -738,12 +755,16 @@ a.m-user:hover { color: var(--m-accent); }
 /* Скрытая ловушка для спама */
 .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
-/* Bootstrap-совместимость для унаследованных страниц (вход, ошибки) */
+/* Bootstrap-совместимость для унаследованны�
+ страниц (в�
+од, ошибки) */
 .m-body .card,
 .m-body .alert,
 .m-body .table { border-radius: 4px; }
 
-/* Кнопки и поля Bootstrap на страницах входа и ошибок — в цвет темы */
+/* Кнопки и поля Bootstrap на страница�
+ в�
+ода и ошибок — в цвет темы */
 .m-body .btn-primary {
     --bs-btn-bg: var(--m-accent);
     --bs-btn-border-color: var(--m-accent);
@@ -880,12 +901,15 @@ a.m-user:hover { color: var(--m-accent); }
     }
 }
 /* ── Изображения в статье ── */
-/* «Растянуть» в редакторе: картинка выходит за колонку текста */
+/* «Растянуть» в редакторе: картинка вы�
+одит за колонку текста */
 .m-content figure.image-stretched {
     width: min(900px, calc(100vw - 40px));
     max-width: none;
-    margin-left: 50%;
-    transform: translateX(-50%);
+    /* Центрируем отступами, а не transform: немасштабированная рамка блока
+       иначе выходит за экран и появляется горизонтальная прокрутка. */
+    margin-left: calc((100% - min(900px, 100vw - 40px)) / 2);
+    transform: none;
 }
 
 .m-content figure.image-stretched img {
@@ -906,6 +930,7 @@ a.m-user:hover { color: var(--m-accent); }
 @media (max-width: 720px) {
     .m-content figure.image-stretched {
         width: calc(100vw - 24px);
+        margin-left: calc((100% - (100vw - 24px)) / 2);
     }
 }
 /* ── Оглавление статьи ── */
@@ -938,7 +963,8 @@ a.m-user:hover { color: var(--m-accent); }
 .m-toc-l3 { margin-left: 14px; }
 .m-toc-l4, .m-toc-l5, .m-toc-l6 { margin-left: 28px; }
 
-/* ── Похожие записи ── */
+/* ── По�
+ожие записи ── */
 .m-related {
     margin: 40px 0 0;
     padding-top: 24px;
@@ -1046,7 +1072,8 @@ a.m-user:hover { color: var(--m-accent); }
 
 
 /* ── Реакции ── */
-/* Реакции к записи — крупные, чтобы их было видно. */
+/* Реакции к записи — крупные, чтобы и�
+ было видно. */
 .m-reactions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .m-reaction { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
               border: 1px solid var(--m-border); border-radius: 999px; background: transparent;
@@ -1058,7 +1085,8 @@ a.m-user:hover { color: var(--m-accent); }
 .m-reaction-emoji { font-size: 19px; line-height: 1; }
 .m-reaction-count { font-variant-numeric: tabular-nums; font-weight: 600; }
 
-/* В комментариях — компактная плашка с обводкой. */
+/* В комментария�
+ — компактная плашка с обводкой. */
 .m-comment .m-reactions { margin-top: 0; gap: 8px; }
 .m-comment .m-reaction { padding: 3px 9px; font-size: 12.5px; gap: 5px; }
 .m-comment .m-reaction-emoji { font-size: 14px; }
@@ -1414,7 +1442,7 @@ a.m-user:hover { color: var(--m-accent); }
 
 /* ── Секции страницы настроек ── */
 
-/* ������ ��������������� � ��������� ����� (����� ����������� post.edit). */
+/* Кнопки редактирования в карточке записи (право редактирования post.edit). */
 .m-post-actions { margin: 2px 0 14px; }
 .m-post-edit {
     display: inline-flex;
@@ -1459,3 +1487,4 @@ a.m-cat:hover { color: var(--m-cat-color, var(--m-accent)); }
     white-space: pre-line;
 }
 }
+

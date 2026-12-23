@@ -87,8 +87,19 @@ final class Maintenance
         }
 
         $report['webmentions'] = $this->dispatchWebmentions($webmentionBudget);
+        $this->dispatchPlugins();
 
         return $report;
+    }
+
+    /** Хук для плагинов: очередь рассылок и другие фоновые задачи. */
+    private function dispatchPlugins(): void
+    {
+        try {
+            \App\Bootstrap\BaseContainer::instance()->hooks()->doAction(\App\Services\Hooks\Hooks::MAINTENANCE_TICK);
+        } catch (\Throwable) {
+            // Плагин не должен ломать обслуживание.
+        }
     }
 
     /**
@@ -98,7 +109,10 @@ final class Maintenance
      */
     public function runLight(): array
     {
-        return $this->purgeAll();
+        $report = $this->purgeAll();
+        $this->dispatchPlugins();
+
+        return $report;
     }
 
     /** @return array{rate_limits:int,audit_logs:int,autosaves:int,page_cache:int,logs:int,outbox:int,notifications:int,contact_messages:int} */

@@ -56,6 +56,13 @@ final class ControllerEvent extends Event
 
         $this->container->plugins()->boot();
 
+        // Шорткод [donate] в тексте страницы: кнопка поддержки проекта.
+        $this->container->hooks()->addFilter(
+            Hooks::SHORTCODE_PREFIX . 'donate',
+            static fn (mixed $value, array $attrs = [], array $post = []): string
+                => (new \App\Services\Content\DonateShortcode())->render($attrs, $post)
+        );
+
         // IndexNow: уведомляем Яндекс и Bing при изменении опубликованных записей.
         $this->container->hooks()->addAction(Hooks::POST_SAVED, static function (int $id, array $data = [], bool $isNew = false): void {
             IndexNow::notifyPostSaved($id);

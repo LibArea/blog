@@ -668,6 +668,21 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 
 .h-content pre code { background: none; padding: 0; border: 0; }
 
+/* Тёмная палитра токенов подсветки кода для тёмной схемы «Хабры». */
+[data-bs-theme="dark"] {
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-title: #d2a8ff;
+    --hl-attr: #79c0ff;
+    --hl-tag: #7ee787;
+    --hl-type: #ffa657;
+    --hl-built: #ffa657;
+    --hl-meta: #8b949e;
+    --hl-deleted: #ffd7d5;
+}
+
 .h-content table {
     width: 100%;
     border-collapse: collapse;
@@ -964,8 +979,10 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .h-content figure.image-stretched {
     width: min(960px, calc(100vw - 32px));
     max-width: none;
-    margin-left: 50%;
-    transform: translateX(-50%);
+    /* Центрируем отступами, а не transform: немасштабированная рамка блока
+       иначе выходит за экран и появляется горизонтальная прокрутка. */
+    margin-left: calc((100% - min(960px, 100vw - 32px)) / 2);
+    transform: none;
 }
 .h-content figure.image-stretched img { width: 100%; }
 .h-content figure.image-bordered img { border: 1px solid var(--hborder); }
@@ -974,7 +991,10 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
     padding: 16px;
 }
 @media (max-width: 860px) {
-    .h-content figure.image-stretched { width: calc(100vw - 24px); }
+    .h-content figure.image-stretched {
+        width: calc(100vw - 24px);
+        margin-left: calc((100% - (100vw - 24px)) / 2);
+    }
 }
 
 /* Разделы в правой колонке. */

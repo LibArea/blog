@@ -163,6 +163,7 @@ discussion, people, appearance and system.
   An existing plugin is not overwritten. Bundled plugins: `feeds` (“Feeds & subscriptions”:
   subscriptions to authors, “My feed” and “Popular” feeds, “My posts” and “Statistics”),
   `footer-note`, `frontend-posts` (publishing from the front end), `karma` (points and the “karma” feed),
+  `newsletter` (e-mail subscription with confirmation and manual releases from the admin panel),
   `series` (article series), `share-buttons` (share buttons), `yookassa` (YooKassa) and `robokassa` (Robokassa).
 - SEO tools: IndexNow, the Yandex Webmaster API (sitemap, diagnostics, recrawl), Yandex Speller
   spell-checking in the post editor.

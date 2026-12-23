@@ -1,0 +1,31 @@
+<section class="newsletter-box" aria-labelledby="newsletter-title">
+    <h2 class="newsletter-box__title" id="newsletter-title">{{ __('plugin.newsletter.form_title')|e('html') }}</h2>
+
+    {% if state == 'sent' %}
+        <p class="newsletter-box__state newsletter-box__state--ok" role="status">{{ __('plugin.newsletter.state_sent')|e('html') }}</p>
+    {% elseif state == 'confirmed' %}
+        <p class="newsletter-box__state newsletter-box__state--ok" role="status">{{ __('plugin.newsletter.state_confirmed')|e('html') }}</p>
+    {% elseif state == 'unsubscribed' %}
+        <p class="newsletter-box__state" role="status">{{ __('plugin.newsletter.state_unsubscribed')|e('html') }}</p>
+    {% elseif state == 'invalid' %}
+        <p class="newsletter-box__state newsletter-box__state--err" role="alert">{{ __('plugin.newsletter.state_invalid')|e('html') }}</p>
+    {% elseif state == 'wait' %}
+        <p class="newsletter-box__state newsletter-box__state--err" role="alert">{{ __('plugin.newsletter.state_wait')|e('html') }}</p>
+    {% endif %}
+
+    <p class="newsletter-box__hint">{{ __('plugin.newsletter.form_hint')|e('html') }}</p>
+
+    <form class="newsletter-form" method="post" action="{{ action|e('html') }}">
+        <input type="hidden" name="csrf" value="" data-csrf="cookie">
+        <label class="newsletter-form__label" for="newsletter-email">{{ __('plugin.newsletter.form_label')|e('html') }}</label>
+        <div class="newsletter-form__row">
+            <input class="newsletter-form__input" id="newsletter-email" type="email" name="email" required maxlength="190"
+                   autocomplete="email" placeholder="{{ __('plugin.newsletter.form_placeholder')|e('html') }}">
+            <button class="btn btn--primary" type="submit">{{ __('plugin.newsletter.form_submit')|e('html') }}</button>
+        </div>
+        <div class="hp-field" aria-hidden="true">
+            <label for="newsletter-website">Website</label>
+            <input id="newsletter-website" type="text" name="website" tabindex="-1" autocomplete="off">
+        </div>
+    </form>
+</section>

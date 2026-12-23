@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Images;
 
+use App\Services\Http\PayloadLimit;
+
 /**
  * Проверка файла из `$_FILES` до чтения пикселей.
  */
@@ -19,7 +21,18 @@ final class UploadGuard
     public function assertUpload(array $file): void
     {
         $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            throw new UploadException('Файл больше допустимого размера.');
+        }
+
         if ($error !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+            // Запрос отклонён по post_max_size — $_FILES пуст; сообщаем о размере, а не «не загружен».
+            $length = PayloadLimit::contentLength($_SERVER['CONTENT_LENGTH'] ?? null);
+            if ($length !== null && PayloadLimit::exceedsPostMaxSize($length)) {
+                throw new UploadException('Файл больше допустимого размера.');
+            }
+
             throw new UploadException('Файл не загружен.');
         }
 

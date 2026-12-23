@@ -1,0 +1,121 @@
+{% extends 'admin/layout.twig' %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0">{{ __('plugin.newsletter.admin_title')|e('html') }}</h1>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ route('plugin.newsletter.admin.subscribers') }}">
+        {{ __('plugin.newsletter.admin_subscribers_link')|e('html') }}
+    </a>
+</div>
+
+<p class="text-muted">{{ __('plugin.newsletter.admin_intro')|e('html') }}</p>
+
+{% if flash_ok %}<div class="alert alert-success">{{ flash_ok|e('html') }}</div>{% endif %}
+{% if flash_err %}<div class="alert alert-danger">{{ flash_err|e('html') }}</div>{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4">
+        <div class="card"><div class="card-body">
+            <div class="fs-4 fw-semibold">{{ stats.confirmed }}</div>
+            <div class="text-muted small">{{ __('plugin.newsletter.admin_stats_confirmed')|e('html') }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="card"><div class="card-body">
+            <div class="fs-4 fw-semibold">{{ stats.pending }}</div>
+            <div class="text-muted small">{{ __('plugin.newsletter.admin_stats_pending')|e('html') }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="card"><div class="card-body">
+            <div class="fs-4 fw-semibold">{{ stats.unsubscribed }}</div>
+            <div class="text-muted small">{{ __('plugin.newsletter.admin_stats_unsubscribed')|e('html') }}</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">{{ __('plugin.newsletter.admin_create_title')|e('html') }}</div>
+    <div class="card-body">
+        {% if posts is empty %}
+            <p class="text-muted mb-0">{{ __('plugin.newsletter.admin_no_posts')|e('html') }}</p>
+        {% else %}
+            <form method="post" action="{{ route('plugin.newsletter.admin.create', {}, 'post') }}" class="row g-2 align-items-end">
+                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                <div class="col-md-8">
+                    <label class="form-label" for="nl-post">{{ __('plugin.newsletter.admin_create_label')|e('html') }}</label>
+                    <select class="form-select" id="nl-post" name="post_id" required>
+                        {% for p in posts %}
+                            <option value="{{ p.id }}">{{ p.title|e('html') }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <button class="btn btn-primary w-100" type="submit">{{ __('plugin.newsletter.admin_create_button')|e('html') }}</button>
+                </div>
+                <div class="col-12"><div class="form-text">{{ __('plugin.newsletter.admin_create_hint')|e('html') }}</div></div>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">{{ __('plugin.newsletter.admin_campaigns_title')|e('html') }}</div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+            <tr>
+                <th>{{ __('plugin.newsletter.admin_col_id')|e('html') }}</th>
+                <th>{{ __('plugin.newsletter.admin_col_post')|e('html') }}</th>
+                <th>{{ __('plugin.newsletter.admin_col_status')|e('html') }}</th>
+                <th>{{ __('plugin.newsletter.admin_col_progress')|e('html') }}</th>
+                <th>{{ __('plugin.newsletter.admin_col_created')|e('html') }}</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for c in campaigns %}
+                <tr>
+                    <td>{{ c.id }}</td>
+                    <td>
+                        {{ (c.post_title ?? c.subject)|e('html') }}
+                        <div class="small text-muted">{{ c.subject|e('html') }}</div>
+                    </td>
+                    <td>{{ __('plugin.newsletter.admin_status_' ~ c.status)|e('html') }}</td>
+                    <td>
+                        {{ c.sent }} / {{ c.total }}
+                        {% if c.failed > 0 %}
+                            <span class="text-danger small">({{ __('plugin.newsletter.admin_col_failed')|e('html') }}: {{ c.failed }})</span>
+                        {% endif %}
+                    </td>
+                    <td class="small text-muted">{{ c.created_at }}</td>
+                    <td class="text-end text-nowrap">
+                        {% if c.status in ['draft', 'queued', 'sending'] %}
+                            <form method="post" action="{{ route('plugin.newsletter.admin.test', {'id': c.id}, 'post') }}" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                <button class="btn btn-sm btn-outline-secondary" type="submit">{{ __('plugin.newsletter.admin_action_test')|e('html') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if c.status == 'draft' %}
+                            <form method="post" action="{{ route('plugin.newsletter.admin.send', {'id': c.id}, 'post') }}" class="d-inline"
+                                  data-confirm="{{ __('plugin.newsletter.admin_send_confirm')|e('html') }}">
+                                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                <button class="btn btn-sm btn-primary" type="submit">{{ __('plugin.newsletter.admin_action_send')|e('html') }}</button>
+                            </form>
+                        {% endif %}
+                        {% if c.status in ['draft', 'queued', 'sending'] %}
+                            <form method="post" action="{{ route('plugin.newsletter.admin.cancel', {'id': c.id}, 'post') }}" class="d-inline">
+                                <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">{{ __('plugin.newsletter.admin_action_cancel')|e('html') }}</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-4">{{ __('plugin.newsletter.admin_campaigns_empty')|e('html') }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

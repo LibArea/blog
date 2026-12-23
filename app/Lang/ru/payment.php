@@ -28,4 +28,9 @@ return [
     'payment.error_order_not_pending' => 'Заказ уже не ожидает оплаты.',
     'payment.error_duplicate_payment' => 'Этот платёж уже зарегистрирован.',
     'payment.error_generic' => 'Не удалось начать оплату. Попробуйте позже.',
+    'payment.support_button' => 'Поддержать проект',
+    'payment.support_amount_label' => 'Сумма, ₽',
+    'payment.support_title' => 'Поддержать проект',
+    'payment.support_return_title' => 'Поддержка проекта',
+    'payment.support_thanks' => 'Спасибо за поддержку! Платёж получен.',
 ];

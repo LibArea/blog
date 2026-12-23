@@ -1,0 +1,46 @@
+{
+    "manifest": 1,
+    "name": "plugin.newsletter.name",
+    "version": "1.0.0",
+    "requires": {
+        "api": ">=1.0 <2.0",
+        "app": ">=0.9.0"
+    },
+    "description": "plugin.newsletter.description",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\Newsletter\\Plugin",
+    "file": "plugin.php",
+    "routes": [
+        {
+            "file": "routes.php",
+            "prefix": "/newsletter"
+        },
+        {
+            "file": "routes-admin.php",
+            "admin": true
+        }
+    ],
+    "assets": "assets",
+    "admin_menu": {
+        "label": "plugin.newsletter.menu_label",
+        "url": "/plugin/newsletter",
+        "icon": "envelope",
+        "capability": "plugin.manage"
+    },
+    "settings": {
+        "fields": {
+            "batch_size": {
+                "type": "int",
+                "label": "plugin.newsletter.settings_batch_label",
+                "default": 50,
+                "help": "plugin.newsletter.settings_batch_help"
+            },
+            "subject_prefix": {
+                "type": "string",
+                "label": "plugin.newsletter.settings_prefix_label",
+                "default": "",
+                "help": "plugin.newsletter.settings_prefix_help"
+            }
+        }
+    }
+}

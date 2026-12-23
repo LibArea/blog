@@ -231,4 +231,28 @@ final class EditorJsRendererTest extends TestCase
 
         $this->assertSame('<p>A &amp; B</p>', $html);
     }
+
+    public function testRendersCodeBlockWithLanguageAndCopyButton(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'code', 'data' => ['code' => "<?php\necho 1;", 'language' => 'PHP']],
+        ]));
+
+        $this->assertStringContainsString('class="code-block"', $html);
+        $this->assertStringContainsString('class="language-php"', $html);
+        $this->assertStringContainsString('data-code-copy', $html);
+        $this->assertStringContainsString('&lt;?php', $html);
+        $this->assertStringNotContainsString('<?php', $html);
+    }
+
+    public function testCodeBlockIgnoresUnsafeLanguage(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'code', 'data' => ['code' => 'echo 1;', 'language' => '"><script>']],
+        ]));
+
+        $this->assertStringNotContainsString('class="language-', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringContainsString('code-block__copy', $html);
+    }
 }

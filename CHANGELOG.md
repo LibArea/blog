@@ -1,5 +1,17 @@
 # История изменений
 
+## v0.9.1 — 23 декабря 2026
+
+- загрузки: при запросе больше серверного `post_max_size` точка входа (`app/Services/Http/PayloadLimit.php`) сразу отдаёт понятную страницу 413 «Файл слишком большой» (для AJAX — JSON) вместо каскада предупреждений `headers already sent`;
+- точка входа: при `APP_DEBUG=false` ошибки PHP не выводятся в ответ (`ini_set('display_errors', '0')`), а `header()` и `SessionPolicy::apply()` защищены проверкой `headers_sent()`, чтобы не сыпать вторичных предупреждений;
+- загрузки: `UploadGuard` различает превышение серверного лимита (`UPLOAD_ERR_INI_SIZE`/`FORM_SIZE`, пустой `$_FILES` при превышении `post_max_size`) и сообщает «Файл больше допустимого размера» вместо «Файл не загружен»;
+- редактор: блок кода (`code`) получил выбор языка подсветки — `CodeLangTool` (`public/assets/js/editor-code-tool.js`, подключается в редакторах записей, страниц, типов и в публикации с фронта) с выпадающим списком языков, вкладкой/Shift+Tab и вставкой языка из `<pre>`; `TextRule` сохраняет язык (`language`) и отбрасывает некорректное значение, `CodeRenderer` выводит подпись языка и кнопку копирования, `EditorJsToMarkdown` подставляет язык в фенс;
+- темы: в статьи добавлена подсветка кода на локальной highlight.js 11.11.1 (`public/assets/js/vendor/highlight/highlight.min.js`), кнопка копирования с подтверждением (`public/assets/js/code-block.js`), светлые стили `.code-block` и токены `.hljs-*` в `public/assets/css/public-base.css`, тёмные палитры в темах `default` и `habra`; скрипты подключены во все пять тем (`default`, `habra`, `journal`, `minimal`, `notebook`), переводы `content.code_copy` / `content.code_copied`;
+- плагин «Рассылка по e-mail» (`newsletter`): подписка на странице `/subscribe` с подтверждением адреса (double opt-in), подтверждение и отписка по ссылке из письма, one-click отписка POST (RFC 8058), письма с `Precedence: bulk`, `Auto-Submitted` и `List-Unsubscribe*`; ручные выпуски из админки (`/plugin/newsletter`) — черновик из опубликованной публичной бесплатной записи, тест себе, отправка всем подтверждённым подписчикам, отмена, список подписчиков; очередь расгребает обслуживание по хуку `maintenance.tick`; настройки `batch_size` (10–200, по умолчанию 50) и `subject_prefix`; таблицы `newsletter_subscribers`, `newsletter_campaigns`, `newsletter_queue` (миграция плагина);
+- ядро для рассылки: `Mailer::send()` принимает дополнительные заголовки (белый список, без CR/LF), хуки `subscribe.after` и `maintenance.tick`, CSRF-исключение для `POST /newsletter/unsubscribe`, `{{ do_action('subscribe.after') }}` перед формой на `/subscribe` в темах `default`, `habra` и `minimal`;
+- документация: добавлены `plugins/newsletter/README.md` и описание плагина рассылки в `docs/admin-guide.md`, в README перечислен плагин `newsletter`;
+- тесты: `tests/PayloadLimitTest.php` — разбор `post_max_size`, `CONTENT_LENGTH` и превышения лимита; тесты подсветки кода в `EditorJsRendererTest` и `EditorJsSanitizerTest`.
+
 ## v0.9.0 — 23 декабря 2026
 
 - админка: исправлена 500-я ошибка на вкладке SEO (`/admin/settings?tab=seo`) — `SettingsController` передаёт `indexnowKeyUrl`, а шаблон `admin/settings/parts/seo.twig` проверяет наличие переменной через `is defined`;

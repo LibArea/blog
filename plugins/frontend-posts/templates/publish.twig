@@ -39,7 +39,7 @@
                 <div class="fp-alert fp-alert--success" role="status">
                     <span>{{ success|e('html') }}</span>
                     {% if published_slug %}
-                        <a class="fp-alert-link" href="{{ content_url('/' ~ published_slug)|e('html') }}">{{ labels.open|e('html') }} в†’</a>
+                        <a class="fp-alert-link" href="{{ content_url('/' ~ published_slug)|e('html') }}">{{ labels.open|e('html') }} →</a>
                     {% endif %}
                 </div>
             {% endif %}
@@ -77,6 +77,7 @@
                          data-csp-nonce="{{ csp_nonce() }}"
                          data-can-media="{{ can_media ? '1' : '0' }}"
                          data-upload-url="{{ route('media.upload', {}, 'post') }}"
+                         data-link-preview-url="{{ route('plugin.frontend-posts.link-preview')|e('html') }}"
                          data-lang="{{ current_locale|e('html') }}"></div>
                 </section>
 
@@ -138,9 +139,9 @@
                             <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
                                    value="{{ form.price|e('html') }}" placeholder="0">
                             <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
-                                <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>в‚Ѕ RUB</option>
+                                <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>₽ RUB</option>
                                 <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
-                                <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>в‚¬ EUR</option>
+                                <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>€ EUR</option>
                             </select>
                         </div>
                         <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
@@ -266,7 +267,8 @@
         <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
         <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
         <script src="{{ asset('js/coauthors.js') }}?v={{ asset_version('js/coauthors.js') }}"></script>
-        <script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
+        <script src="{{ asset('js/editor-code-tool.js') }}?v={{ asset_version('js/editor-code-tool.js') }}"></script>
+<script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
     {% endif %}
 {% endblock %}
 

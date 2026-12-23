@@ -229,6 +229,12 @@ final class Hooks
     /** Рендер блока редактора: ($html, string $type, array $blockData). */
     public const FILTER_EDITOR_BLOCK_RENDER = 'editor.block.render';
 
+    /** Точка после блока подписки на странице /subscribe (форма e-mail-рассылки). */
+    public const SUBSCRIBE_AFTER = 'subscribe.after';
+
+    /** Периодическое обслуживание (cron / автозапуск): очередь рассылок и т.п. */
+    public const MAINTENANCE_TICK = 'maintenance.tick';
+
     /** Префикс динамических фильтров шорткодов: shortcode.{name}. */
     public const SHORTCODE_PREFIX = 'shortcode.';
 }

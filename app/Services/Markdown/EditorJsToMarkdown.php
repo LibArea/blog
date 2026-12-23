@@ -159,7 +159,12 @@ final class EditorJsToMarkdown
         }
         $fence = str_repeat('`', $longest);
 
-        return $fence . "\n" . rtrim($code, "\n") . "\n" . $fence;
+        $language = strtolower(trim((string) ($data['language'] ?? '')));
+        if (preg_match('/^[a-z0-9_+#.-]{1,20}$/', $language) !== 1) {
+            $language = '';
+        }
+
+        return $fence . $language . "\n" . rtrim($code, "\n") . "\n" . $fence;
     }
 
     /** @param array<string, mixed> $data */

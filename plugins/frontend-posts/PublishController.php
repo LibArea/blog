@@ -15,6 +15,7 @@ use App\Services\Content\PostAccess;
 use App\Services\Content\PostCreator;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostUpdater;
+use App\Services\EditorJs\PostLinkResolver;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\ContentI18n;
@@ -239,6 +240,43 @@ final class PublishController extends PluginController
 
         BinaryResponse::send(
             $body !== false ? $body : '{"items":[]}',
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+    /**
+     * Карточка внутренней статьи для блока «postLink» в редакторе (JSON).
+     *
+     * GET /publish/link-preview?url=... — доступно авторам с правом публикации.
+     */
+    public function linkPreview(): void
+    {
+        $user = $this->currentUser();
+        if ($user === null || !$this->canPublish($user)) {
+            http_response_code(403);
+            BinaryResponse::send(
+                '{"ok":false,"error":"forbidden"}',
+                'application/json; charset=utf-8',
+                ['Cache-Control' => 'no-store']
+            );
+        }
+
+        $url = $this->request()->get('url')?->asString() ?? '';
+
+        if (trim($url) === '') {
+            $payload = ['ok' => false, 'error' => 'invalid'];
+        } else {
+            $post = (new PostLinkResolver())->resolve($url);
+            $payload = $post === null
+                ? ['ok' => false, 'error' => 'not_found']
+                : ['ok' => true, 'post' => $post];
+        }
+
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        BinaryResponse::send(
+            $body !== false ? $body : '{"ok":false,"error":"network"}',
             'application/json; charset=utf-8',
             ['Cache-Control' => 'no-store']
         );

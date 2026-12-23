@@ -515,7 +515,7 @@
                 paragraph: { class: Paragraph, inlineToolbar: true, config: { placeholder: isRussian ? 'Начните писать…' : '' } },
                 list: { class: ListBlock, inlineToolbar: true },
                 quote: { class: Quote, inlineToolbar: true },
-                code: { class: CodeTool },
+                code: { class: (typeof CodeLangTool !== 'undefined' ? CodeLangTool : CodeTool) },
                 checklist: { class: ChecklistBlock, inlineToolbar: true },
                 table: { class: Table, inlineToolbar: true },
                 delimiter: { class: Delimiter },

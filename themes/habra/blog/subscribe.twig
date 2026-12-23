@@ -30,6 +30,8 @@
         </ul>
     {% endif %}
 
+    {{ do_action('subscribe.after') }}
+
     <p class="note">{{ __('subscribe.no_email_note') }}</p>
 </div>
 {% endblock %}

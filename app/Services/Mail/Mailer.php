@@ -36,23 +36,64 @@ final class Mailer
 
     /**
      * Отправить письмо. Возвращает false при ошибке транспорта.
+     *
+     * @param list<string> $headers дополнительные заголовки вида «Name: value»
+     *                             из белого списка (рассылки: List-Unsubscribe и т.п.).
      */
-    public static function send(string $to, string $subject, string $html): bool
+    public static function send(string $to, string $subject, string $html, array $headers = []): bool
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return false;
         }
 
+        $extra = self::filterHeaders($headers);
+
         return match (\App\Repositories\SettingsLocator::get()->value('mail.transport')) {
-            'smtp' => self::sendSmtp($to, $subject, $html),
-            'mail' => self::sendNative($to, $subject, $html),
-            'log' => self::writeLog($to, $subject, $html),
+            'smtp' => self::sendSmtp($to, $subject, $html, $extra),
+            'mail' => self::sendNative($to, $subject, $html, $extra),
+            'log' => self::writeLog($to, $subject, $html, $extra),
             default => false,
         };
     }
 
-    /** Записать письмо в storage/logs/mail.log — режим разработки. */
-    private static function writeLog(string $to, string $subject, string $html): bool
+    /**
+     * Только безопасные заголовки рассылки: без переводов строк и чужих полей.
+     *
+     * @param array<int, mixed> $headers
+     * @return list<string>
+     */
+    private static function filterHeaders(array $headers): array
+    {
+        $allowed = ['list-unsubscribe', 'list-unsubscribe-post', 'precedence', 'auto-submitted', 'reply-to'];
+        $out = [];
+
+        foreach ($headers as $header) {
+            if (!is_string($header)) {
+                continue;
+            }
+
+            $header = trim(str_replace(["\r", "\n"], '', $header));
+            $pos = strpos($header, ':');
+            if ($pos === false || $pos === 0) {
+                continue;
+            }
+
+            if (!in_array(strtolower(trim(substr($header, 0, $pos))), $allowed, true)) {
+                continue;
+            }
+
+            $out[] = $header;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Записать письмо в storage/logs/mail.log — режим разработки.
+     *
+     * @param list<string> $extraHeaders
+     */
+    private static function writeLog(string $to, string $subject, string $html, array $extraHeaders = []): bool
     {
         $dir = dirname(__DIR__, 3) . '/storage/logs';
         if (!is_dir($dir)) {
@@ -63,24 +104,27 @@ final class Mailer
         $plain = strip_tags(str_replace(['<br>', '</p>'], "\n", $plain));
 
         $entry = '[' . date('c') . '] To: ' . $to . ' | Subject: ' . $subject . "\n"
+            . ($extraHeaders !== [] ? implode("\n", $extraHeaders) . "\n" : '')
             . $plain . "\n"
             . str_repeat('-', 60) . "\n";
 
         return @file_put_contents($dir . '/mail.log', $entry, FILE_APPEND | LOCK_EX) !== false;
     }
 
-    private static function sendNative(string $to, string $subject, string $html): bool
+    /** @param list<string> $extraHeaders */
+    private static function sendNative(string $to, string $subject, string $html, array $extraHeaders = []): bool
     {
-        $headers = [
+        $headers = array_merge([
             'MIME-Version: 1.0',
             'Content-Type: text/html; charset=UTF-8',
             'From: ' . self::fromHeader(),
-        ];
+        ], $extraHeaders);
 
         return @mail($to, self::encodeHeader($subject), $html, implode("\r\n", $headers));
     }
 
-    private static function sendSmtp(string $to, string $subject, string $html): bool
+    /** @param list<string> $extraHeaders */
+    private static function sendSmtp(string $to, string $subject, string $html, array $extraHeaders = []): bool
     {
         $host = \App\Repositories\SettingsLocator::get()->value('mail.host');
         $port = \App\Repositories\SettingsLocator::get()->number('mail.port', 1, 65535);
@@ -159,6 +203,11 @@ final class Mailer
                 return false;
             }
 
+            $extra = '';
+            foreach ($extraHeaders as $header) {
+                $extra .= $header . "\r\n";
+            }
+
             $data = 'Date: ' . date('r') . "\r\n"
                 . 'From: ' . self::fromHeader() . "\r\n"
                 . 'To: <' . $to . ">\r\n"
@@ -166,6 +215,7 @@ final class Mailer
                 . "MIME-Version: 1.0\r\n"
                 . "Content-Type: text/html; charset=UTF-8\r\n"
                 . "Content-Transfer-Encoding: 8bit\r\n"
+                . $extra
                 . "\r\n"
                 . preg_replace('/^\./m', '..', $html)
                 . "\r\n.";

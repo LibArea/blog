@@ -1,0 +1,35 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<div class="content-shell stats-page">
+    <a class="pay-panel__back" href="{{ content_url('/')|e('html') }}">{{ __('post.back_to_all') }}</a>
+
+    <header class="head">
+        <div class="head__text">
+            <h1 class="title">{{ __('payment.support_return_title') }}</h1>
+        </div>
+    </header>
+
+    <section class="pay-panel">
+        <div class="pay-panel__head">
+            <div class="pay-panel__title">{{ order.title|e('html') }}</div>
+            <div class="pay-panel__amount">{{ order.amount|format_currency(order.currency)|e('html') }}</div>
+        </div>
+        <div class="pay-panel__body">
+            {% if order.status == 'paid' %}
+                <p class="pay-panel__status pay-panel__status--paid">{{ __('payment.support_thanks') }}</p>
+            {% elseif order.status == 'pending' %}
+                <p class="pay-panel__status pay-panel__status--pending">{{ __('payment.status_pending') }}</p>
+                <p class="note">{{ __('payment.pending_hint') }}</p>
+                <div class="pay-panel__actions">
+                    <a class="btn" href="{{ route('support.return')|e('html') }}?order={{ order.id|e('url') }}">{{ __('payment.refresh') }}</a>
+                </div>
+            {% elseif order.status == 'refunded' %}
+                <p class="pay-panel__status pay-panel__status--muted">{{ __('payment.status_refunded') }}</p>
+            {% else %}
+                <p class="pay-panel__status pay-panel__status--muted">{{ __('payment.status_cancelled') }}</p>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

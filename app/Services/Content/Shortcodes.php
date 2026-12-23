@@ -24,8 +24,13 @@ final class Shortcodes
     /** Допустимое имя: латиница, цифры, дефис, подчёркивание. */
     private const NAME = '[a-z0-9][a-z0-9_-]{0,39}';
 
-    /** Аргумент: key=value, key="value", key='value'. */
-    private const ATTR = '[a-z0-9_-]+=(?:"[^"]*"|\'[^\']*\'|[^\s"\']+)';
+    /**
+     * Аргумент: key=value, key="value", key='value'.
+     *
+     * В HTML из редактора кавычки экранированы (`&quot;…&quot;`, `&#039;…&#039;`),
+     * поэтому такие значения тоже считаются аргументом.
+     */
+    private const ATTR = '[a-z0-9_-]+=(?:"[^"]*"|\'[^\']*\'|&quot;[^"]*&quot;|&#0*39;[^"]*&#0*39;|[^\s"\']+)';
 
     public function __construct(private readonly HookManager $hooks)
     {
@@ -92,7 +97,8 @@ final class Shortcodes
      */
     public function attributes(string $raw): array
     {
-        $raw = trim($raw);
+        // В HTML из редактора кавычки экранированы: label=&quot;два слова&quot;.
+        $raw = trim(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         if ($raw === '') {
             return [];
         }
