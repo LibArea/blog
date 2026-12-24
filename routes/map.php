@@ -177,6 +177,7 @@ Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit')-
 Route::post('/posts/bulk', null)->controller(PostActionsController::class, 'bulk')->name('admin.posts.bulk');
 Route::post('/posts/{id}', null)->controller(PostController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.posts.update');
 Route::post('/posts/{id}/translate', null)->controller(PostController::class, 'translate')->where(['id' => '[0-9]+'])->name('admin.posts.translate');
+Route::post('/posts/{id}/preview-rotate', null)->controller(PostController::class, 'rotatePreview')->where(['id' => '[0-9]+'])->name('admin.posts.preview-rotate');
 Route::post('/posts/{id}/autosave', null)->controller(PostController::class, 'autosave')->where(['id' => '[0-9]+'])->name('admin.posts.autosave');
 Route::get('/posts/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'revisionPreview')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.preview');
 Route::get('/posts/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'revisionDiff')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.diff');

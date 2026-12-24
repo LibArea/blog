@@ -138,10 +138,12 @@ final class Plugin extends AbstractPlugin
         $list[] = [
             'label' => PluginText::translate('feeds', 'plugin.feeds.menu_my_posts'),
             'url' => route('plugin.feeds.posts'),
+            'icon' => 'edit',
         ];
         $list[] = [
             'label' => PluginText::translate('feeds', 'plugin.feeds.menu_stats'),
             'url' => route('plugin.feeds.stats'),
+            'icon' => 'chart',
         ];
 
         return $list;

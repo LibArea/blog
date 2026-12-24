@@ -255,4 +255,36 @@ final class EditorJsRendererTest extends TestCase
         $this->assertStringNotContainsString('<script>', $html);
         $this->assertStringContainsString('code-block__copy', $html);
     }
+
+    public function testRendersEmbedIframe(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'https://youtu.be/dQw4w9WgXcQ']],
+        ]));
+
+        $this->assertStringContainsString('class="embed embed--youtube embed--ratio-16x9"', $html);
+        $this->assertStringContainsString('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"', $html);
+        $this->assertStringContainsString('title="YouTube"', $html);
+        $this->assertStringContainsString('allowfullscreen', $html);
+    }
+
+    public function testEmbedFallsBackToLinkForUnsupportedUrl(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'https://example.com/video/1']],
+        ]));
+
+        $this->assertStringContainsString('class="embed-fallback"', $html);
+        $this->assertStringContainsString('href="https://example.com/video/1"', $html);
+        $this->assertStringNotContainsString('<iframe', $html);
+    }
+
+    public function testDropsEmbedWithDangerousUrl(): void
+    {
+        $html = (new EditorJsRenderer())->render($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'javascript:alert(1)']],
+        ]));
+
+        $this->assertSame('', $html);
+    }
 }

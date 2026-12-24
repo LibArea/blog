@@ -151,6 +151,7 @@ final class PageController extends Controller
             'active' => 'pages',
             'page' => $page,
             'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
+            'preview_url' => Post::previewUrl($id),
             ...$this->contentFormContext($id),
             ...$this->translationContext($page),
         ]);

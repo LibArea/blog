@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\TypeRecordHelpers;
 use App\Models\Media;
+use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
@@ -147,6 +148,7 @@ final class TypeRecordsController extends Controller
             'currentCover' => (int) ($post['cover_id'] ?? 0),
             'revisions' => PostRevision::forPost($id, 10),
             'autosave' => PostAutosave::get($id, (int) (new AuthService())->id()),
+            'preview_url' => Post::previewUrl($id),
             ...$this->contentFormContext($id),
         ]);
     }

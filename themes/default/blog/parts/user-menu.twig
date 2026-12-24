@@ -29,20 +29,24 @@
             {% set user_menu_items = [] %}
             {% if menu_user.show_author_page|default(1) %}
                 {% set user_menu_items = user_menu_items|merge([
-                    {label: __('nav.author_page'), url: author_url(menu_user.username)}
+                    {label: __('nav.author_page'), url: author_url(menu_user.username), icon: 'user'}
                 ]) %}
             {% endif %}
             {% set user_menu_items = user_menu_items|merge([
-                {label: __('nav.profile_settings'), url: route('account.index')},
-                {label: __('nav.my_comments'), url: route('account.comments')}
+                {label: __('nav.profile_settings'), url: route('account.index'), icon: 'settings'},
+                {label: __('nav.my_comments'), url: route('account.comments'), icon: 'comment'}
             ]) %}
             {% set user_menu_items = apply_filters('user.menu.items', user_menu_items, menu_user) %}
             {% for item in user_menu_items %}
                 {% if item is iterable %}
                     {% set item_label = item.label|default('') %}
                     {% set item_url = item.url|default('') %}
+                    {% set item_icon = item.icon|default('') %}
                     {% if item_label is not empty and item_url is not empty %}
-                        <a class="user-menu__item" role="menuitem" href="{{ item_url|e('html') }}"{% if item.target|default('') == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item_label|e('html') }}</a>
+                        <a class="user-menu__item" role="menuitem" href="{{ item_url|e('html') }}"{% if item.target|default('') == '_blank' %} target="_blank" rel="noopener"{% endif %}>
+                            {% if item_icon is not empty %}<span class="user-menu__icon" aria-hidden="true">{% include 'blog/parts/icon.twig' with {name: item_icon} only %}</span>{% endif %}
+                            <span class="user-menu__label">{{ item_label|e('html') }}</span>
+                        </a>
                     {% endif %}
                 {% endif %}
             {% endfor %}
@@ -50,17 +54,26 @@
             {% if auth.isAdmin() or auth.isModerator() or auth.can('content.create') or auth.can('content.edit') %}
                 <span class="user-menu__divider" aria-hidden="true"></span>
                 {% if auth.isAdmin() or auth.can('content.create') or auth.can('content.edit') %}
-                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.dashboard') }}">{{ __('nav.admin') }}</a>
+                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.dashboard') }}">
+                        <span class="user-menu__icon" aria-hidden="true">{% include 'blog/parts/icon.twig' with {name: 'settings'} only %}</span>
+                        <span class="user-menu__label">{{ __('nav.admin') }}</span>
+                    </a>
                 {% endif %}
                 {% if auth.isModerator() or auth.can('comment.moderate') %}
-                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.comments.index') }}">{{ __('nav.moderation') }}</a>
+                    <a class="user-menu__item" role="menuitem" href="{{ route('admin.comments.index') }}">
+                        <span class="user-menu__icon" aria-hidden="true">{% include 'blog/parts/icon.twig' with {name: 'shield'} only %}</span>
+                        <span class="user-menu__label">{{ __('nav.moderation') }}</span>
+                    </a>
                 {% endif %}
             {% endif %}
 
             <span class="user-menu__divider" aria-hidden="true"></span>
             <form method="post" action="{{ route('logout', {}, 'post') }}" class="user-menu__logout">
                 <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
-                <button type="submit" role="menuitem">{{ __('nav.logout') }}</button>
+                <button type="submit" role="menuitem">
+                    <span class="user-menu__icon" aria-hidden="true">{% include 'blog/parts/icon.twig' with {name: 'logout'} only %}</span>
+                    <span class="user-menu__label">{{ __('nav.logout') }}</span>
+                </button>
             </form>
         </div>
     </div>

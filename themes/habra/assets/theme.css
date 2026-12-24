@@ -12,7 +12,7 @@
     --hlink: #2f6bb0;
     --hlink-hover: #c00;
     --hcat: #6DA3BD;          /* категория — классический голубой Хабра */
-    --harrow: #e0741f;        /* акцент: активная вкладка, кнопки */
+    --harrow: #2f6bb0;        /* акцент: активная вкладка, кнопки */
     --hlogo: #444;         /* чертный логотип */
     --hrow: #f0f0f0;
     --hactive: #ebf3fb;
@@ -105,9 +105,9 @@
     --hcomment-hover: #1a222a;
     --hcomment-user: #a9c7e6;
     --hlink: #82b4e8;
-    --hlink-hover: #ff8f6b;
+    --hlink-hover: #ff9d96;
     --hcat: #8dc3dc;
-    --harrow: #f08a3c;
+    --harrow: #82b4e8;
     --hlogo: #d3dae1;
     --hdanger: #ff7b72;
     --hcode-bg: #1c242d;
@@ -449,12 +449,23 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .m-lang-item.is-active { color: var(--m-text); font-weight: 600; }
 
 
+/* Строка под карточкой: слева коробка подвала с метаданными,
+   справа отдельно — действия карточки (хук post.card.after). */
+.h-post-footrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 4px 0 18px;
+}
+
 /* Подвал карточки: коробка с ячейками, как в классической ленте. */
 .h-post-foot {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: stretch;
-    margin: 4px 0 18px;
+    margin: 0;
     border: 1px solid var(--hborder);
     background: var(--hsurface);
     font-size: 13px;
@@ -488,6 +499,14 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 
 .h-post-foot__rating .icon {
     transform: translateY(1px);
+}
+
+.h-post-foot__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
 }
 
 .h-post-more {
@@ -910,6 +929,27 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .m-reaction-emoji { font-size: 19px; line-height: 1; }
 .m-reaction-count { font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* Строка под статьёй: реакции слева, действия карточки (закладка) справа. */
+.h-post-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 14px 0 0;
+}
+
+.h-post-actions .m-reactions {
+    margin: 0;
+}
+
+.h-post-actions__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .h-comment .m-reactions { margin-top: 0; gap: 10px; }
 .h-comment .m-reaction { padding: 3px 9px; font-size: 12.5px; gap: 5px; }
 .h-comment .m-reaction-emoji { font-size: 14px; }
@@ -1150,7 +1190,9 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 }
 .user-menu__panel[hidden] { display: none; }
 .user-menu__item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 8px 10px;
     border-radius: 3px;
     color: var(--hlink);
@@ -1163,6 +1205,23 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
     background: var(--hsurface-alt, #f3f3f0);
     text-decoration: none;
 }
+.user-menu__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1.15em;
+    height: 1.15em;
+    font-size: 14px;
+    color: var(--hmuted);
+    opacity: .85;
+}
+.user-menu__item:hover .user-menu__icon,
+.user-menu__item:focus-visible .user-menu__icon {
+    color: var(--hlink-hover);
+    opacity: 1;
+}
+.user-menu__label { min-width: 0; }
 .user-menu__divider {
     display: block;
     height: 1px;
@@ -1171,7 +1230,9 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 }
 .user-menu__logout { margin: 0; }
 .user-menu__logout button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     padding: 8px 10px;
     border: 0;
@@ -1187,6 +1248,11 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .user-menu__logout button:focus-visible {
     background: var(--hsurface-alt, #f3f3f0);
     color: var(--hlink-hover);
+}
+.user-menu__logout button:hover .user-menu__icon,
+.user-menu__logout button:focus-visible .user-menu__icon {
+    color: var(--hlink-hover);
+    opacity: 1;
 }
 @media (max-width: 640px) {
     .user-menu__name { display: none; }
@@ -1386,4 +1452,67 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
     font-size: 13px;
     white-space: pre-line;
 }
+}
+
+/* Слой overrides идёт после plugins: здесь оформляются элементы плагинов
+   в строке действий подвала карточки. */
+@layer overrides {
+    /* Кнопка закладки в теме — просто иконка, без рамки и фона. */
+    .plugin-bookmark__btn {
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+
+    .plugin-bookmark__btn.is-active {
+        color: var(--hdanger);
+    }
+
+    .h-post-foot__actions .plugin-bookmark,
+    .h-post-foot__actions .karma-badge,
+    .h-post-foot__actions .fp-card-edit {
+        margin: 0;
+    }
+
+    /* Иконка закладки в подвале карточки: без обводки, рядом с карандашом. */
+    .h-post-foot__actions .plugin-bookmark__btn {
+        padding: 4px 5px;
+        color: var(--hmuted);
+        font-size: 13px;
+        line-height: 1;
+    }
+
+    .h-post-foot__actions .plugin-bookmark__btn:hover,
+    .h-post-foot__actions .plugin-bookmark__btn:focus-visible {
+        color: var(--hlink-hover);
+    }
+
+    .h-post-foot__actions .plugin-bookmark__btn.is-active {
+        color: var(--hdanger);
+    }
+
+    /* Иконка редактирования — вровень с кнопкой закладки. */
+    .h-post-foot__actions .fp-card-edit {
+        padding: 4px 2px;
+        line-height: 1;
+    }
+
+    /* Закладка на строке реакций под статьёй: только иконка, по высоте как реакции. */
+    .h-post-actions .plugin-bookmark {
+        margin: 0;
+    }
+
+    .h-post-actions .plugin-bookmark__btn {
+        padding: 8px 8px;
+        color: var(--hmuted);
+    }
+
+    .h-post-actions .plugin-bookmark__btn:hover,
+    .h-post-actions .plugin-bookmark__btn:focus-visible {
+        color: var(--hlink-hover);
+    }
+
+    .h-post-actions .plugin-bookmark__btn.is-active {
+        color: var(--hdanger);
+    }
 }

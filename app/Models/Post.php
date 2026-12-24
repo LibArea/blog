@@ -162,16 +162,41 @@ final class Post
      *
      * Постоянный для пары (пост, ключ сайта): ссылку можно сохранить
      * и отправить на вычитку, она не меняется от запроса к запросу.
+     * После Post::rotatePreviewToken() номер версии входит в подпись,
+     * и прежние ссылки перестают действовать. Для версии 0 формула прежняя.
      */
     public static function previewToken(int $id): string
     {
-        return substr(hash_hmac('sha256', 'preview:' . $id, SigningKey::get()), 0, 32);
+        $version = self::previewVersion($id);
+        $payload = $version > 0 ? 'preview:' . $id . ':' . $version : 'preview:' . $id;
+
+        return substr(hash_hmac('sha256', $payload, SigningKey::get()), 0, 32);
     }
 
     /** Готовая ссылка предпросмотра черновика /preview/{id}/{token}. */
     public static function previewUrl(int $id): string
     {
         return route('preview', ['id' => $id, 'token' => self::previewToken($id)]);
+    }
+
+    /** Сменить секретную ссылку предпросмотра: прежний токен перестанет работать. */
+    public static function rotatePreviewToken(int $id): void
+    {
+        if ($id > 0) {
+            Db::run('UPDATE `posts` SET `preview_version` = `preview_version` + 1 WHERE `id` = ?', [$id]);
+        }
+    }
+
+    /** Номер версии ссылки предпросмотра (0, если колонка ещё не мигрирована). */
+    private static function previewVersion(int $id): int
+    {
+        try {
+            $value = Db::run('SELECT `preview_version` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+
+            return $value === false ? 0 : (int) $value;
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     /**

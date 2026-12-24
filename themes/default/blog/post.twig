@@ -56,14 +56,20 @@
     <div class="m-content">{{ content_html|raw }}</div>
     {{ do_action('post.content.after', post is defined ? post : null) }}
 
-    {% include 'blog/parts/reactions.twig' with {
-        'reactions_type': 'post',
-        'reactions_id': post.id,
-        'reactions_counts': reaction_counts|default({}),
-        'reactions_actor': reaction_actor|default(null),
-        'reactions_kinds': reaction_kinds|default(['like']),
-        'reactions_enabled': reactions_enabled|default(false)
-    } only %}
+    {% set post_actions = do_action('post.actions', post is defined ? post : null) %}
+    <div class="m-post-actions">
+        {% include 'blog/parts/reactions.twig' with {
+            'reactions_type': 'post',
+            'reactions_id': post.id,
+            'reactions_counts': reaction_counts|default({}),
+            'reactions_actor': reaction_actor|default(null),
+            'reactions_kinds': reaction_kinds|default(['like']),
+            'reactions_enabled': reactions_enabled|default(false)
+        } only %}
+        {% if post_actions %}
+            <div class="m-post-actions__aside">{{ post_actions|raw }}</div>
+        {% endif %}
+    </div>
 
     {% if tags %}
         <div class="m-tags">

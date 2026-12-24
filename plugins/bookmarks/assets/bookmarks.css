@@ -1,0 +1,61 @@
+@layer plugins {
+/* Плагин «Закладки»: кнопка закладки и список в кабинете. */
+
+.plugin-bookmark {
+    display: inline-flex;
+    margin: 6px 0 0;
+}
+.plugin-bookmark--compact {
+    margin: 4px 0 0;
+}
+.plugin-bookmark__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--m-border, #e3e6ea);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--m-muted, #6b7280);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+}
+.plugin-bookmark__btn:hover,
+.plugin-bookmark__btn:focus-visible {
+    color: var(--m-text, #111);
+    border-color: currentColor;
+}
+.plugin-bookmark__btn.is-active {
+    color: var(--m-accent, #07c);
+    border-color: currentColor;
+    font-weight: 600;
+}
+.plugin-bookmark__btn:disabled {
+    opacity: .6;
+    cursor: default;
+}
+.plugin-bookmark__icon {
+    flex: 0 0 auto;
+}
+.plugin-bookmark__icon path {
+    fill: none;
+}
+.plugin-bookmark.is-bookmarked .plugin-bookmark__icon path {
+    fill: currentColor;
+}
+.plugin-bookmark--compact .plugin-bookmark__label {
+    display: none;
+}
+
+.plugin-bookmark-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+}

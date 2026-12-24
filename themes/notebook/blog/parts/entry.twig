@@ -51,5 +51,8 @@
             <span class="comments-link"><a href="{{ post.url|e('html') }}#comments">{{ n('post.comments', post.comments_count) }}</a></span>
         {% endif %}
     </footer>
-    {{ do_action('post.card.after', post) }}
+    {% set card_actions = do_action('post.card.after', post) %}
+    {% if card_actions %}
+        <div class="t11-entry-actions">{{ card_actions|raw }}</div>
+    {% endif %}
 </article>

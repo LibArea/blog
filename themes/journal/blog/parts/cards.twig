@@ -24,7 +24,10 @@
                         <p class="j-card-excerpt">{{ post.card_excerpt_html|raw }}</p>
                     {% endif %}
                 </div>
-                {{ do_action('post.card.after', post) }}
+                {% set card_actions = do_action('post.card.after', post) %}
+                {% if card_actions %}
+                    <div class="j-card-actions">{{ card_actions|raw }}</div>
+                {% endif %}
             </li>
         {% endfor %}
     </ul>

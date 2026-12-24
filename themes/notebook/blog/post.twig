@@ -68,14 +68,20 @@
 
 {% include 'blog/parts/back-to-top.twig' %}
 
-{% include 'blog/parts/reactions.twig' with {
-    'reactions_type': 'post',
-    'reactions_id': post.id,
-    'reactions_counts': reaction_counts|default({}),
-    'reactions_actor': reaction_actor|default(null),
-    'reactions_kinds': reaction_kinds|default(['like']),
-    'reactions_enabled': reactions_enabled|default(false)
-} only %}
+{% set post_actions = do_action('post.actions', post is defined ? post : null) %}
+<div class="entry-actions">
+    {% include 'blog/parts/reactions.twig' with {
+        'reactions_type': 'post',
+        'reactions_id': post.id,
+        'reactions_counts': reaction_counts|default({}),
+        'reactions_actor': reaction_actor|default(null),
+        'reactions_kinds': reaction_kinds|default(['like']),
+        'reactions_enabled': reactions_enabled|default(false)
+    } only %}
+    {% if post_actions %}
+        <div class="entry-actions__aside">{{ post_actions|raw }}</div>
+    {% endif %}
+</div>
 
 {% include 'blog/parts/comments.twig' %}
 {% include 'blog/parts/mentions.twig' %}

@@ -90,6 +90,9 @@ final class Hooks
     /** После содержимого записи на странице поста: (array $post). */
     public const POST_CONTENT_AFTER = 'post.content.after';
 
+    /** Действия на строке реакций под записью (справа, компактно): (array $post). */
+    public const POST_ACTIONS = 'post.actions';
+
     /** Перед карточкой записи в ленте/списке: (array $post). */
     public const POST_CARD_BEFORE = 'post.card.before';
 

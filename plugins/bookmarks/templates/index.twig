@@ -1,0 +1,98 @@
+{% extends 'layout.twig' %}
+
+{# Страница «Читать позже»: без сайдбара, в одной сетке со «Статистикой». #}
+{% set wide_content = true %}
+{% set hide_sidebar = true %}
+
+{% block content %}
+{% if guest %}
+<div class="auth-card-wide">
+    <div class="head">
+        <div class="head__text">
+            <h1 class="title">{{ heading|e('html') }}</h1>
+            <p class="intro">{{ intro|e('html') }}</p>
+        </div>
+    </div>
+    <p>
+        <a class="btn btn--primary" href="{{ route('login') }}">{{ __('plugin.bookmarks.login')|e('html') }}</a>
+    </p>
+</div>
+{% else %}
+<div class="stats-page content-shell">
+
+    <header class="head">
+        <div class="head__text">
+            <h1 class="title">{{ heading|e('html') }}</h1>
+            {% if intro is not empty %}
+                <p class="intro">{{ intro|e('html') }}</p>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if message %}
+        <div class="alert alert-success py-2">{{ message|e('html') }}</div>
+    {% endif %}
+
+    {% if items is empty %}
+        <div class="stats-empty">
+            <p>{{ __('plugin.bookmarks.empty')|e('html') }}</p>
+            <p class="text-secondary small mb-0">{{ __('plugin.bookmarks.empty_hint')|e('html') }}</p>
+        </div>
+    {% else %}
+        <div class="stats-table-wrap">
+            <table class="stats-table">
+                <thead>
+                <tr>
+                    <th scope="col">{{ __('plugin.bookmarks.col_post')|e('html') }}</th>
+                    <th scope="col" class="is-num">{{ __('plugin.bookmarks.col_date')|e('html') }}</th>
+                    <th scope="col">{{ __('plugin.bookmarks.col_actions')|e('html') }}</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in items %}
+                    <tr>
+                        <td class="stats-table__post">
+                            <a class="stats-post-title" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                        </td>
+                        <td class="stats-table__date is-num" data-label="{{ __('plugin.bookmarks.col_date')|e('html') }}">
+                            {% if item.published_at %}
+                                <time datetime="{{ item.published_at|e('html') }}">{{ item.published_at|date_locale('short') }}</time>
+                            {% else %}
+                                <span class="stats-dash">—</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="{{ __('plugin.bookmarks.col_actions')|e('html') }}">
+                            <form method="post" action="{{ plugin_route('bookmarks.toggle', {post_id: item.id}, 'post')|e('html') }}" class="stats-edit-form mb-0">
+                                <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                                <input type="hidden" name="return" value="bookmarks">
+                                <button type="submit" class="stats-edit stats-edit--danger">{{ __('plugin.bookmarks.remove')|e('html') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if pager.pages > 1 %}
+        <nav class="stats-pager" aria-label="{{ __('plugin.bookmarks.title')|e('html') }}">
+            {% if pager.page > 1 %}
+                <a class="btn btn--small" href="{{ list_url|e('html') }}?page={{ pager.page - 1 }}" rel="prev">← {{ __('plugin.bookmarks.pager_prev')|e('html') }}</a>
+            {% else %}
+                <span class="btn btn--small is-disabled" aria-hidden="true">← {{ __('plugin.bookmarks.pager_prev')|e('html') }}</span>
+            {% endif %}
+
+            <span class="stats-pager__info">{{ t('plugin.bookmarks.pager_info', {page: pager.page, pages: pager.pages})|e('html') }}</span>
+
+            {% if pager.page < pager.pages %}
+                <a class="btn btn--small" href="{{ list_url|e('html') }}?page={{ pager.page + 1 }}" rel="next">{{ __('plugin.bookmarks.pager_next')|e('html') }} →</a>
+            {% else %}
+                <span class="btn btn--small is-disabled" aria-hidden="true">{{ __('plugin.bookmarks.pager_next')|e('html') }} →</span>
+            {% endif %}
+        </nav>
+    {% endif %}
+
+</div>
+{% endif %}
+{% endblock %}

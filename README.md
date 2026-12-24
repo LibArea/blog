@@ -160,7 +160,8 @@ discussion, people, appearance and system.
 - Plugins: a WordPress-style Hook API (actions/filters). Plugins live in `plugins/{slug}/`
   with a `plugin.json` manifest; they are installed from a ZIP on `/admin/plugins` (the archive holds a
   plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted).
-  An existing plugin is not overwritten. Bundled plugins: `feeds` (“Feeds & subscriptions”:
+  An existing plugin is not overwritten. Bundled plugins: `bookmarks` (“Read later”: a button on post cards and
+  post pages, an account section and the `/bookmarks` page), `feeds` (“Feeds & subscriptions”:
   subscriptions to authors, “My feed” and “Popular” feeds, “My posts” and “Statistics”),
   `footer-note`, `frontend-posts` (publishing from the front end), `karma` (points and the “karma” feed),
   `newsletter` (e-mail subscription with confirmation and manual releases from the admin panel),

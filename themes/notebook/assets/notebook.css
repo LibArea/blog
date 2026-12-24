@@ -969,6 +969,34 @@ html.t11-dark select {
     border-left: 2px solid #e6e6e6;
 }
 
+.entry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.entry-actions .m-reactions { margin: 0; }
+
+.entry-actions__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* Действия карточки в ленте: закладка и правка прижаты вправо. */
+.t11-entry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+}
+
 .t11-body .m-reactions {
     gap: 6px;
 }
@@ -1072,4 +1100,32 @@ html.t11-dark .t11-body .m-comment-action {
     margin-top: 6px;
     white-space: pre-line;
 }
+}
+
+/* Слой overrides идёт после plugins: элементы плагинов в действиях ленты. */
+@layer overrides {
+    .t11-entry-actions .plugin-bookmark,
+    .t11-entry-actions .karma-badge,
+    .t11-entry-actions .fp-card-edit {
+        margin: 0;
+    }
+
+    .t11-entry-actions .plugin-bookmark__btn {
+        padding: 4px 9px;
+        color: var(--m-muted);
+    }
+
+    .t11-entry-actions .plugin-bookmark__btn:hover,
+    .t11-entry-actions .plugin-bookmark__btn:focus-visible {
+        color: var(--m-text);
+    }
+
+    .t11-entry-actions .plugin-bookmark__btn.is-active {
+        color: var(--m-accent);
+    }
+
+    .t11-entry-actions .fp-card-edit {
+        padding: 4px 2px;
+        line-height: 1;
+    }
 }

@@ -37,8 +37,13 @@
         {% if lead.card_excerpt_html %}
             <p class="j-lead-excerpt">{{ lead.card_excerpt_html|raw }}</p>
         {% endif %}
-        <a class="m-readmore" href="{{ content_url('/' ~ (lead.slug))|e('html') }}">{{ __('post.read_arrow') }}</a>
-        {{ do_action('post.card.after', lead) }}
+        {% set lead_actions = do_action('post.card.after', lead) %}
+        <div class="j-lead-actions">
+            <a class="m-readmore" href="{{ content_url('/' ~ (lead.slug))|e('html') }}">{{ __('post.read_arrow') }}</a>
+            {% if lead_actions %}
+                <div class="j-lead-actions__aside">{{ lead_actions|raw }}</div>
+            {% endif %}
+        </div>
     </article>
 
     {% if rest is not empty %}

@@ -505,6 +505,25 @@
 }
 
 
+/* Строка под статьёй: реакции слева, действия (закладка) справа. */
+.j-post-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.j-post-actions .m-reactions { margin: 0; }
+
+.j-post-actions__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 /* Теги под текстом статьи: отдельный блок с подписью и чипами. */
 .j-tags {
     display: flex;
@@ -578,4 +597,66 @@
     line-height: 1;
 }
 .j-post-edit:hover { color: var(--j-accent, var(--m-accent)); border-color: currentColor; }
+
+/* Строка действий в ленте: «Читать дальше» слева, закладка и правка справа. */
+.j-lead-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.j-lead-actions__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* Действия карточки списка: отдельная строка под текстом, прижаты вправо. */
+.j-card-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+}
+
+/* Слой overrides идёт после plugins: элементы плагинов в действиях ленты. */
+@layer overrides {
+    .j-lead-actions .plugin-bookmark,
+    .j-lead-actions .karma-badge,
+    .j-lead-actions .fp-card-edit,
+    .j-card-actions .plugin-bookmark,
+    .j-card-actions .karma-badge,
+    .j-card-actions .fp-card-edit {
+        margin: 0;
+    }
+
+    .j-lead-actions .plugin-bookmark__btn,
+    .j-card-actions .plugin-bookmark__btn {
+        padding: 4px 9px;
+        color: var(--m-muted);
+    }
+
+    .j-lead-actions .plugin-bookmark__btn:hover,
+    .j-lead-actions .plugin-bookmark__btn:focus-visible,
+    .j-card-actions .plugin-bookmark__btn:hover,
+    .j-card-actions .plugin-bookmark__btn:focus-visible {
+        color: var(--m-text);
+    }
+
+    .j-lead-actions .plugin-bookmark__btn.is-active,
+    .j-card-actions .plugin-bookmark__btn.is-active {
+        color: var(--m-accent);
+    }
+
+    .j-lead-actions .fp-card-edit,
+    .j-card-actions .fp-card-edit {
+        padding: 4px 2px;
+        line-height: 1;
+    }
 }

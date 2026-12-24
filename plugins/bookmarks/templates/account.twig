@@ -1,0 +1,27 @@
+{# Секция «Читать позже» в личном кабинете. #}
+<details class="account-section" id="account-bookmarks">
+    <summary>{{ __('plugin.bookmarks.account_title')|e('html') }}{% if total %} ({{ total }}){% endif %}</summary>
+    <div class="account-section__body">
+        {% if message %}
+            <div class="alert alert-success py-2">{{ message|e('html') }}</div>
+        {% endif %}
+        <p class="text-secondary small">{{ __('plugin.bookmarks.account_intro')|e('html') }}</p>
+        {% if items is empty %}
+            <p class="text-secondary small mb-0">{{ __('plugin.bookmarks.account_empty')|e('html') }}</p>
+        {% else %}
+            <ul class="list-unstyled mb-3">
+                {% for item in items %}
+                    <li class="plugin-bookmark-item">
+                        <a class="fw-semibold text-decoration-none" href="{{ item.url|e('html') }}">{{ item.title|e('html') }}</a>
+                        <form method="post" action="{{ plugin_route('bookmarks.toggle', {post_id: item.id}, 'post')|e('html') }}" class="mb-0">
+                            <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                            <input type="hidden" name="return" value="account">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">{{ __('plugin.bookmarks.remove')|e('html') }}</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ all_url|e('html') }}">{{ __('plugin.bookmarks.account_all')|e('html') }}</a>
+    </div>
+</details>

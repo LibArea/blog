@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'name' => 'Bookmarks',
+    'description' => 'Personal bookmarks list: a button on post cards and post pages, an account section and a bookmarks page.',
+    'menu' => 'My bookmarks',
+    'title' => 'My bookmarks',
+    'intro' => 'Posts saved to bookmarks.',
+    'add' => 'Bookmark',
+    'saved' => 'Bookmarked',
+    'remove' => 'Remove',
+    'add_hint' => 'Add to bookmarks',
+    'remove_hint' => 'Remove from bookmarks',
+    'account_title' => 'My bookmarks',
+    'account_intro' => 'Saved posts to come back to.',
+    'account_empty' => 'You have not saved anything yet.',
+    'account_all' => 'All bookmarks',
+    'empty' => 'No bookmarks yet.',
+    'empty_hint' => 'Click the bookmark icon on a post card or post page to add it here.',
+    'guest_title' => 'Sign in to open bookmarks',
+    'guest_text' => 'Bookmarks are stored in your account and visible only to you.',
+    'login' => 'Sign in',
+    'col_post' => 'Post',
+    'col_date' => 'Date',
+    'col_actions' => 'Actions',
+    'pager_prev' => 'Previous',
+    'pager_next' => 'Next',
+    'pager_info' => 'Page {page} of {pages}',
+    'flash_added' => 'Post added to bookmarks.',
+    'flash_removed' => 'Post removed from bookmarks.',
+    'error_csrf' => 'Form check failed.',
+    'error_not_found' => 'Post not found or unavailable.',
+];

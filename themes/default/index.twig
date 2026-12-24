@@ -36,8 +36,13 @@
             {% if post.card_excerpt_html %}
                 <p class="m-post-item-excerpt">{{ post.card_excerpt_html|raw }}</p>
             {% endif %}
-            <a class="m-readmore" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
-            {{ do_action('post.card.after', post) }}
+            {% set card_actions = do_action('post.card.after', post) %}
+            <div class="m-post-item-actions">
+                <a class="m-readmore" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
+                {% if card_actions %}
+                    <div class="m-post-item-actions__aside">{{ card_actions|raw }}</div>
+                {% endif %}
+            </div>
         </article>
     {% endfor %}
 

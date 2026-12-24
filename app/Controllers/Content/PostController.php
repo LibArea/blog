@@ -17,6 +17,7 @@ use App\Models\Subscription;
 use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
+use App\Models\PostMeta;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -533,7 +534,10 @@ final class PostController extends Controller
      * Превью черновика по секретной ссылке: /preview/{id}/{token}.
      *
      * Ссылку можно отправить на вычитку до публикации. Токен производный
-     * от ключа сайта, поэтому постоянный и не требует полей в базе.
+     * от ключа сайта и версии ссылки (Post::rotatePreviewToken), поэтому
+     * постоянный, пока владелец не перегенерирует его.
+     * Шаблон и переменные выбираются по типу записи: запись, страница,
+     * вопрос или тип записи из плагина.
      */
     public function preview(int $id, string $token): string
     {
@@ -550,23 +554,70 @@ final class PostController extends Controller
         $this->response()->setHeader('Cache-Control', 'no-store');
 
         $post = PostContent::decorate([$post])[0];
+        $type = (string) ($post['type'] ?? 'post');
         $rawContent = (string) ($post['content_json'] ?? '');
         $renderer = new EditorJsRenderer();
+        $title = $this->t('post.preview_title');
+        $seo = [
+            'title' => $title,
+            'description' => $this->seoDescription('', ['type' => $type, 'post' => $post]),
+            'robots' => 'noindex, nofollow',
+        ];
 
-        return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
-            'title' => $this->t('post.preview_title'),
-            'seo' => [
-                'title' => $this->t('post.preview_title'),
-                'description' => $this->seoDescription('', ['type' => 'post', 'post' => $post]),
-                'robots' => 'noindex, nofollow',
-            ],
+        if ($type === 'post') {
+            return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
+                'title' => $title,
+                'seo' => $seo,
+                'post' => $post,
+                'post_title' => (string) $post['title'],
+                'content_html' => $renderer->render($rawContent),
+                'toc' => $renderer->headings($rawContent),
+                'related' => [],
+                'tags' => Taxonomy::forPost((int) $post['id']),
+                'preview_mode' => true,
+                'comments' => [],
+                'comments_flat' => false,
+                'comments_sort' => CommentOrder::NEWEST,
+                'comments_can_reply' => false,
+                'comments_max_depth' => 1,
+                'comments_count' => 0,
+                'comments_enabled' => false,
+                'comments_guests' => false,
+                'comments_moderation' => false,
+                'mentions' => [],
+            ]);
+        }
+
+        if ($type === 'page') {
+            return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
+                'title' => $title,
+                'seo' => $seo,
+                'page' => $post,
+                'record' => $post,
+                'record_title' => (string) $post['title'],
+                'language_links' => [],
+                'content_html' => $renderer->render($rawContent),
+                'preview_mode' => true,
+            ]);
+        }
+
+        // Вопрос и типы записей плагинов: те же переменные, что у публичной страницы типа.
+        $template = PostTypes::template($type) ?? (PostTypes::template('post') ?? 'blog/post');
+        $vars = [
+            'title' => $title,
+            'seo' => $seo,
+            'type' => $type,
             'post' => $post,
-            'post_title' => (string) $post['title'],
+            'record' => $post,
+            'record_title' => (string) $post['title'],
+            'question' => $post,
+            'answer' => (string) PostMeta::get((int) $post['id'], 'question_answer', ''),
+            'fields' => PostMeta::all((int) $post['id']),
             'content_html' => $renderer->render($rawContent),
             'toc' => $renderer->headings($rawContent),
-            'related' => [],
             'tags' => Taxonomy::forPost((int) $post['id']),
-            'preview_mode' => true,
+            'related' => [],
+            'mentions' => [],
             'comments' => [],
             'comments_flat' => false,
             'comments_sort' => CommentOrder::NEWEST,
@@ -576,7 +627,10 @@ final class PostController extends Controller
             'comments_enabled' => false,
             'comments_guests' => false,
             'comments_moderation' => false,
-            'mentions' => [],
-        ]);
+            'preview_mode' => true,
+            'language_links' => [],
+        ];
+
+        return $this->container->viewFinder()->render($template, $vars);
     }
 }

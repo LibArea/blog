@@ -1,0 +1,18 @@
+{
+    "manifest": 1,
+    "name": "plugin.bookmarks.name",
+    "version": "0.1.0",
+    "requires": {
+        "api": ">=1.0 <2.0",
+        "app": ">=0.9.0"
+    },
+    "description": "plugin.bookmarks.description",
+    "author": "Evgeny Konchik",
+    "class": "Plugins\\Bookmarks\\Plugin",
+    "file": "plugin.php",
+    "routes": {
+        "file": "routes.php",
+        "prefix": "/bookmarks"
+    },
+    "assets": "assets"
+}

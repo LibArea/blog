@@ -98,6 +98,11 @@
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
                         <a href="{{ route('admin.type.index', {type: type}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
+                        {% if preview_url is defined and preview_url %}
+                            <a href="{{ preview_url|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-file-earmark-lock me-1"></i> {{ __('admin.preview_link') }}</a>
+                            <div class="form-text">{{ __('admin.preview_hint') }}</div>
+                            <button type="submit" form="preview-rotate-form" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-arrow-repeat me-1"></i> {{ __('admin.preview_rotate') }}</button>
+                        {% endif %}
                     {% endif %}
                 </div>
             </div>
@@ -226,6 +231,14 @@
         </div>
     </div>
 </form>
+
+{% if post is not null and preview_url is defined and preview_url %}
+    {# Кнопка «Обновить ссылку» в основной форме отправляет эту: вложенные form в HTML не работают. #}
+    <form id="preview-rotate-form" method="post" action="{{ route('admin.posts.preview-rotate', {id: post.id})|e('html') }}"
+          data-unsaved-guard data-confirm="{{ __('admin.preview_rotate_confirm')|e('html') }}">
+        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+    </form>
+{% endif %}
 
 {# Формы отката ревизий — вне основной формы: вложенные form в HTML не работают. #}
 {% if post is not null and revisions is not empty %}

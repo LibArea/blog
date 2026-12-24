@@ -392,6 +392,24 @@ hr {
     text-align: left;
 }
 
+.article-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 1rem;
+}
+
+.article-actions .m-reactions { margin: 0; }
+
+.article-actions__aside {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .article-tags {
     display: flex;
     flex-wrap: wrap;

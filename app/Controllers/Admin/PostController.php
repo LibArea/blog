@@ -276,6 +276,31 @@ final class PostController extends Controller
         return (string) json_encode($this->forms()->autosave($id, (int) (new AuthService())->id()));
     }
 
+    /** Сменить секретную ссылку предпросмотра (POST). Старый токен перестаёт действовать. */
+    public function rotatePreview(int $id): void
+    {
+        $post = PostAdminQuery::findForEdit($id);
+
+        if ($post === null) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $this->authorizePost($post);
+
+        Post::rotatePreviewToken($id);
+        Audit::log('post.preview_rotate', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.preview_rotated'));
+
+        $type = (string) ($post['type'] ?? 'post');
+        if ($type === 'post') {
+            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+        } elseif ($type === 'page') {
+            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+        } else {
+            Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
+        }
+    }
+
     /** Данные карточки статьи по ссылке для блока EditorJS (JSON). */
     public function linkPreview(): void
     {

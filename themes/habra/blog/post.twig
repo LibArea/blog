@@ -14,16 +14,22 @@
 {% endblock %}
 
 {% block record_after %}
-    {% if reaction_kinds is defined %}
-        {% include 'blog/parts/reactions.twig' with {
-            'reactions_type': 'post',
-            'reactions_id': record.id,
-            'reactions_counts': reaction_counts|default({}),
-            'reactions_actor': reaction_actor|default(null),
-            'reactions_kinds': reaction_kinds,
-            'reactions_enabled': reactions_enabled|default(false)
-        } only %}
-    {% endif %}
+    <div class="h-post-actions">
+        {% if reaction_kinds is defined %}
+            {% include 'blog/parts/reactions.twig' with {
+                'reactions_type': 'post',
+                'reactions_id': record.id,
+                'reactions_counts': reaction_counts|default({}),
+                'reactions_actor': reaction_actor|default(null),
+                'reactions_kinds': reaction_kinds,
+                'reactions_enabled': reactions_enabled|default(false)
+            } only %}
+        {% endif %}
+        {% set post_actions = do_action('post.actions', record) %}
+        {% if post_actions %}
+            <div class="h-post-actions__aside">{{ post_actions|raw }}</div>
+        {% endif %}
+    </div>
 
     {% if tags is defined and tags %}
         <div class="h-tags">

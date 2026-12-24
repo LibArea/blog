@@ -223,4 +223,24 @@ final class EditorJsSanitizerTest extends TestCase
         $this->assertSame('php', $out['blocks'][0]['data']['language']);
         $this->assertArrayNotHasKey('language', $out['blocks'][1]['data']);
     }
+
+    public function testKeepsSupportedEmbedAndStoresOnlyUrl(): void
+    {
+        $out = $this->decode((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'https://vk.com/video-1_2', 'src' => 'https://evil.example/x']],
+        ])));
+
+        $this->assertSame('embed', $out['blocks'][0]['type']);
+        $this->assertSame(['url' => 'https://vk.com/video-1_2'], $out['blocks'][0]['data']);
+    }
+
+    public function testDropsUnsupportedEmbed(): void
+    {
+        $this->assertNull((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'https://example.com/video']],
+        ])));
+        $this->assertNull((new EditorJsSanitizer())->sanitize($this->json([
+            ['type' => 'embed', 'data' => ['url' => 'javascript:alert(1)']],
+        ])));
+    }
 }
