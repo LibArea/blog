@@ -7,6 +7,7 @@ namespace App\Services\Content;
 use App\Bootstrap\BaseContainer;
 use App\Services\EditorJs\Sanitizer\BlockRule;
 use App\Services\EditorJs\Sanitizer\ChecklistRule;
+use App\Services\EditorJs\Sanitizer\EmbedRule;
 use App\Services\EditorJs\Sanitizer\GalleryRule;
 use App\Services\EditorJs\Sanitizer\ImageRule;
 use App\Services\EditorJs\Sanitizer\LinkRule;
@@ -36,7 +37,7 @@ final class EditorJsSanitizer
     /** Разрешённые типы блоков. */
     private const TYPES = [
         'paragraph', 'header', 'list', 'quote', 'code', 'checklist',
-        'image', 'gallery', 'table', 'delimiter', 'linkTool', 'link', 'postLink',
+        'image', 'gallery', 'table', 'delimiter', 'linkTool', 'link', 'postLink', 'embed',
     ];
 
     /** @var list<BlockRule>|null */
@@ -206,6 +207,7 @@ final class EditorJsSanitizer
             new TableRule(),
             new LinkRule(),
             new PostLinkRule(),
+            new EmbedRule(),
         ];
     }
 }

@@ -540,6 +540,11 @@
             tools.postLink = { class: PostLinkTool, config: { endpoint: linkPreviewUrl } };
         }
 
+        var embedPreviewUrl = holder.getAttribute('data-embed-preview-url');
+        if (embedPreviewUrl && typeof EmbedTool !== 'undefined') {
+            tools.embed = { class: EmbedTool, config: { endpoint: embedPreviewUrl } };
+        }
+
         var editor = new EditorJS({
             holder: holder,
             minHeight: 80,

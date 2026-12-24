@@ -15,6 +15,7 @@ use App\Services\Content\PostAccess;
 use App\Services\Content\PostCreator;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostUpdater;
+use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\PostLinkResolver;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
@@ -271,6 +272,43 @@ final class PublishController extends PluginController
             $payload = $post === null
                 ? ['ok' => false, 'error' => 'not_found']
                 : ['ok' => true, 'post' => $post];
+        }
+
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        BinaryResponse::send(
+            $body !== false ? $body : '{"ok":false,"error":"network"}',
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+    /**
+     * Параметры iframe для блока «Встройка» (JSON).
+     *
+     * GET /publish/embed-preview?url=... — доступно авторам с правом публикации.
+     */
+    public function embedPreview(): void
+    {
+        $user = $this->currentUser();
+        if ($user === null || !$this->canPublish($user)) {
+            http_response_code(403);
+            BinaryResponse::send(
+                '{"ok":false,"error":"forbidden"}',
+                'application/json; charset=utf-8',
+                ['Cache-Control' => 'no-store']
+            );
+        }
+
+        $url = $this->request()->get('url')?->asString() ?? '';
+
+        if (trim($url) === '') {
+            $payload = ['ok' => false, 'error' => 'invalid'];
+        } else {
+            $embed = (new EmbedResolver())->resolve($url);
+            $payload = $embed === null
+                ? ['ok' => false, 'error' => 'unsupported']
+                : ['ok' => true, 'embed' => $embed];
         }
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

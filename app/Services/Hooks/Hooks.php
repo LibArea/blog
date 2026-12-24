@@ -229,6 +229,9 @@ final class Hooks
     /** Рендер блока редактора: ($html, string $type, array $blockData). */
     public const FILTER_EDITOR_BLOCK_RENDER = 'editor.block.render';
 
+    /** Правила встраивания внешнего контента (блок embed): (array $rules). */
+    public const FILTER_EMBED_RULES = 'embed.rules';
+
     /** Точка после блока подписки на странице /subscribe (форма e-mail-рассылки). */
     public const SUBSCRIBE_AFTER = 'subscribe.after';
 

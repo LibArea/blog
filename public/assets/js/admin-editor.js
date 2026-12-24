@@ -504,6 +504,7 @@
             : (holder.dataset.cspNonce ? { nonce: holder.dataset.cspNonce } : undefined);
 
         var linkPreviewUrl = holder.getAttribute('data-link-preview-url') || '/admin/posts/link-preview';
+        var embedPreviewUrl = holder.getAttribute('data-embed-preview-url') || '/admin/posts/embed-preview';
 
         var editorConfig = {
             holder: holder,
@@ -527,6 +528,10 @@
                 save();
             }
         };
+
+        if (typeof EmbedTool !== 'undefined') {
+            editorConfig.tools.embed = { class: EmbedTool, config: { endpoint: embedPreviewUrl } };
+        }
 
         // Инструменты плагинов: скрипт плагина (хук admin.footer) кладёт классы
         // в window.MyBlogEditorTools = { portfolio: { class: PortfolioTool } }.

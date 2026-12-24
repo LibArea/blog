@@ -176,3 +176,107 @@
     font: inherit;
     font-size: 12px;
 }
+
+/* Блок «Встройка»: поле ссылки и превью видео/поста. */
+.cdx-embed {
+    margin: 6px 0;
+}
+.cdx-embed-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border: 1px dashed #c7cbd1;
+    border-radius: 8px;
+    background: #f8f9fb;
+}
+.cdx-embed-input {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid #cfd4dc;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #111827;
+    font: inherit;
+}
+.cdx-embed-input:focus {
+    outline: 2px solid rgba(79, 70, 229, .25);
+    border-color: #4f46e5;
+}
+.cdx-embed-status {
+    margin-top: 6px;
+    color: #b42318;
+    font-size: 13px;
+}
+.cdx-embed-preview {
+    overflow: hidden;
+    border: 1px solid #dfe3e8;
+    border-radius: 10px;
+    background: #000;
+}
+.cdx-embed-preview__frame {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+}
+.cdx-embed-preview--ratio-4x3 .cdx-embed-preview__frame {
+    aspect-ratio: 4 / 3;
+}
+.cdx-embed-preview--ratio-1x1 .cdx-embed-preview__frame {
+    aspect-ratio: 1 / 1;
+}
+.cdx-embed-preview--ratio-auto .cdx-embed-preview__frame {
+    aspect-ratio: auto;
+    height: 560px;
+}
+.cdx-embed-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    color: #5b6472;
+    font-size: 13px;
+}
+.cdx-embed-meta__title {
+    font-weight: 600;
+    color: #111827;
+}
+.cdx-embed-meta__url {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #7a828f;
+    font-size: 12px;
+}
+.cdx-embed-change {
+    padding: 2px 8px;
+    border: 1px solid #cfd4dc;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #374151;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.cdx-embed-remove {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #6b7280;
+    font-size: 20px;
+    line-height: 24px;
+    cursor: pointer;
+}
+.cdx-embed-remove:hover {
+    background: #eef0f3;
+    color: #b42318;
+}

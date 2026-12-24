@@ -455,7 +455,7 @@ window.MyBlogEditorTools = {
 
 Ядро добавляет такие инструменты в конфигурацию редактора, если имя ещё
 не занято встроенным (`paragraph`, `header`, `list`, `quote`, `code`,
-`checklist`, `table`, `delimiter`, `gallery`, `image`, `postLink`).
+`checklist`, `table`, `delimiter`, `gallery`, `image`, `postLink`, `embed`).
 
 **2. Сохранение.** Незнакомый тип ядро пропускает только через фильтр
 `editor.block.data`: он получает `(null, $type, $data)` и возвращает

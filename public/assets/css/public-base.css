@@ -1124,3 +1124,50 @@ a.author-comment-post:hover {
         color: var(--hl-deleted);
     }
 }
+
+/* Блок «Встройка»: iframe видео и постов по правилам config/embeds.php. */
+@layer components {
+    .embed {
+        margin: 1.25rem 0;
+    }
+
+    .embed__frame {
+        position: relative;
+        width: 100%;
+        overflow: hidden;
+        border-radius: 10px;
+        background: #000;
+        aspect-ratio: 16 / 9;
+    }
+
+    .embed iframe {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+    }
+
+    .embed--ratio-16x9 .embed__frame {
+        aspect-ratio: 16 / 9;
+    }
+
+    .embed--ratio-4x3 .embed__frame {
+        aspect-ratio: 4 / 3;
+    }
+
+    .embed--ratio-1x1 .embed__frame {
+        aspect-ratio: 1 / 1;
+    }
+
+    .embed--ratio-auto .embed__frame {
+        aspect-ratio: auto;
+        height: 620px;
+    }
+
+    .embed-fallback {
+        margin: 1.25rem 0;
+        overflow-wrap: anywhere;
+    }
+}

@@ -14,6 +14,7 @@ use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
+use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\PostLinkResolver;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\ContentI18n;
@@ -294,6 +295,31 @@ final class PostController extends Controller
         }
 
         // BinaryResponse: в режиме отладки фреймворк не допишет панель в JSON.
+        BinaryResponse::send(
+            $this->json($payload),
+            'application/json; charset=utf-8',
+            ['Cache-Control' => 'no-store']
+        );
+    }
+
+    /** GET /admin/posts/embed-preview?url=... — параметры iframe для блока «Встройка» (JSON). */
+    public function embedPreview(): void
+    {
+        $this->authorizeCreate('post');
+
+        $param = $this->request()->get('url');
+        $url = $param !== null ? $param->value() : '';
+        $url = is_string($url) ? $url : (is_scalar($url) ? (string) $url : '');
+
+        if (trim($url) === '') {
+            $payload = ['ok' => false, 'error' => 'invalid'];
+        } else {
+            $embed = (new EmbedResolver())->resolve($url);
+            $payload = $embed === null
+                ? ['ok' => false, 'error' => 'unsupported']
+                : ['ok' => true, 'embed' => $embed];
+        }
+
         BinaryResponse::send(
             $this->json($payload),
             'application/json; charset=utf-8',

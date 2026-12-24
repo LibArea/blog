@@ -59,6 +59,7 @@ final class EditorJsToMarkdown
             'image' => $this->image($data),
             'delimiter' => '---',
             'linkTool', 'link' => $this->link($data),
+            'embed' => $this->embed($data),
             'raw' => trim((string) ($data['html'] ?? '')),
             default => '',
         };
@@ -232,6 +233,17 @@ final class EditorJsToMarkdown
         $md = '[' . $title . '](' . $url . ')';
 
         return $description !== '' ? $md . "\n\n> " . $description : $md;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function embed(array $data): string
+    {
+        $url = trim((string) ($data['url'] ?? ''));
+        if ($url === '' || preg_match('#^https?://#i', $url) !== 1) {
+            return '';
+        }
+
+        return '<' . $url . '>';
     }
 
     /** Инлайн-разметка HTML → Markdown. */

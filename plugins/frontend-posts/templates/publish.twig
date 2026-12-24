@@ -77,8 +77,9 @@
                          data-csp-nonce="{{ csp_nonce() }}"
                          data-can-media="{{ can_media ? '1' : '0' }}"
                          data-upload-url="{{ route('media.upload', {}, 'post') }}"
-                         data-link-preview-url="{{ route('plugin.frontend-posts.link-preview')|e('html') }}"
-                         data-lang="{{ current_locale|e('html') }}"></div>
+data-link-preview-url="{{ route('plugin.frontend-posts.link-preview')|e('html') }}"
+data-embed-preview-url="{{ route('plugin.frontend-posts.embed-preview')|e('html') }}"
+data-lang="{{ current_locale|e('html') }}"></div>
                 </section>
 
                 <section class="fp-card">
@@ -268,6 +269,7 @@
         <script src="{{ asset('js/admin-tags.js') }}?v={{ asset_version('js/admin-tags.js') }}"></script>
         <script src="{{ asset('js/coauthors.js') }}?v={{ asset_version('js/coauthors.js') }}"></script>
         <script src="{{ asset('js/editor-code-tool.js') }}?v={{ asset_version('js/editor-code-tool.js') }}"></script>
+        <script src="{{ asset('js/editor-embed-tool.js') }}?v={{ asset_version('js/editor-embed-tool.js') }}"></script>
 <script src="{{ plugin_asset('frontend-posts', 'publish.js') }}"></script>
     {% endif %}
 {% endblock %}

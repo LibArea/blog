@@ -27,7 +27,7 @@
 
             <div class="card mb-4">
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.posts.link-preview')|e('html') }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.posts.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.posts.embed-preview')|e('html') }}"></div>
                 </div>
             </div>
         </div>
@@ -179,6 +179,7 @@
     <script src="{{ asset('js/vendor/editorjs/image.js') }}?v={{ asset_version('js/vendor/editorjs/image.js') }}"></script>
     <script src="{{ asset('js/vendor/editorjs/delimiter.js') }}?v={{ asset_version('js/vendor/editorjs/delimiter.js') }}"></script>
     <script src="{{ asset('js/editor-code-tool.js') }}?v={{ asset_version('js/editor-code-tool.js') }}"></script>
+    <script src="{{ asset('js/editor-embed-tool.js') }}?v={{ asset_version('js/editor-embed-tool.js') }}"></script>
 <script src="{{ asset('js/admin-editor.js') }}?v={{ asset_version('js/admin-editor.js') }}"></script>
     <script nonce="{{ csp_nonce() }}">
         (function () {

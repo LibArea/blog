@@ -9,6 +9,7 @@ use App\Services\EditorJs\Renderer\BlockRenderer;
 use App\Services\EditorJs\Renderer\ChecklistRenderer;
 use App\Services\EditorJs\Renderer\CodeRenderer;
 use App\Services\EditorJs\Renderer\DelimiterRenderer;
+use App\Services\EditorJs\Renderer\EmbedRenderer;
 use App\Services\EditorJs\Renderer\GalleryRenderer;
 use App\Services\EditorJs\Renderer\HeaderRenderer;
 use App\Services\EditorJs\Renderer\HeadingCounter;
@@ -58,6 +59,7 @@ final class EditorJsRenderer
             new GalleryRenderer(),
             new LinkRenderer(),
             new PostLinkRenderer(),
+            new EmbedRenderer(),
             new TableRenderer(),
         ];
     }

@@ -8,6 +8,7 @@ use App\Bootstrap\Env;
 use App\Repositories\SettingsLocator;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\Analytics;
+use App\Services\EditorJs\EmbedResolver;
 
 /**
  * Глобальная политика безопасности HTTP-заголовков.
@@ -57,6 +58,13 @@ final class ResponseHeaders
             $cspConnect = array_merge($cspConnect, $analyticsSources['connect']);
         } catch (\Throwable) {
             // Без аналитики CSP остаётся строгим.
+        }
+
+        // Блок «Встройка»: домены iframe-провайдеров из config/embeds.php.
+        try {
+            $cspFrame = array_merge($cspFrame, (new EmbedResolver())->cspHosts());
+        } catch (\Throwable) {
+            // Правила недоступны — оставляем строгий CSP.
         }
 
         // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()
