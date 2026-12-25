@@ -6,9 +6,7 @@ namespace Plugins\Series;
 
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
-use App\Models\Post;
-use App\Models\PostMeta;
-use App\Models\PostQuery;
+use App\Services\Auth\AuthService;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginAssets;
 use App\Services\Plugins\PluginText;
@@ -17,8 +15,8 @@ use Hleb\Static\Request;
 /**
  * Серия статей: запись знает, к какому циклу относится и какая она по счёту.
  *
- * Поля хранятся в post_meta тремя ключами — так выборку «все части серии»
- * можно сделать обычным SQL по meta_value, без разбора JSON.
+ * Серия хранится отдельной сущностью (`series`), связь с записью и номер
+ * части — в `post_series`; старые ключи post_meta переносятся миграцией.
  */
 final class Plugin extends AbstractPlugin
 {
@@ -35,6 +33,7 @@ final class Plugin extends AbstractPlugin
     {
         $this->addAction(Hooks::HEAD_END, $this->styles(...));
         $this->addAction(Hooks::ADMIN_POST_EDIT_BOX, $this->fieldsBox(...));
+        $this->addAction('frontend_posts.form.fields', $this->frontendFields(...));
         $this->addAction(Hooks::POST_SAVED, $this->save(...));
         $this->addAction(Hooks::POST_CONTENT_AFTER, $this->afterContent(...));
         $this->addFilter('shortcode.series', $this->shortcode(...));
@@ -55,51 +54,96 @@ final class Plugin extends AbstractPlugin
     }
 
     /**
-     * Карточка полей в форме записи.
+     * Карточка полей в форме редактирования записи в админке.
      *
      * @param array<string, mixed>|null $post
      */
     public function fieldsBox(?array $post): void
     {
-        $id = (int) ($post['id'] ?? 0);
+        $postId = (int) ($post['id'] ?? 0);
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields', [
-            'title' => $id > 0 ? (string) PostMeta::get($id, self::META_TITLE, '') : '',
-            'slug' => $id > 0 ? (string) PostMeta::get($id, self::META_SLUG, '') : '',
-            'order' => $id > 0 ? (int) PostMeta::get($id, self::META_ORDER, 0) : 0,
-        ]);
+        echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields', $this->fieldData($postId));
+    }
+
+    /**
+     * Карточка полей в форме публикации с фронта (/publish).
+     *
+     * @param mixed $context контекст хука, ожидается post_id
+     */
+    public function frontendFields(mixed $context = null): void
+    {
+        $postId = is_array($context) ? (int) ($context['post_id'] ?? 0) : 0;
+
+        echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields-publish', $this->fieldData($postId));
+    }
+
+    /**
+     * Данные для шаблона полей: текущая серия записи и доступные пользователю серии.
+     *
+     * При повторном показе формы после ошибки предпочитаем введённые значения.
+     *
+     * @return array{title:string,slug:string,order:int,existing_series:list<array{id:int,slug:string,title:string,owner_id:int,count:int}>}
+     */
+    private function fieldData(int $postId): array
+    {
+        $title = '';
+        $slug = '';
+        $order = 0;
+
+        if (Request::post('series_title')->value() !== null) {
+            $title = trim((string) Request::post('series_title')->asString(''));
+            $slug = trim((string) Request::post('series_slug')->asString(''));
+            $order = Request::post('series_order')->asInt(0);
+        } elseif ($postId > 0) {
+            $current = SeriesService::forPost($postId);
+            if ($current !== null) {
+                $title = $current['title'];
+                $slug = $current['slug'];
+                $order = $current['position'];
+            }
+        }
+
+        $userId = AuthService::currentId() ?? 0;
+        $existing = $userId > 0
+            ? SeriesService::listForUser($userId, SeriesService::canManageAll($userId, AuthService::current()))
+            : [];
+
+        return [
+            'title' => $title,
+            'slug' => $slug,
+            'order' => $order,
+            'existing_series' => $existing,
+        ];
     }
 
     /**
      * Сохранить поля серии после сохранения записи.
      *
-     * Пустое название серии убирает запись из цикла: метаданные удаляются.
+     * Пустое название серии убирает запись из цикла. Формы без полей серии
+     * (например, старые клиенты) не сбрасывают привязку: отсутствие поля —
+     * не очистка.
      *
      * @param array<string, mixed> $data
      */
     public function save(int $postId, array $data, bool $isNew): void
     {
-        // Формы без полей серии (например, публикация с фронта) не должны
-        // сбрасывать привязку записи к серии: отсутствие поля — не очистка.
         if (Request::post('series_title')->value() === null) {
             return;
         }
 
-        $title = trim((string) Request::post('series_title')->asString(''));
-        $slugInput = trim((string) Request::post('series_slug')->asString(''));
-        $order = Request::post('series_order')->asInt(0);
-
-        if ($title === '') {
-            PostMeta::delete($postId, self::META_SLUG);
-            PostMeta::delete($postId, self::META_TITLE);
-            PostMeta::delete($postId, self::META_ORDER);
-
+        $userId = AuthService::currentId() ?? 0;
+        if ($userId < 1) {
             return;
         }
 
-        PostMeta::set($postId, self::META_TITLE, $title);
-        PostMeta::set($postId, self::META_SLUG, Post::makeSlug($slugInput !== '' ? $slugInput : $title));
-        PostMeta::set($postId, self::META_ORDER, max(1, $order));
+        SeriesService::saveForPost(
+            $postId,
+            $userId,
+            AuthService::current(),
+            trim((string) Request::post('series_title')->asString('')),
+            trim((string) Request::post('series_slug')->asString('')),
+            Request::post('series_order')->asInt(0)
+        );
     }
 
     /**
@@ -144,12 +188,12 @@ final class Plugin extends AbstractPlugin
             return '';
         }
 
-        $slug = (string) PostMeta::get($id, self::META_SLUG, '');
-        if ($slug === '') {
+        $current = SeriesService::forPost($id);
+        if ($current === null || $current['slug'] === '') {
             return '';
         }
 
-        $parts = self::parts($slug);
+        $parts = SeriesService::parts($current['slug']);
         if (count($parts) < self::MIN_PARTS) {
             return '';
         }
@@ -164,20 +208,24 @@ final class Plugin extends AbstractPlugin
         }
 
         $settings = $this->settings();
-        $title = (string) PostMeta::get($id, self::META_TITLE, '');
+        $title = $current['title'];
 
         return BaseContainer::instance()->viewFinder()->render('@plugin-series/block', [
-            'title' => $title !== '' ? $title : $slug,
-            'slug' => $slug,
+            'title' => $title !== '' ? $title : $current['slug'],
+            'slug' => $current['slug'],
             'parts' => $parts,
             'current_id' => $id,
-            'order' => (int) ($parts[$position]['series_order'] ?? 0),
+            'order' => (int) ($parts[$position]['series_order'] ?? $current['position']),
             'total' => $total,
             'prev' => $position > 0 ? $parts[$position - 1] : null,
             'next' => $position < $total - 1 ? $parts[$position + 1] : null,
             'labels' => [
                 'heading' => (string) $settings->get('heading', PluginText::translate($this->slug(), 'plugin.series.defaults_heading')),
-                'part' => $this->partLabel((string) $settings->get('part', PluginText::translate($this->slug(), 'plugin.series.defaults_part')), (int) ($parts[$position]['series_order'] ?? 0), $total),
+                'part' => $this->partLabel(
+                    (string) $settings->get('part', PluginText::translate($this->slug(), 'plugin.series.defaults_part')),
+                    (int) ($parts[$position]['series_order'] ?? $current['position']),
+                    $total
+                ),
                 'prev' => (string) $settings->get('prev', PluginText::translate($this->slug(), 'plugin.series.defaults_prev')),
                 'next' => (string) $settings->get('next', PluginText::translate($this->slug(), 'plugin.series.defaults_next')),
             ],
@@ -191,41 +239,13 @@ final class Plugin extends AbstractPlugin
      */
     public static function parts(string $slug): array
     {
-        $ids = PostMeta::findIds(self::META_SLUG, $slug);
-        if ($ids === []) {
-            return [];
-        }
-
-        $posts = PostQuery::publishedByIds($ids);
-        if ($posts === []) {
-            return [];
-        }
-
-        $meta = PostMeta::forPosts(array_map(static fn (array $p): int => (int) $p['id'], $posts));
-
-        foreach ($posts as &$post) {
-            $post['series_order'] = (int) ($meta[(int) $post['id']][self::META_ORDER] ?? 0);
-        }
-        unset($post);
-
-        usort($posts, static function (array $a, array $b): int {
-            return [$a['series_order'], (string) $a['published_at']] <=> [$b['series_order'], (string) $b['published_at']];
-        });
-
-        return $posts;
+        return SeriesService::parts($slug);
     }
 
-    /** Название серии по любой её части. */
+    /** Название серии по slug. */
     public static function seriesTitle(string $slug): string
     {
-        foreach (self::parts($slug) as $part) {
-            $title = (string) PostMeta::get((int) $part['id'], self::META_TITLE, '');
-            if ($title !== '') {
-                return $title;
-            }
-        }
-
-        return $slug;
+        return SeriesService::title($slug);
     }
 
     /** Подпись «Часть N из M» с подстановкой значений из настроек. */

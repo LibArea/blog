@@ -1,8 +1,23 @@
 <div class="card mb-3">
     <div class="card-header fw-semibold">{{ __('plugin.series.fields_title') }}</div>
     <div class="card-body">
+        {% if existing_series is not empty %}
+            <label class="form-label" for="series_pick">{{ __('plugin.series.fields_existing') }}</label>
+            <select id="series_pick" class="form-select mb-3" data-series-picker>
+                <option value="">{{ __('plugin.series.fields_existing_placeholder') }}</option>
+                {% for item in existing_series %}
+                    <option value="{{ item.slug|e('html_attr') }}"
+                            data-title="{{ item.title|e('html_attr') }}"{% if item.slug == slug %} selected{% endif %}>
+                        {{ item.title|e('html') }} — /series/{{ item.slug|e('html') }} · {{ __('plugin.series.fields_existing_count', {count: item.count}) }}
+                    </option>
+                {% endfor %}
+            </select>
+            <div class="form-text mb-3">{{ __('plugin.series.fields_existing_hint') }}</div>
+        {% endif %}
+
         <label class="form-label" for="series_title">{{ __('plugin.series.fields_series_title') }}</label>
         <input type="text" id="series_title" name="series_title" class="form-control mb-3"
+               list="series_title_options"
                value="{{ title|e('html') }}" placeholder="{{ __('plugin.series.fields_series_title_placeholder')|e('html') }}">
         <div class="form-text mb-3">{{ __('plugin.series.fields_series_title_hint') }}</div>
 
@@ -10,6 +25,7 @@
         <div class="input-group mb-3">
             <span class="input-group-text">/series/</span>
             <input type="text" id="series_slug" name="series_slug" class="form-control"
+                   list="series_slug_options"
                    value="{{ slug|e('html') }}" placeholder="{{ __('plugin.series.fields_series_slug_placeholder')|e('html') }}">
         </div>
         <div class="form-text mb-3">{{ __('plugin.series.fields_series_slug_hint') }}</div>
@@ -17,5 +33,19 @@
         <label class="form-label" for="series_order">{{ __('plugin.series.fields_series_order') }}</label>
         <input type="number" id="series_order" name="series_order" class="form-control"
                value="{{ order > 0 ? order : 1 }}" min="1" step="1">
+
+        {% if existing_series is not empty %}
+            <datalist id="series_title_options">
+                {% for item in existing_series %}
+                    <option value="{{ item.title|e('html_attr') }}"></option>
+                {% endfor %}
+            </datalist>
+            <datalist id="series_slug_options">
+                {% for item in existing_series %}
+                    <option value="{{ item.slug|e('html_attr') }}"></option>
+                {% endfor %}
+            </datalist>
+        {% endif %}
+        <script src="{{ plugin_asset('series', 'series-admin.js') }}" defer></script>
     </div>
 </div>

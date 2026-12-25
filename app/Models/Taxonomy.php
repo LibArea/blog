@@ -56,7 +56,11 @@ final class Taxonomy
     private static function termLocaleCondition(string $alias = 't', ?string $locale = null, bool $withFallback = true): array
     {
         if (!self::localeEnabled()) {
-            return ['', []];
+            $current = $locale !== null && $locale !== ''
+                ? self::normalizeLocale($locale)
+                : \App\Services\I18n\ContentI18n::defaultLocale();
+
+            return [' AND ' . $alias . '.`locale` = ?', [$current]];
         }
 
         $current = $locale !== null && $locale !== ''
@@ -183,7 +187,19 @@ final class Taxonomy
      */
     public static function findBySlug(string $taxonomy, string $slug, ?string $locale = null): ?array
     {
-        $localized = self::localeEnabled() && \App\Services\I18n\ContentI18n::isTranslatableTaxonomy($taxonomy);
+        if (!\App\Services\I18n\ContentI18n::isTranslatableTaxonomy($taxonomy)) {
+            return self::findBySlugExact($taxonomy, $slug, null);
+        }
+
+        if (!\App\Services\I18n\ContentI18n::enabled()) {
+            $target = $locale !== null && $locale !== ''
+                ? self::normalizeLocale($locale)
+                : \App\Services\I18n\ContentI18n::defaultLocale();
+
+            return self::findBySlugExact($taxonomy, $slug, $target);
+        }
+
+        $localized = self::localeEnabled();
         if (!$localized) {
             return self::findBySlugExact($taxonomy, $slug, null);
         }

@@ -237,13 +237,6 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
     margin: 0;
 }
 
-.h-category-head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 4px 0 12px;
-}
-
 .h-category-head .h-page-title {
     margin: 0 0 4px;
 }
@@ -1457,6 +1450,16 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 /* Слой overrides идёт после plugins: здесь оформляются элементы плагинов
    в строке действий подвала карточки. */
 @layer overrides {
+    /* Шапка категории: общий .head лежит в @layer components (выше theme),
+       поэтому переопределения темы должны быть здесь. */
+    .h-category-head {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 12px;
+        margin: 4px 0 12px;
+    }
+
     /* Кнопка закладки в теме — просто иконка, без рамки и фона. */
     .plugin-bookmark__btn {
         border: 0;

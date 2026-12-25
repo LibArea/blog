@@ -106,13 +106,6 @@ html { scroll-behavior: smooth; }
     margin: 0;
 }
 
-.m-category-head {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 32px;
-}
-
 .m-category-head-text {
     min-width: 0;
 }
@@ -1536,6 +1529,16 @@ a.m-cat:hover { color: var(--m-cat-color, var(--m-accent)); }
 
 /* Слой overrides идёт после plugins: элементы плагинов в строке действий ленты. */
 @layer overrides {
+    /* Шапка категории: общий .head лежит в @layer components (выше theme),
+       поэтому переопределения темы должны быть здесь. */
+    .m-category-head {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 16px;
+        margin-bottom: 32px;
+    }
+
     .m-post-item-actions .plugin-bookmark,
     .m-post-item-actions .karma-badge,
     .m-post-item-actions .fp-card-edit {

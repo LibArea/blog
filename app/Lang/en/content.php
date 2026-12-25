@@ -198,7 +198,7 @@ return [
     'post.mention_bookmark' => 'bookmarked this post',
     'post.related' => 'Read also',
     'post.preview_title' => 'Post preview',
-    'post.preview_banner' => 'Draft: this post is not published. The link is visible only to those you share it with.',
+    'post.preview_banner' => 'Post preview. The link is visible only to those you share it with.',
 'content.code_copy' => 'Copy',
 'content.code_copied' => 'Copied',
 ];

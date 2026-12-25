@@ -1,18 +1,23 @@
 {% if parts is not empty and parts|length > 1 %}
     <aside class="series-box" aria-label="{{ labels.heading|e('html') }}">
-        <div class="series-box__head">
-            <span class="series-box__label">{{ labels.heading|e('html') }}</span>
-            <a class="series-box__title" href="{{ content_url(route('plugin.series.show', {slug: slug}))|e('html') }}">{{ title|e('html') }}</a>
+        <div class="series-box__top">
+            <div class="series-box__eyebrow">
+                <span class="series-box__label">{{ labels.heading|e('html') }}</span>
+                <a class="series-box__title" href="{{ content_url(route('plugin.series.show', {slug: slug}))|e('html') }}">{{ title|e('html') }}</a>
+            </div>
+            <span class="series-box__part">{{ labels.part|e('html') }}</span>
         </div>
-        <div class="series-box__part">{{ labels.part|e('html') }}</div>
+
+        <progress class="series-box__progress" value="{{ order }}" max="{{ total }}" aria-hidden="true"></progress>
 
         <ol class="series-box__list">
             {% for part in parts %}
-                <li{% if part.id == current_id %} aria-current="page"{% endif %}>
+                <li class="series-box__item{% if part.id == current_id %} is-current{% endif %}"{% if part.id == current_id %} aria-current="page"{% endif %}>
+                    <span class="series-box__num" aria-hidden="true">{{ loop.index }}</span>
                     {% if part.id == current_id %}
-                        {{ part.title|e('html') }}
+                        <span class="series-box__current">{{ part.title|e('html') }}</span>
                     {% else %}
-                        <a href="{{ content_url('/' ~ part.slug)|e('html') }}">{{ part.title|e('html') }}</a>
+                        <a class="series-box__link" href="{{ content_url('/' ~ part.slug)|e('html') }}">{{ part.title|e('html') }}</a>
                     {% endif %}
                 </li>
             {% endfor %}
@@ -20,12 +25,12 @@
 
         <div class="series-box__nav">
             {% if prev %}
-                <a href="{{ content_url('/' ~ prev.slug)|e('html') }}">← {{ labels.prev|e('html') }}</a>
+                <a class="series-box__nav-link" href="{{ content_url('/' ~ prev.slug)|e('html') }}"><span aria-hidden="true">←</span> {{ labels.prev|e('html') }}</a>
             {% else %}
                 <span class="series-box__empty"></span>
             {% endif %}
             {% if next %}
-                <a href="{{ content_url('/' ~ next.slug)|e('html') }}">{{ labels.next|e('html') }} →</a>
+                <a class="series-box__nav-link" href="{{ content_url('/' ~ next.slug)|e('html') }}">{{ labels.next|e('html') }} <span aria-hidden="true">→</span></a>
             {% endif %}
         </div>
     </aside>

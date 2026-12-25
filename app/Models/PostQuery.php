@@ -37,12 +37,12 @@ final class PostQuery
      */
     public static function localeCondition(string $alias = 'p'): array
     {
+        $default = \App\Services\I18n\ContentI18n::defaultLocale();
         if (!\App\Services\I18n\ContentI18n::enabled()) {
-            return ['', []];
+            return [' AND ' . $alias . '.`locale` = ?', [$default]];
         }
 
         $current = \App\Services\I18n\ContentLocale::current();
-        $default = \App\Services\I18n\ContentI18n::defaultLocale();
         // При одном активном языке переводы других языков скрыты: отключённый
         // язык остаётся в базе до повторного включения.
         if (count(\App\Services\I18n\ContentI18n::contentLocales()) < 2
@@ -89,15 +89,19 @@ final class PostQuery
      */
     private static function findPublishedLocalized(string $type, string $slug, bool $anyVisibility): ?array
     {
-        $localized = \App\Services\I18n\ContentI18n::enabled()
-            && \App\Services\I18n\ContentI18n::isTranslatableType($type);
-
-        $locales = $localized ? [\App\Services\I18n\ContentLocale::current()] : [null];
+        $translatable = \App\Services\I18n\ContentI18n::isTranslatableType($type);
         $default = \App\Services\I18n\ContentI18n::defaultLocale();
-        if ($localized
-            && \App\Services\I18n\ContentI18n::fallbackEnabled()
-            && !in_array($default, $locales, true)) {
-            $locales[] = $default;
+
+        if (!\App\Services\I18n\ContentI18n::enabled()) {
+            $locales = $translatable ? [$default] : [null];
+        } else {
+            $localized = $translatable;
+            $locales = $localized ? [\App\Services\I18n\ContentLocale::current()] : [null];
+            if ($localized
+                && \App\Services\I18n\ContentI18n::fallbackEnabled()
+                && !in_array($default, $locales, true)) {
+                $locales[] = $default;
+            }
         }
 
         foreach ($locales as $locale) {

@@ -194,6 +194,10 @@ body.w3-body {
     align-items: center;
     gap: 8px;
 }
+.w3-container .head--with-logo {
+    align-items: center;
+    justify-content: flex-start;
+}
 
 .w3-container .back-link {
     display: inline-flex;
@@ -541,6 +545,27 @@ body.w3-body {
 .m-comment-body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+/* Переход к комментарию по якорю: подсвечиваем цель и не даём шапке её перекрыть. */
+.m-comment {
+    scroll-margin-top: 90px;
+}
+.m-comment:target {
+    border-radius: 10px;
+    background: #fff7d6;
+    box-shadow: 0 0 0 10px #fff7d6;
+    animation: m-comment-target 2.4s ease-out;
+}
+@keyframes m-comment-target {
+    0% {
+        background: #fde68a;
+        box-shadow: 0 0 0 10px #fde68a;
+    }
+    100% {
+        background: #fff7d6;
+        box-shadow: 0 0 0 10px #fff7d6;
+    }
 }
 
 /* ── Формы, поиск и служебные страницы ──────────────────────────────────── */

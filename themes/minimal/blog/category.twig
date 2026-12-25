@@ -1,7 +1,7 @@
 {% extends 'layout.twig' %}
 
 {% block content %}
-<a class="back-link" href="{{ content_url('/categories')|e('html') }}">← {{ __('category.all') }}</a>
+<a class="back-link" href="{{ content_url('/categories')|e('html') }}">{{ __('category.all') }}</a>
 {{ do_action('listing.header.before', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 {% include 'blog/parts/page-head.twig' with {title: title, intro: category.description} only %}
 {{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}

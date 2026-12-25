@@ -239,6 +239,8 @@ data-lang="{{ current_locale|e('html') }}"></div>
                     </div>
                 </section>
 
+                {{ do_action('frontend_posts.form.fields', {'post_id': post_id|default(0)}) }}
+
                 <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
                         data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
 
