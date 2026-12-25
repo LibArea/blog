@@ -1,7 +1,7 @@
 {# Единая шапка публичной страницы для всех тем.
    Параметры: title (строка), intro (строка, необязательно),
    logo (путь к изображению, необязательно). #}
-<header class="head{{ logo is defined and logo ? ' head--with-logo' : '' }}">
+<header class="head"{% if logo is defined and logo %} data-with-logo="1"{% endif %}>
     {% if logo is defined and logo %}
         <img class="m-category-logo m-category-logo-lg" src="{{ image_path(logo, 160) }}" width="96" height="96" alt="" decoding="async">
     {% endif %}

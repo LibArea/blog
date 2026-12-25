@@ -194,7 +194,7 @@ body.w3-body {
     align-items: center;
     gap: 8px;
 }
-.w3-container .head--with-logo {
+.w3-container .head[data-with-logo] {
     align-items: center;
     justify-content: flex-start;
 }
