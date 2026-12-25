@@ -162,7 +162,8 @@ discussion, people, appearance and system.
   plugin folder with `plugin.json`) and toggled or deleted there (only a disabled plugin can be deleted).
   An existing plugin is not overwritten. Bundled plugins: `bookmarks` (“Read later”: a button on post cards and
   post pages, an account section and the `/bookmarks` page), `feeds` (“Feeds & subscriptions”:
-  subscriptions to authors, “My feed” and “Popular” feeds, “My posts” and “Statistics”),
+  subscriptions to authors, “My feed” and “Popular” feeds, feed settings with an author list and search,
+  “My posts” and “Statistics”),
   `footer-note`, `frontend-posts` (publishing from the front end), `karma` (points and the “karma” feed),
   `newsletter` (e-mail subscription with confirmation and manual releases from the admin panel),
   `series` (article series), `share-buttons` (share buttons), `yookassa` (YooKassa) and `robokassa` (Robokassa).
@@ -199,7 +200,9 @@ the reader follows; the default feed for signed-in readers) and “Popular” (`
 reactions and freshness). The author-page subscribe button posts to `/feeds/subscribe/{author_id}`
 (unsubscribe: `/feeds/unsubscribe/{author_id}`); AJAX requests get JSON, regular form posts redirect back.
 Active subscriptions are listed in the profile settings (`/account`), and authors’ own posts/statistics
-are available at `/feeds/my-posts` and `/feeds/stats`.
+are available at `/feeds/my-posts` and `/feeds/stats`. Signed-in readers also get a “Feed settings” button:
+it opens a modal with authors, search, subscribe/unsubscribe actions and a “Show more” pager, so there is
+no need to visit each author’s profile.
 RSS/JSON, the sitemap, the API, IndexNow, Webmention and the comment sidebar still include public posts
 only. Signed-in listing responses are not cached (`Cache-Control: private, no-store`), and listings with
 non-public (other than password-protected) posts receive `X-Robots-Tag: noindex, nofollow`.
@@ -256,7 +259,7 @@ app/
   Bootstrap/     container, events (security, plugin loading), .env loader
 themes/{slug}/   themes: public templates, theme.json, preview, assets/
 themes/default/  base theme: auth, errors, admin panel (fallback)
-plugins/         plugins: feeds, footer-note, frontend-posts, karma, series, share-buttons, robokassa, yookassa
+plugins/         plugins: bookmarks, feeds, footer-note, frontend-posts, karma, newsletter, series, share-buttons, robokassa, yookassa
 public/          index.php entry point, assets/ (css, js, images), uploads/ (posts/, users/avatars/)
 config/          main.php, database.php, system.php, post_types.php, capabilities.php (DB credentials — in .env)
 app/Bootstrap/Http/ErrorContent.php  error pages (rendered from themes/{active}/errors/http.twig)
@@ -606,10 +609,11 @@ Static files are resolved by the `theme_asset('theme.css')` helper: it looks alo
 chain (active theme → parent → `themes/default` → shared `public/assets`). The parent is set by the
 `parent` field in `theme.json`, so a theme can override only the templates and files it needs.
 
-Bundled themes: `default` (“Blog” — one column, large typography), `journal` (“Newspaper” — dense
-two-column layout with covers, a sidebar and table of contents), `habra` (“Habra” — a two-column post
-layout), `notebook` (“Notebook” — a single-column diary with a large header and dark mode) and
-`minimal` (“Minimal” — a plain list feed by year, date on the left).
+Bundled themes: `default` (“Blog” — one column, large typography), `medium` (“Medium” — a clean
+Medium/w3a.ru-style feed with row cards, a cover on the right, serif headings and calm typography),
+`journal` (“Newspaper” — dense two-column layout with covers, a sidebar and table of contents),
+`habra` (“Habra” — a two-column post layout), `notebook` (“Notebook” — a single-column diary with a
+large header and dark mode) and `minimal` (“Minimal” — a plain list feed by year, date on the left).
 
 - **Fallback:** if a theme lacks a template (admin panel, auth pages, errors), it is taken from
   `themes/default/`. A new theme therefore only needs to override the public part — usually
@@ -638,11 +642,12 @@ visibility, and ordering with the up/down arrows.
 ### Theme
 
 Themes live in `themes/`: `default` (classic text layout, large typography, no cards),
-`journal` (dense two-column “newspaper” with a sidebar and table of contents),
-`habra` (two-column post layout with a sidebar), `notebook` (single-column diary with
-dark mode) and `minimal` (plain feed in the spirit of shipachev.com: posts by year, date
-on the left). Public pages use the active theme; admin, auth and error templates always
-come from `themes/default`.
+`medium` (clean Medium/w3a.ru-style feed: row cards with a cover on the right, author avatar next to the
+name — or the first letter when there is no avatar — and serif headings), `journal` (dense two-column
+“newspaper” with a sidebar and table of contents), `habra` (two-column post layout with a sidebar),
+`notebook` (single-column diary with dark mode) and `minimal` (plain feed in the spirit of
+shipachev.com: posts by year, date on the left). Public pages use the active theme; admin, auth and error
+templates always come from `themes/default`.
 
 To build your own theme, copy any theme to `themes/name` and change `theme.json`, templates
 and `assets/`. Admin, auth and error pages are taken from `themes/default` — there is no need
@@ -782,9 +787,9 @@ Extension points — the Hook API (actions/filters):
   `admin.head`, `admin.footer`, `admin.nav.end`, `admin.dashboard.after`, `admin.post_edit.box`,
   `admin.post_edit.toolbar`, `admin.plugins.card_actions`.
 
-Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `feeds` (feeds and subscriptions), `footer-note`
-(a simple example), `frontend-posts`, `karma`, `series`, `share-buttons`, `robokassa` and `yookassa`; the full API reference is
-in [docs/plugins.md](docs/plugins.md).
+Twig provides `do_action()`, `apply_filters()` and `plugin_asset()`. Bundled plugins: `bookmarks` (read later), `feeds`
+(feeds and subscriptions), `footer-note` (a simple example), `frontend-posts`, `karma`, `newsletter` (e-mail subscription),
+`series`, `share-buttons`, `robokassa` and `yookassa`; the full API reference is in [docs/plugins.md](docs/plugins.md).
 
 ## Frontend: Bootstrap 5 + EditorJS (fully local)
 

@@ -1,0 +1,18 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+{{ do_action('listing.header.before', {'type': 'search', 'query': query|default('')}) }}
+{% include 'blog/parts/page-head.twig' with {title: __('search.title')} only %}
+
+<form class="search-form" method="get" action="{{ content_url('/search')|e('html') }}" role="search">
+    <input type="search" name="q" value="{{ query|e('html') }}" placeholder="{{ __('search.placeholder_min') }}" aria-label="{{ __('search.aria') }}">
+    <button type="submit">{{ __('search.submit') }}</button>
+</form>
+{{ do_action('listing.header.after', {'type': 'search', 'query': query|default('')}) }}
+
+{% if query %}
+    <p class="note">{{ __('search.found', {count: pager.total}) }}</p>
+    {% include 'blog/parts/postlist.twig' with {posts: results, empty_text: __('search.empty'), highlight_query: query} only %}
+    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/search?q=' ~ query|url_encode} only %}
+{% endif %}
+{% endblock %}

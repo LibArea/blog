@@ -53,6 +53,25 @@ final class GateTest extends TestCase
         $this->assertFalse(Gate::allows(900006, 'no.such.capability', $this->user(900006, 'editor')));
     }
 
+    public function testUnverifiedEmailLosesContentCapabilities(): void
+    {
+        $unverified = $this->user(900007, 'editor');
+        $unverified['email_verified_at'] = null;
+
+        $this->assertFalse(Gate::allows(900007, 'content.create', $unverified));
+        $this->assertFalse(Gate::allows(900007, 'content.edit', $unverified));
+        // Права, не относящиеся к публикации контента, остаются.
+        $this->assertTrue(Gate::allows(900007, 'comment.moderate', $unverified));
+    }
+
+    public function testUnverifiedAdminStillHasRights(): void
+    {
+        $admin = $this->user(900008, 'admin');
+        $admin['email_verified_at'] = null;
+
+        $this->assertTrue(Gate::allows(900008, 'content.edit', $admin));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -63,6 +82,7 @@ final class GateTest extends TestCase
             'role' => $role,
             'username' => 'u' . $id,
             'is_active' => 1,
+            'email_verified_at' => '2026-01-01 00:00:00',
             'deleted_at' => null,
         ];
     }

@@ -9,6 +9,7 @@ use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\Taxonomy;
+use App\Models\User;
 use App\Models\UserQuery;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostAccess;
@@ -51,6 +52,9 @@ final class PublishController extends PluginController
         'login',
         'no_rights_title',
         'no_rights_text',
+        'email_unverified_title',
+        'email_unverified_text',
+        'account_link',
         'title_label',
         'title_placeholder',
         'slug_label',
@@ -470,8 +474,28 @@ final class PublishController extends PluginController
             fn (?array $user): string => $this->renderPage([
                 'logged_in' => $user !== null,
                 'can_publish' => false,
+                'email_unverified' => $user !== null && $this->emailVerificationBlocksPublish($user),
             ])
         );
+    }
+
+    /**
+     * Показывать ли уведомление о подтверждении почты вместо «Недостаточно прав».
+     *
+     * Только когда право на публикацию роли есть, но не действует до
+     * подтверждения e-mail; обычному пользователю без прав это не поможет.
+     *
+     * @param array<string, mixed> $user
+     */
+    private function emailVerificationBlocksPublish(array $user): bool
+    {
+        if (User::isEmailVerified($user)) {
+            return false;
+        }
+
+        $caps = Gate::roleCapabilities(User::role($user));
+
+        return in_array('content.create', $caps, true) || in_array('content.edit', $caps, true);
     }
 
     /**
@@ -738,6 +762,7 @@ final class PublishController extends PluginController
             'csrf' => $this->csrfToken(),
             'logged_in' => false,
             'can_publish' => false,
+            'email_unverified' => false,
             'can_media' => false,
             'categories' => [],
             'form' => [

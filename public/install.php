@@ -48,6 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
     } elseif (!$installer->verifyInstallToken((string) ($_POST['install_token'] ?? ''))) {
         $errors[] = 'Секрет мастера устарел — откройте страницу установки заново.';
         $step = 'requirements';
+    } elseif ($step === 'database_open') {
+        // Кнопка «Продолжить» на шаге проверок только открывает форму БД,
+        // не запуская проверку подключения с пустыми полями.
+        $step = 'database';
     } elseif ($step === 'database') {
         $port = (int) ($_POST['port'] ?? 3306);
         $result = $installer->testDatabase(
@@ -246,7 +250,7 @@ function e(string $value): string
                     <form method="post">
                         <input type="hidden" name="csrf" value="<?= e($csrf) ?>">
                         <input type="hidden" name="install_token" value="<?= e($installToken) ?>">
-                        <input type="hidden" name="step" value="database">
+                        <input type="hidden" name="step" value="database_open">
                         <button class="btn btn-primary" type="submit">Продолжить</button>
                     </form>
                 <?php else: ?>

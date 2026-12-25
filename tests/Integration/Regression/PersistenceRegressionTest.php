@@ -10,16 +10,12 @@ require_once __DIR__ . '/ReviewTestCase.php';
 #[\PHPUnit\Framework\Attributes\Group('integration')]
 final class PersistenceRegressionTest extends ReviewTestCase
 {
-    public function testKarmaFeedWorksAfterFreshInstall(): void
+    public function testFreshInstallHasNoEnabledPlugins(): void
     {
         $db = $this->app->pdo();
         $enabled = $db->query("SELECT setting_value FROM settings WHERE setting_key = 'plugins.enabled'")->fetchColumn();
-        self::assertContains('karma', json_decode($enabled, true, 512, JSON_THROW_ON_ERROR));
-        $response = $this->app->client()->request('/?sort=karma', null, false);
-        self::assertSame(200, $response['status'], 'Лента должна работать без переактивации плагина.');
-        foreach (['user_karma', 'karma_log'] as $table) {
-            self::assertSame($table, $db->query("SHOW TABLES LIKE '$table'")->fetchColumn());
-        }
+        self::assertIsString($enabled);
+        self::assertSame([], json_decode($enabled, true, 512, JSON_THROW_ON_ERROR));
     }
 
     public function testGeneratedConfigOverridesExampleInFreshProcess(): void

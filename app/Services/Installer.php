@@ -565,13 +565,6 @@ final class Installer
 
     private function seedSettings(PDO $pdo, string $siteName, string $siteDescription): void
     {
-        // Явный список встроенных плагинов: без него не активен ни один.
-        $plugins = [];
-        foreach (glob($this->root . '/plugins/*/plugin.json') ?: [] as $manifest) {
-            $plugins[] = basename(dirname($manifest));
-        }
-        sort($plugins);
-
         $rows = [
             'site.name' => $siteName,
             'site.description' => $siteDescription,
@@ -579,7 +572,8 @@ final class Installer
             'site.registration_enabled' => '1',
             // Секретная ссылка обслуживания: /cron/{token}. Видна в админке.
             'service.cron_token' => bin2hex(random_bytes(16)),
-            'plugins.enabled' => json_encode($plugins, JSON_UNESCAPED_UNICODE) ?: '[]',
+            // Плагины — расширения: после установки ни один не включён.
+            'plugins.enabled' => '[]',
         ];
 
         $stmt = $pdo->prepare(

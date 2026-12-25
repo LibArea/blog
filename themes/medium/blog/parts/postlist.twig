@@ -1,0 +1,70 @@
+{% set highlight_query = highlight_query|default('') %}
+{% if posts %}
+    <div class="tt-feed">
+        {% for post in posts %}
+            <article class="tt-row{{ post.cover_image ? '' : ' tt-row--no-thumb' }}">
+                <div class="tt-row__body">
+                    {{ do_action('post.card.before', post) }}
+                    <div class="tt-row__meta">
+                        {% if post.published_at %}
+                            <time datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at, true) }}</time>
+                        {% endif %}
+                        {% if post.category_name %}
+                            <a class="tt-cat" href="{{ content_url('/category/' ~ (post.category_slug))|e('html') }}">{{ post.category_name|e('html') }}</a>
+                        {% endif %}
+                        {% if post.reading %}
+                            <span>{{ __('post.reading', {count: post.reading}) }}</span>
+                        {% endif %}
+                    </div>
+
+                    <h2 class="tt-row__title">
+                        <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}{% if post.is_pinned == 1 %}<span class="tt-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
+                    </h2>
+
+                    {% if post.card_excerpt_html %}
+                        <p class="tt-row__excerpt">{{ post.card_excerpt_html|raw }}</p>
+                    {% endif %}
+
+                    <div class="tt-row__footer">
+                        {% if post.author_name %}
+                            <a class="tt-author" href="{{ author_url(post.author_name)|e('html') }}" rel="author">
+                                {% if post.author_avatar_path is defined and post.author_avatar_path %}
+                                    <img class="tt-author__avatar" src="{{ image_path(post.author_avatar_path, 96) }}" alt="" width="20" height="20" loading="lazy" decoding="async">
+                                {% else %}
+                                    <span class="tt-author__avatar tt-author__avatar--fallback" aria-hidden="true">{{ post.author_name|slice(0, 1)|upper }}</span>
+                                {% endif %}
+                                <span class="tt-author__name">{{ post.author_name|e('html') }}</span>
+                            </a>
+                        {% endif %}
+                        {% if post.comments_count %}
+                            <a class="tt-comments" href="{{ post.url|e('html') }}#comments">{{ n('post.comments', post.comments_count) }}</a>
+                        {% endif %}
+                        {% if post.tags is defined and post.tags is not empty %}
+                            <span class="tt-tags">
+                                {% for tag in post.tags|slice(0, 3) %}
+                                    <a class="tt-tag" href="{{ content_url('/tag/' ~ (tag.slug|e('html')))|e('html') }}">{{ tag.name|e('html') }}</a>
+                                {% endfor %}
+                            </span>
+                        {% endif %}
+                        {% set card_actions = do_action('post.card.after', post) %}
+                        {% if card_actions %}
+                            <span class="tt-row__actions">{{ card_actions|raw }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if post.cover_image %}
+                    <a class="tt-row__thumb" href="{{ post.url|e('html') }}" tabindex="-1" aria-hidden="true">
+                        {% set thumbSize = image_size(post.cover_image, 640) %}
+                        <img src="{{ image_path(post.cover_image, 640) }}"
+                             {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 900px) 200px, 120px"{% endif %}
+                             {%- if thumbSize %} width="{{ thumbSize.width }}" height="{{ thumbSize.height }}"{% endif %}
+                             alt="" loading="lazy" decoding="async">
+                    </a>
+                {% endif %}
+            </article>
+        {% endfor %}
+    </div>
+{% else %}
+    <p class="empty">{{ empty_text|default(__('search.empty')) }}</p>
+{% endif %}

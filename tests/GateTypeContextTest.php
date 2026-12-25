@@ -112,6 +112,14 @@ final class GateTypeContextTest extends TestCase
         $this->assertTrue(Gate::allows(900017, 'content.edit', $editor, ['type' => 'note']));
     }
 
+    public function testUnverifiedEmailLosesTypeContext(): void
+    {
+        $unverified = $this->user(900018, 'editor');
+        $unverified['email_verified_at'] = null;
+
+        $this->assertFalse(Gate::allows(900018, 'content.edit', $unverified, ['type' => 'note']));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -122,6 +130,7 @@ final class GateTypeContextTest extends TestCase
             'role' => $role,
             'username' => 'u' . $id,
             'is_active' => 1,
+            'email_verified_at' => '2026-01-01 00:00:00',
             'deleted_at' => null,
         ];
     }

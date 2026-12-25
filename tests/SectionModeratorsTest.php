@@ -67,6 +67,7 @@ final class SectionModeratorsTest extends TestCase
             'role' => $role,
             'username' => 'u' . $id,
             'is_active' => 1,
+            'email_verified_at' => '2026-01-01 00:00:00',
             'deleted_at' => null,
         ];
     }

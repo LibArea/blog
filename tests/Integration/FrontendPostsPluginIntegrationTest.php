@@ -36,15 +36,17 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
             $client = self::$app->client();
             $client->login();
-            $page = $client->get('/admin/plugins');
-            $csrf = $client->csrf($page['body']);
-            $result = $client->request('/admin/plugins/activate', [
-                'csrf' => $csrf,
-                'slug' => 'frontend-posts',
-            ], false);
 
-            if ($result['status'] !== 302) {
-                throw new RuntimeException('Не удалось активировать плагин: HTTP ' . $result['status']);
+            foreach (['frontend-posts', 'feeds'] as $slug) {
+                $page = $client->get('/admin/plugins');
+                $result = $client->request('/admin/plugins/activate', [
+                    'csrf' => $client->csrf($page['body']),
+                    'slug' => $slug,
+                ], false);
+
+                if ($result['status'] !== 302) {
+                    throw new RuntimeException('Не удалось активировать плагин ' . $slug . ': HTTP ' . $result['status']);
+                }
             }
         } catch (Throwable $e) {
             self::$skip = 'Не удалось подготовить тестовый стенд: ' . $e->getMessage();

@@ -242,6 +242,12 @@ final class Gate
         $caps = self::capabilities()[$role] ?? [];
         $targetCap = $type !== null ? \App\Services\Content\PostTypes::capability($type) : $cap;
 
+        // Неподтверждённый e-mail не даёт публиковать и вести записи:
+        // право на контент действует только после подтверждения почты.
+        if (!User::isEmailVerified($user) && self::requiresVerifiedEmail($targetCap)) {
+            return false;
+        }
+
         // Модератор раздела получает права управления контентом только в своих
         // категориях, если запрошенное право относится к контенту/типу.
         if ($categoryId !== null
@@ -251,5 +257,26 @@ final class Gate
         }
 
         return in_array($targetCap, $caps, true);
+    }
+
+    /**
+     * Относится ли возможность к публикации и ведению записей.
+     *
+     * Для таких прав нужен подтверждённый e-mail: иначе свежий аккаунт
+     * с выданным content.create мог бы публиковать статьи без проверки почты.
+     */
+    private static function requiresVerifiedEmail(string $capability): bool
+    {
+        if ($capability === 'content.create' || $capability === 'content.edit') {
+            return true;
+        }
+
+        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
+            if (\App\Services\Content\PostTypes::capability($type) === $capability) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

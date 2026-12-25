@@ -1,0 +1,42 @@
+{
+    "name": "Medium",
+    "slug": "medium",
+    "version": "1.0.0",
+    "author": "Evgeny Konchik",
+    "description": "Чистая лента в духе Medium и w3a.ru: широкий воздушный заголовок, карточки-строки с обложкой справа, серифные заголовки и спокойная типографика статьи.",
+    "templates": [
+        "layout",
+        "index",
+        "blog/post",
+        "blog/page",
+        "blog/search",
+        "blog/archive",
+        "blog/category",
+        "blog/tag",
+        "blog/author",
+        "blog/categories",
+        "blog/contact",
+        "blog/subscribe"
+    ],
+    "tokens": {
+        "accent": "#2563eb",
+        "bg": "#ffffff",
+        "text": "#242424",
+        "muted": "#6b6b6b",
+        "border": "#e8e8e8",
+        "radius": "4px",
+        "font": "\"Segoe UI\", Roboto, Arial, sans-serif",
+        "width": "1120px"
+    },
+    "supports": {
+        "accent": true,
+        "font": true,
+        "width": true,
+        "header": false,
+        "masthead": false,
+        "greeting": false,
+        "cover": true,
+        "progress": false,
+        "sidebar": false
+    }
+}

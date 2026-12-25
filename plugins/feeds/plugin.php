@@ -85,6 +85,10 @@ final class Plugin extends AbstractPlugin
         if ($url !== '') {
             echo '<link rel="stylesheet" href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
         }
+        $js = PluginAssets::url($slug, 'feed-settings.js', $this->meta);
+        if ($js !== '') {
+            echo '<script src="' . htmlspecialchars($js, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" defer></script>';
+        }
     }
 
     /**
@@ -185,7 +189,9 @@ final class Plugin extends AbstractPlugin
             $feeds[$id] = $this->feedLabel($feed->label());
         }
 
-        if (count($feeds) < 2) {
+        $userId = AuthService::currentId();
+        $showSettings = $userId !== null && $userId > 0 && FeedRegistry::get(MyFeed::ID) !== null;
+        if (count($feeds) < 2 && !$showSettings) {
             return;
         }
 
@@ -195,6 +201,9 @@ final class Plugin extends AbstractPlugin
             'feeds' => $feeds,
             'active_feed' => $active !== '' ? $active : 'latest',
             'base_url' => $base,
+            'show_settings' => $showSettings,
+            'authors_url' => $showSettings ? route('plugin.feeds.authors') : '',
+            'csrf' => $showSettings ? Csrf::token() : '',
         ]);
     }
 
@@ -225,15 +234,16 @@ final class Plugin extends AbstractPlugin
     /**
      * Авторы с опубликованными записями, на которых можно подписаться.
      *
-     * @return list<array{id:int,username:string,posts_count:int}>
+     * @return list<array{id:int,username:string,posts_count:int,avatar_path:?string}>
      */
     private function suggestedAuthors(int $userId, int $limit = 5): array
     {
         try {
             $rows = Db::run(
-                "SELECT u.`id`, u.`username`, COUNT(p.`id`) AS `posts_count`
+                "SELECT u.`id`, u.`username`, av.`path` AS `avatar_path`, COUNT(p.`id`) AS `posts_count`
                  FROM `users` u
                  JOIN `posts` p ON p.`author_id` = u.`id`
+                 LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
                  WHERE p.`type` = 'post' AND p.`status` = 'published'
                    AND p.`visibility` = 'public'
                    AND p.`deleted_at` IS NULL
@@ -243,7 +253,7 @@ final class Plugin extends AbstractPlugin
                        SELECT 1 FROM `author_subscriptions` s
                        WHERE s.`user_id` = ? AND s.`author_id` = u.`id`
                    )
-                 GROUP BY u.`id`, u.`username`
+                 GROUP BY u.`id`, u.`username`, av.`path`
                  ORDER BY MAX(p.`published_at`) DESC, u.`id` DESC
                  LIMIT ?",
                 [$userId, $userId, max(1, min(10, $limit))]
@@ -257,10 +267,12 @@ final class Plugin extends AbstractPlugin
             $id = (int) ($row['id'] ?? 0);
             $username = trim((string) ($row['username'] ?? ''));
             if ($id > 0 && $username !== '') {
+                $avatarPath = trim((string) ($row['avatar_path'] ?? ''));
                 $authors[] = [
                     'id' => $id,
                     'username' => $username,
                     'posts_count' => (int) ($row['posts_count'] ?? 0),
+                    'avatar_path' => $avatarPath !== '' ? $avatarPath : null,
                 ];
             }
         }

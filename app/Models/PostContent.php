@@ -304,11 +304,15 @@ final class PostContent
         // Метаданные плагинов: одна выборка на страницу ленты.
         $meta = PostMeta::forPosts($ids);
         $coAuthors = PostAuthor::forPosts($ids);
+        $authorAvatars = UserQuery::avatarPathsForIds(
+            array_map(static fn (array $p): int => (int) ($p['author_id'] ?? 0), $posts)
+        );
 
         foreach ($posts as &$post) {
             $post['reading'] = self::readingMinutes($post);
             $post['meta'] = $meta[(int) $post['id']] ?? [];
             $post['co_authors'] = $coAuthors[(int) $post['id']] ?? [];
+            $post['author_avatar_path'] = $authorAvatars[(int) ($post['author_id'] ?? 0)] ?? null;
             // Адрес зависит от типа: у вопроса свой префикс, у записи — корень.
             $post['type'] = (string) ($post['type'] ?? 'post');
             $post['url'] = \App\Services\Content\PostTypes::url((string) $post['type'], (string) $post['slug']);

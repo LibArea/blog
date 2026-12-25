@@ -56,6 +56,7 @@ final class ContentPolicyTest extends TestCase
             'role' => $role,
             'username' => 'u' . $id,
             'is_active' => 1,
+            'email_verified_at' => '2026-01-01 00:00:00',
             'deleted_at' => null,
         ];
     }
@@ -134,5 +135,17 @@ final class ContentPolicyTest extends TestCase
         $this->assertTrue(ContentPolicy::canCreateType('page', $adminId, $admin));
         $this->assertTrue(ContentPolicy::canAccessTypeSection('page', $adminId, $admin));
         $this->assertTrue(ContentPolicy::canManagePost($this->post(10, 1, 'page'), $adminId, $admin));
+    }
+
+    public function testUnverifiedAuthorCannotCreateOrManagePosts(): void
+    {
+        $this->setupDb();
+        $userId = 900054;
+        $user = $this->user($userId, 'author');
+        $user['email_verified_at'] = null;
+
+        $this->assertFalse(ContentPolicy::canCreateType('post', $userId, $user));
+        $this->assertFalse(ContentPolicy::canAccessTypeSection('post', $userId, $user));
+        $this->assertFalse(ContentPolicy::canManagePost($this->post(10, $userId), $userId, $user));
     }
 }

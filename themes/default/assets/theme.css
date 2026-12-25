@@ -1560,5 +1560,11 @@ a.m-cat:hover { color: var(--m-cat-color, var(--m-accent)); }
         padding: 4px 2px;
         line-height: 1;
     }
+
+    /* Широкая рабочая область не шире оболочки темы: в узкой теме страницы
+       настроек, кабинета и публикации остаются по ширине шапки. */
+    .m-wrap.page-shell--wide {
+        max-width: var(--m-width);
+    }
 }
 

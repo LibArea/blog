@@ -1,0 +1,21 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+{{ do_action('listing.header.before', {'type': 'categories'}) }}
+{% include 'blog/parts/page-head.twig' with {title: __('categories.title')} only %}
+{{ do_action('listing.header.after', {'type': 'categories'}) }}
+
+{% if categories %}
+    <ul class="term-list">
+        {% for category in categories %}
+            <li>
+                <a href="{{ content_url('/category/' ~ (category.slug))|e('html') }}">{{ category.name|e('html') }}</a>
+                {% if category.cnt %}<span class="term-count">{{ category.cnt }}</span>{% endif %}
+                {% if category.description %}<span class="note"> · {{ category.description|e('html') }}</span>{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="empty">{{ __('categories.empty') }}</p>
+{% endif %}
+{% endblock %}

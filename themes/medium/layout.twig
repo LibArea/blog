@@ -1,0 +1,147 @@
+{% set site_name = setting('site.name', config('app.name', 'Мой блог')) %}
+{% set site_logo = setting('site.logo', '') %}
+{% set owner_avatar_path = owner_avatar() %}
+{% set header_image = site_logo ?: owner_avatar_path %}
+
+{% set site_description = setting('seo.description_default', setting('site.description', '')) %}
+{% set privacy_link = privacy_page() %}
+{% set accent = setting('design.accent', '#2563eb') %}
+{% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
+{% set title_template = setting('seo.title_template', '{title} — {site}') %}
+{% set seo_title_block = page_title == site_name
+    ? site_name
+    : title_template|replace({'{title}': page_title, '{site}': site_name}) %}
+<!DOCTYPE html>
+<html lang="{{ content_locale|e('html') }}" data-own-theme>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <script src="{{ asset('js/csp-nonce.js') }}?v={{ asset_version('js/csp-nonce.js') }}"></script>
+    <title>{{ seo_title_block|e('html') }}</title>
+    {% set robots_meta = seo.robots is defined and seo.robots is not empty ? seo.robots : (setting('service.demo') == '1' ? 'noindex, nofollow' : '') %}
+    {% if robots_meta is not empty %}<meta name="robots" content="{{ robots_meta|e('html') }}">{% endif %}
+
+    {% set meta_description = seo.description is defined and seo.description is not empty
+        ? seo.description
+        : site_description %}
+    {% if meta_description is not empty %}<meta name="description" content="{{ meta_description|e('html') }}">{% endif %}
+
+    {% set og_title = seo.title is defined and seo.title is not empty ? seo.title : page_title %}
+    {% set og_image_path = seo.image is defined and seo.image is not empty
+        ? seo.image
+        : (post.cover_path is defined and post.cover_path
+            ? image_path(post.cover_path, 1024)
+            : (setting('seo.og_image', '') is not empty ? setting('seo.og_image', '') : null)) %}
+    <link rel="canonical" href="{{ canonical_url() }}">
+    <meta property="og:site_name" content="{{ site_name|e('html') }}">
+    <meta property="og:locale" content="{{ content_locale_intl|e('html') }}">
+    <meta property="og:type" content="{{ post is defined and post ? 'article' : 'website' }}">
+    <meta property="og:title" content="{{ og_title|e('html') }}">
+    <meta property="og:url" content="{{ canonical_url() }}">
+    {% if meta_description is not empty %}<meta property="og:description" content="{{ meta_description|e('html') }}">{% endif %}
+    {% if og_image_path %}
+        <meta property="og:image" content="{{ absolute_url(og_image_path) }}">
+        <meta name="twitter:card" content="summary_large_image">
+    {% else %}
+        <meta name="twitter:card" content="summary">
+    {% endif %}
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name|e('html') }}" href="{{ content_url('/feed')|e('html') }}">
+    <link rel="alternate" type="application/feed+json" title="{{ site_name|e('html') }}" href="{{ content_url('/feed.json')|e('html') }}">
+    <link rel="webmention" href="/webmention">
+    {% if setting('webmention.mastodon_url') %}<link rel="me" href="{{ setting('webmention.mastodon_url')|e('html') }}">{% endif %}
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <meta name="theme-color" content="#ffffff">
+
+    <link rel="stylesheet" href="{{ asset('css/layers.css') }}?v={{ asset_version('css/layers.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/public-base.css') }}?v={{ asset_version('css/public-base.css') }}">
+    {% block vendor_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
+    <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('base.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('medium.css') }}?v={{ theme_css_version() }}">
+    <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
+    <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
+    {% block head %}{% endblock %}
+    {{ do_action('head.end') }}
+    <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
+</head>
+<body class="ml-body w3-body">
+<a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
+
+<header class="w3-header">
+    {{ do_action('header.start') }}
+    <div class="w3-header__inner">
+        <a class="w3-logo" href="{{ content_url('/')|e('html') }}" rel="home">{{ site_name|e('html') }}</a>
+
+        {% set header_menu_items = menu_items() %}
+        <div class="w3-header__side">
+            {% if header_menu_items is not empty %}
+                <nav class="w3-nav" aria-label="{{ __('nav.menu') }}">
+                    {% for item in header_menu_items %}
+                        <a href="{{ (item.url starts with '/' ? content_url(item.url) : item.url)|e('html') }}"
+                            {%- if item.url == current_path() %} aria-current="page"{% endif %}
+                            {%- if item.target == '_blank' %} target="_blank" rel="noopener"{% endif %}>{{ item.label|e('html') }}</a>
+                    {% endfor %}
+                </nav>
+            {% endif %}
+
+            <div class="w3-header__actions">
+                <a class="w3-icon-btn" href="{{ content_url('/search')|e('html') }}" aria-label="{{ __('nav.search') }}" title="{{ __('nav.search') }}">
+                    {% include 'blog/parts/icon.twig' with {name: 'search'} only %}
+                </a>
+                {% set new_post_url = new_post_url() %}
+                {% if new_post_url is not empty %}
+                    <a class="w3-icon-btn" href="{{ new_post_url|e('html') }}" aria-label="{{ __('post.new') }}" title="{{ __('post.new') }}">
+                        {% include 'blog/parts/icon.twig' with {name: 'plus'} only %}
+                    </a>
+                {% endif %}
+                {{ do_action('header.actions') }}
+                {% if auth.check() %}
+                    {% include 'blog/parts/notifications-bell.twig' %}
+                    {% include 'blog/parts/user-menu.twig' %}
+                {% else %}
+                    <a class="w3-login" href="{{ route('login') }}">{{ __('nav.login') }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {{ do_action('header.end') }}
+</header>
+
+<main id="content" class="w3-main page-shell{{ hide_sidebar is defined and hide_sidebar ? ' page-shell--single' : '' }}{{ wide_content is defined and wide_content ? ' page-shell--wide' : '' }}">
+    <div class="w3-container">
+        {{ block('content') }}
+    </div>
+</main>
+
+{{ do_action('footer.before') }}
+<footer class="w3-footer">
+    <div class="w3-footer__inner">
+        <span>{{ site_name|e('html') }} © {{ 'now'|date('Y') }}</span>
+        <span class="w3-footer__links">
+            <a href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a>
+            <a href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a>
+            <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
+            <a href="{{ content_url('/contact')|e('html') }}">{{ __('nav.contact') }}</a>
+            {% if privacy_link %}<a href="{{ content_url('/' ~ (privacy_link.slug|e('html')))|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
+            {% if consent_needed() %}<a href="{{ privacy_link ? content_url('/' ~ privacy_link.slug)|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
+            {{ do_action('footer.links') }}
+            <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
+        </span>
+    </div>
+    {{ do_action('footer.end') }}
+</footer>
+
+<script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
+<script src="{{ asset('js/comments.js') }}?v={{ asset_version('js/comments.js') }}"></script>
+<script src="{{ asset('js/gallery-lightbox.js') }}?v={{ asset_version('js/gallery-lightbox.js') }}"></script>
+{% if reactions_on() %}
+    <script src="{{ asset('js/reactions.js') }}?v={{ asset_version('js/reactions.js') }}"></script>
+{% endif %}
+<script src="{{ asset('js/vendor/highlight/highlight.min.js') }}?v={{ asset_version('js/vendor/highlight/highlight.min.js') }}"></script>
+<script src="{{ asset('js/code-block.js') }}?v={{ asset_version('js/code-block.js') }}"></script>
+<script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

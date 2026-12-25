@@ -93,7 +93,8 @@ final class UserQuery
         return array_map(static fn (array $row): int => (int) $row['id'], $rows);
     }
 
-    /** Путь к аватару пользователя (или null). */    public static function avatarPath(int $userId): ?string
+    /** Путь к аватару пользователя (или null). */
+    public static function avatarPath(int $userId): ?string
     {
         $row = Db::run(
             "SELECT m.`path` FROM `" . self::TABLE . "` u JOIN `media` m ON m.`id` = u.`avatar_id` WHERE u.`id` = ? LIMIT 1",
@@ -105,6 +106,38 @@ final class UserQuery
         }
 
         return (string) $row['path'];
+    }
+
+    /**
+     * Пути к аватарам пользователей — одна выборка на список.
+     *
+     * @param array<int, int> $userIds
+     * @return array<int, string> id => путь (только пользователи с аватаром)
+     */
+    public static function avatarPathsForIds(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $rows = Db::run(
+            "SELECT u.`id`, m.`path` FROM `" . self::TABLE . "` u
+             JOIN `media` m ON m.`id` = u.`avatar_id`
+             WHERE u.`id` IN ($placeholders)",
+            $ids
+        )->fetchAll();
+
+        $result = [];
+        foreach ((array) $rows as $row) {
+            $path = trim((string) ($row['path'] ?? ''));
+            if ($path !== '') {
+                $result[(int) $row['id']] = $path;
+            }
+        }
+
+        return $result;
     }
 
     /** Путь к аватару владельца сайта — первого активного администратора (или null). */

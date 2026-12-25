@@ -1,0 +1,28 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+{{ do_action('listing.header.before', {'type': 'home', 'feed': active_feed|default('latest')}) }}
+{{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
+{% if posts %}
+    <div class="w3-feed">
+        {% set feedBase = '/?sort=' ~ active_feed|default('latest')|url_encode %}
+        {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
+        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
+    </div>
+{% else %}
+    {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}
+    {% if empty_html is not empty %}
+        {{ empty_html|raw }}
+    {% else %}
+        <div class="w3-feed">
+            <article class="w3-empty">
+                <h1>{{ __('home.no_posts') }}</h1>
+                <form class="search-form" method="get" action="{{ content_url('/search')|e('html') }}" role="search">
+                    <input type="search" name="q" placeholder="{{ __('nav.search') }}" aria-label="{{ __('nav.search') }}">
+                    <button type="submit">{{ __('nav.search') }}</button>
+                </form>
+            </article>
+        </div>
+    {% endif %}
+{% endif %}
+{% endblock %}

@@ -19,6 +19,11 @@ final class ContentRegressionTest extends ReviewTestCase
             "INSERT INTO settings (setting_key, setting_value) VALUES ('auth.totp_required_roles', '')
              ON DUPLICATE KEY UPDATE setting_value = ''"
         );
+        // Эти проверки идут через /publish, поэтому плагин публикации включаем явно.
+        $this->db->exec(
+            "INSERT INTO settings (setting_key, setting_value) VALUES ('plugins.enabled', '[\"frontend-posts\"]')
+             ON DUPLICATE KEY UPDATE setting_value = '[\"frontend-posts\"]'"
+        );
         $this->admin = $this->app->client();
         $this->admin->login();
     }

@@ -25,7 +25,6 @@ final class Plugin extends AbstractPlugin
     {
         $this->addFilter(Hooks::FILTER_POST_NEW_URL, $this->newPostUrl(...));
         $this->addFilter(Hooks::FILTER_POST_EDIT_URL, $this->postEditUrl(...));
-        $this->addFilter(Hooks::FILTER_NAV_ITEMS, $this->navItems(...));
         $this->addAction(Hooks::POST_CARD_AFTER, $this->cardEditLink(...));
     }
 
@@ -47,42 +46,6 @@ final class Plugin extends AbstractPlugin
         }
 
         return is_string($url) ? $url : '';
-    }
-
-    /**
-     * Пункт «Написать» в публичном меню для тех, кто может публиковать записи.
-     * Не дублирует уже существующий пункт /publish.
-     *
-     * @return array<int, mixed>
-     */
-    public function navItems(mixed $items): array
-    {
-        $list = is_array($items) ? array_values($items) : [];
-        $auth = new AuthService();
-        $user = $auth->user();
-        if ($user === null) {
-            return $list;
-        }
-
-        $id = (int) ($user['id'] ?? 0);
-        if ($id < 1 || !(Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user))) {
-            return $list;
-        }
-
-        $url = route('plugin.frontend-posts.index');
-        foreach ($list as $item) {
-            if (is_array($item) && (string) ($item['url'] ?? '') === $url) {
-                return $list;
-            }
-        }
-
-        $list[] = [
-            'label' => TranslatorService::instance()->t('plugin.frontend-posts.nav_write'),
-            'url' => $url,
-            'target' => '_self',
-        ];
-
-        return $list;
     }
 
     /**

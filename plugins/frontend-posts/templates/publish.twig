@@ -28,6 +28,10 @@
                     <h2 class="fp-notice-title">{{ labels.auth_notice_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.auth_notice_text|e('html') }}</p>
                     <a class="btn btn--primary" href="{{ route('login') }}">{{ labels.login|e('html') }}</a>
+                {% elseif email_unverified %}
+                    <h2 class="fp-notice-title">{{ labels.email_unverified_title|e('html') }}</h2>
+                    <p class="fp-muted">{{ labels.email_unverified_text|e('html') }}</p>
+                    <a class="btn btn--primary" href="{{ route('account.index') }}">{{ labels.account_link|e('html') }}</a>
                 {% else %}
                     <h2 class="fp-notice-title">{{ labels.no_rights_title|e('html') }}</h2>
                     <p class="fp-muted">{{ labels.no_rights_text|e('html') }}</p>

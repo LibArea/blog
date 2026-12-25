@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <rect width="800" height="500" fill="#ffffff"/>
+  <rect x="0" y="0" width="800" height="56" fill="#ffffff"/>
+  <line x1="0" y1="56" x2="800" y2="56" stroke="#ececec" stroke-width="1"/>
+  <text x="40" y="37" font-family="Georgia, serif" font-size="26" font-weight="700" fill="#111111">medium</text>
+  <text x="620" y="34" font-family="Arial, sans-serif" font-size="12" fill="#6b6b6b">Статьи   Рубрики   Поиск</text>
+  <g>
+    <text x="140" y="96" font-family="Arial, sans-serif" font-size="11" fill="#6b6b6b">3 дня назад · Разработка · 5 мин чтения</text>
+    <text x="140" y="124" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#111111">Как устроена чистая лента статей</text>
+    <rect x="140" y="138" width="400" height="8" rx="4" fill="#e8e8e8"/>
+    <rect x="140" y="154" width="330" height="8" rx="4" fill="#e8e8e8"/>
+    <rect x="580" y="88" width="160" height="108" rx="6" fill="#ececec"/>
+    <line x1="40" y1="222" x2="760" y2="222" stroke="#ececec"/>
+    <text x="140" y="258" font-family="Arial, sans-serif" font-size="11" fill="#6b6b6b">Неделю назад · Заметки · 3 мин чтения</text>
+    <text x="140" y="286" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#111111">Вторая статья в спокойной вёрстке</text>
+    <rect x="140" y="300" width="420" height="8" rx="4" fill="#e8e8e8"/>
+    <rect x="140" y="316" width="350" height="8" rx="4" fill="#e8e8e8"/>
+    <rect x="580" y="250" width="160" height="108" rx="6" fill="#ececec"/>
+    <line x1="40" y1="384" x2="760" y2="384" stroke="#ececec"/>
+    <text x="140" y="420" font-family="Arial, sans-serif" font-size="11" fill="#6b6b6b">Месяц назад · Заметки</text>
+    <text x="140" y="448" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#111111">Третья статья без обложки</text>
+    <rect x="140" y="462" width="380" height="8" rx="4" fill="#e8e8e8"/>
+  </g>
+</svg>

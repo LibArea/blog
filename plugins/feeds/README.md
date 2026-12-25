@@ -25,6 +25,7 @@
 - [x] Лента «Моя лента» на главной `?sort=my` — записи авторов из подписок с учётом языка контента (`MyFeed::page()`).
 - [x] Лента «Популярное» на главной `?sort=popular` — опубликованные записи по просмотрам, реакциям (×5) и свежести публикации (`PopularFeed::page()`).
 - [x] Вкладки лент «Моя лента / Свежее / Популярное» на главной через хук `listing.header.after` — работают на любой теме; для вошедшего читателя «Моя лента» первая и открывается по умолчанию.
+- [x] Кнопка «Настроить ленту» на главной для вошедшего читателя: всплывающее окно со списком авторов, поиском, подпиской/отпиской и догрузкой «Показать ещё»; JSON-эндпоинт `GET /feeds/authors` (`FeedSettingsController`, `feed-settings.js`). Аватары авторов в списках показываются с буквенной заглушкой.
 - [x] Настройки включения лент «Моя лента» и «Популярное» в админке (страница настроек плагина).
 - [x] Пустое состояние «Моей ленты»: подсказка подписаться, список авторов с кнопками подписки (хук `listing.empty`); гостю — приглашение войти.
 - [x] Страницы «Мои записи» `/feeds/my-posts` (пагинация, статусы, предпросмотр, редактирование) и «Статистика» `/feeds/stats` (сводка и таблица просмотров, комментариев и реакций); пункты «Мои записи» и «Статистика» в выпадающем меню пользователя (фильтр `user.menu.items`). При выключенном `frontend-posts` страницы продолжают работать, а редактирование ведёт в админку.
@@ -40,10 +41,12 @@
 
 - `plugin.json` — манифест: имя, настройки и префикс маршрутов `/feeds`.
 - `plugin.php` — регистрация лент, вкладок лент и кнопки подписки.
-- `routes.php` — `POST /feeds/subscribe/{author_id}`, `POST /feeds/unsubscribe/{author_id}`, `GET /feeds/my-posts`, `GET /feeds/stats`.
+- `routes.php` — `POST /feeds/subscribe/{author_id}`, `POST /feeds/unsubscribe/{author_id}`, `GET /feeds/authors`, `GET /feeds/my-posts`, `GET /feeds/stats`.
 - `SubscribeController.php` — подписка/отписка с проверкой CSRF и входа, JSON для AJAX и редирект с flash для обычной формы.
 - `UserContentController.php` — страницы «Мои записи» и «Статистика» на данных ядра.
 - `SubscriptionService.php` — `subscribe / unsubscribe / isSubscribed` поверх `author_subscriptions`.
+- `FeedSettingsController.php` — JSON-выдача авторов для окна «Настроить ленту» (поиск, пагинация, признак подписки).
+- `assets/feed-settings.js`, `assets/feeds.css` — окно настройки ленты, кнопки подписки и стили вкладок.
 - `MyFeed.php` — провайдер ленты «Моя лента» (`FeedProvider`, id `my`).
 - `PopularFeed.php` — провайдер ленты «Популярное» (`FeedProvider`, id `popular`).
 - `migrations/Migration_20261219120000_create_subscription_tables.php` — таблица `author_subscriptions`.

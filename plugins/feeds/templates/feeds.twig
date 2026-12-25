@@ -1,9 +1,58 @@
 {# Вкладки лент на главной: Моя лента / Свежее / Популярное. #}
-<nav class="plugin-feeds" aria-label="{{ __('feed.switch') }}">
-    {% for id, label in feeds %}
-        <span class="plugin-feeds__item">
-            <a class="plugin-feeds__link{{ id == active_feed ? ' is-active' : '' }}"
-               href="{{ base_url|e('html') }}?sort={{ id|url_encode }}">{{ label|e('html') }}</a>
-        </span>
-    {% endfor %}
-</nav>
+<div class="plugin-feeds-bar">
+    <nav class="plugin-feeds" aria-label="{{ __('feed.switch') }}">
+        {% for id, label in feeds %}
+            <span class="plugin-feeds__item">
+                <a class="plugin-feeds__link{{ id == active_feed ? ' is-active' : '' }}"
+                   href="{{ base_url|e('html') }}?sort={{ id|url_encode }}">{{ label|e('html') }}</a>
+            </span>
+        {% endfor %}
+    </nav>
+
+    {% if show_settings is defined and show_settings %}
+        <button type="button" class="plugin-feeds-settings-btn" data-feeds-settings-open
+                aria-haspopup="dialog" aria-controls="plugin-feeds-settings" aria-expanded="false"
+                title="{{ __('plugin.feeds.settings_button')|e('html') }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>{{ __('plugin.feeds.settings_button')|e('html') }}</span>
+        </button>
+    {% endif %}
+</div>
+
+{% if show_settings is defined and show_settings %}
+    <dialog class="plugin-feeds-dialog" id="plugin-feeds-settings"
+            aria-labelledby="plugin-feeds-settings-title"
+            data-feeds-settings-dialog
+            data-authors-url="{{ authors_url|e('html') }}"
+            data-csrf="{{ csrf|e('html') }}"
+            data-label-subscribe="{{ __('plugin.feeds.subscribe_label')|e('html') }}"
+            data-label-subscribed="{{ __('plugin.feeds.unsubscribe_label')|e('html') }}"
+            data-label-unsubscribe="{{ __('plugin.feeds.unsubscribe')|e('html') }}"
+            data-label-posts="{{ __('plugin.feeds.empty_my_posts_count', {count: '__COUNT__'})|e('html') }}"
+            data-label-loading="{{ __('plugin.feeds.settings_loading')|e('html') }}"
+            data-label-empty="{{ __('plugin.feeds.settings_empty')|e('html') }}"
+            data-label-error="{{ __('plugin.feeds.settings_error')|e('html') }}"
+            data-label-more="{{ __('plugin.feeds.settings_more')|e('html') }}"
+            data-label-close="{{ __('plugin.feeds.settings_close')|e('html') }}">
+        <div class="plugin-feeds-dialog__head">
+            <h2 class="plugin-feeds-dialog__title" id="plugin-feeds-settings-title">{{ __('plugin.feeds.settings_title')|e('html') }}</h2>
+            <button type="button" class="plugin-feeds-dialog__close" data-feeds-settings-close
+                    aria-label="{{ __('plugin.feeds.settings_close')|e('html') }}">×</button>
+        </div>
+        <p class="plugin-feeds-dialog__hint">{{ __('plugin.feeds.settings_hint')|e('html') }}</p>
+        <div class="plugin-feeds-dialog__search">
+            <input type="search" class="plugin-feeds-dialog__input" data-feeds-authors-search
+                   placeholder="{{ __('plugin.feeds.settings_search_placeholder')|e('html') }}"
+                   aria-label="{{ __('plugin.feeds.settings_search_placeholder')|e('html') }}"
+                   autocomplete="off">
+        </div>
+        <div class="plugin-feeds-dialog__list" data-feeds-authors-list aria-live="polite"></div>
+        <div class="plugin-feeds-dialog__foot">
+            <span class="plugin-feeds-dialog__status" data-feeds-authors-status></span>
+            <button type="button" class="btn btn--pill btn--small" data-feeds-authors-more hidden>{{ __('plugin.feeds.settings_more')|e('html') }}</button>
+        </div>
+    </dialog>
+{% endif %}

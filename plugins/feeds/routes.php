@@ -22,6 +22,9 @@ declare(strict_types=1);
 Route::post('/subscribe/{author_id}', null)->controller(\Plugins\Feeds\SubscribeController::class, 'subscribe')->where(['author_id' => '[0-9]+'])->name('plugin.feeds.subscribe');
 Route::post('/unsubscribe/{author_id}', null)->controller(\Plugins\Feeds\SubscribeController::class, 'unsubscribe')->where(['author_id' => '[0-9]+'])->name('plugin.feeds.unsubscribe');
 
+// Авторы для окна настройки ленты (JSON, поиск и пагинация).
+Route::get('/authors', null)->controller(\Plugins\Feeds\FeedSettingsController::class, 'authors')->name('plugin.feeds.authors');
+
 // Личные страницы автора: мои записи и статистика.
 Route::get('/my-posts', null)->controller(\Plugins\Feeds\UserContentController::class, 'posts')->name('plugin.feeds.posts');
 Route::get('/stats', null)->controller(\Plugins\Feeds\UserContentController::class, 'stats')->name('plugin.feeds.stats');

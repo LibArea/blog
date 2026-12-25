@@ -19,8 +19,15 @@
             <ul class="plugin-feeds-authors">
                 {% for author in authors %}
                     <li class="plugin-feeds-author">
-                        <a class="plugin-feeds-author__name" href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>
-                        <span class="plugin-feeds-author__meta">{{ __('plugin.feeds.empty_my_posts_count', {count: author.posts_count})|e('html') }}</span>
+                        {% if author.avatar_path %}
+                            <img class="plugin-feeds-author__avatar" src="{{ image_path(author.avatar_path, 96) }}" alt="" width="40" height="40" loading="lazy" decoding="async">
+                        {% else %}
+                            <span class="plugin-feeds-author__avatar plugin-feeds-author__avatar--fallback" aria-hidden="true">{{ author.username|slice(0, 1)|upper }}</span>
+                        {% endif %}
+                        <span class="plugin-feeds-author__info">
+                            <a class="plugin-feeds-author__name" href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>
+                            <span class="plugin-feeds-author__meta">{{ __('plugin.feeds.empty_my_posts_count', {count: author.posts_count})|e('html') }}</span>
+                        </span>
                         <form class="plugin-feeds-author__subscribe" method="post" action="{{ plugin_route('feeds.subscribe', {author_id: author.id}, 'post')|e('html') }}">
                             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                             <button type="submit" class="btn btn--pill btn--small">{{ __('plugin.feeds.subscribe_label')|e('html') }}</button>

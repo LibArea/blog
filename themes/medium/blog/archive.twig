@@ -1,0 +1,22 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+{{ do_action('listing.header.before', {'type': 'archive', 'title': title|default(''), 'year': year is defined ? year : null, 'month': month is defined ? month : null}) }}
+{% include 'blog/parts/page-head.twig' with {title: title} only %}
+{{ do_action('listing.header.after', {'type': 'archive', 'title': title|default(''), 'year': year is defined ? year : null, 'month': month is defined ? month : null}) }}
+
+{% if posts %}
+    <a class="back-link" href="{{ content_url('/archive')|e('html') }}">← {{ __('nav.archive') }}</a>
+    {% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('archive.no_posts_month')} only %}
+{% elseif months %}
+    <div class="archive-months">
+        {% for m in months %}
+            <a class="archive-month" href="{{ content_url('/archive/' ~ m.year ~ '/' ~ m.month)|e('html') }}">
+                {{ '%02d'|format(m.month) }}.{{ m.year }}{% if m.cnt %} <span class="count">{{ m.cnt }}</span>{% endif %}
+            </a>
+        {% endfor %}
+    </div>
+{% else %}
+    <p class="empty">{{ __('archive.no_posts') }}</p>
+{% endif %}
+{% endblock %}
