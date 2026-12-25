@@ -436,8 +436,15 @@ final class PluginManager
     private function refreshRoutes(): void
     {
         $file = dirname(__DIR__, 3) . '/routes/plugins.php';
-        if (is_file($file)) {
-            @touch($file);
+        if (!is_file($file)) {
+            return;
         }
+
+        // HLEB сравнивает filemtime с временем сборки кеша строго больше:
+        // обычный touch() в ту же секунду кеш не обновит, поэтому сдвигаем
+        // метку времени вперёд, чтобы следующий запрос гарантированно
+        // пересобрал маршруты.
+        $next = max(time() + 1, (int) @filemtime($file) + 1);
+        @touch($file, $next);
     }
 }

@@ -140,7 +140,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $home = $this->client->get('/')['body'];
 
         $this->assertStringContainsString('href="/publish"', $home);
-        $this->assertStringContainsString('>Написать</a>', $home);
+        $this->assertStringContainsString('aria-label="Новый пост"', $home);
         $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
     }
 
@@ -150,7 +150,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $home = $guest->get('/')['body'];
 
         $this->assertStringNotContainsString('href="/publish"', $home);
-        $this->assertStringNotContainsString('>Написать</a>', $home);
+        $this->assertStringNotContainsString('aria-label="Новый пост"', $home);
         $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
     }
 
