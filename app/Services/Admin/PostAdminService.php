@@ -10,10 +10,10 @@ use App\Models\PostAdminQuery;
 use App\Models\PostAuthor;
 use App\Models\PostAutosave;
 use App\Models\PostRevision;
-use App\Models\PostSlug;
 use App\Models\Taxonomy;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
+use App\Services\Content\PostPersistence;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 
@@ -36,27 +36,15 @@ final class PostAdminService
      */
     public function create(array $data, int $userId, ?\Closure $afterCreate = null): int
     {
-        $id = (int) Db::transaction(function () use ($data, $userId, $afterCreate): int {
-            $id = Post::createPost($data + ['author_id' => $userId]);
-            $this->forms->syncTaxonomies(
-                $id,
-                $this->categoryId($data),
-                $this->tags($data),
-                (string) ($data['locale'] ?? '')
-            );
-
-            if ($afterCreate !== null) {
-                $afterCreate($id);
-            }
-
-            PostAuthor::sync($id, $this->forms->coAuthorIds(), $userId);
-            $this->snapshot($id, $userId, 'create');
-
-            return $id;
-        });
-        $this->invalidatePostGroup($id);
-
-        return $id;
+        return PostPersistence::create(
+            $data,
+            $userId,
+            $this->categoryId($data),
+            $this->tags($data),
+            $this->forms->coAuthorIds(),
+            (string) ($data['locale'] ?? ''),
+            $afterCreate
+        );
     }
 
     /**
@@ -74,38 +62,22 @@ final class PostAdminService
         int $userId,
         ?\Closure $beforeSnapshot = null
     ): bool {
-        $updated = (bool) Db::transaction(function () use ($id, $post, $data, $expectedVersion, $userId, $beforeSnapshot): bool {
-            if (!Post::updatePost($id, $data, $expectedVersion)) {
-                return false;
-            }
+        $locale = (string) ($data['locale'] ?? $post['locale'] ?? '');
 
-            PostSlug::remember(
-                $id,
-                (string) ($post['slug'] ?? ''),
-                (string) ($data['slug'] ?? ''),
-                (string) ($data['locale'] ?? $post['locale'] ?? '')
-            );
-            $this->forms->syncTaxonomies(
-                $id,
-                $this->categoryId($data),
-                $this->tags($data),
-                (string) ($data['locale'] ?? $post['locale'] ?? '')
-            );
-
-            if ($beforeSnapshot !== null) {
-                $beforeSnapshot($id);
-            }
-
-            PostAuthor::sync($id, $this->forms->coAuthorIds(), (int) ($post['author_id'] ?? 0));
-            $this->snapshot($id, $userId, 'save');
-
-            return true;
-        });
-        if ($updated) {
-            $this->invalidatePostGroup($id);
-        }
-
-        return $updated;
+        return PostPersistence::update(
+            $id,
+            $data,
+            $expectedVersion,
+            (string) ($post['slug'] ?? ''),
+            $locale,
+            $this->categoryId($data),
+            $this->tags($data),
+            $this->forms->coAuthorIds(),
+            (int) ($post['author_id'] ?? 0),
+            $userId,
+            $locale,
+            $beforeSnapshot
+        );
     }
 
     /**

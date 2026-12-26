@@ -29,7 +29,7 @@ final class CommentController extends Controller
     public function comments(): string
     {
         $status = trim((string) ($this->request()->get('status')?->asString() ?? '')) ?: null;
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $limit = 50;
         $offset = ($page - 1) * $limit;
 
@@ -56,7 +56,7 @@ final class CommentController extends Controller
             Redirect::to(route('admin.comments.index'));
         }
 
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $limit = 50;
         $offset = ($page - 1) * $limit;
 

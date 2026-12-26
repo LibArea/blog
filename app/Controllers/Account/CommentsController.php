@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Account;
 
 use App\Controllers\Concerns\AccountHelpers;
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Models\Comment;
 use App\Services\Comments\CommentActions;
@@ -21,6 +22,7 @@ use Hleb\Static\Session;
 final class CommentsController extends Controller
 {
     use AccountHelpers;
+    use PaginationInput;
     use Translates;
 
     /** Период, в течение которого автор может править свой комментарий. */
@@ -32,7 +34,7 @@ final class CommentsController extends Controller
     public function accountComments(): string
     {
         $user = $this->requireUser();
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $limit = 20;
         $offset = ($page - 1) * $limit;
         $total = Comment::countForUser((int) $user['id']);

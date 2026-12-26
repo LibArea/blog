@@ -138,8 +138,10 @@ final class FrontendPostsPluginTest extends TestCase
 
         $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostCreator.php');
         $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostUpdater.php');
-        $this->assertStringContainsString('PostAuthor::sync', $creator);
-        $this->assertStringContainsString('PostAuthor::sync', $updater);
+        $persistence = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostPersistence.php');
+        $this->assertStringContainsString('PostPersistence::create(', $creator);
+        $this->assertStringContainsString('PostPersistence::update(', $updater);
+        $this->assertStringContainsString('PostAuthor::sync', $persistence);
 
         $css = (string) file_get_contents($root . '/assets/publish.css');
         $this->assertStringContainsString('.fp-coauthors-select', $css);

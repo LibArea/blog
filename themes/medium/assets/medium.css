@@ -688,13 +688,25 @@ body.w3-body {
 
     .w3-container { padding-top: 24px; padding-bottom: 56px; }
 
-    .tt-row { gap: 16px; padding: 22px 0; }
-    .tt-row__title { font-size: 20px; }
-    .tt-row__thumb {
-        flex-basis: 112px;
-        width: 112px;
-        height: 84px;
+    .tt-row {
+        flex-direction: column;
+        gap: 8px;
+        padding: 22px 0;
     }
+    /* В узком виде превью — сразу под заголовком записи на всю ширину. */
+    .tt-row__body { display: contents; }
+    .tt-row__meta { order: 1; }
+    .tt-row__title { order: 2; font-size: 20px; }
+    .tt-row__thumb {
+        order: 3;
+        flex: 0 0 auto;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        margin: 4px 0;
+    }
+    .tt-row__excerpt { order: 4; }
+    .tt-row__footer { order: 5; }
 
     .w3-container .head .title { font-size: 28px; }
     .article-header h1 { font-size: 30px; }
@@ -709,10 +721,5 @@ body.w3-body {
 }
 
 @media (max-width: 460px) {
-    .tt-row__thumb {
-        flex-basis: 88px;
-        width: 88px;
-        height: 68px;
-    }
     .tt-row__excerpt { font-size: 15px; }
 }

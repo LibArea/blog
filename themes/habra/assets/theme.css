@@ -399,14 +399,14 @@ font-size: 35px; }
 .j-pinned .icon { vertical-align: 0; }
 
 
-/* Полное фото под заголовком, на всю ширину ленты */
+/* Фото под заголовком: большие вписываются в ленту, маленькие не растягиваются */
 .h-post-photo {
     display: block;
     margin: 0 0 10px;
 }
 .h-post-photo img {
     display: block;
-    width: 100%;
+    max-width: 100%;
     height: auto;
 }
 .h-post-photo:hover { opacity: 0.95; }

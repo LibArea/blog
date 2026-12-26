@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\Notification;
 use App\Services\Auth\AuthService;
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Security\Csrf;
 use App\Services\Pagination\Paginator;
@@ -18,6 +19,7 @@ use Hleb\Static\Session;
  */
 final class NotificationsController extends Controller
 {
+    use PaginationInput;
     use Translates;
 
     public function index(): string
@@ -26,7 +28,7 @@ final class NotificationsController extends Controller
         $userId = (int) $user['id'];
 
         $perPage = 30;
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $pager = Paginator::forTotal($page, $perPage, Notification::countForUser($userId));
         $page = $pager->page();
 

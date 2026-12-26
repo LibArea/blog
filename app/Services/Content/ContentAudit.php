@@ -6,6 +6,7 @@ namespace App\Services\Content;
 
 use App\Models\PostContent;
 use App\Models\PostQuery;
+use App\Models\PostStats;
 use App\Models\Taxonomy;
 
 /**
@@ -34,7 +35,7 @@ final class ContentAudit
      */
     public function report(): array
     {
-        $rows = PostQuery::publishedForAudit();
+        $rows = PostStats::publishedForAudit();
 
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
 

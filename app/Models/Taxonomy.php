@@ -221,6 +221,105 @@ final class Taxonomy
     }
 
     /**
+     * Найти термины таксономии по набору slug одним запросом.
+     *
+     * Возвращает карту slug => строка (первое совпадение по id). Язык
+     * учитывается так же, как в findBySlug(): для переводимых таксономий —
+     * текущий язык, затем (при fallback) язык по умолчанию; для остальных
+     * условие по языку не ставится.
+     *
+     * @param list<string> $slugs
+     * @return array<string, array<string, mixed>>
+     */
+    public static function findBySlugs(string $taxonomy, array $slugs): array
+    {
+        $slugs = array_values(array_unique(array_filter($slugs, static fn (string $slug): bool => $slug !== '')));
+        if ($slugs === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($slugs), '?'));
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM `' . self::TAXONOMY . '`
+                WHERE `taxonomy` = ? AND `slug` IN (' . $placeholders . ')';
+        $params = [$taxonomy, ...$slugs];
+        $orderSql = '';
+        $orderParams = [];
+
+        if (\App\Services\I18n\ContentI18n::isTranslatableTaxonomy($taxonomy)) {
+            if (!\App\Services\I18n\ContentI18n::enabled()) {
+                $sql .= ' AND `locale` = ?';
+                $params[] = self::normalizeLocale(null);
+            } elseif (self::localeEnabled()) {
+                $current = \App\Services\I18n\ContentLocale::current();
+                $default = \App\Services\I18n\ContentI18n::defaultLocale();
+                if ($current !== $default && \App\Services\I18n\ContentI18n::fallbackEnabled()) {
+                    $sql .= ' AND `locale` IN (?, ?)';
+                    $params[] = $current;
+                    $params[] = $default;
+                    $orderSql = ' ORDER BY CASE WHEN `locale` = ? THEN 0 ELSE 1 END, `id` ASC';
+                    $orderParams[] = $current;
+                } else {
+                    $sql .= ' AND `locale` = ?';
+                    $params[] = $current;
+                }
+            }
+        }
+
+        if ($orderSql === '') {
+            $orderSql = ' ORDER BY `id` ASC';
+        }
+
+        $rows = Db::run($sql . $orderSql, [...$params, ...$orderParams])->fetchAll();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $slug = (string) ($row['slug'] ?? '');
+            if ($slug !== '' && !isset($result[$slug])) {
+                $result[$slug] = $row;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Найти термины таксономии по набору slug точно в указанной локали
+     * одним запросом (null — без фильтра языка), как findBySlugExact().
+     *
+     * @param list<string> $slugs
+     * @return array<string, array<string, mixed>>
+     */
+    public static function findBySlugsExact(string $taxonomy, array $slugs, ?string $locale = null): array
+    {
+        $slugs = array_values(array_unique(array_filter($slugs, static fn (string $slug): bool => $slug !== '')));
+        if ($slugs === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($slugs), '?'));
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM `' . self::TAXONOMY . '`
+                WHERE `taxonomy` = ? AND `slug` IN (' . $placeholders . ')';
+        $params = [$taxonomy, ...$slugs];
+        if ($locale !== null && $locale !== '') {
+            $sql .= ' AND `locale` = ?';
+            $params[] = self::normalizeLocale($locale);
+        }
+        $sql .= ' ORDER BY `id` ASC';
+
+        $rows = Db::run($sql, $params)->fetchAll();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $slug = (string) ($row['slug'] ?? '');
+            if ($slug !== '' && !isset($result[$slug])) {
+                $result[$slug] = $row;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Найти термин точно в указанной локали (null — без фильтра языка).
      *
      * @return array<string, mixed>|null

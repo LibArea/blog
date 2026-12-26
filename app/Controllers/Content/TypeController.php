@@ -8,6 +8,7 @@ use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\ListingPrivacy;
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
 use App\Models\PostContent;
@@ -37,6 +38,7 @@ use Hleb\Static\Redirect;
 abstract class TypeController extends Controller
 {
     use ListingPrivacy;
+    use PaginationInput;
     use Translates;
 
     /** Имя типа из конфига плагина. */
@@ -48,8 +50,8 @@ abstract class TypeController extends Controller
         $type = $this->type();
         $template = $this->listTemplate($type);
 
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
+        $page = $this->pageNumber();
+        $perPage = $this->postsPerPage();
         $viewer = FeedVisibility::viewer();
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TYPE);
 

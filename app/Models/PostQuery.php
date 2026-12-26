@@ -139,6 +139,76 @@ final class PostQuery
     }
 
     /**
+     * Опубликованная запись по slug среди нескольких типов за один запрос.
+     *
+     * Типы перечисляются в порядке приоритета: если slug нашёлся у нескольких
+     * типов, побеждает тот, что стоит раньше (как при переборе в контроллере).
+     * Внутри типа сначала берётся версия на текущем языке, затем (при
+     * fallback) — на языке по умолчанию; нетранслируемые типы ищутся без
+     * ограничения по языку. Видимость не проверяется — как и у
+     * findPublishedAnyVisibility(), решение о показе принимает PostAccess.
+     *
+     * @param list<string> $types
+     * @return array<string, mixed>|null
+     */
+    public static function findPublishedAnyVisibilityAmong(array $types, string $slug): ?array
+    {
+        if ($types === []) {
+            return null;
+        }
+
+        $i18n = \App\Services\I18n\ContentI18n::class;
+        $i18nEnabled = $i18n::enabled();
+        $default = $i18n::defaultLocale();
+        $current = \App\Services\I18n\ContentLocale::current();
+
+        $conditions = [];
+        $whereParams = [];
+        foreach ($types as $type) {
+            if (!$i18n::isTranslatableType($type)) {
+                $conditions[] = 'p.`type` = ?';
+                $whereParams[] = $type;
+                continue;
+            }
+
+            if (!$i18nEnabled) {
+                $locales = [$default];
+            } else {
+                $locales = [$current];
+                if ($i18n::fallbackEnabled() && !in_array($default, $locales, true)) {
+                    $locales[] = $default;
+                }
+            }
+
+            $placeholders = implode(', ', array_fill(0, count($locales), '?'));
+            $conditions[] = "(p.`type` = ? AND p.`locale` IN ({$placeholders}))";
+            $whereParams[] = $type;
+            foreach ($locales as $locale) {
+                $whereParams[] = $locale;
+            }
+        }
+
+        $typeOrder = 'CASE p.`type`';
+        $orderParams = [];
+        foreach (array_values($types) as $rank => $type) {
+            $typeOrder .= ' WHEN ? THEN ' . $rank;
+            $orderParams[] = $type;
+        }
+        $typeOrder .= ' ELSE ' . count($types) . ' END';
+
+        $sql = self::PUBLIC_SELECT . "
+             WHERE p.`slug` = ?
+               AND (" . implode(' OR ', $conditions) . ")
+               AND " . PublishedScope::where('p', null, false) . "
+             ORDER BY " . $typeOrder . ", CASE WHEN p.`locale` = ? THEN 0 ELSE 1 END, p.`id` ASC
+             LIMIT 1";
+
+        $row = Db::run($sql, [...[$slug], ...$whereParams, ...$orderParams, $current])->fetch();
+
+        return $row !== false ? $row : null;
+    }
+
+    /**
      * Опубликованные переводы той же группы (для hreflang и блока переводов).
      *
      * @param array<string, mixed> $post
@@ -697,24 +767,6 @@ final class PostQuery
         );
     }
 
-    /**
-     * Опубликованные записи с полями для аудита контента, новые сверху.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public static function publishedForAudit(): array
-    {
-        $rows = Db::run(
-            "SELECT p.`id`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
-             FROM `posts` p
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
-               AND p.`deleted_at` IS NULL
-             ORDER BY p.`id` DESC"
-        )->fetchAll();
-
-        return (array) $rows;
-    }
-
     /** Все slug опубликованных записей (для проверки внутренних ссылок).
      *
      * @return array<string, true>
@@ -732,103 +784,4 @@ final class PostQuery
         return $slugs;
     }
 
-    /** Сумма просмотров всех не удалённых записей (вариант — только автора). */
-    public static function totalViews(?int $authorId = null): int
-    {
-        $sql = 'SELECT COALESCE(SUM(`views`), 0) FROM `posts` WHERE `deleted_at` IS NULL';
-        $params = [];
-        if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $authorId;
-        }
-
-        return (int) Db::run($sql, $params)->fetchColumn();
-    }
-
-    /**
-     * Сводка по вопросам читателей.
-     *
-     * @return array{total:int,pending:int,published:int}
-     */
-    public static function questionCounts(?int $authorId = null): array
-    {
-        $sql = "SELECT
-                COALESCE(SUM(`deleted_at` IS NULL), 0) AS `total`,
-                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'pending'), 0) AS `pending`,
-                COALESCE(SUM(`deleted_at` IS NULL AND `status` = 'published'), 0) AS `published`
-             FROM `posts` WHERE `type` = 'question'";
-        $params = [];
-        if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $authorId;
-        }
-
-        $row = Db::run($sql, $params)->fetch();
-
-        return [
-            'total' => (int) ($row['total'] ?? 0),
-            'pending' => (int) ($row['pending'] ?? 0),
-            'published' => (int) ($row['published'] ?? 0),
-        ];
-    }
-
-    /**
-     * Опубликованные записи по дням для графика активности.
-     *
-     * @return array<string, int> дата (Y-m-d) => число записей
-     */
-    public static function publishedByDay(string $from, ?int $authorId = null): array
-    {
-        $sql = 'SELECT DATE(`published_at`) AS `d`, COUNT(*) AS `c`
-             FROM `posts`
-             WHERE `status` = \'published\' AND `deleted_at` IS NULL AND `published_at` >= ?';
-        $params = [$from . ' 00:00:00'];
-        if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $authorId;
-        }
-        $sql .= ' GROUP BY DATE(`published_at`)';
-
-        return self::daysMap(Db::run($sql, $params)->fetchAll());
-    }
-
-    /**
-     * Последние записи (все типы) для дашборда.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public static function recentForAdmin(int $limit, ?int $authorId = null): array
-    {
-        $sql = 'SELECT `id`, `title`, `slug`, `status`, `published_at`, `created_at`, `type`
-             FROM `posts`
-             WHERE `deleted_at` IS NULL';
-        $params = [];
-        if ($authorId !== null) {
-            $sql .= ' AND `author_id` = ?';
-            $params[] = $authorId;
-        }
-        $sql .= ' ORDER BY `id` DESC LIMIT ?';
-        $params[] = $limit;
-
-        /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run($sql, $params)->fetchAll();
-
-        return $rows;
-    }
-
-    /**
-     * Строки вида дата=>счётчик из запроса DATE()/COUNT.
-     *
-     * @param array<int, array<string, mixed>> $rows
-     * @return array<string, int>
-     */
-    private static function daysMap(array $rows): array
-    {
-        $result = [];
-        foreach ($rows as $row) {
-            $result[(string) $row['d']] = (int) $row['c'];
-        }
-
-        return $result;
-    }
 }

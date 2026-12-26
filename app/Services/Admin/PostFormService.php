@@ -15,6 +15,7 @@ use App\Models\Session;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Content\PostAccess;
+use App\Services\Content\PostTaxonomies;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Security\Csrf;
@@ -226,31 +227,7 @@ final class PostFormService
      */
     public function syncTaxonomies(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
     {
-        $locale = \App\Services\I18n\Locales::canonical((string) ($locale ?? '')) ?? ContentI18n::defaultLocale();
-        Taxonomy::detachAll($postId);
-
-        // Теги: создать при отсутствии и привязать (без дублей по одному id).
-        $termIds = [];
-        if ($categoryId !== null) {
-            $termIds[$categoryId] = true;
-        }
-
-        foreach ($tags as $tagName) {
-            if ($tagName === '') {
-                continue;
-            }
-            $tag = Taxonomy::findBySlugExact(Taxonomy::TAG, Post::makeSlug($tagName), $locale);
-            if ($tag === null) {
-                $tid = Taxonomy::createTaxonomy(Taxonomy::TAG, $tagName, null, null, null, null, null, $locale);
-            } else {
-                $tid = (int) $tag['id'];
-            }
-            if ($tid > 0) {
-                $termIds[$tid] = true;
-            }
-        }
-
-        Taxonomy::attach($postId, array_keys($termIds));
+        PostTaxonomies::sync($postId, $categoryId, $tags, $locale);
     }
 
     /**

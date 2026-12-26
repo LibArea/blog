@@ -107,6 +107,26 @@ final class PostInput
     }
 
     /**
+     * Нормализовать выбранных соавторов из входа: только положительные id,
+     * без повторов, в исходном порядке.
+     *
+     * @param array<string, mixed> $input
+     * @return list<int>
+     */
+    public static function coAuthorIds(array $input): array
+    {
+        $raw = $input['co_author_ids'] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map('intval', $raw),
+            static fn (int $id): bool => $id > 0
+        )));
+    }
+
+    /**
      * Пароль записи: новый пароль заменяет прежний, пустой — сохраняет существующий.
      *
      * @param array<string, mixed> $input

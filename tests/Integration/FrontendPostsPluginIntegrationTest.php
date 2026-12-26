@@ -258,7 +258,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ],
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        $result = $this->client->post('/publish', [
+        $result = $this->client->request('/publish', [
             'csrf' => $csrf,
             'title' => 'Фронтовая статья',
             'slug' => $slug,
@@ -267,11 +267,10 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             'category_id' => $categoryId > 0 ? (string) $categoryId : '',
             'tags' => 'фронт, php',
             'content_json' => $content,
-        ]);
+        ], false);
 
-        $this->assertSame(200, $result['status']);
-        $this->assertStringContainsString('Запись опубликована', $result['body']);
-        $this->assertStringContainsString('href="/' . $slug . '"', $result['body']);
+        $this->assertSame(302, $result['status']);
+        $this->assertSame('/' . $slug, parse_url((string) $result['location'], PHP_URL_PATH));
 
         $stmt = $pdo->prepare('SELECT id, type, status, author_id, title, excerpt, content_json FROM posts WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
@@ -317,7 +316,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $slug = 'frontend-draft-' . bin2hex(random_bytes(3));
         $title = 'Черновик с фронта ' . bin2hex(random_bytes(2));
 
-        $result = $this->client->post('/publish', [
+        $result = $this->client->request('/publish', [
             'csrf' => $csrf,
             'title' => $title,
             'slug' => $slug,
@@ -329,16 +328,23 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
                 'time' => time(),
                 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст черновика']]],
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-        ]);
+        ], false);
 
-        $this->assertSame(200, $result['status']);
-        $this->assertStringContainsString('Черновик сохранён', $result['body']);
-        $this->assertStringNotContainsString('fp-my', $result['body']);
+        $this->assertSame(302, $result['status']);
+        $this->assertSame(1, preg_match('#/publish/edit/(\d+)\?saved=1#', (string) $result['location'], $match));
+        $editId = (int) $match[1];
+
+        $edit = $this->client->get('/publish/edit/' . $editId);
+        $this->assertSame(200, $edit['status']);
+        $this->assertStringContainsString('Черновик сохранён', $edit['body']);
+        $this->assertStringContainsString('Текст черновика', $edit['body']);
+        $this->assertStringNotContainsString('fp-my', $edit['body']);
 
         $stmt = $pdo->prepare('SELECT id, status FROM posts WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
+        $this->assertSame($editId, (int) $row['id']);
         $this->assertSame('draft', $row['status']);
 
         $myPosts = $this->client->get('/feeds/my-posts');

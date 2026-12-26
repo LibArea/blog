@@ -13,16 +13,15 @@ use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostSaveEvents;
 use App\Services\Content\PostTypes;
 use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\PostLinkResolver;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\ContentI18n;
-use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
-use App\Services\Webmention\WebmentionOutgoingService;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 use Hleb\Static\Redirect;
@@ -117,11 +116,7 @@ final class PostController extends Controller
 
         $id = (new PostAdminService($this->forms()))->create($data, $authorId);
 
-        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
-
-        if (($data['status'] ?? '') === 'published') {
-            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
-        }
+        PostSaveEvents::dispatch($id, $data, true, webmention: true);
 
         Session::setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
@@ -208,11 +203,7 @@ final class PostController extends Controller
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
         PostAutosave::clear($id, $userId);
 
-        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
-
-        if (($data['status'] ?? '') === 'published') {
-            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
-        }
+        PostSaveEvents::dispatch($id, $data, false, webmention: true);
 
         Audit::log('post.update', 'post', $id);
 

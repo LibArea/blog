@@ -28,6 +28,9 @@ final class Post
         'plugin', 'publish', 'series',
     ];
 
+    /** @var list<string>|null кэш занятых корневых адресов на запрос */
+    private static ?array $reservedSlugsCache = null;
+
     /**
      * Занятые корневые адреса: статические пути ядра и префиксы маршрутов
      * установленных плагинов (их читаем из манифестов, чтобы новый плагин
@@ -37,6 +40,10 @@ final class Post
      */
     private static function reservedSlugs(): array
     {
+        if (self::$reservedSlugsCache !== null) {
+            return self::$reservedSlugsCache;
+        }
+
         $reserved = array_merge(self::RESERVED_SLUGS, \App\Services\I18n\Locales::supported());
         $root = dirname(__DIR__, 2);
 
@@ -69,7 +76,13 @@ final class Post
             }
         }
 
-        return array_values(array_unique($reserved));
+        return self::$reservedSlugsCache = array_values(array_unique($reserved));
+    }
+
+    /** Сбросить кэш занятых адресов (тесты, смена набора плагинов). */
+    public static function forgetReservedSlugs(): void
+    {
+        self::$reservedSlugsCache = null;
     }
 
     /**

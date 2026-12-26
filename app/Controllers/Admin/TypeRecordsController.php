@@ -15,8 +15,8 @@ use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
+use App\Services\Content\PostSaveEvents;
 use App\Services\Content\PostTypes;
-use App\Services\Hooks\Hooks;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
@@ -111,7 +111,7 @@ final class TypeRecordsController extends Controller
             TypeFields::save($type, $id, $postData);
         });
 
-        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, true);
+        PostSaveEvents::dispatch($id, $data, true);
         Session::setFlash('admin', $this->t('admin.type_created'));
         $forms->flashSchedule($data);
         Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
@@ -202,7 +202,7 @@ final class TypeRecordsController extends Controller
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
         PostAutosave::clear($id, $userId);
 
-        $this->container->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
+        PostSaveEvents::dispatch($id, $data, false);
         $savedMessage = $this->t('admin.type_saved');
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');

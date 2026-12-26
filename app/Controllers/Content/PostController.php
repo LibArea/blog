@@ -4,17 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers\Content;
 
-use App\Services\Hooks\Hooks;
-use App\Models\Comment;
 use App\Models\Post;
 use App\Models\Taxonomy;
 use App\Models\User;
 use App\Models\UserQuery;
-use App\Models\Reaction;
 use App\Models\PostQuery;
 use App\Models\PostSlug;
-use App\Models\Subscription;
-use App\Models\Webmention;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
 use App\Models\PostMeta;
@@ -23,11 +18,12 @@ use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentOrder;
-use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
 use App\Services\Content\PostTypes;
 use App\Services\Content\PostAccess;
+use App\Services\Content\PostTranslations;
+use App\Services\Content\PostViewData;
 use App\Services\Content\Shortcodes;
 use App\Services\I18n\LocaleFormatter;
 use App\Services\Payments\PaymentGateways;
@@ -36,8 +32,6 @@ use App\Services\Session\FrontSession;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
-use App\Services\Reactions\ActorKey;
-use App\Services\Reactions\ReactionSettings;
 use App\Services\Seo\ListingSchema;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
@@ -56,25 +50,26 @@ final class PostController extends Controller
     /**
      * Запись по адресу /{slug}.
      *
-     * Тип выбирается по реестру: перебираем типы с этим маршрутом в порядке
-     * приоритета, а не «если не пост — значит страница». Новый тип с корневым
-     * адресом подключится сам, без правки этого метода.
+     * Тип выбирается по реестру: ищем среди типов с этим маршрутом одним
+     * запросом в порядке приоритета, а не «если не пост — значит страница».
+     * Новый тип с корневым адресом подключится сам, без правки этого метода.
      */
     public function post(string $slug): string
     {
+        $types = [];
         foreach (PostTypes::routable() as $type => $config) {
-            if (($config['route'] ?? '') !== '/{slug}') {
-                continue;
+            if (($config['route'] ?? '') === '/{slug}') {
+                $types[] = (string) $type;
             }
+        }
 
-            $post = PostQuery::findPublishedAnyVisibility($type, $slug);
-            if ($post === null) {
-                continue;
-            }
+        $post = PostQuery::findPublishedAnyVisibilityAmong($types, $slug);
+        if ($post !== null) {
+            $type = (string) ($post['type'] ?? '');
 
             if (PostQuery::isFallbackLocale($post)) {
                 Redirect::to(PostTypes::url(
-                    (string) ($post['type'] ?? $type),
+                    $type,
                     (string) ($post['slug'] ?? $slug),
                     (string) ($post['locale'] ?? '')
                 ), 301);
@@ -124,132 +119,12 @@ final class PostController extends Controller
         }
 
         $post = PostContent::decorate([$post])[0];
+        $commentsSort = (string) ($this->request()->get('comments')?->asString() ?? '');
 
-        $hooks = $this->container->hooks();
-        $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, PostContent::contentHtml($post), $post),
-            $post
+        return $this->container->viewFinder()->render(
+            PostTypes::template('post') ?? 'blog/post',
+            PostViewData::build($post, $commentsSort)
         );
-        $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_POST_TITLE, (string) $post['title'], $post);
-
-        $rawContent = (string) ($post['content_json'] ?? '');
-        $renderer = new EditorJsRenderer();
-
-        $approved = Comment::approvedForPost((int) $post['id']);
-        $commentsMode = $this->container->typedSettings()->value('comments.mode') === 'flat' ? 'flat' : 'threaded';
-        $commentsSort = CommentOrder::normalize((string) ($this->request()->get('comments')?->asString() ?? ''));
-        $authService = new AuthService();
-        $commentsEnabled = $this->container->typedSettings()->flag('comments.enabled');
-        $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
-        $commentsGuests = $this->container->typedSettings()->flag('comments.guests_allowed');
-        $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
-        $viewerId = $authService->id();
-
-        $rootIds = Comment::rootIdsFor($approved);
-        $subscribedRoots = [];
-        if ($commentsMode !== 'flat' && $viewerId !== null && $approved !== []) {
-            $subscribedRoots = Subscription::subscribedTargets(
-                $viewerId,
-                Subscription::COMMENT_THREAD,
-                array_values(array_unique(array_values($rootIds)))
-            );
-        }
-
-        // Режим реакций у постов и комментариев настраивается отдельно.
-        $canReact = $viewerId !== null || $this->container->typedSettings()->flag('reactions.guests');
-        $reactionMode = ReactionSettings::mode('post');
-        $reactionKinds = ReactionSettings::kinds('post');
-        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF && $canReact;
-        $commentReactionKinds = ReactionSettings::kinds('comment');
-        $reactionCounts = [];
-        $reactionActor = null;
-
-        if ($reactionsEnabled) {
-            $reactionCounts = Reaction::countsForTarget('post', (int) $post['id']);
-            $reactionActor = Reaction::actorKind('post', (int) $post['id'], ActorKey::forVisitor($viewerId));
-        }
-
-        // Права считает сервер: тема только показывает кнопки.
-        $viewer = $authService->check() ? $authService->user() : null;
-        $policy = new CommentPolicy($viewer);
-        foreach ($approved as &$commentRow) {
-            $commentId = (int) $commentRow['id'];
-            $rootId = $rootIds[$commentId] ?? $commentId;
-
-            $commentRow['can_edit'] = $policy->canEdit($commentRow);
-            $commentRow['can_delete'] = $policy->canDelete($commentRow)
-                && !$policy->authorDeleteBlockedByReplies($commentRow, $approved);
-            $commentRow['can_moderate'] = $policy->canModerate();
-            $commentRow['is_author'] = $policy->isAuthor($commentRow);
-            $commentRow['thread_root_id'] = $rootId;
-            $commentRow['can_subscribe'] = $commentsMode !== 'flat' && $viewerId !== null;
-            $commentRow['viewer_subscribed'] = isset($subscribedRoots[$rootId]);
-        }
-        unset($commentRow);
-
-        $commentsReactions = ReactionSettings::enabled('comment') && $canReact;
-        if (($commentsReactions || $commentsSort === CommentOrder::BEST) && $approved !== []) {
-            $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
-            $counts = Reaction::countsForTargets('comment', $commentIds);
-            $mine = $commentsReactions
-                ? Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId))
-                : [];
-            foreach ($approved as &$c) {
-                $id = (int) $c['id'];
-                $c['score'] = array_sum($counts[$id] ?? []);
-                if ($commentsReactions) {
-                    $c['reaction_counts'] = $counts[$id] ?? [];
-                    $c['reaction_actor'] = $mine[$id] ?? null;
-                }
-            }
-            unset($c);
-        }
-
-        $commentTree = $commentsMode === 'flat' ? $approved : Comment::tree($approved);
-        $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
-
-        return $this->container->viewFinder()->render(PostTypes::template('post') ?? 'blog/post', [
-                    'title' => (string) ($post['seo_title'] ?: $postTitle),
-                    'seo' => [
-                        'title' => (string) ($post['seo_title'] ?: $postTitle),
-                        'description' => $this->seoDescription((string) ($post['seo_description'] ?: $post['excerpt']), [
-                            'type' => 'post',
-                            'post' => $post,
-                        ]),
-                        // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
-                        'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (\App\Models\PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
-                        // Снятая галочка «в sitemap» или платный доступ убирают запись из индекса.
-                        'robots' => (int) ($post['in_sitemap'] ?? 1) === 1
-                            && PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC
-                            && !PostAccess::requiresPurchase($post) ? null : 'noindex, follow',
-                        ...$this->alternateSeo($post),
-                    ],
-                    'post' => $post,
-                    'post_title' => $postTitle,
-                    'language_links' => $this->languageLinks($post),
-                    'content_html' => $content,
-                    'toc' => $renderer->headings($rawContent),
-                    'related' => PostContent::decorate(PostQuery::related((int) $post['id'], 3)),
-                    'tags' => Taxonomy::forPost($postId),
-                    'mentions' => $this->container->typedSettings()->flag('webmention.enabled') ? Webmention::approvedForPost((int) $post['id']) : [],
-                    'comments' => $orderedComments,
-                    'comments_flat' => $commentsMode === 'flat',
-                    'comments_sort' => $commentsSort,
-                    'comments_can_reply' => $canReply,
-                    'comments_max_depth' => $this->container->typedSettings()->number('comments.max_depth', 1, 5),
-                    'comments_count' => count($approved),
-                    'comments_enabled' => $commentsEnabled,
-                    'comments_closed' => $commentsClosed,
-                    'comments_guests' => $commentsGuests,
-                    'comments_moderation' => $this->container->typedSettings()->flag('comments.moderation'),
-                    'reactions_enabled' => $reactionsEnabled,
-                    'reaction_mode' => $reactionMode,
-                    'reaction_kinds' => $reactionKinds,
-                    'comment_reaction_kinds' => $commentReactionKinds,
-                    'reaction_counts' => $reactionCounts,
-                    'reaction_actor' => $reactionActor,
-                    'comments_reactions' => $commentsReactions,
-                ]);
     }
 
     /**
@@ -262,6 +137,7 @@ final class PostController extends Controller
         $this->applyVisibilityHeaders($page);
 
         $page['co_authors'] = \App\Models\PostAuthor::forPost((int) ($page['id'] ?? 0));
+        $translations = PostTranslations::translationsFor($page);
 
         return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
             'title' => (string) $page['title'],
@@ -273,105 +149,15 @@ final class PostController extends Controller
                 ]),
                 // Снятая галочка «в sitemap» убирает страницу и из индекса.
                 'robots' => (int) ($page['in_sitemap'] ?? 1) === 1 && PostAccess::normalizeVisibility((string) ($page['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC ? null : 'noindex, follow',
-                ...$this->alternateSeo($page),
+                ...PostTranslations::alternateSeo($page, $translations),
             ],
             'page' => $page,
-            'language_links' => $this->languageLinks($page),
+            'language_links' => PostTranslations::languageLinks($page, $translations),
             'content_html' => (new Shortcodes($this->container->hooks()))->expand(
                 PostContent::contentHtml($page),
                 $page
             ),
         ]);
-    }
-
-    /**
-     * Ссылки переключателя языка для опубликованных переводов записи.
-     *
-     * @param array<string, mixed> $post
-     * @return list<array{locale:string,label:string,url:string,current:bool}>
-     */
-    private function languageLinks(array $post): array
-    {
-        $i18n = \App\Services\I18n\ContentI18n::class;
-        if (!$i18n::enabled() || count($i18n::contentLocales()) < 2) {
-            return [];
-        }
-
-        $type = (string) ($post['type'] ?? '');
-        if (!$i18n::isTranslatableType($type)) {
-            return [];
-        }
-
-        $translations = PostQuery::translationsForPost($post);
-        if (count($translations) < 2) {
-            return [];
-        }
-
-        $byLocale = [];
-        foreach ($translations as $translation) {
-            $code = (string) ($translation['locale'] ?? '');
-            $slug = (string) ($translation['slug'] ?? '');
-            if ($code !== '' && $slug !== '') {
-                $byLocale[$code] = $slug;
-            }
-        }
-
-        $current = \App\Services\I18n\Locales::canonical((string) ($post['locale'] ?? ''))
-            ?? \App\Services\I18n\ContentLocale::current();
-        $links = [];
-        foreach ($i18n::contentLocales() as $code) {
-            if (!isset($byLocale[$code])) {
-                continue;
-            }
-            $links[] = [
-                'locale' => $code,
-                'label' => \App\Services\I18n\Locales::get($code)->nativeName(),
-                'url' => PostTypes::url($type, $byLocale[$code], $code),
-                'current' => $code === $current,
-            ];
-        }
-
-        return count($links) > 1 ? $links : [];
-    }
-
-    /**
-     * hreflang для опубликованных переводов записи или страницы.
-     *
-     * @param array<string, mixed> $post
-     * @return array{alternates?: array<string, string>, x_default?: string}
-     */
-    private function alternateSeo(array $post): array
-    {
-        if (!\App\Services\I18n\ContentI18n::hreflangEnabled()) {
-            return [];
-        }
-
-        $translations = PostQuery::translationsForPost($post);
-        if (count($translations) < 2) {
-            return [];
-        }
-
-        $type = (string) ($post['type'] ?? '');
-        $alternates = [];
-        foreach ($translations as $translation) {
-            $locale = (string) ($translation['locale'] ?? '');
-            $slug = (string) ($translation['slug'] ?? '');
-            if ($locale === '' || $slug === '') {
-                continue;
-            }
-            $alternates[$locale] = \App\Services\Http\Url::absolute(PostTypes::url($type, $slug, $locale));
-        }
-        if ($alternates === []) {
-            return [];
-        }
-
-        $seo = ['alternates' => $alternates];
-        if (\App\Services\I18n\ContentI18n::xDefaultEnabled()) {
-            $default = \App\Services\I18n\ContentI18n::defaultLocale();
-            $seo['x_default'] = $alternates[$default] ?? reset($alternates);
-        }
-
-        return $seo;
     }
 
     /**

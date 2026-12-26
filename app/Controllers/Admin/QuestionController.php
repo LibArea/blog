@@ -44,7 +44,7 @@ final class QuestionController extends Controller
     {
         $status = (string) ($this->request()->get('status')?->asString('') ?: '');
         $status = in_array($status, ['pending', 'published', 'draft'], true) ? $status : '';
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
 
         $deleted = (string) ($this->request()->get('deleted')?->asString('')) === '1';
 

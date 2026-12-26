@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Models\Post;
 use App\Models\PostContent;
@@ -34,6 +35,7 @@ use Hleb\Static\Session;
  */
 final class QuestionsController extends Controller
 {
+    use PaginationInput;
     use Translates;
 
     /** Сколько вопросов на страницу списка. */
@@ -58,7 +60,7 @@ final class QuestionsController extends Controller
     {
         $this->requirePublic();
 
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
 
         [$pager, $posts] = Paginator::load(
             $page,

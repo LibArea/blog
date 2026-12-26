@@ -8,7 +8,7 @@ use App\Models\Comment;
 use App\Models\ContactMessage;
 use App\Models\Media;
 use App\Models\PostAdminQuery;
-use App\Models\PostQuery;
+use App\Models\PostStats;
 use App\Models\PostViewDaily;
 use App\Models\UserQuery;
 use App\Models\Webmention;
@@ -94,7 +94,7 @@ final class Dashboard
         $today = date('Y-m-d');
         $weekStart = (new \DateTimeImmutable('today'))->modify('-6 days')->format('Y-m-d');
 
-        $total = PostQuery::totalViews($this->authorId);
+        $total = PostStats::totalViews($this->authorId);
         $daily = PostViewDaily::summary($today, $weekStart, $this->authorId);
 
         return [
@@ -111,7 +111,7 @@ final class Dashboard
      */
     private function questions(?int $authorId = null): array
     {
-        return PostQuery::questionCounts($authorId);
+        return PostStats::questionCounts($authorId);
     }
     /**
      * Публикации и комментарии по дням за последние N дней.
@@ -126,7 +126,7 @@ final class Dashboard
         $days = max(1, min(60, $days));
         $from = (new \DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
 
-        $posts = PostQuery::publishedByDay($from->format('Y-m-d'), $this->authorId);
+        $posts = PostStats::publishedByDay($from->format('Y-m-d'), $this->authorId);
         $comments = Comment::countsByDay($from->format('Y-m-d'));
         $views = PostViewDaily::byDay($from->format('Y-m-d'), $this->authorId);
 
@@ -172,7 +172,7 @@ final class Dashboard
      */
     public function recentPosts(int $limit = 5): array
     {
-        return $this->withAdminUrl(PostQuery::recentForAdmin(max(1, $limit), $this->authorId));
+        return $this->withAdminUrl(PostStats::recentForAdmin(max(1, $limit), $this->authorId));
     }
 
     /**

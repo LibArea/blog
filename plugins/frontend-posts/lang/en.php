@@ -39,6 +39,8 @@ return [
     'status_draft' => 'Save as draft',
     'status_published' => 'Publish now',
     'status_hint' => 'A draft is visible only to you and editors; a published post appears in the blog immediately.',
+    'advanced_label' => 'Additional settings',
+    'advanced_hint' => 'Cover, tags, access, publish date, SEO and co-authors',
     'category_label' => 'Category',
     'no_category' => 'No category',
     'tags_label' => 'Tags',

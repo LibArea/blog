@@ -8,7 +8,7 @@ use App\Bootstrap\BaseContainer;
 use App\Models\Post;
 use App\Models\PostAdminQuery;
 use App\Models\PostContent;
-use App\Models\PostQuery;
+use App\Models\PostStats;
 use App\Services\Http\Url;
 use App\Services\Plugins\PluginController;
 use App\Services\Plugins\PluginText;
@@ -142,7 +142,7 @@ final class UserContentController extends PluginController
                 'published' => (int) ($counts['published'] ?? 0),
                 'draft' => (int) ($counts['draft'] ?? 0),
                 'scheduled' => (int) ($counts['scheduled'] ?? 0),
-                'views' => PostQuery::totalViews($userId),
+                'views' => PostStats::totalViews($userId),
             ],
             'stats_posts' => $this->postsForList(PostContent::decorate($rows, $user), $frontendActive),
             'pager' => ['page' => $page, 'pages' => $pages, 'total' => $total],

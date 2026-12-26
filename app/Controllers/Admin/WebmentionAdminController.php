@@ -22,7 +22,7 @@ final class WebmentionAdminController extends Controller
     public function index(): string
     {
         $status = trim((string) $this->request()->get('status')?->asString()) ?: null;
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $limit = 50;
         $offset = ($page - 1) * $limit;
 

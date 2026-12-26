@@ -4,17 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
-use App\Models\Db;
-use App\Models\Post;
 use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
-use App\Models\PostRevision;
-use App\Models\PostSlug;
-use App\Services\Cache\CacheInvalidator;
-use App\Services\Cache\PageCache;
-use App\Services\Hooks\Hooks;
-use App\Services\Webmention\WebmentionOutgoingService;
 
 /**
  * Редактирование записи из готовых полей — без привязки к админке.
@@ -100,26 +90,20 @@ final class PostUpdater
         }
 
         $locale = (string) ($post['locale'] ?? '');
-        $coAuthorIds = $has('co_author_ids') ? $this->coAuthorIds($input) : null;
+        $coAuthorIds = $has('co_author_ids') ? PostInput::coAuthorIds($input) : null;
         $ownerId = (int) ($post['author_id'] ?? 0);
-        $updated = Db::transaction(function () use ($id, $updateData, $oldSlug, $data, $expectedVersion, $userId, $locale, $coAuthorIds, $ownerId): bool {
-            if (!Post::updatePost($id, $updateData, $expectedVersion)) {
-                return false;
-            }
-
-            PostSlug::remember($id, $oldSlug, $data['slug'], $locale);
-            PostTaxonomies::sync($id, $data['category_id'], $data['tags']);
-            if ($coAuthorIds !== null) {
-                PostAuthor::sync($id, $coAuthorIds, $ownerId);
-            }
-
-            $saved = PostAdminQuery::findForEdit($id);
-            if ($saved !== null) {
-                PostRevision::snapshot($id, $saved, $userId, 'save');
-            }
-
-            return true;
-        });
+        $updated = PostPersistence::update(
+            $id,
+            $updateData,
+            $expectedVersion,
+            $oldSlug,
+            $locale,
+            $data['category_id'],
+            $data['tags'],
+            $coAuthorIds,
+            $ownerId,
+            $userId
+        );
 
         if (!$updated) {
             return [
@@ -131,16 +115,7 @@ final class PostUpdater
             ];
         }
 
-        $saved = PostAdminQuery::findForEdit($id);
-        if ($saved !== null) {
-            PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($saved)));
-        }
-
-        BaseContainer::instance()->hooks()->doAction(Hooks::POST_SAVED, $id, $data, false);
-
-        if ($data['status'] === 'published') {
-            (new WebmentionOutgoingService())->enqueueForPost(array_merge($data, ['id' => $id]));
-        }
+        PostSaveEvents::dispatch($id, $data, false, webmention: true);
 
         return [
             'ok' => true,
@@ -149,22 +124,5 @@ final class PostUpdater
             'slug' => $data['slug'],
             'status' => $data['status'],
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $input
-     * @return list<int>
-     */
-    private function coAuthorIds(array $input): array
-    {
-        $raw = $input['co_author_ids'] ?? null;
-        if (!is_array($raw)) {
-            return [];
-        }
-
-        return array_values(array_unique(array_filter(
-            array_map('intval', $raw),
-            static fn (int $id): bool => $id > 0
-        )));
     }
 }

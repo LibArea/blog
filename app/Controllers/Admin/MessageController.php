@@ -27,7 +27,7 @@ final class MessageController extends Controller
 
     public function index(): string
     {
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $total = ContactMessage::countAll();
 
         return $this->adminRender('admin/messages/index', [

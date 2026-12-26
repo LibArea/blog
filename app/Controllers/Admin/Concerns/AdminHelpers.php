@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin\Concerns;
 
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
 use App\Models\PostAdminQuery;
@@ -29,6 +30,7 @@ use Hleb\Static\Session;
  */
 trait AdminHelpers
 {
+    use PaginationInput;
     use Translates;
 
     /**
@@ -172,7 +174,7 @@ trait AdminHelpers
      */
     protected function adminListParams(string $type, int $limit): array
     {
-        $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
+        $page = $this->pageNumber();
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
         $status = (string) ($this->request()->get('status')?->asString() ?: 'all');
 

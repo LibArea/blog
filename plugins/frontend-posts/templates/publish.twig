@@ -74,6 +74,34 @@
                        placeholder="{{ labels.title_placeholder|e('html') }}"
                        value="{{ form.title|e('html') }}">
 
+                <section class="fp-card fp-card--main">
+                    <div class="fp-field">
+                        <label class="fp-label" for="excerpt">{{ labels.excerpt_label|e('html') }}</label>
+                        <textarea id="excerpt" name="excerpt" class="fp-input" rows="2"
+                                  maxlength="500" placeholder="{{ labels.excerpt_placeholder|e('html') }}">{{ form.excerpt|e('html') }}</textarea>
+                        <p class="fp-hint">{{ labels.excerpt_hint|e('html') }}</p>
+                    </div>
+                    <div class="fp-main-grid">
+                        <div class="fp-field fp-field--last">
+                            <label class="fp-label" for="category_id">{{ labels.category_label|e('html') }}</label>
+                            <select id="category_id" name="category_id" class="fp-input">
+                                <option value="">{{ labels.no_category|e('html') }}</option>
+                                {% for category in categories %}
+                                    <option value="{{ category.id }}" {{ form.category_id == category.id ? 'selected' : '' }}>{{ category.name|e('html') }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="fp-field fp-field--last">
+                            <label class="fp-label" for="status">{{ labels.status_label|e('html') }}</label>
+                            <select id="status" name="status" class="fp-input">
+                                <option value="draft" {{ form.status != 'published' ? 'selected' : '' }}>{{ labels.status_draft|e('html') }}</option>
+                                <option value="published" {{ form.status == 'published' ? 'selected' : '' }}>{{ labels.status_published|e('html') }}</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
+                </section>
+
                 <section class="fp-card fp-card--editor">
                     <div class="fp-label">{{ labels.content_label|e('html') }}</div>
                     <p class="fp-hint fp-hint--top">{{ labels.content_hint|e('html') }}</p>
@@ -86,21 +114,14 @@ data-embed-preview-url="{{ route('plugin.frontend-posts.embed-preview')|e('html'
 data-lang="{{ current_locale|e('html') }}"></div>
                 </section>
 
-                <section class="fp-card">
-                    <label class="fp-label" for="excerpt">{{ labels.excerpt_label|e('html') }}</label>
-                    <textarea id="excerpt" name="excerpt" class="fp-input" rows="3"
-                              maxlength="500" placeholder="{{ labels.excerpt_placeholder|e('html') }}">{{ form.excerpt|e('html') }}</textarea>
-                    <p class="fp-hint">{{ labels.excerpt_hint|e('html') }}</p>
-                </section>
-
-                <section class="fp-card">
-                    <label class="fp-label" for="status">{{ labels.status_label|e('html') }}</label>
-                    <select id="status" name="status" class="fp-input">
-                        <option value="draft" {{ form.status != 'published' ? 'selected' : '' }}>{{ labels.status_draft|e('html') }}</option>
-                        <option value="published" {{ form.status == 'published' ? 'selected' : '' }}>{{ labels.status_published|e('html') }}</option>
-                    </select>
-                    <p class="fp-hint">{{ labels.status_hint|e('html') }}</p>
-                    <div class="fp-field fp-field--top">
+                <details class="fp-card fp-advanced">
+                    <summary class="fp-advanced-summary">
+                        <span class="fp-advanced-title">{{ labels.advanced_label|e('html') }}</span>
+                        <span class="fp-advanced-note">{{ labels.advanced_hint|e('html') }}</span>
+                    </summary>
+                    <div class="fp-advanced-body">
+                    <div class="fp-advanced-section">
+                    <div class="fp-field">
                         <label class="fp-label" for="visibility">{{ labels.visibility_label|e('html') }}</label>
                         <select id="visibility" name="visibility" class="fp-input">
                             <option value="public" {{ form.visibility == 'public' ? 'selected' : '' }}>{{ labels.visibility_public|e('html') }}</option>
@@ -151,9 +172,9 @@ data-lang="{{ current_locale|e('html') }}"></div>
                         </div>
                         <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
                     </div>
-                </section>
+                    </div>
 
-                <section class="fp-card fp-coauthors" data-coauthors
+                <div class="fp-advanced-section fp-coauthors" data-coauthors
                          data-suggest-url="{{ route('plugin.frontend-posts.coauthors-suggest') }}">
                     <div class="fp-label">{{ labels.coauthors_label|e('html') }}</div>
                     {% if co_author_users is not empty %}
@@ -170,10 +191,10 @@ data-lang="{{ current_locale|e('html') }}"></div>
                     {% else %}
                         <p class="fp-hint">{{ labels.coauthors_empty|e('html') }}</p>
                     {% endif %}
-                </section>
+                </div>
 
                 {% if can_media %}
-                <section class="fp-card">
+                <div class="fp-advanced-section">
                     <div class="fp-field fp-field--last">
                         <label class="fp-label" for="cover-file">{{ labels.cover_label|e('html') }}</label>
                         <input type="hidden" id="cover_id" name="cover_id" value="{{ form.cover_id ? form.cover_id : '' }}">
@@ -189,10 +210,10 @@ data-lang="{{ current_locale|e('html') }}"></div>
                         <span id="fp-cover-status" class="fp-hint" role="status"></span>
                         <p class="fp-hint">{{ labels.cover_hint|e('html') }}</p>
                     </div>
-                </section>
+                </div>
                 {% endif %}
 
-                <section class="fp-card">
+                <div class="fp-advanced-section">
                     <div class="fp-field">
                         <label class="fp-label" for="slug">{{ labels.slug_label|e('html') }}</label>
                         <input type="text" id="slug" name="slug" class="fp-input"
@@ -200,16 +221,6 @@ data-lang="{{ current_locale|e('html') }}"></div>
                                placeholder="{{ labels.slug_placeholder|e('html') }}"
                                value="{{ form.slug|e('html') }}">
                         <p class="fp-hint">{{ labels.slug_hint|e('html') }}</p>
-                    </div>
-
-                    <div class="fp-field">
-                        <label class="fp-label" for="category_id">{{ labels.category_label|e('html') }}</label>
-                        <select id="category_id" name="category_id" class="fp-input">
-                            <option value="">{{ labels.no_category|e('html') }}</option>
-                            {% for category in categories %}
-                                <option value="{{ category.id }}" {{ form.category_id == category.id ? 'selected' : '' }}>{{ category.name|e('html') }}</option>
-                            {% endfor %}
-                        </select>
                     </div>
 
                     <div class="fp-field">
@@ -237,22 +248,24 @@ data-lang="{{ current_locale|e('html') }}"></div>
                                   maxlength="255" placeholder="{{ labels.seo_description_placeholder|e('html') }}">{{ form.seo_description|e('html') }}</textarea>
                         <p class="fp-hint">{{ labels.seo_description_hint|e('html') }}</p>
                     </div>
-                </section>
+                </div>
 
-                {{ do_action('frontend_posts.form.fields', {'post_id': post_id|default(0)}) }}
-
-                <button type="submit" class="btn btn--primary btn--wide" id="fp-submit"
-                        data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
-
+                    {{ do_action('frontend_posts.form.fields', {'post_id': post_id|default(0)}) }}
+                    </div>
+                </details>
             </form>
 
-            {% if mode == 'edit' %}
-                <form method="post" action="{{ route('plugin.frontend-posts.delete', {id: post_id}, 'post') }}" class="fp-delete-form"
-                      data-confirm="{{ labels.delete_confirm|e('html') }}">
-                    <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                    <button type="submit" class="btn btn--danger">{{ labels.delete|e('html') }}</button>
-                </form>
-            {% endif %}
+            <div class="fp-actions">
+                <button type="submit" form="post-form" class="btn btn--primary fp-submit" id="fp-submit"
+                        data-saving="{{ labels.saving|e('html') }}">{{ (mode == 'edit' ? labels.save_changes : labels.submit)|e('html') }}</button>
+                {% if mode == 'edit' %}
+                    <form method="post" action="{{ route('plugin.frontend-posts.delete', {id: post_id}, 'post') }}" class="fp-delete-form"
+                          data-confirm="{{ labels.delete_confirm|e('html') }}">
+                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
+                        <button type="submit" class="btn btn--danger">{{ labels.delete|e('html') }}</button>
+                    </form>
+                {% endif %}
+            </div>
         {% endif %}
     </div>
 </div>

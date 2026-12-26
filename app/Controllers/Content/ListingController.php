@@ -28,6 +28,7 @@ use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\ListingPrivacy;
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Http\AuthorUrl;
@@ -47,6 +48,7 @@ use Hleb\Static\Session;
 final class ListingController extends Controller
 {
     use ListingPrivacy;
+    use PaginationInput;
     use Translates;
 
     /**
@@ -70,44 +72,7 @@ final class ListingController extends Controller
      */
     public function category(string $slug): string
     {
-        $category = Taxonomy::findBySlug(Taxonomy::CATEGORY, $slug);
-
-        if ($category === null) {
-            throw new Http404NotFoundException($this->t('error.404.title'));
-        }
-
-        if (Taxonomy::isFallbackLocale($category)) {
-            Redirect::to(\App\Services\Http\Url::term(Taxonomy::CATEGORY, $slug, (string) ($category['locale'] ?? '')), 301);
-        }
-
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
-        $viewer = FeedVisibility::viewer();
-        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_CATEGORY);
-
-        [$pager, $posts] = Paginator::load(
-            $page,
-            $perPage,
-            static fn (int $limit, int $offset): array
-                => Taxonomy::postsPage(Taxonomy::CATEGORY, $slug, $limit, $offset, $condition, (int) $category['id'])
-        );
-
-        $posts = PostContent::decorate($posts, $viewer);
-        $page = $pager->page();
-        $total = $pager->total();
-        $this->protectListing($posts, $viewer);
-
-        $seo = ListingSeo::category($category, $total, $page);
-        PageCache::addTag(CacheTags::term((int) $category['id']));
-
-        return $this->container->viewFinder()->render('blog/category', [
-            'title' => (string) $category['name'],
-            'seo' => $seo,
-            'listing' => ListingSchema::category($category, $seo, $this->publicPosts($posts), $page),
-            'category' => $category,
-            'posts' => $posts,
-            'pager' => $pager->toArray(),
-        ]);
+        return $this->termListing(Taxonomy::CATEGORY, $slug);
     }
 
     /**
@@ -115,26 +80,39 @@ final class ListingController extends Controller
      */
     public function tag(string $slug): string
     {
-        $tag = Taxonomy::findBySlug(Taxonomy::TAG, $slug);
+        return $this->termListing(Taxonomy::TAG, $slug);
+    }
 
-        if ($tag === null) {
+    /**
+     * Страница термина таксономии: категория и тег отличаются только типом,
+     * областью видимости ленты, SEO-схемой и шаблоном.
+     */
+    private function termListing(string $taxonomy, string $slug): string
+    {
+        $term = Taxonomy::findBySlug($taxonomy, $slug);
+
+        if ($term === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        if (Taxonomy::isFallbackLocale($tag)) {
-            Redirect::to(\App\Services\Http\Url::term(Taxonomy::TAG, $slug, (string) ($tag['locale'] ?? '')), 301);
+        if (Taxonomy::isFallbackLocale($term)) {
+            Redirect::to(\App\Services\Http\Url::term($taxonomy, $slug, (string) ($term['locale'] ?? '')), 301);
         }
 
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $isCategory = $taxonomy === Taxonomy::CATEGORY;
+        $perPage = $this->postsPerPage();
+        $page = $this->pageNumber();
         $viewer = FeedVisibility::viewer();
-        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TAG);
+        $condition = FeedVisibility::condition(
+            $viewer,
+            $isCategory ? FeedVisibility::SCOPE_CATEGORY : FeedVisibility::SCOPE_TAG
+        );
 
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
             static fn (int $limit, int $offset): array
-                => Taxonomy::postsPage(Taxonomy::TAG, $slug, $limit, $offset, $condition, (int) $tag['id'])
+                => Taxonomy::postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
         );
 
         $posts = PostContent::decorate($posts, $viewer);
@@ -142,14 +120,22 @@ final class ListingController extends Controller
         $total = $pager->total();
         $this->protectListing($posts, $viewer);
 
-        $seo = ListingSeo::tag($tag, $total, $page);
-        PageCache::addTag(CacheTags::term((int) $tag['id']));
+        $seo = $isCategory
+            ? ListingSeo::category($term, $total, $page)
+            : ListingSeo::tag($term, $total, $page);
+        PageCache::addTag(CacheTags::term((int) $term['id']));
 
-        return $this->container->viewFinder()->render('blog/tag', [
-            'title' => (string) $tag['name'],
+        $listing = $isCategory
+            ? ListingSchema::category($term, $seo, $this->publicPosts($posts), $page)
+            : ListingSchema::tag($term, $seo, $this->publicPosts($posts), $page);
+        $termKey = $isCategory ? 'category' : 'tag';
+        $template = $isCategory ? 'blog/category' : 'blog/tag';
+
+        return $this->container->viewFinder()->render($template, [
+            'title' => (string) $term['name'],
             'seo' => $seo,
-            'listing' => ListingSchema::tag($tag, $seo, $this->publicPosts($posts), $page),
-            'tag' => $tag,
+            'listing' => $listing,
+            $termKey => $term,
             'posts' => $posts,
             'pager' => $pager->toArray(),
         ]);
@@ -180,8 +166,8 @@ final class ListingController extends Controller
             Redirect::to($canonical . $this->authorRedirectQuery(), 301);
         }
 
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $perPage = $this->postsPerPage();
+        $page = $this->pageNumber();
         $tab = trim((string) $this->request()->get('tab')?->asString());
 
         $authorId = (int) $author['id'];
@@ -277,8 +263,8 @@ final class ListingController extends Controller
     {
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
 
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $perPage = $this->postsPerPage();
+        $page = $this->pageNumber();
 
         $results = [];
         $pager = Paginator::forTotal($page, $perPage, 0);

@@ -69,6 +69,8 @@ final class PublishController extends PluginController
         'status_draft',
         'status_published',
         'status_hint',
+        'advanced_label',
+        'advanced_hint',
         'category_label',
         'no_category',
         'tags_label',
@@ -362,11 +364,19 @@ final class PublishController extends PluginController
         $status = (string) ($result['status'] ?? 'draft');
         $row = PostAdminQuery::findById($id);
         $scheduled = $row !== null && $this->isScheduledRow($row);
-        $successKey = $status === 'published'
-            ? ($scheduled ? 'success_scheduled' : 'success_published')
-            : 'success_draft';
+        $slug = trim((string) ($row['slug'] ?? ''));
+
+        // Опубликованную запись показываем сразу; черновик и отложенную
+        // публикацию — в редакторе, чтобы не терять сохранённый текст.
+        if ($status === 'published' && !$scheduled && $slug !== '') {
+            $this->redirect(PostTypes::url('post', $slug));
+
+            return '';
+        }
+
+        $successKey = $status === 'published' ? 'success_scheduled' : 'success_draft';
         $this->flash(self::FLASH_SUCCESS, $labels[$successKey]);
-        $this->redirect(route('plugin.frontend-posts.index') . '?' . ($status === 'published' ? 'published=' . $id : 'draft=' . $id));
+        $this->redirect(route('plugin.frontend-posts.edit', ['id' => $id]) . '?saved=1');
 
         return '';
     }

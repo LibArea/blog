@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Content;
+
+use App\Bootstrap\BaseContainer;
+use App\Models\Comment;
+use App\Models\PostContent;
+use App\Models\PostQuery;
+use App\Models\Reaction;
+use App\Models\Subscription;
+use App\Models\Taxonomy;
+use App\Models\Webmention;
+use App\Services\Auth\AuthService;
+use App\Services\Comments\CommentOrder;
+use App\Services\Comments\CommentPolicy;
+use App\Services\EditorJsRenderer;
+use App\Services\Hooks\Hooks;
+use App\Services\Reactions\ActorKey;
+use App\Services\Reactions\ReactionSettings;
+
+/**
+ * Данные шаблона страницы записи: контент и SEO, комментарии с правами
+ * и реакциями, похожие записи, метки, упоминания и переводы.
+ *
+ * Сборка вынесена из PostController, чтобы её можно было проверить тестом
+ * без HTTP-запроса.
+ */
+final class PostViewData
+{
+    /**
+     * @param array<string, mixed> $post запись после PostContent::decorate()
+     * @param string $commentsSortParam сырое значение параметра ?comments=
+     * @return array<string, mixed> переменные шаблона
+     */
+    public static function build(array $post, string $commentsSortParam = ''): array
+    {
+        $container = BaseContainer::instance();
+        $hooks = $container->hooks();
+        $settings = $container->typedSettings();
+        $postId = (int) $post['id'];
+
+        $content = (new Shortcodes($hooks))->expand(
+            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, PostContent::contentHtml($post), $post),
+            $post
+        );
+        $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_POST_TITLE, (string) $post['title'], $post);
+
+        $rawContent = (string) ($post['content_json'] ?? '');
+        $renderer = new EditorJsRenderer();
+
+        $approved = Comment::approvedForPost($postId);
+        $commentsMode = $settings->value('comments.mode') === 'flat' ? 'flat' : 'threaded';
+        $commentsSort = CommentOrder::normalize($commentsSortParam);
+        $authService = new AuthService();
+        $commentsEnabled = $settings->flag('comments.enabled');
+        $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
+        $commentsGuests = $settings->flag('comments.guests_allowed');
+        $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
+        $viewerId = $authService->id();
+
+        $rootIds = Comment::rootIdsFor($approved);
+        $subscribedRoots = [];
+        if ($commentsMode !== 'flat' && $viewerId !== null && $approved !== []) {
+            $subscribedRoots = Subscription::subscribedTargets(
+                $viewerId,
+                Subscription::COMMENT_THREAD,
+                array_values(array_unique(array_values($rootIds)))
+            );
+        }
+
+        // Режим реакций у постов и комментариев настраивается отдельно.
+        $canReact = $viewerId !== null || $settings->flag('reactions.guests');
+        $reactionMode = ReactionSettings::mode('post');
+        $reactionKinds = ReactionSettings::kinds('post');
+        $reactionsEnabled = $reactionMode !== ReactionSettings::OFF && $canReact;
+        $commentReactionKinds = ReactionSettings::kinds('comment');
+        $reactionCounts = [];
+        $reactionActor = null;
+
+        if ($reactionsEnabled) {
+            $reactionCounts = Reaction::countsForTarget('post', $postId);
+            $reactionActor = Reaction::actorKind('post', $postId, ActorKey::forVisitor($viewerId));
+        }
+
+        // Права считает сервер: тема только показывает кнопки.
+        $viewer = $authService->check() ? $authService->user() : null;
+        $policy = new CommentPolicy($viewer);
+        foreach ($approved as &$commentRow) {
+            $commentId = (int) $commentRow['id'];
+            $rootId = $rootIds[$commentId] ?? $commentId;
+
+            $commentRow['can_edit'] = $policy->canEdit($commentRow);
+            $commentRow['can_delete'] = $policy->canDelete($commentRow)
+                && !$policy->authorDeleteBlockedByReplies($commentRow, $approved);
+            $commentRow['can_moderate'] = $policy->canModerate();
+            $commentRow['is_author'] = $policy->isAuthor($commentRow);
+            $commentRow['thread_root_id'] = $rootId;
+            $commentRow['can_subscribe'] = $commentsMode !== 'flat' && $viewerId !== null;
+            $commentRow['viewer_subscribed'] = isset($subscribedRoots[$rootId]);
+        }
+        unset($commentRow);
+
+        $commentsReactions = ReactionSettings::enabled('comment') && $canReact;
+        if (($commentsReactions || $commentsSort === CommentOrder::BEST) && $approved !== []) {
+            $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
+            $counts = Reaction::countsForTargets('comment', $commentIds);
+            $mine = $commentsReactions
+                ? Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId))
+                : [];
+            foreach ($approved as &$c) {
+                $id = (int) $c['id'];
+                $c['score'] = array_sum($counts[$id] ?? []);
+                if ($commentsReactions) {
+                    $c['reaction_counts'] = $counts[$id] ?? [];
+                    $c['reaction_actor'] = $mine[$id] ?? null;
+                }
+            }
+            unset($c);
+        }
+
+        $commentTree = $commentsMode === 'flat' ? $approved : Comment::tree($approved);
+        $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
+        $translations = PostTranslations::translationsFor($post);
+
+        $seoTitle = (string) (($post['seo_title'] ?? '') !== '' ? $post['seo_title'] : $postTitle);
+        $description = (string) $hooks->applyFilters(
+            Hooks::FILTER_SEO_DESCRIPTION,
+            (string) (($post['seo_description'] ?? '') !== '' ? $post['seo_description'] : ($post['excerpt'] ?? '')),
+            ['type' => 'post', 'post' => $post]
+        );
+
+        return [
+            'title' => $seoTitle,
+            'seo' => [
+                'title' => $seoTitle,
+                'description' => $description,
+                // Обложка или первая картинка текста — чтобы превью в соцсетях было у записи.
+                'image' => (string) (($post['cover_path'] ?? '') !== '' ? $post['cover_path'] : (PostContent::firstContentImage($post['content_json'] ?? null) ?? '')),
+                // Снятая галочка «в sitemap» или платный доступ убирают запись из индекса.
+                'robots' => (int) ($post['in_sitemap'] ?? 1) === 1
+                    && PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PUBLIC
+                    && !PostAccess::requiresPurchase($post) ? null : 'noindex, follow',
+                ...PostTranslations::alternateSeo($post, $translations),
+            ],
+            'post' => $post,
+            'post_title' => $postTitle,
+            'language_links' => PostTranslations::languageLinks($post, $translations),
+            'content_html' => $content,
+            'toc' => $renderer->headings($rawContent),
+            'related' => PostContent::decorate(PostQuery::related($postId, 3)),
+            'tags' => Taxonomy::forPost($postId),
+            'mentions' => $settings->flag('webmention.enabled') ? Webmention::approvedForPost($postId) : [],
+            'comments' => $orderedComments,
+            'comments_flat' => $commentsMode === 'flat',
+            'comments_sort' => $commentsSort,
+            'comments_can_reply' => $canReply,
+            'comments_max_depth' => $settings->number('comments.max_depth', 1, 5),
+            'comments_count' => count($approved),
+            'comments_enabled' => $commentsEnabled,
+            'comments_closed' => $commentsClosed,
+            'comments_guests' => $commentsGuests,
+            'comments_moderation' => $settings->flag('comments.moderation'),
+            'reactions_enabled' => $reactionsEnabled,
+            'reaction_mode' => $reactionMode,
+            'reaction_kinds' => $reactionKinds,
+            'comment_reaction_kinds' => $commentReactionKinds,
+            'reaction_counts' => $reactionCounts,
+            'reaction_actor' => $reactionActor,
+            'comments_reactions' => $commentsReactions,
+        ];
+    }
+}

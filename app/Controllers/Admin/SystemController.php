@@ -181,7 +181,7 @@ final class SystemController extends Controller
     public function audit(): string
     {
         $limit = 100;
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $offset = ($page - 1) * $limit;
         $total = Audit::count();
 

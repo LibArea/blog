@@ -30,7 +30,7 @@ final class MediaController extends Controller
     /** Медиабиблиотека. */
     public function media(): string
     {
-        $page = max(1, $this->request()->get('page')?->asPositiveInt() ?? 1);
+        $page = $this->pageNumber();
         $limit = 60;
         $offset = ($page - 1) * $limit;
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));

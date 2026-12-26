@@ -185,7 +185,23 @@ final class ContentRegressionTest extends ReviewTestCase
         $data = ['csrf' => $this->admin->csrf($form)] + $overrides + $this->fields();
         $response = $this->admin->request('/publish', $data, false);
         self::assertSame(302, $response['status'], 'Публикация не завершилась. Теги «' . $data['tags'] . '».');
-        self::assertSame(1, preg_match('/[?&]published=(\d+)/', $response['location'], $match));
+
+        $location = (string) $response['location'];
+        $status = (string) ($data['status'] ?? 'draft');
+        $publishedAt = trim((string) ($data['published_at'] ?? ''));
+
+        if ($status === 'published' && $publishedAt === '') {
+            $path = (string) parse_url($location, PHP_URL_PATH);
+            self::assertNotSame('', $path, 'После публикации редирект должен вести на статью.');
+            $slug = basename($path);
+            $statement = $this->db->prepare('SELECT id FROM posts WHERE slug = ? ORDER BY id DESC LIMIT 1');
+            $statement->execute([$slug]);
+            $id = (int) $statement->fetchColumn();
+            self::assertGreaterThan(0, $id, 'Опубликованная запись не найдена по адресу редиректа.');
+            return $id;
+        }
+
+        self::assertSame(1, preg_match('#/publish/edit/(\d+)\?saved=1#', $location, $match));
         return (int) $match[1];
     }
 

@@ -17,9 +17,9 @@ define('HLEB_GLOBAL_DIR', realpath(__DIR__ . '/../'));
 define('APP_PUBLIC_DIR', realpath(__DIR__));
 define('APP_ROOT', realpath(__DIR__ . '/../'));
 
-// Настройки окружения из .env (если файл есть).
-require_once APP_ROOT . '/app/Bootstrap/Env.php';
-\App\Bootstrap\Env::load(APP_ROOT . '/.env');
+// Окружение из .env и автозагрузчик плагинов — общая инициализация с консолью.
+require_once APP_ROOT . '/app/Bootstrap/Bootstrap.php';
+\App\Bootstrap\Bootstrap::init(APP_ROOT);
 
 // В рабочем режиме ошибки PHP не должны попадать в вывод: иначе сообщение
 // PHP уходит раньше header() и заголовки ответа уже не выставить.
@@ -44,10 +44,6 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
         );
     }
 }
-
-// Классы плагинов нужны уже при разборе их маршрутов (до boot плагинов).
-require_once APP_ROOT . '/app/Services/Plugins/PluginAutoloader.php';
-\App\Services\Plugins\PluginAutoloader::register(APP_ROOT);
 
 // Пока нет отметки об установке — ведём на мастер установки.
 if (PHP_SAPI !== 'cli' && !is_file(APP_ROOT . '/storage/installed.lock')) {

@@ -9,6 +9,7 @@ use App\Services\I18n\LocaleResolver;
 use App\Services\I18n\Locales;
 use App\Services\I18n\TranslatorService;
 use App\Controllers\Concerns\ListingPrivacy;
+use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
@@ -25,6 +26,7 @@ use App\Services\Pagination\Paginator;
 class HomeController extends Controller
 {
     use ListingPrivacy;
+    use PaginationInput;
     use Translates;
 
     /**
@@ -32,8 +34,8 @@ class HomeController extends Controller
      */
     public function index(): string
     {
-        $page = max(1, $this->container->request()->get('page')?->asPositiveInt() ?? 1);
-        $perPage = max(1, (int) $this->container->typedSettings()->get('site.posts_per_page', 10));
+        $page = $this->pageNumber();
+        $perPage = $this->postsPerPage();
         $viewer = FeedVisibility::viewer();
 
         // Ленту выбирает провайдер; без sort или с неизвестным id — лента
