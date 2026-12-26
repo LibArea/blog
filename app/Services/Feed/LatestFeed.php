@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Feed;
 
-
 /**
  * Встроенная лента главной: опубликованные записи по дате публикации.
  */

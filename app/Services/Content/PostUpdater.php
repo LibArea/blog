@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-
 /**
  * Редактирование записи из готовых полей — без привязки к админке.
  *
