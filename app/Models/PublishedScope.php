@@ -17,7 +17,7 @@ final class PublishedScope
     /**
      * @param string $alias псевдоним таблицы `posts` (например, 'p'); пустая строка — без псевдонима
      * @param string|null $type тип записи (post, page, ...); null — условие по типу не добавляется
-     * @param bool $publicVisibility только публичная видимость (visibility = 'public')
+     * @param bool $publicVisibility только публичная видимость (visibility = PostAccess::PUBLIC)
      */
     public static function where(string $alias = 'p', ?string $type = 'post', bool $publicVisibility = true): string
     {
@@ -34,7 +34,7 @@ final class PublishedScope
         $parts[] = $p . "`status` = 'published'";
 
         if ($publicVisibility) {
-            $parts[] = $p . "`visibility` = 'public'";
+            $parts[] = $p . '`visibility` = \'' . \App\Services\Content\PostAccess::PUBLIC . '\'';
         }
 
         $parts[] = $p . '`published_at` IS NOT NULL AND ' . $p . '`published_at` <= NOW()';

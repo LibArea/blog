@@ -323,9 +323,9 @@ final class PostAdminQuery
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $sql .= $scopeSql;
         $params = array_merge($params, $scopeParams);
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $sql .= ' AND p.`locale` = ?';
-            $params[] = $locale;
+            $params[] = (string) $locale;
         }
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $sql .= $missingSql;
@@ -355,9 +355,9 @@ final class PostAdminQuery
         $where .= $scopeSql;
         $params = array_merge($params, $scopeParams);
 
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $where .= ' AND p.`locale` = ?';
-            $params[] = $locale;
+            $params[] = (string) $locale;
         }
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $where .= $missingSql;
@@ -434,9 +434,9 @@ final class PostAdminQuery
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $where .= $scopeSql;
         $params = array_merge($params, $scopeParams);
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $where .= ' AND p.`locale` = ?';
-            $params[] = $locale;
+            $params[] = (string) $locale;
         }
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $where .= $missingSql;
@@ -468,9 +468,9 @@ final class PostAdminQuery
         [$scopeSql, $scopeParams] = self::authorScope('p', $authorId, $sectionIds);
         $sql .= $scopeSql;
         $params = array_merge($params, $scopeParams);
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $sql .= ' AND p.`locale` = ?';
-            $params[] = $locale;
+            $params[] = (string) $locale;
         }
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $sql .= $missingSql;
@@ -529,7 +529,9 @@ final class PostAdminQuery
             return ['', []];
         }
 
-        $current = (string) ($locale !== null && $locale !== '' ? $locale : \App\Services\I18n\ContentI18n::defaultLocale());
+        $current = \App\Services\I18n\Locales::isProvided($locale)
+            ? (string) $locale
+            : \App\Services\I18n\ContentI18n::defaultLocale();
         $others = array_values(array_filter(
             \App\Services\I18n\ContentI18n::contentLocales(),
             static fn (string $code): bool => $code !== $current

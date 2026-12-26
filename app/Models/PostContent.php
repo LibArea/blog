@@ -92,15 +92,32 @@ final class PostContent
      */
     public static function plainText(string $rawJson): string
     {
-        if (trim($rawJson) === '' || !str_starts_with(ltrim($rawJson), '{')) {
-            return '';
+        $data = self::decodeContent($rawJson);
+
+        return $data !== null ? self::plainTextFromData($data) : '';
+    }
+
+    /**
+     * Разобрать content_json один раз для вычисляемых полей карточки.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function decodeContent(?string $rawJson): ?array
+    {
+        if (!is_string($rawJson) || trim($rawJson) === '' || !str_starts_with(ltrim($rawJson), '{')) {
+            return null;
         }
 
         $data = json_decode($rawJson, true);
-        if (!is_array($data)) {
-            return '';
-        }
 
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function plainTextFromData(array $data): string
+    {
         $parts = [];
         foreach ((array) ($data['blocks'] ?? []) as $block) {
             $d = is_array($block) ? ($block['data'] ?? []) : [];
@@ -153,12 +170,17 @@ final class PostContent
      */
     public static function firstContentImage(?string $rawJson): ?string
     {
-        if (!is_string($rawJson) || trim($rawJson) === '' || !str_starts_with(ltrim($rawJson), '{')) {
-            return null;
-        }
+        $data = self::decodeContent($rawJson);
 
-        $data = json_decode($rawJson, true);
-        if (!is_array($data) || !isset($data['blocks']) || !is_array($data['blocks'])) {
+        return $data !== null ? self::firstContentImageFromData($data) : null;
+    }
+
+    /**
+     * @param array<string, mixed>|null $data
+     */
+    private static function firstContentImageFromData(?array $data): ?string
+    {
+        if ($data === null || !isset($data['blocks']) || !is_array($data['blocks'])) {
             return null;
         }
 
@@ -181,8 +203,9 @@ final class PostContent
      * первые символы чистого текста поста, обрезанные по границе слова (~170 знаков).
      *
      * @param array<string, mixed> $post
+     * @param string|null $plainText уже извлечённый чистый текст content_json (чтобы не разбирать JSON повторно)
      */
-    public static function cardExcerpt(array $post): string
+    public static function cardExcerpt(array $post, ?string $plainText = null): string
     {
         $excerpt = self::cleanText((string) ($post['excerpt'] ?? ''));
         if ($excerpt !== '') {
@@ -193,7 +216,7 @@ final class PostContent
             return '';
         }
 
-        $text = self::cleanText(self::plainText((string) ($post['content_json'] ?? '')));
+        $text = self::cleanText($plainText ?? self::plainText((string) ($post['content_json'] ?? '')));
         if ($text === '') {
             return '';
         }
@@ -232,13 +255,14 @@ final class PostContent
      * cardExcerpt — там теги не нужны.
      *
      * @param array<string, mixed> $post
+     * @param string|null $plainText уже извлечённый чистый текст content_json (чтобы не разбирать JSON повторно)
      */
-    public static function cardExcerptHtml(array $post): string
+    public static function cardExcerptHtml(array $post, ?string $plainText = null): string
     {
         $excerpt = trim((string) ($post['excerpt'] ?? ''));
         $source = $excerpt !== ''
             ? $excerpt
-            : self::plainText((string) ($post['content_json'] ?? ''));
+            : ($plainText ?? self::plainText((string) ($post['content_json'] ?? '')));
 
         return InlineHtml::excerpt($source, 170);
     }
@@ -342,13 +366,23 @@ final class PostContent
                 $post['card_excerpt'] = '';
                 $post['card_excerpt_html'] = '';
             } else {
+                // Один разбор content_json на запись: обложка и оба анонса
+                // используют уже декодированные блоки, а не разбирают JSON заново.
+                $needsCover = empty($post['cover_path']) && !PostAccess::requiresPurchase($post);
+                // excerpt выше уже очищен cleanText(), поэтому пустой анонс — пустая строка.
+                $needsPlain = trim((string) ($post['excerpt'] ?? '')) === '';
+                $content = ($needsCover || $needsPlain)
+                    ? self::decodeContent(isset($post['content_json']) ? (string) $post['content_json'] : null)
+                    : null;
+                $plainText = $needsPlain ? ($content !== null ? self::plainTextFromData($content) : '') : null;
+
                 $post['cover_image'] = !empty($post['cover_path'])
                     ? $post['cover_path']
-                    : (PostAccess::requiresPurchase($post) ? null : self::firstContentImage($post['content_json'] ?? null));
+                    : (PostAccess::requiresPurchase($post) ? null : self::firstContentImageFromData($content));
                 // Короткий анонс для карточек не затирает настоящий excerpt,
                 // который выводится лидом на странице записи.
-                $post['card_excerpt'] = self::cardExcerpt($post);
-                $post['card_excerpt_html'] = self::cardExcerptHtml($post);
+                $post['card_excerpt'] = self::cardExcerpt($post, $plainText);
+                $post['card_excerpt_html'] = self::cardExcerptHtml($post, $plainText);
             }
             $post['tags'] = $tags[(int) $post['id']] ?? [];
             $post['comments_count'] = $comments[(int) $post['id']] ?? 0;

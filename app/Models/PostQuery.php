@@ -78,10 +78,7 @@ final class PostQuery
             return false;
         }
 
-        $locale = \App\Services\I18n\Locales::canonical((string) ($post['locale'] ?? ''))
-            ?? \App\Services\I18n\ContentI18n::defaultLocale();
-
-        return $locale !== \App\Services\I18n\ContentLocale::current();
+        return \App\Services\I18n\ContentLocale::isFallbackLocale(isset($post['locale']) ? (string) $post['locale'] : null);
     }
 
     /**
@@ -507,7 +504,7 @@ final class PostQuery
                AND " . PublishedScope::where('p', 'post');
         $params = [$slug];
 
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $sql .= ' AND p.`locale` = ?';
             $params[] = $locale;
         }
@@ -656,7 +653,7 @@ final class PostQuery
      */
     public function searchPage(string $query, int $limit, int $offset = 0, ?array $condition = null): array
     {
-        return (new PostSearch(Db::adapter()))->page($query, $limit, $offset, $condition);
+        return (new PostSearch($this->db))->page($query, $limit, $offset, $condition);
     }
 
     /** Список годов и месяцев публикаций для архива.
@@ -664,7 +661,7 @@ final class PostQuery
      * @return array<int, array<string, mixed>> */
     public function archiveMonths(?array $condition = null): array
     {
-        return (new PostArchive(Db::adapter()))->months($condition);
+        return (new PostArchive($this->db))->months($condition);
     }
 
     /** Посты за конкретный месяц.
@@ -672,7 +669,7 @@ final class PostQuery
      * @return array<int, array<string, mixed>> */
     public function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
-        return (new PostArchive(Db::adapter()))->byYearMonth($year, $month, $condition);
+        return (new PostArchive($this->db))->byYearMonth($year, $month, $condition);
     }
 
     /**
@@ -751,7 +748,7 @@ final class PostQuery
      */
     public function lastPublishedUpdate(): ?string
     {
-        return (new PostArchive(Db::adapter()))->lastUpdate();
+        return (new PostArchive($this->db))->lastUpdate();
     }
 
     /** Записи для карты сайта: только типы, у которых включён sitemap.
@@ -760,7 +757,7 @@ final class PostQuery
      */
     public function sitemapEntries(): array
     {
-        return (new PostArchive(Db::adapter()))->sitemapEntries();
+        return (new PostArchive($this->db))->sitemapEntries();
     }
 
     /** Увеличить счётчик просмотров записи без сдвига даты последней правки. */

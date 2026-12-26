@@ -512,7 +512,7 @@ final class User
      */
     public function createPasswordReset(string $email): ?string
     {
-        $user = (new UserQuery(Db::adapter()))->findByEmail($email);
+        $user = (new UserQuery($this->db))->findByEmail($email);
         if ($user === null) {
             return null;
         }

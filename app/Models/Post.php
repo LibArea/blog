@@ -244,9 +244,7 @@ final class Post
 
         // Старый адрес другой записи тоже не занимаем: по нему стоит 301.
         // Свой прежний адрес владелец может вернуть.
-        // Свежий экземпляр с текущим адаптером: Post остаётся статической моделью
-        // и должен видеть подмену БД в тестах (Db::setAdapter()).
-        return (new PostSlug(Db::adapter()))->exists($slug, $excludeId, $locale);
+        return (new PostSlug($this->db))->exists($slug, $excludeId, $locale);
     }
 
     /**
@@ -305,7 +303,7 @@ final class Post
                 $locale,
                 $group,
                 $status,
-                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
+                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? \App\Services\Content\PostAccess::PUBLIC)),
                 $data['password_hash'] ?? null,
                 max(0, (int) ($data['price'] ?? 0)),
                 \App\Services\Content\PostAccess::normalizeCurrency((string) ($data['currency'] ?? 'RUB')),
@@ -504,7 +502,7 @@ final class Post
                 $locale,
                 $group,
                 $data['status'] ?? 'draft',
-                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? 'public')),
+                \App\Services\Content\PostAccess::normalizeVisibility((string) ($data['visibility'] ?? \App\Services\Content\PostAccess::PUBLIC)),
                 max(0, (int) ($data['price'] ?? 0)),
                 \App\Services\Content\PostAccess::normalizeCurrency((string) ($data['currency'] ?? 'RUB')),
                 $data['title'],

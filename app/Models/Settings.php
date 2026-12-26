@@ -138,12 +138,6 @@ final class Settings
         return SettingsLocator::get();
     }
 
-    /** @return array<string, string> */
-    public static function all(): array
-    {
-        return self::service()->all();
-    }
-
     public static function get(string $key, mixed $default = null): mixed
     {
         return self::service()->get($key, $default);

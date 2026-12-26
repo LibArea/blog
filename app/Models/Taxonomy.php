@@ -48,9 +48,7 @@ final class Taxonomy
             return false;
         }
 
-        $locale = self::normalizeLocale(isset($term['locale']) ? (string) $term['locale'] : null);
-
-        return $locale !== \App\Services\I18n\ContentLocale::current();
+        return \App\Services\I18n\ContentLocale::isFallbackLocale(isset($term['locale']) ? (string) $term['locale'] : null);
     }
 
     /**
@@ -61,14 +59,14 @@ final class Taxonomy
     private static function termLocaleCondition(string $alias = 't', ?string $locale = null, bool $withFallback = true): array
     {
         if (!self::localeEnabled()) {
-            $current = $locale !== null && $locale !== ''
+            $current = \App\Services\I18n\Locales::isProvided($locale)
                 ? self::normalizeLocale($locale)
                 : \App\Services\I18n\ContentI18n::defaultLocale();
 
             return [' AND ' . $alias . '.`locale` = ?', [$current]];
         }
 
-        $current = $locale !== null && $locale !== ''
+        $current = \App\Services\I18n\Locales::isProvided($locale)
             ? self::normalizeLocale($locale)
             : \App\Services\I18n\ContentLocale::current();
         $default = \App\Services\I18n\ContentI18n::defaultLocale();
@@ -149,7 +147,7 @@ final class Taxonomy
     {
         $where = 'WHERE t.`taxonomy` = ?';
         $params = [$taxonomy];
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $where .= ' AND t.`locale` = ?';
             $params[] = self::normalizeLocale($locale);
         }
@@ -197,7 +195,7 @@ final class Taxonomy
         }
 
         if (!\App\Services\I18n\ContentI18n::enabled()) {
-            $target = $locale !== null && $locale !== ''
+            $target = \App\Services\I18n\Locales::isProvided($locale)
                 ? self::normalizeLocale($locale)
                 : \App\Services\I18n\ContentI18n::defaultLocale();
 
@@ -209,7 +207,7 @@ final class Taxonomy
             return $this->findBySlugExact($taxonomy, $slug, null);
         }
 
-        $current = $locale !== null && $locale !== ''
+        $current = \App\Services\I18n\Locales::isProvided($locale)
             ? self::normalizeLocale($locale)
             : \App\Services\I18n\ContentLocale::current();
         $found = $this->findBySlugExact($taxonomy, $slug, $current);
@@ -305,7 +303,7 @@ final class Taxonomy
         $sql = 'SELECT ' . self::COLUMNS . ' FROM `' . self::TAXONOMY . '`
                 WHERE `taxonomy` = ? AND `slug` IN (' . $placeholders . ')';
         $params = [$taxonomy, ...$slugs];
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $sql .= ' AND `locale` = ?';
             $params[] = self::normalizeLocale($locale);
         }
@@ -334,7 +332,7 @@ final class Taxonomy
         $sql = "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
                 WHERE `taxonomy` = ? AND `slug` = ?";
         $params = [$taxonomy, $slug];
-        if ($locale !== null && $locale !== '') {
+        if (\App\Services\I18n\Locales::isProvided($locale)) {
             $sql .= ' AND `locale` = ?';
             $params[] = self::normalizeLocale($locale);
         }

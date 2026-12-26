@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Concerns;
 
 use App\Services\Cache\PageCache;
+use App\Services\Content\PostAccess;
 use App\Services\Feed\FeedVisibility;
 
 /**
@@ -43,7 +44,7 @@ trait ListingPrivacy
     {
         return array_values(array_filter(
             $posts,
-            static fn (array $post): bool => (string) ($post['visibility'] ?? 'public') === 'public'
+            static fn (array $post): bool => (string) ($post['visibility'] ?? PostAccess::PUBLIC) === PostAccess::PUBLIC
         ));
     }
 }

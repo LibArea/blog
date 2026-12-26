@@ -224,7 +224,7 @@ final class IndexNow
         if ($slug === '') {
             return null;
         }
-        if (($row['visibility'] ?? 'public') !== 'public') {
+        if (($row['visibility'] ?? \App\Services\Content\PostAccess::PUBLIC) !== \App\Services\Content\PostAccess::PUBLIC) {
             return null;
         }
         if ($deleted) {

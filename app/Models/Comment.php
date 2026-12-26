@@ -58,7 +58,7 @@ final class Comment
     private const APPROVED_POST_SQL = "p.`deleted_at` IS NULL
                AND p.`type` = 'post'
                AND p.`status` = 'published'
-               AND p.`visibility` = 'public'
+               AND p.`visibility` = '" . \App\Services\Content\PostAccess::PUBLIC . "'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()";
 
     /**

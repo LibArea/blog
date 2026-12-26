@@ -55,6 +55,16 @@ final class Locales
         return $canonical !== null && isset(self::definitions()[$canonical]);
     }
 
+    /**
+     * Задан ли явный код языка: не null и не пустая строка.
+     *
+     * Общая проверка для необязательных фильтров по языку в моделях.
+     */
+    public static function isProvided(?string $locale): bool
+    {
+        return $locale !== null && $locale !== '';
+    }
+
     public static function default(): string
     {
         $definitions = self::definitions();

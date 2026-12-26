@@ -1,5 +1,15 @@
 # История изменений
 
+## v0.9.7 — 26 декабря 2026
+
+- DI-моделей: из `PostQuery`, `Post` и `User` убраны вызовы `Db::adapter()` — модели берут `App\Contracts\Database` через конструктор; в `app/Models` фасад `Db::` больше не используется;
+- `bin/check-db-in-services.php --check` проверяет и `app/Models`: в моделях запрещён любой вызов `Db::` (исключения — фасад `Db.php` и адаптер `HlebDatabaseAdapter.php`); для `app/Services` оставлен прежний набор паттернов;
+- `docs/architecture.md`: обновлены разделы «Доступ к БД», «`Db::` — переходный слой» и «Проверка»;
+- локализация: добавлены `Locales::isProvided()` (задан ли явный фильтр языка) и `ContentLocale::isFallbackLocale()`; 13 проверок «язык задан» в `PostQuery`, `PostAdminQuery` и `Taxonomy` переведены на хелпер, а `PostQuery::isFallbackLocale()` и `Taxonomy::isFallbackLocale()` делегируют в `ContentLocale::isFallbackLocale()`; два SQL-условия языка (`localeCondition` и `termLocaleCondition`) не объединялись;
+- литералы `'public'` заменены на `PostAccess::PUBLIC` в `ListingPrivacy`, `Comment`, `PublishedScope`, `PostAdminService`, `IndexNow` и `Post`; удалён неиспользуемый `Settings::all()` (в `docs/architecture.md` ссылка переведена на `TypedSettings::all`); в `RestoreService::archiveDumpSize()` ошибка чтения архива пишется в лог (`error_log`) вместо тихого `return null`;
+- производительность (по замеру): `PostContent::decorate()` разбирает `content_json` один раз на запись — декодированные блоки переиспользуются для `cover_image`, `card_excerpt` и `card_excerpt_html` (было до трёх разборов JSON на запись; на записях 53–538 КБ ускорение ~2,6–5,8×); из `PostSelect::POST_COLUMNS` убран `p.search_text` — он только пишется при сохранении и ищется SQL-запросом FULLTEXT, а из строк не читается; от колонки-кэша обложки отказались: замер показал ~0,1 мс на страницу из 10 карточек на рабочих данных и ~1 мс на запись ~540 КБ;
+- длинные методы разбиты на шаги: `SettingsService::collect()` собирает значения через отдельные методы на раздел (`siteValues()`, `commentsValues()` и т.д.) и проверки `validateAnalytics()`, `validateAccessPassword()`; `ContentImport::import()` выполняет транзакцию через `importAll()` и шаги `importUsers()`, `importMedia()`, `importTerms()`, `importPosts()`, `importPostMeta()`, `importPostAuthors()`, `importTermLinks()`, `importComments()`, `importMenu()`; `PublishController` плагина `frontend-posts` разделён на три трейта в `Concerns/` — `PublishFormTrait` (поля формы и форматы), `PublishAccessTrait` (права и сохранение), `PublishPageTrait` (подписи, контекст и рендер страницы); поведение и маршруты не менялись.
+
 ## v0.9.6 — 26 декабря 2026
 
 - DI-контейнер: в `ContainerFactory` зарегистрированы контракт `App\Contracts\Request` (через `HlebRequestAdapter` поверх текущего Hleb-запроса) и `AuthService` (один экземпляр на запрос); в `BaseContainer` и `ContainerInterface` добавлены методы `appRequest()` и `auth()`;

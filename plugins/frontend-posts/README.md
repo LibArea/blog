@@ -36,7 +36,10 @@
 - `plugin.json` — манифест, маршрут `/publish`, меню, настройки;
 - `plugin.php` — класс плагина и хуки `post.new_url`, `post.edit_url`, `nav.items`, `post.card.after`; пункты «Мои записи» и «Статистика» добавляет плагин `feeds`;
 - `routes.php` — маршруты GET/POST `/publish`, GET `/publish/tags-suggest`, GET `/publish/coauthors-suggest`, GET/POST `/publish/edit/{id}` и POST `/publish/edit/{id}/delete`;
-- `PublishController.php` — проверка прав, CSRF, лимита, вызов `PostCreator`/`PostUpdater`, предпросмотр и удаление через ядро;
+- `PublishController.php` — маршруты, действия формы, предпросмотр и удаление через ядро;
+- `Concerns/PublishFormTrait.php` — разбор полей запроса, значения формы и форматы полей для редактора;
+- `Concerns/PublishAccessTrait.php` — проверка прав, CSRF-совместимое выполнение сохранения, поиск редактируемой записи;
+- `Concerns/PublishPageTrait.php` — подписи плагина, контекст пользователя и рендер страницы;
 - `templates/publish.twig` — форма публикации и редактирования, расширяет `layout.twig` (общая шапка темы, без боковой колонки, широкая рабочая область);
 - `assets/publish.css`, `assets/publish.js` — стили, инициализация EditorJS и загрузка обложки через `/media/upload`; подсказки тегов и соавторов используют общие `public/assets/js/admin-tags.js` и `coauthors.js`;
 - `lang/ru.php`, `lang/en.php` — переводы интерфейса.

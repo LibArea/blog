@@ -622,7 +622,9 @@ final class RestoreService
             unset($archive);
 
             return $size;
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            error_log('RestoreService::archiveDumpSize: не удалось получить размер db.sql (' . $e->getMessage() . ')');
+
             return null;
         }
     }

@@ -57,6 +57,18 @@ final class ContentLocale
     }
 
     /**
+     * Строка контента на другом языке, чем текущий (fallback).
+     *
+     * Пустой или неизвестный код считается языком по умолчанию.
+     */
+    public static function isFallbackLocale(?string $locale): bool
+    {
+        $resolved = Locales::canonical((string) ($locale ?? '')) ?? self::defaultLocale();
+
+        return $resolved !== self::current();
+    }
+
+    /**
      * Определить язык из пути URL: /en/search → en, путь → /search.
      *
      * Работает только при стратегии prefix; для неподдерживаемого первого

@@ -114,7 +114,7 @@ final class PostAdminService
                 'locale' => $canonical,
                 'translation_group' => $group,
                 'status' => 'draft',
-                'visibility' => (string) ($source['visibility'] ?? 'public'),
+                'visibility' => (string) ($source['visibility'] ?? \App\Services\Content\PostAccess::PUBLIC),
                 'password_hash' => $source['password_hash'] ?? null,
                 'price' => (int) ($source['price'] ?? 0),
                 'currency' => (string) ($source['currency'] ?? 'RUB'),
