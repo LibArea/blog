@@ -5,14 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\Comment;
 use App\Models\PostContent;
-use App\Models\PostQuery;
-use App\Models\Reaction;
 use App\Models\Subscription;
-use App\Models\Taxonomy;
-use App\Models\Webmention;
-use App\Services\Auth\AuthService;
 use App\Services\Comments\CommentOrder;
 use App\Services\Comments\CommentPolicy;
 use App\Services\EditorJsRenderer;
@@ -50,20 +44,20 @@ final class PostViewData
         $rawContent = (string) ($post['content_json'] ?? '');
         $renderer = new EditorJsRenderer();
 
-        $approved = Comment::approvedForPost($postId);
+        $approved = $container->comment()->approvedForPost($postId);
         $commentsMode = $settings->value('comments.mode') === 'flat' ? 'flat' : 'threaded';
         $commentsSort = CommentOrder::normalize($commentsSortParam);
-        $authService = new AuthService();
+        $authService = $container->auth();
         $commentsEnabled = $settings->flag('comments.enabled');
         $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
         $commentsGuests = $settings->flag('comments.guests_allowed');
         $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
         $viewerId = $authService->id();
 
-        $rootIds = Comment::rootIdsFor($approved);
+        $rootIds = $container->comment()->rootIdsFor($approved);
         $subscribedRoots = [];
         if ($commentsMode !== 'flat' && $viewerId !== null && $approved !== []) {
-            $subscribedRoots = Subscription::subscribedTargets(
+            $subscribedRoots = $container->subscription()->subscribedTargets(
                 $viewerId,
                 Subscription::COMMENT_THREAD,
                 array_values(array_unique(array_values($rootIds)))
@@ -78,10 +72,11 @@ final class PostViewData
         $commentReactionKinds = ReactionSettings::kinds('comment');
         $reactionCounts = [];
         $reactionActor = null;
+        $reactionModel = $container->reaction();
 
         if ($reactionsEnabled) {
-            $reactionCounts = Reaction::countsForTarget('post', $postId);
-            $reactionActor = Reaction::actorKind('post', $postId, ActorKey::forVisitor($viewerId));
+            $reactionCounts = $reactionModel->countsForTarget('post', $postId);
+            $reactionActor = $reactionModel->actorKind('post', $postId, ActorKey::forVisitor($viewerId));
         }
 
         // Права считает сервер: тема только показывает кнопки.
@@ -105,9 +100,9 @@ final class PostViewData
         $commentsReactions = ReactionSettings::enabled('comment') && $canReact;
         if (($commentsReactions || $commentsSort === CommentOrder::BEST) && $approved !== []) {
             $commentIds = array_map(static fn (array $c): int => (int) $c['id'], $approved);
-            $counts = Reaction::countsForTargets('comment', $commentIds);
+            $counts = $reactionModel->countsForTargets('comment', $commentIds);
             $mine = $commentsReactions
-                ? Reaction::actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId))
+                ? $reactionModel->actorKindsFor('comment', $commentIds, ActorKey::forVisitor($viewerId))
                 : [];
             foreach ($approved as &$c) {
                 $id = (int) $c['id'];
@@ -120,7 +115,7 @@ final class PostViewData
             unset($c);
         }
 
-        $commentTree = $commentsMode === 'flat' ? $approved : Comment::tree($approved);
+        $commentTree = $commentsMode === 'flat' ? $approved : $container->comment()->tree($approved);
         $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
         $translations = PostTranslations::translationsFor($post);
 
@@ -149,9 +144,9 @@ final class PostViewData
             'language_links' => PostTranslations::languageLinks($post, $translations),
             'content_html' => $content,
             'toc' => $renderer->headings($rawContent),
-            'related' => PostContent::decorate(PostQuery::related($postId, 3)),
-            'tags' => Taxonomy::forPost($postId),
-            'mentions' => $settings->flag('webmention.enabled') ? Webmention::approvedForPost($postId) : [],
+            'related' => PostContent::decorate($container->postQuery()->related($postId, 3)),
+            'tags' => $container->taxonomy()->forPost($postId),
+            'mentions' => $settings->flag('webmention.enabled') ? $container->webmention()->approvedForPost($postId) : [],
             'comments' => $orderedComments,
             'comments_flat' => $commentsMode === 'flat',
             'comments_sort' => $commentsSort,

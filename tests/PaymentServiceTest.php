@@ -255,7 +255,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        [$orders, $total] = PaymentOrder::adminPage('100%', 'paid', 30, 0);
+        [$orders, $total] = (new PaymentOrder(Db::adapter()))->adminPage('100%', 'paid', 30, 0);
 
         $this->assertCount(1, $orders);
         $this->assertSame(1, $total);

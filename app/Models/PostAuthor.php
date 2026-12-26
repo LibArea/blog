@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Соавторы записей.
  *
@@ -14,14 +16,18 @@ final class PostAuthor
 {
     public const TABLE = 'post_authors';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Соавторы одной записи.
      *
      * @return array<int, array{id:int, username:string, role:string}>
      */
-    public static function forPost(int $postId): array
+    public function forPost(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT u.`id`, u.`username`, pa.`role`
              FROM `" . self::TABLE . "` pa
              JOIN `users` u ON u.`id` = pa.`user_id`
@@ -48,7 +54,7 @@ final class PostAuthor
      * @param array<int, int> $postIds
      * @return array<int, array<int, array{id:int, username:string, role:string}>>
      */
-    public static function forPosts(array $postIds): array
+    public function forPosts(array $postIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
         if ($ids === []) {
@@ -56,7 +62,7 @@ final class PostAuthor
         }
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT pa.`post_id`, u.`id`, u.`username`, pa.`role`
              FROM `" . self::TABLE . "` pa
              JOIN `users` u ON u.`id` = pa.`user_id`
@@ -77,13 +83,13 @@ final class PostAuthor
         return $result;
     }
 
-    public static function isCoAuthor(int $postId, int $userId): bool
+    public function isCoAuthor(int $postId, int $userId): bool
     {
         if ($postId < 1 || $userId < 1) {
             return false;
         }
 
-        return (bool) Db::run(
+        return (bool) $this->db->run(
             "SELECT 1 FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `user_id` = ? LIMIT 1",
             [$postId, $userId]
         )->fetchColumn();
@@ -97,7 +103,7 @@ final class PostAuthor
      *
      * @param array<int, mixed> $userIds
      */
-    public static function sync(int $postId, array $userIds, int $ownerId = 0): void
+    public function sync(int $postId, array $userIds, int $ownerId = 0): void
     {
         $clean = [];
         foreach ($userIds as $userId) {
@@ -111,7 +117,7 @@ final class PostAuthor
         $valid = [];
         if ($ids !== []) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
-            $rows = Db::run(
+            $rows = $this->db->run(
                 "SELECT `id` FROM `users` WHERE `id` IN ($placeholders)",
                 $ids
             )->fetchAll();
@@ -120,7 +126,7 @@ final class PostAuthor
             }
         }
 
-        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `post_id` = ?", [$postId]);
+        $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `post_id` = ?", [$postId]);
 
         if ($valid === []) {
             return;
@@ -133,7 +139,7 @@ final class PostAuthor
             array_push($params, $postId, $userId, 'coauthor');
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "` (`post_id`, `user_id`, `role`) VALUES " . implode(', ', $placeholders),
             $params
         );
@@ -144,10 +150,10 @@ final class PostAuthor
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `post_id`, `user_id`, `role` FROM `" . self::TABLE . "` ORDER BY `post_id`, `user_id`"
         )->fetchAll();
 
@@ -155,9 +161,9 @@ final class PostAuthor
     }
 
     /** Добавить соавтора записи (INSERT IGNORE). */
-    public static function attach(int $postId, int $userId, string $role = 'coauthor'): void
+    public function attach(int $postId, int $userId, string $role = 'coauthor'): void
     {
-        Db::run(
+        $this->db->run(
             "INSERT IGNORE INTO `" . self::TABLE . "` (`post_id`, `user_id`, `role`) VALUES (?, ?, ?)",
             [$postId, $userId, $role]
         );

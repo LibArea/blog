@@ -6,8 +6,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\TypeRecordHelpers;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -27,19 +25,19 @@ final class TypeActionsController extends Controller
     {
         $post = $this->find($type, $id);
         $this->authorizePost($post);
-        Post::softDelete($id);
+        $this->container->post()->softDelete($id);
         Session::setFlash('admin', $this->t('admin.type_deleted'));
         Redirect::to(route('admin.type.index', ['type' => $type]));
     }
 
     public function restore(string $type, int $id): void
     {
-        $row = PostAdminQuery::accessRow($id);
+        $row = $this->container->postAdminQuery()->accessRow($id);
         if ($row === null || (string) $row['type'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
         $this->authorizePost($row);
-        Post::restore($id);
+        $this->container->post()->restore($id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
         Redirect::to(route('admin.type.index', ['type' => $type]) . '?status=deleted');
     }
@@ -64,7 +62,7 @@ final class TypeActionsController extends Controller
         $this->authorizeModeration($post);
 
         $expectedVersion = $this->request()->post('version')->asPositiveInt();
-        $changed = Post::moderate($id, $status, $expectedVersion);
+        $changed = $this->container->post()->moderate($id, $status, $expectedVersion);
 
         if (!$changed) {
             Session::setFlash('admin_error', $this->t('admin.moderation_conflict'));

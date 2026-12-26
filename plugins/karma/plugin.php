@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\Karma;
 
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Feed\FeedRegistry;
@@ -112,7 +112,7 @@ final class Plugin extends AbstractPlugin
             return;
         }
 
-        $user = (new AuthService())->user();
+        $user = BaseContainer::instance()->auth()->user();
         if ($user === null) {
             return;
         }

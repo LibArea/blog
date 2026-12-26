@@ -8,10 +8,6 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
-use App\Models\Media;
-use App\Models\OAuthIdentity;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\Requests\AccountRequest;
 use App\Services\Auth\Requests\PasswordChangeRequest;
@@ -52,15 +48,15 @@ final class ProfileController extends Controller
             'wide_content' => true,
             'title' => $this->t('auth.title.account'),
             'user' => $user,
-            'email_verified' => User::isEmailVerified($user),
-            'avatar_path' => UserQuery::avatarPath((int) $user['id']),
+            'email_verified' => $this->container->user()->isEmailVerified($user),
+            'avatar_path' => $this->container->userQuery()->avatarPath((int) $user['id']),
             'csrf' => Csrf::token(),
-            'totp_enabled' => User::totpEnabled($user),
+            'totp_enabled' => $this->container->user()->totpEnabled($user),
             'totp_available' => $auth->totpAllowedFor($user),
             'totp_recommended' => $auth->totpRecommended($user),
-            'notify_activity' => User::notifyActivity($user),
-            'show_author_page' => User::showAuthorPage($user),
-            'about' => User::about($user),
+            'notify_activity' => $this->container->user()->notifyActivity($user),
+            'show_author_page' => $this->container->user()->showAuthorPage($user),
+            'about' => $this->container->user()->about($user),
             'profile_fields' => ProfileFields::formFields((int) $user['id']),
             'localeOptions' => Locales::options(),
             'oauth_linked' => $this->oauthLinked((int) $user['id']),
@@ -72,7 +68,7 @@ final class ProfileController extends Controller
     private function oauthLinked(int $userId): array
     {
         $items = [];
-        foreach (OAuthIdentity::allForUser($userId) as $row) {
+        foreach ($this->container->oauthIdentity()->allForUser($userId) as $row) {
             $providerId = (string) ($row['provider'] ?? '');
             $provider = OAuthRegistry::get($providerId);
             $items[] = [
@@ -91,7 +87,7 @@ final class ProfileController extends Controller
     private function oauthAvailable(int $userId): array
     {
         $linked = [];
-        foreach (OAuthIdentity::allForUser($userId) as $row) {
+        foreach ($this->container->oauthIdentity()->allForUser($userId) as $row) {
             $linked[(string) ($row['provider'] ?? '')] = true;
         }
 
@@ -111,7 +107,7 @@ final class ProfileController extends Controller
     {
         $user = $this->requireUser();
 
-        $removed = OAuthIdentity::unlink((int) $user['id'], $provider);
+        $removed = $this->container->oauthIdentity()->unlink((int) $user['id'], $provider);
         if ($removed > 0) {
             Audit::log('auth.oauth_unlink', 'user', (int) $user['id'], ['provider' => $provider]);
             Session::setFlash('account_success', $this->t('oauth.unlinked'));
@@ -130,7 +126,7 @@ final class ProfileController extends Controller
 
         $user = $this->requireUser();
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
-        User::setShowAuthorPage((int) $user['id'], $show);
+        $this->container->user()->setShowAuthorPage((int) $user['id'], $show);
         Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
         Session::setFlash('account_success', $this->t('auth.author_page_saved'));
 
@@ -159,11 +155,11 @@ final class ProfileController extends Controller
         $emailChanged = strcasecmp($form->email(), $oldEmail) !== 0;
 
         if ($emailChanged) {
-            if (!User::verifyPassword($user, $form->currentPassword())) {
+            if (!$this->container->user()->verifyPassword($user, $form->currentPassword())) {
                 $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
             }
 
-            if (UserQuery::emailExists($form->email(), (int) $user['id'])) {
+            if ($this->container->userQuery()->emailExists($form->email(), (int) $user['id'])) {
                 $this->backWithError('account_error', $this->t('auth.email_exists'), route('account.index'));
             }
         }
@@ -183,10 +179,10 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', implode(' ', array_map('strval', $pluginErrors)), route('account.index'));
         }
 
-        User::updateProfile((int) $user['id'], $form->username(), $form->email());
-        User::setNotifyReplies((int) $user['id'], $form->notifyReplies());
-        User::setNotifyActivity((int) $user['id'], $form->notifyActivity());
-        User::setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
+        $this->container->user()->updateProfile((int) $user['id'], $form->username(), $form->email());
+        $this->container->user()->setNotifyReplies((int) $user['id'], $form->notifyReplies());
+        $this->container->user()->setNotifyActivity((int) $user['id'], $form->notifyActivity());
+        $this->container->user()->setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
         ProfileFields::save((int) $user['id'], $profileInput);
 
         $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
@@ -201,8 +197,8 @@ final class ProfileController extends Controller
         }
 
         if ($emailChanged) {
-            User::resetEmailVerification((int) $user['id']);
-            $verifyToken = User::issueEmailVerification((int) $user['id']);
+            $this->container->user()->resetEmailVerification((int) $user['id']);
+            $verifyToken = $this->container->user()->issueEmailVerification((int) $user['id']);
             $mailer = new AccountMailer();
             $mailer->sendVerification((int) $user['id'], $form->email(), $form->username(), $verifyToken);
             $mailer->sendEmailChanged($oldEmail, $form->username(), $form->email());
@@ -229,7 +225,7 @@ final class ProfileController extends Controller
 
         $form = PasswordChangeRequest::fromRequest(new HlebRequestAdapter($this->request()));
 
-        if (!User::verifyPassword($user, $form->current())) {
+        if (!$this->container->user()->verifyPassword($user, $form->current())) {
             $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
         }
 
@@ -237,7 +233,7 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', $error['message'], route('account.index'));
         }
 
-        User::setPassword((int) $user['id'], $form->password());
+        $this->container->user()->setPassword((int) $user['id'], $form->password());
         $this->service()->rememberPasswordHash((int) $user['id']);
         Audit::log('user.password', 'user', (int) $user['id']);
         Session::setFlash('account_success', $this->t('auth.password_changed'));
@@ -267,7 +263,7 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', $this->t('auth.avatar_failed'), route('account.index'));
         }
 
-        $mediaId = Media::create([
+        $mediaId = $this->container->media()->create([
             'disk' => 'local',
             'purpose' => 'avatar',
             'user_id' => (int) $user['id'],
@@ -279,7 +275,7 @@ final class ProfileController extends Controller
         ]);
 
         $previousAvatar = (int) ($user['avatar_id'] ?? 0);
-        User::setAvatar((int) $user['id'], $mediaId);
+        $this->container->user()->setAvatar((int) $user['id'], $mediaId);
 
         if ($previousAvatar > 0 && $previousAvatar !== $mediaId) {
             $this->deleteAvatarMedia($previousAvatar);
@@ -296,7 +292,7 @@ final class ProfileController extends Controller
         $user = $this->requireUser();
 
         $previousAvatar = (int) ($user['avatar_id'] ?? 0);
-        User::setAvatar((int) $user['id'], null);
+        $this->container->user()->setAvatar((int) $user['id'], null);
 
         if ($previousAvatar > 0) {
             $this->deleteAvatarMedia($previousAvatar);
@@ -310,17 +306,17 @@ final class ProfileController extends Controller
     /** Удалить медиафайл аватара, если он больше нигде не используется. */
     private function deleteAvatarMedia(int $mediaId): void
     {
-        $item = Media::find($mediaId);
+        $item = $this->container->media()->find($mediaId);
         if ($item === null) {
             return;
         }
 
         $path = (string) ($item['path'] ?? '');
-        if (Media::usedInPosts($mediaId, $path) > 0) {
+        if ($this->container->media()->usedInPosts($mediaId, $path) > 0) {
             return;
         }
 
         ImageProcessor::deleteFiles($path);
-        Media::delete($mediaId);
+        $this->container->media()->delete($mediaId);
     }
 }

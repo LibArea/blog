@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Middlewares;
 
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 use App\Services\Content\PostTypes;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
@@ -78,7 +78,7 @@ final class AdminMiddleware extends Middleware
 
     public function index(): mixed
     {
-        $auth = new AuthService();
+        $auth = BaseContainer::instance()->auth();
 
         if (!$auth->check()) {
             Redirect::to(route('login'));

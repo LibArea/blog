@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Pagination\Paginator;
 
 /**
@@ -23,6 +24,10 @@ final class Taxonomy
      * светлая в основной палитре, тёмная — в блоке `[data-bs-theme="dark"]`.
      */
     public const COLORS = ['slate', 'green', 'blue', 'amber', 'red', 'violet', 'teal', 'pink'];
+
+    public function __construct(private readonly Database $db)
+    {
+    }
 
     /** Оставить только известный ключ палитры, иначе null («цвет по умолчанию»). */
     public static function normalizeColor(?string $color): ?string
@@ -85,11 +90,11 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function all(string $taxonomy, ?string $locale = null): array
+    public function all(string $taxonomy, ?string $locale = null): array
     {
         [$localeSql, $localeParams] = self::termLocaleCondition('t', $locale, true);
         [$postLocaleSql, $postLocaleParams] = PostQuery::localeCondition('p');
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path, COUNT(p.id) AS cnt
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
@@ -109,9 +114,9 @@ final class Taxonomy
      *
      * @return array<string, array{categories:int, tags:int, total:int}>
      */
-    public static function activeCountsByLocale(): array
+    public function activeCountsByLocale(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `locale`,
                     COALESCE(SUM(`taxonomy` = 'category'), 0) AS `categories`,
                     COALESCE(SUM(`taxonomy` = 'tag'), 0) AS `tags`,
@@ -140,7 +145,7 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForAdmin(string $taxonomy, ?string $locale = null, bool $missingTranslation = false): array
+    public function allForAdmin(string $taxonomy, ?string $locale = null, bool $missingTranslation = false): array
     {
         $where = 'WHERE t.`taxonomy` = ?';
         $params = [$taxonomy];
@@ -166,7 +171,7 @@ final class Taxonomy
             }
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path,
                     (SELECT COUNT(*) FROM `term_relationships` tr
                        JOIN `posts` p ON p.`id` = tr.`post_id`
@@ -185,10 +190,10 @@ final class Taxonomy
      *
      * @return array<string, mixed>|null
      */
-    public static function findBySlug(string $taxonomy, string $slug, ?string $locale = null): ?array
+    public function findBySlug(string $taxonomy, string $slug, ?string $locale = null): ?array
     {
         if (!\App\Services\I18n\ContentI18n::isTranslatableTaxonomy($taxonomy)) {
-            return self::findBySlugExact($taxonomy, $slug, null);
+            return $this->findBySlugExact($taxonomy, $slug, null);
         }
 
         if (!\App\Services\I18n\ContentI18n::enabled()) {
@@ -196,25 +201,25 @@ final class Taxonomy
                 ? self::normalizeLocale($locale)
                 : \App\Services\I18n\ContentI18n::defaultLocale();
 
-            return self::findBySlugExact($taxonomy, $slug, $target);
+            return $this->findBySlugExact($taxonomy, $slug, $target);
         }
 
         $localized = self::localeEnabled();
         if (!$localized) {
-            return self::findBySlugExact($taxonomy, $slug, null);
+            return $this->findBySlugExact($taxonomy, $slug, null);
         }
 
         $current = $locale !== null && $locale !== ''
             ? self::normalizeLocale($locale)
             : \App\Services\I18n\ContentLocale::current();
-        $found = self::findBySlugExact($taxonomy, $slug, $current);
+        $found = $this->findBySlugExact($taxonomy, $slug, $current);
         if ($found !== null) {
             return $found;
         }
 
         $default = \App\Services\I18n\ContentI18n::defaultLocale();
         if ($current !== $default && \App\Services\I18n\ContentI18n::fallbackEnabled()) {
-            return self::findBySlugExact($taxonomy, $slug, $default);
+            return $this->findBySlugExact($taxonomy, $slug, $default);
         }
 
         return null;
@@ -231,7 +236,7 @@ final class Taxonomy
      * @param list<string> $slugs
      * @return array<string, array<string, mixed>>
      */
-    public static function findBySlugs(string $taxonomy, array $slugs): array
+    public function findBySlugs(string $taxonomy, array $slugs): array
     {
         $slugs = array_values(array_unique(array_filter($slugs, static fn (string $slug): bool => $slug !== '')));
         if ($slugs === []) {
@@ -269,7 +274,7 @@ final class Taxonomy
             $orderSql = ' ORDER BY `id` ASC';
         }
 
-        $rows = Db::run($sql . $orderSql, [...$params, ...$orderParams])->fetchAll();
+        $rows = $this->db->run($sql . $orderSql, [...$params, ...$orderParams])->fetchAll();
 
         $result = [];
         foreach ($rows as $row) {
@@ -289,7 +294,7 @@ final class Taxonomy
      * @param list<string> $slugs
      * @return array<string, array<string, mixed>>
      */
-    public static function findBySlugsExact(string $taxonomy, array $slugs, ?string $locale = null): array
+    public function findBySlugsExact(string $taxonomy, array $slugs, ?string $locale = null): array
     {
         $slugs = array_values(array_unique(array_filter($slugs, static fn (string $slug): bool => $slug !== '')));
         if ($slugs === []) {
@@ -306,7 +311,7 @@ final class Taxonomy
         }
         $sql .= ' ORDER BY `id` ASC';
 
-        $rows = Db::run($sql, $params)->fetchAll();
+        $rows = $this->db->run($sql, $params)->fetchAll();
 
         $result = [];
         foreach ($rows as $row) {
@@ -324,7 +329,7 @@ final class Taxonomy
      *
      * @return array<string, mixed>|null
      */
-    public static function findBySlugExact(string $taxonomy, string $slug, ?string $locale = null): ?array
+    public function findBySlugExact(string $taxonomy, string $slug, ?string $locale = null): ?array
     {
         $sql = "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
                 WHERE `taxonomy` = ? AND `slug` = ?";
@@ -335,7 +340,7 @@ final class Taxonomy
         }
         $sql .= ' LIMIT 1';
 
-        $row = Db::run($sql, $params)->fetch();
+        $row = $this->db->run($sql, $params)->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -345,7 +350,7 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function posts(string $taxonomy, string $slug, int $limit, int $offset = 0, ?int $termId = null): array
+    public function posts(string $taxonomy, string $slug, int $limit, int $offset = 0, ?int $termId = null): array
     {
         [$localeSql, $localeParams] = PostQuery::localeCondition('p');
         if ($termId !== null && $termId > 0) {
@@ -356,7 +361,7 @@ final class Taxonomy
             $termParams = [$taxonomy, $slug];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . "
              FROM `posts` p
              JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
@@ -384,7 +389,7 @@ final class Taxonomy
      *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null, ?int $termId = null): array
+    public function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null, ?int $termId = null): array
     {
         if ($condition !== null) {
             $visibilityWhere = "p.`type` = 'post' AND " . $condition['sql'];
@@ -405,7 +410,7 @@ final class Taxonomy
             $termParams = [$taxonomy, $slug];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total`
              FROM `posts` p
@@ -433,7 +438,7 @@ final class Taxonomy
         // Страница за пределами выдачи: COUNT(*) OVER () вернуть нечего,
         // считаем общее число отдельно, иначе пагинация схлопывается в одну страницу.
         if ($posts === [] && $offset > 0) {
-            $total = (int) Db::run(
+            $total = (int) $this->db->run(
                 "SELECT COUNT(*) FROM `posts` p
                  JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
                  JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
@@ -451,9 +456,9 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function forPost(int $postId): array
+    public function forPost(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.id, t.slug, t.name
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
@@ -471,7 +476,7 @@ final class Taxonomy
      * @param array<int> $postIds
      * @return array<int, array<int, array<string, mixed>>>
      */
-    public static function tagsForPosts(array $postIds): array
+    public function tagsForPosts(array $postIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
         if ($ids === []) {
@@ -479,7 +484,7 @@ final class Taxonomy
         }
 
         $in = implode(',', $ids);
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT tr.`post_id`, t.`id`, t.`slug`, t.`name`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
@@ -504,7 +509,7 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function suggestTags(string $query, int $limit = 8, ?string $locale = null): array
+    public function suggestTags(string $query, int $limit = 8, ?string $locale = null): array
     {
         $query = trim($query);
         if ($query === '') {
@@ -516,7 +521,7 @@ final class Taxonomy
         [$localeSql, $localeParams] = self::termLocaleCondition('t', $locale, false);
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.`id`, t.`name`, t.`slug`, COUNT(p.`id`) AS `cnt`
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
@@ -538,9 +543,9 @@ final class Taxonomy
      *
      * @return array<string, string> slug => дата изменения
      */
-    public static function lastPostUpdateBySlug(string $taxonomy): array
+    public function lastPostUpdateBySlug(string $taxonomy): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.`slug`, MAX(COALESCE(p.`updated_at`, p.`published_at`)) AS `last_updated`
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
@@ -569,7 +574,7 @@ final class Taxonomy
      * @param ?string $seoTitle переопределение title страницы (null — собрать автоматически)
      * @param ?string $seoDescription переопределение meta description (null — из description)
      */
-    public static function createTaxonomy(
+    public function createTaxonomy(
         string $taxonomy,
         string $name,
         ?string $slug = null,
@@ -587,7 +592,7 @@ final class Taxonomy
             $group = self::newTranslationGroup();
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TAXONOMY . "` (`taxonomy`, `locale`, `translation_group`, `name`, `slug`, `description`, `seo_title`, `seo_description`, `color`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
@@ -603,7 +608,7 @@ final class Taxonomy
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     public static function newTranslationGroup(): string
@@ -612,9 +617,9 @@ final class Taxonomy
     }
 
     /** Назначить группу перевода существующему термину, если её ещё нет. */
-    public static function ensureTranslationGroup(int $id): string
+    public function ensureTranslationGroup(int $id): string
     {
-        $current = Db::run(
+        $current = $this->db->run(
             'SELECT `translation_group` FROM `' . self::TAXONOMY . '` WHERE `id` = ? LIMIT 1',
             [$id]
         )->fetchColumn();
@@ -623,7 +628,7 @@ final class Taxonomy
         }
 
         $group = self::newTranslationGroup();
-        Db::run(
+        $this->db->run(
             'UPDATE `' . self::TAXONOMY . '` SET `translation_group` = ? WHERE `id` = ?',
             [$group, $id]
         );
@@ -636,14 +641,14 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function translationsForGroup(string $group, string $taxonomy): array
+    public function translationsForGroup(string $group, string $taxonomy): array
     {
         if (trim($group) === '') {
             return [];
         }
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `taxonomy`, `locale`, `translation_group`, `name`, `slug`
              FROM `" . self::TAXONOMY . "`
              WHERE `translation_group` = ? AND `taxonomy` = ?
@@ -659,13 +664,13 @@ final class Taxonomy
      *
      * @return array<string, mixed>|null
      */
-    public static function translationInGroup(string $group, string $taxonomy, string $locale): ?array
+    public function translationInGroup(string $group, string $taxonomy, string $locale): ?array
     {
         if (trim($group) === '') {
             return null;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "`
              WHERE `translation_group` = ? AND `taxonomy` = ? AND `locale` = ?
              ORDER BY `id` ASC LIMIT 1",
@@ -681,7 +686,7 @@ final class Taxonomy
      * @param array<int, array<string, mixed>> $items
      * @return array<string, list<string>>
      */
-    public static function translationLocalesByGroup(array $items, string $taxonomy): array
+    public function translationLocalesByGroup(array $items, string $taxonomy): array
     {
         $groups = [];
         foreach ($items as $item) {
@@ -695,7 +700,7 @@ final class Taxonomy
         }
 
         $placeholders = implode(',', array_fill(0, count($groups), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT DISTINCT `translation_group`, `locale`
              FROM `" . self::TAXONOMY . "`
              WHERE `taxonomy` = ? AND `translation_group` IN ({$placeholders})",
@@ -719,12 +724,12 @@ final class Taxonomy
      *
      * @return list<int>
      */
-    public static function translationGroupIds(string $group, string $taxonomy): array
+    public function translationGroupIds(string $group, string $taxonomy): array
     {
         if (trim($group) === '') {
             return [];
         }
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `translation_group` = ? AND `taxonomy` = ?",
             [$group, $taxonomy]
         )->fetchAll();
@@ -749,15 +754,15 @@ final class Taxonomy
      *
      * @return array<string, mixed>|null
      */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
 
     /** Занят ли slug в этом типе таксономии и языке (исключая заданный id). */
-    public static function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null, ?string $taxonomy = null): bool
+    public function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null, ?string $taxonomy = null): bool
     {
         $sql = "SELECT `id` FROM `" . self::TAXONOMY . "` WHERE `slug` = ? AND `locale` = ?";
         $params = [$slug, self::normalizeLocale($locale)];
@@ -771,13 +776,13 @@ final class Taxonomy
         }
         $sql .= ' LIMIT 1';
 
-        $row = Db::run($sql, $params)->fetch();
+        $row = $this->db->run($sql, $params)->fetch();
 
         return is_array($row) && $row !== [];
     }
 
     /** Обновить термин. */
-    public static function updateTerm(
+    public function updateTerm(
         int $id,
         string $name,
         string $slug,
@@ -786,7 +791,7 @@ final class Taxonomy
         ?string $seoDescription = null,
         ?string $color = null,
     ): void {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TAXONOMY . "`
              SET `name` = ?, `slug` = ?, `description` = ?, `seo_title` = ?, `seo_description` = ?, `color` = ?
              WHERE `id` = ?",
@@ -803,9 +808,9 @@ final class Taxonomy
     }
 
     /** Сохранить или снять логотип категории. */
-    public static function setLogo(int $id, ?string $path): void
+    public function setLogo(int $id, ?string $path): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TAXONOMY . "` SET `logo_path` = ? WHERE `id` = ?",
             [self::nullIfEmpty($path), $id]
         );
@@ -819,10 +824,10 @@ final class Taxonomy
     }
 
     /** Удалить термин вместе со связями с постами. */
-    public static function deleteTerm(int $id): void
+    public function deleteTerm(int $id): void
     {
-        Db::run("DELETE FROM `term_relationships` WHERE `taxonomy_id` = ?", [$id]);
-        Db::run("DELETE FROM `" . self::TAXONOMY . "` WHERE `id` = ?", [$id]);
+        $this->db->run("DELETE FROM `term_relationships` WHERE `taxonomy_id` = ?", [$id]);
+        $this->db->run("DELETE FROM `" . self::TAXONOMY . "` WHERE `id` = ?", [$id]);
     }
 
     /** Отвязать все термины поста (теги и категория). */
@@ -831,9 +836,9 @@ final class Taxonomy
      *
      * @return list<int>
      */
-    public static function categoryIdsForPost(int $postId): array
+    public function categoryIdsForPost(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.`id`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
@@ -852,9 +857,9 @@ final class Taxonomy
         return array_values(array_unique($ids));
     }
 
-    public static function detachAll(int $postId): void
+    public function detachAll(int $postId): void
     {
-        Db::run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
+        $this->db->run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
     }
 
     /**
@@ -862,10 +867,10 @@ final class Taxonomy
      *
      * @param list<int> $termIds
      */
-    public static function attach(int $postId, array $termIds): void
+    public function attach(int $postId, array $termIds): void
     {
         foreach ($termIds as $termId) {
-            Db::run(
+            $this->db->run(
                 'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
                 [$postId, (int) $termId]
             );
@@ -873,9 +878,9 @@ final class Taxonomy
     }
 
     /** Привязать один термин к посту, игнорируя повтор (INSERT IGNORE). */
-    public static function attachIgnore(int $postId, int $termId): void
+    public function attachIgnore(int $postId, int $termId): void
     {
-        Db::run(
+        $this->db->run(
             'INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
             [$postId, $termId]
         );
@@ -886,9 +891,9 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function forPostAllTypes(int $postId): array
+    public function forPostAllTypes(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.seo_title, t.seo_description, t.color
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
@@ -906,7 +911,7 @@ final class Taxonomy
      * @param array<int> $postIds
      * @return array<int, array{name: string, slug: string, color: ?string}>
      */
-    public static function categoryForPosts(array $postIds): array
+    public function categoryForPosts(array $postIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
         if ($ids === []) {
@@ -914,7 +919,7 @@ final class Taxonomy
         }
 
         $in = implode(',', $ids);
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT tr.`post_id`, t.`name`, t.`slug`, t.`color`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
@@ -942,10 +947,10 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TAXONOMY . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }
@@ -955,10 +960,10 @@ final class Taxonomy
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function relationshipsForExport(): array
+    public function relationshipsForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `post_id`, `taxonomy_id` FROM `term_relationships`'
         )->fetchAll();
 

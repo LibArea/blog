@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\PostContent;
-use App\Models\PostQuery;
 use App\Models\Taxonomy;
 use App\Services\Cache\PageCache;
 use App\Services\Content\PostAccess;
@@ -54,12 +53,12 @@ final class ApiController extends Controller
         $limit = Paginator::clampLimit((int) ($this->request()->get('limit')?->asPositiveInt() ?? 20), 20, self::MAX_LIMIT);
         $offset = ($page - 1) * $limit;
 
-        [$posts, $total] = PostQuery::latestPublishedPage($limit, $offset);
+        [$posts, $total] = $this->container->postQuery()->latestPublishedPage($limit, $offset);
 
         $items = [];
         $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
-        $tagsMap = Taxonomy::tagsForPosts($ids);
-        $categoriesMap = Taxonomy::categoryForPosts($ids);
+        $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
+        $categoriesMap = $this->container->taxonomy()->categoryForPosts($ids);
 
         foreach ($posts as $post) {
             $items[] = $this->postSummary(
@@ -88,13 +87,13 @@ final class ApiController extends Controller
             return $this->error(429, 'Too many requests');
         }
 
-        $post = PostQuery::findBySlug($slug);
+        $post = $this->container->postQuery()->findBySlug($slug);
         if ($post === null) {
             throw new Http404NotFoundException();
         }
 
-        $tags = Taxonomy::tagsForPosts([(int) $post['id']])[(int) $post['id']] ?? [];
-        $category = Taxonomy::categoryForPosts([(int) $post['id']])[(int) $post['id']] ?? null;
+        $tags = $this->container->taxonomy()->tagsForPosts([(int) $post['id']])[(int) $post['id']] ?? [];
+        $category = $this->container->taxonomy()->categoryForPosts([(int) $post['id']])[(int) $post['id']] ?? null;
 
         return $this->json([
             'data' => $this->postDetail($post, $tags, $category),
@@ -109,8 +108,8 @@ final class ApiController extends Controller
             return $this->error(429, 'Too many requests');
         }
 
-        $categories = array_map([$this, 'taxonomyItem'], Taxonomy::all(Taxonomy::CATEGORY));
-        $tags = array_map([$this, 'taxonomyItem'], Taxonomy::all(Taxonomy::TAG));
+        $categories = array_map([$this, 'taxonomyItem'], $this->container->taxonomy()->all(Taxonomy::CATEGORY));
+        $tags = array_map([$this, 'taxonomyItem'], $this->container->taxonomy()->all(Taxonomy::TAG));
 
         return $this->json([
             'data' => [

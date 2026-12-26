@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Разбивка просмотров записей по дням (таблица `post_views_daily`).
  *
@@ -14,10 +16,14 @@ final class PostViewDaily
 {
     private const TABLE = 'post_views_daily';
 
-    /** Засчитать просмотр записи за день (атомарный инкремент). */
-    public static function increment(int $postId, string $day): void
+    public function __construct(private readonly Database $db)
     {
-        Db::run(
+    }
+
+    /** Засчитать просмотр записи за день (атомарный инкремент). */
+    public function increment(int $postId, string $day): void
+    {
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '` (`post_id`, `day`, `views`) VALUES (?, ?, 1)
              ON DUPLICATE KEY UPDATE `views` = `views` + 1',
             [$postId, $day]
@@ -29,7 +35,7 @@ final class PostViewDaily
      *
      * @return array{today:int,week:int}
      */
-    public static function summary(string $today, string $weekStart, ?int $authorId = null): array
+    public function summary(string $today, string $weekStart, ?int $authorId = null): array
     {
         $sql = "SELECT
                 COALESCE(SUM(CASE WHEN v.`day` = ? THEN v.`views` ELSE 0 END), 0) AS `today`,
@@ -43,7 +49,7 @@ final class PostViewDaily
             $params[] = $authorId;
         }
 
-        $daily = Db::run($sql, $params)->fetch();
+        $daily = $this->db->run($sql, $params)->fetch();
 
         return [
             'today' => (int) ($daily['today'] ?? 0),
@@ -56,7 +62,7 @@ final class PostViewDaily
      *
      * @return array<string, int> дата (Y-m-d) => суммарные просмотры
      */
-    public static function byDay(string $from, ?int $authorId = null): array
+    public function byDay(string $from, ?int $authorId = null): array
     {
         $sql = 'SELECT v.`day` AS `d`, SUM(v.`views`) AS `c`
              FROM `' . self::TABLE . '` v
@@ -70,7 +76,7 @@ final class PostViewDaily
         $sql .= ' GROUP BY v.`day`';
 
         $result = [];
-        foreach ((array) Db::run($sql, $params)->fetchAll() as $row) {
+        foreach ((array) $this->db->run($sql, $params)->fetchAll() as $row) {
             $result[(string) $row['d']] = (int) $row['c'];
         }
 

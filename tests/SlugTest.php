@@ -5,6 +5,9 @@ declare(strict_types=1);
 use App\Models\Post;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
+
 final class SlugTest extends TestCase
 {
     public function testTransliteratesRussian(): void
@@ -35,10 +38,11 @@ final class SlugTest extends TestCase
 
     public function testPreviewTokenIsStableAndShort(): void
     {
-        $first = Post::previewToken(42);
+        $post = new Post(new MockDatabase());
+        $first = $post->previewToken(42);
 
-        $this->assertSame($first, Post::previewToken(42));
-        $this->assertNotSame($first, Post::previewToken(43));
+        $this->assertSame($first, $post->previewToken(42));
+        $this->assertNotSame($first, $post->previewToken(43));
         $this->assertSame(32, strlen($first));
         $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $first);
     }

@@ -5,6 +5,42 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Bootstrap\Services\RequestIdInterface;
+use App\Contracts\Request as RequestContract;
+use App\Models\AccessGrant;
+use App\Models\AuditLog;
+use App\Models\Comment;
+use App\Models\ContactMessage;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Migration;
+use App\Models\Notification;
+use App\Models\OAuthIdentity;
+use App\Models\Payment;
+use App\Models\PaymentEvent;
+use App\Models\PaymentOrder;
+use App\Models\Post;
+use App\Models\PostAdminQuery;
+use App\Models\PostArchive;
+use App\Models\PostAuthor;
+use App\Models\PostAutosave;
+use App\Models\PostFeedQuery;
+use App\Models\PostMeta;
+use App\Models\PostQuery;
+use App\Models\PostRevision;
+use App\Models\PostSearch;
+use App\Models\PostSlug;
+use App\Models\PostStats;
+use App\Models\PostViewDaily;
+use App\Models\RateLimit;
+use App\Models\Reaction;
+use App\Models\SectionModerator;
+use App\Models\Subscription;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserMeta;
+use App\Models\UserQuery;
+use App\Models\Webmention;
+use App\Services\Auth\AuthService;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
 use App\Services\Settings\TypedSettings;
@@ -127,6 +163,222 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     final public function typedSettings(): TypedSettings
     {
         return $this->get(TypedSettings::class);
+    }
+
+    /** Запрос приложения без привязки к Hleb (контракт App\Contracts\Request). */
+    final public function appRequest(): RequestContract
+    {
+        return $this->get(RequestContract::class);
+    }
+
+    /** Сервис аутентификации: один экземпляр на запрос. */
+    final public function auth(): AuthService
+    {
+        return $this->get(AuthService::class);
+    }
+
+    /** Аналитические сводки по записям (модель с внедрённым Database). */
+    final public function postStats(): PostStats
+    {
+        return $this->get(PostStats::class);
+    }
+
+    /** История прежних адресов записей (модель с внедрённым Database). */
+    final public function postSlug(): PostSlug
+    {
+        return $this->get(PostSlug::class);
+    }
+
+    /** Применённые миграции базы (модель с внедрённым Database). */
+    final public function migration(): Migration
+    {
+        return $this->get(Migration::class);
+    }
+
+    /** Выборка страницы пользовательской ленты (модель с внедрённым Database). */
+    final public function postFeedQuery(): PostFeedQuery
+    {
+        return $this->get(PostFeedQuery::class);
+    }
+
+    /** Поиск по опубликованным записям (модель с внедрённым Database). */
+    final public function postSearch(): PostSearch
+    {
+        return $this->get(PostSearch::class);
+    }
+
+    /** Дневная статистика просмотров (модель с внедрённым Database). */
+    final public function postViewDaily(): PostViewDaily
+    {
+        return $this->get(PostViewDaily::class);
+    }
+
+    /** Архив, карта сайта и дата обновления публикаций (модель с внедрённым Database). */
+    final public function postArchive(): PostArchive
+    {
+        return $this->get(PostArchive::class);
+    }
+
+    /** Счётчик попыток на таблице rate_limits (модель с внедрённым Database). */
+    final public function rateLimit(): RateLimit
+    {
+        return $this->get(RateLimit::class);
+    }
+
+    /** Журнал аудита действий в админке (модель с внедрённым Database). */
+    final public function auditLog(): AuditLog
+    {
+        return $this->get(AuditLog::class);
+    }
+
+    /** Журнал событий платёжных шлюзов (модель с внедрённым Database). */
+    final public function paymentEvent(): PaymentEvent
+    {
+        return $this->get(PaymentEvent::class);
+    }
+
+    /** Подписки на ветки комментариев, авторов, категории и теги (модель с внедрённым Database). */
+    final public function subscription(): Subscription
+    {
+        return $this->get(Subscription::class);
+    }
+
+    /** Дополнительные поля профиля (модель с внедрённым Database). */
+    final public function userMeta(): UserMeta
+    {
+        return $this->get(UserMeta::class);
+    }
+
+    /** Выданные доступы к платному контенту (модель с внедрённым Database). */
+    final public function accessGrant(): AccessGrant
+    {
+        return $this->get(AccessGrant::class);
+    }
+
+    /** Автосохранения черновиков редакторов (модель с внедрённым Database). */
+    final public function postAutosave(): PostAutosave
+    {
+        return $this->get(PostAutosave::class);
+    }
+
+    /** История версий записей (модель с внедрённым Database). */
+    final public function postRevision(): PostRevision
+    {
+        return $this->get(PostRevision::class);
+    }
+
+    /** Модераторы разделов (модель с внедрённым Database). */
+    final public function sectionModerator(): SectionModerator
+    {
+        return $this->get(SectionModerator::class);
+    }
+
+    /** Попытки оплаты у внешнего провайдера (модель с внедрённым Database). */
+    final public function payment(): Payment
+    {
+        return $this->get(Payment::class);
+    }
+
+    /** Заказы (донат, покупка записи) (модель с внедрённым Database). */
+    final public function paymentOrder(): PaymentOrder
+    {
+        return $this->get(PaymentOrder::class);
+    }
+
+    /** Метаданные записей (модель с внедрённым Database). */
+    final public function postMeta(): PostMeta
+    {
+        return $this->get(PostMeta::class);
+    }
+
+    /** Соавторы записей (модель с внедрённым Database). */
+    final public function postAuthor(): PostAuthor
+    {
+        return $this->get(PostAuthor::class);
+    }
+
+    /** Привязки внешних аккаунтов OAuth (модель с внедрённым Database). */
+    final public function oauthIdentity(): OAuthIdentity
+    {
+        return $this->get(OAuthIdentity::class);
+    }
+
+    /** Сообщения обратной связи (модель с внедрённым Database). */
+    final public function contactMessage(): ContactMessage
+    {
+        return $this->get(ContactMessage::class);
+    }
+
+    /** Уведомления на сайте (модель с внедрённым Database). */
+    final public function notification(): Notification
+    {
+        return $this->get(Notification::class);
+    }
+
+    /** Реакции на посты и комментарии (модель с внедрённым Database). */
+    final public function reaction(): Reaction
+    {
+        return $this->get(Reaction::class);
+    }
+
+    /** Пункты меню сайта (модель с внедрённым Database). */
+    final public function menuItem(): MenuItem
+    {
+        return $this->get(MenuItem::class);
+    }
+
+    /** Webmention: входящие и очередь исходящих (модель с внедрённым Database). */
+    final public function webmention(): Webmention
+    {
+        return $this->get(Webmention::class);
+    }
+
+    /** Медиафайлы (модель с внедрённым Database). */
+    final public function media(): Media
+    {
+        return $this->get(Media::class);
+    }
+
+    /** Комментарии к постам (модель с внедрённым Database). */
+    final public function comment(): Comment
+    {
+        return $this->get(Comment::class);
+    }
+
+    /** Чтения по пользователям: поиск, списки, счётчики, баны (модель с внедрённым Database). */
+    final public function userQuery(): UserQuery
+    {
+        return $this->get(UserQuery::class);
+    }
+
+    /** Запись пользователя: роли, баны, пароль, 2FA (модель с внедрённым Database). */
+    final public function user(): User
+    {
+        return $this->get(User::class);
+    }
+
+    /** Записи: создание, изменение, удаление, адреса и токены (модель с внедрённым Database). */
+    final public function post(): Post
+    {
+        return $this->get(Post::class);
+    }
+
+    /** Админские выборки записей (модель с внедрённым Database). */
+    final public function postAdminQuery(): PostAdminQuery
+    {
+        return $this->get(PostAdminQuery::class);
+    }
+
+    /** Публичные выборки записей: лента, страницы, поиск, архив, похожие (модель с внедрённым Database). */
+    final public function postQuery(): PostQuery
+    {
+        return $this->get(PostQuery::class);
+    }
+
+    /** Таксономии: категории и теги (модель с внедрённым Database). */
+    final public function taxonomy(): Taxonomy
+    {
+        return $this->get(Taxonomy::class);
     }
 
     // ... //

@@ -36,7 +36,7 @@ final class ImportController extends Controller
     public function importExport(): void
     {
         $file = $this->request()->getFiles('export_file');
-        $adminId = (int) ((new AuthService())->user()['id'] ?? 0);
+        $adminId = (int) (($this->container->auth())->user()['id'] ?? 0);
         $preserveRoles = $this->request()->post('preserve_roles')->asString() === '1';
 
         $result = $this->service()->importExport(
@@ -53,7 +53,7 @@ final class ImportController extends Controller
     public function upload(): void
     {
         $file = $this->request()->getFiles('wxr');
-        $adminId = (int) ((new AuthService())->user()['id'] ?? 0);
+        $adminId = (int) (($this->container->auth())->user()['id'] ?? 0);
         if ($adminId <= 0) {
             Redirect::to(route('login'));
         }

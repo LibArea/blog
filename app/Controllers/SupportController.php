@@ -44,7 +44,7 @@ final class SupportController extends Controller
             $this->failAndBack('amount_invalid', $back);
         }
 
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $throttleKey = 'support:start:' . ($userId > 0 ? 'u' . $userId : Throttle::ip());
         if (!Throttle::attempt($throttleKey, 10, 600)) {
             $this->failAndBack('rate_limited', $back);
@@ -67,7 +67,7 @@ final class SupportController extends Controller
         }
 
         $orderId = (int) ($result['order_id'] ?? 0);
-        $order = PaymentOrder::find($orderId);
+        $order = $this->container->paymentOrder()->find($orderId);
         if ($order === null) {
             $this->failAndBack('generic', $back);
         }
@@ -80,7 +80,7 @@ final class SupportController extends Controller
             );
         } catch (\Throwable $e) {
             $this->logFailure('createPayment order=' . $orderId . ' gateway=' . $gateway->id() . ': ' . $e->getMessage());
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack('gateway_failed', $back);
         }
 
@@ -92,7 +92,7 @@ final class SupportController extends Controller
         );
         if (!$attach['ok']) {
             $this->logFailure('attachPayment order=' . $orderId . ' gateway=' . $gateway->id() . ': ' . (string) ($attach['error'] ?? 'unknown'));
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack('gateway_failed', $back);
         }
 
@@ -100,7 +100,7 @@ final class SupportController extends Controller
         $scheme = strtolower((string) parse_url($confirmationUrl, PHP_URL_SCHEME));
         if (!in_array($scheme, ['http', 'https'], true) || filter_var($confirmationUrl, FILTER_VALIDATE_URL) === false) {
             $this->logFailure('createPayment order=' . $orderId . ' gateway=' . $gateway->id() . ': bad confirmation_url');
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack('gateway_failed', $back);
         }
 
@@ -114,13 +114,13 @@ final class SupportController extends Controller
         PageCache::disable();
 
         $orderId = $this->request()->get('order')?->asPositiveInt() ?? 0;
-        $order = $orderId > 0 ? PaymentOrder::find($orderId) : null;
+        $order = $orderId > 0 ? $this->container->paymentOrder()->find($orderId) : null;
         if ($order === null || (string) ($order['kind'] ?? '') !== PaymentOrder::KIND_DONATION) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
         $this->refreshPendingDonation($order);
-        $order = PaymentOrder::find($orderId) ?? $order;
+        $order = $this->container->paymentOrder()->find($orderId) ?? $order;
 
         $this->response()->setHeader('Cache-Control', 'private, no-store');
         $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -158,7 +158,7 @@ final class SupportController extends Controller
         }
 
         $payment = null;
-        foreach (Payment::forOrder((int) $order['id']) as $row) {
+        foreach ($this->container->payment()->forOrder((int) $order['id']) as $row) {
             if ((string) ($row['status'] ?? '') === Payment::STATUS_PENDING) {
                 $payment = $row;
                 break;

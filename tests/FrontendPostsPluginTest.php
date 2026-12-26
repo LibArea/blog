@@ -109,7 +109,7 @@ final class FrontendPostsPluginTest extends TestCase
 
         $controller = (string) file_get_contents($root . '/PublishController.php');
         $this->assertStringContainsString('public function tagsSuggest(): string', $controller);
-        $this->assertStringContainsString('Taxonomy::suggestTags', $controller);
+        $this->assertStringContainsString('->taxonomy()->suggestTags', $controller);
         $this->assertStringContainsString('BinaryResponse::send', $controller);
 
         $css = (string) file_get_contents($root . '/assets/publish.css');
@@ -133,15 +133,15 @@ final class FrontendPostsPluginTest extends TestCase
 
         $controller = (string) file_get_contents($root . '/PublishController.php');
         $this->assertStringContainsString('public function coauthorsSuggest(): string', $controller);
-        $this->assertStringContainsString('UserQuery::suggestCoauthors', $controller);
-        $this->assertStringContainsString('PostAuthor::forPost', $controller);
+        $this->assertStringContainsString('->userQuery()->suggestCoauthors', $controller);
+        $this->assertStringContainsString('->postAuthor()->forPost', $controller);
 
         $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostCreator.php');
         $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostUpdater.php');
         $persistence = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostPersistence.php');
         $this->assertStringContainsString('PostPersistence::create(', $creator);
         $this->assertStringContainsString('PostPersistence::update(', $updater);
-        $this->assertStringContainsString('PostAuthor::sync', $persistence);
+        $this->assertStringContainsString('->postAuthor()->sync', $persistence);
 
         $css = (string) file_get_contents($root . '/assets/publish.css');
         $this->assertStringContainsString('.fp-coauthors-select', $css);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Реакции на посты и комментарии.
  *
@@ -24,6 +26,10 @@ final class Reaction
 
     public const ACTION_CHANGED = 'changed';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Переключить реакцию.
      *
@@ -33,17 +39,19 @@ final class Reaction
      *
      * @return array{active:bool,kind:string,counts:array<string,int>,action:string,previous_kind:?string}
      */
-    public static function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
+    public function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
     {
-        return Db::transaction(static function () use ($type, $targetId, $actorKey, $userId, $kind): array {
+        $db = $this->db;
+
+        return $db->transaction(function () use ($type, $targetId, $actorKey, $userId, $kind, $db): array {
             // Сериализуем переключения для одной цели на уровне её строки.
             if ($type === 'post') {
-                Db::run('SELECT `id` FROM `posts` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
+                $db->run('SELECT `id` FROM `posts` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
             } elseif ($type === 'comment') {
-                Db::run('SELECT `id` FROM `comments` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
+                $db->run('SELECT `id` FROM `comments` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
             }
 
-            $existing = Db::run(
+            $existing = $db->run(
                 "SELECT `id`, `kind` FROM `" . self::TABLE . "`
                  WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1 FOR UPDATE",
                 [$type, $targetId, $actorKey]
@@ -55,14 +63,14 @@ final class Reaction
                 $previousKind = (string) $existing['kind'];
 
                 if ($previousKind === $kind) {
-                    Db::run(
+                    $db->run(
                         "DELETE FROM `" . self::TABLE . "` WHERE `id` = ?",
                         [(int) $existing['id']]
                     );
                     $active = false;
                     $action = self::ACTION_REMOVED;
                 } else {
-                    Db::run(
+                    $db->run(
                         "UPDATE `" . self::TABLE . "` SET `kind` = ?, `user_id` = ?, `created_at` = NOW() WHERE `id` = ?",
                         [$kind, $userId, (int) $existing['id']]
                     );
@@ -70,7 +78,7 @@ final class Reaction
                     $action = self::ACTION_CHANGED;
                 }
             } else {
-                Db::run(
+                $db->run(
                     "INSERT INTO `" . self::TABLE . "` (`target_type`, `target_id`, `user_id`, `actor_key`, `kind`, `created_at`)
                      VALUES (?, ?, ?, ?, ?, NOW())",
                     [$type, $targetId, $userId, $actorKey, $kind]
@@ -82,7 +90,7 @@ final class Reaction
             return [
                 'active' => $active,
                 'kind' => $kind,
-                'counts' => self::countsForTarget($type, $targetId),
+                'counts' => $this->countsForTarget($type, $targetId),
                 'action' => $action,
                 'previous_kind' => $previousKind,
             ];
@@ -94,9 +102,9 @@ final class Reaction
      *
      * @return array<string, int>
      */
-    public static function countsForTarget(string $type, int $targetId): array
+    public function countsForTarget(string $type, int $targetId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `kind`, COUNT(*) AS `cnt` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ?
              GROUP BY `kind`",
@@ -120,7 +128,7 @@ final class Reaction
      * @param array<int, int> $targetIds
      * @return array<int, array<string, int>>
      */
-    public static function countsForTargets(string $type, array $targetIds): array
+    public function countsForTargets(string $type, array $targetIds): array
     {
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
@@ -128,7 +136,7 @@ final class Reaction
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `target_id`, `kind`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` IN ($placeholders)
@@ -148,9 +156,9 @@ final class Reaction
     }
 
     /** Текущая реакция посетителя на цель (или null). */
-    public static function actorKind(string $type, int $targetId, string $actorKey): ?string
+    public function actorKind(string $type, int $targetId, string $actorKey): ?string
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1",
             [$type, $targetId, $actorKey]
@@ -165,7 +173,7 @@ final class Reaction
      * @param array<int, int> $targetIds
      * @return array<int, string>
      */
-    public static function actorKindsFor(string $type, array $targetIds, string $actorKey): array
+    public function actorKindsFor(string $type, array $targetIds, string $actorKey): array
     {
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
@@ -173,7 +181,7 @@ final class Reaction
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `target_id`, `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `actor_key` = ? AND `target_id` IN ($placeholders)",
             array_merge([$type, $actorKey], $targetIds)
@@ -188,9 +196,9 @@ final class Reaction
     }
 
     /** Удалить реакции цели (при окончательном удалении поста или комментария). */
-    public static function clearFor(string $type, int $targetId): void
+    public function clearFor(string $type, int $targetId): void
     {
-        Db::run(
+        $this->db->run(
             "DELETE FROM `" . self::TABLE . "` WHERE `target_type` = ? AND `target_id` = ?",
             [$type, $targetId]
         );
@@ -198,7 +206,7 @@ final class Reaction
 
     /** Удалить реакции для набора целей.
      * @param array<int, int> $targetIds */
-    public static function clearForMany(string $type, array $targetIds): void
+    public function clearForMany(string $type, array $targetIds): void
     {
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
@@ -206,7 +214,7 @@ final class Reaction
         }
 
         $placeholders = implode(',', array_fill(0, count($targetIds), '?'));
-        Db::run(
+        $this->db->run(
             "DELETE FROM `" . self::TABLE . "` WHERE `target_type` = ? AND `target_id` IN ($placeholders)",
             array_merge([$type], $targetIds)
         );

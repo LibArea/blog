@@ -15,7 +15,6 @@ use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Redirect;
 use Hleb\Static\Request;
-use App\Models\PostQuery;
 use App\Models\PostContent;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\FeedVisibility;
@@ -84,7 +83,7 @@ class HomeController extends Controller
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),
             'posts' => $posts,
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY),
+            'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY),
             'pager' => $pager->toArray(),
             'feeds' => $feeds,
             'active_feed' => $provider->id(),

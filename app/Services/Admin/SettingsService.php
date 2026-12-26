@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Contracts\Request;
-use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Services\Http\AuthorUrl;
 use App\Services\I18n\ContentI18n;
@@ -310,7 +309,7 @@ final class SettingsService
 
         if ($section === 'analytics') {
             $privacyId = (int) ($values['legal.privacy_page'] ?? 0);
-            if ($privacyId > 0 && PostQuery::publishedPage($privacyId) === null) {
+            if ($privacyId > 0 && \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPage($privacyId) === null) {
                 $values['legal.privacy_page'] = '0';
             }
 

@@ -22,7 +22,7 @@ trait MediaAdminHelpers
      */
     private function canManageMedia(array $item): bool
     {
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $userId = (int) $auth->id();
 
         return $auth->isAdmin() || ($userId > 0 && (int) ($item['user_id'] ?? 0) === $userId);

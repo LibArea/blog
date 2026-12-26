@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\AccessGrant;
-use App\Models\PostAuthor;
 use App\Models\Session;
 use App\Services\Security\ContentPolicy;
 
@@ -184,7 +184,7 @@ final class PostAccess
             return false;
         }
 
-        return AccessGrant::hasActive($userId, AccessGrant::RESOURCE_POST, $postId);
+        return BaseContainer::instance()->accessGrant()->hasActive($userId, AccessGrant::RESOURCE_POST, $postId);
     }
 
     /** @param array<string, mixed> $post */
@@ -237,7 +237,7 @@ final class PostAccess
         }
 
         $postId = (int) ($post['id'] ?? 0);
-        if ($postId > 0 && PostAuthor::isCoAuthor($postId, $userId)) {
+        if ($postId > 0 && BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $userId)) {
             return true;
         }
 

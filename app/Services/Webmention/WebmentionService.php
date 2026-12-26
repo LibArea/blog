@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Webmention;
 
-use App\Models\PostQuery;
 use App\Models\Webmention;
 use App\Services\Security\Throttle;
 
@@ -71,7 +70,7 @@ final class WebmentionService
         }
 
         // 4. Дубликат — уже принимали.
-        if (Webmention::exists($source, $target)) {
+        if (\App\Bootstrap\BaseContainer::instance()->webmention()->exists($source, $target)) {
             return ['status' => self::ACCEPTED, 'error' => null, 'updated' => true];
         }
 
@@ -92,7 +91,7 @@ final class WebmentionService
         // 6. Модерация: вкл — pending, выкл — сразу approved.
         $status = \App\Repositories\SettingsLocator::get()->flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
 
-        Webmention::create([
+        \App\Bootstrap\BaseContainer::instance()->webmention()->create([
             'post_id' => (int) $post['id'],
             'source' => $source,
             'target' => $target,
@@ -136,7 +135,7 @@ final class WebmentionService
         // Якоря/параметры игнорируем; слаг — единственный сегмент (посты в корне).
         $slug = (string) explode('/', $slug)[0];
 
-        return PostQuery::findBySlug($slug);
+        return \App\Bootstrap\BaseContainer::instance()->postQuery()->findBySlug($slug);
     }
 
     /** Загрузить HTML страницы с таймаутом. */

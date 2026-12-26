@@ -23,7 +23,7 @@ use Hleb\Base\Controller;
     public function show(): string
     {
         $categories = [];
-        foreach (Taxonomy::all(Taxonomy::CATEGORY) as $category) {
+        foreach ($this->container->taxonomy()->all(Taxonomy::CATEGORY) as $category) {
             if ((int) ($category['cnt'] ?? 0) < 1) {
                 continue;
             }

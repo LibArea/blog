@@ -297,14 +297,14 @@ final class PostContent
         $viewer ??= FeedVisibility::viewer();
 
         $ids = array_map(static fn (array $p): int => (int) $p['id'], $posts);
-        $categories = Taxonomy::categoryForPosts($ids);
-        $tags = Taxonomy::tagsForPosts($ids);
-        $comments = Comment::countApprovedForPosts($ids);
-        $reactions = \App\Models\Reaction::countsForTargets('post', $ids);
+        $categories = BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
+        $tags = BaseContainer::instance()->taxonomy()->tagsForPosts($ids);
+        $comments = BaseContainer::instance()->comment()->countApprovedForPosts($ids);
+        $reactions = BaseContainer::instance()->reaction()->countsForTargets('post', $ids);
         // Метаданные плагинов: одна выборка на страницу ленты.
-        $meta = PostMeta::forPosts($ids);
-        $coAuthors = PostAuthor::forPosts($ids);
-        $authorAvatars = UserQuery::avatarPathsForIds(
+        $meta = BaseContainer::instance()->postMeta()->forPosts($ids);
+        $coAuthors = BaseContainer::instance()->postAuthor()->forPosts($ids);
+        $authorAvatars = BaseContainer::instance()->userQuery()->avatarPathsForIds(
             array_map(static fn (array $p): int => (int) ($p['author_id'] ?? 0), $posts)
         );
 

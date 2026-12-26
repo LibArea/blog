@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
-use App\Models\PostAuthor;
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Hooks\Hooks;
@@ -34,7 +33,7 @@ final class Plugin extends AbstractPlugin
      */
     public function newPostUrl(mixed $url): string
     {
-        $auth = new AuthService();
+        $auth = BaseContainer::instance()->auth();
         $user = $auth->user();
         if ($user === null) {
             return '';
@@ -85,7 +84,7 @@ final class Plugin extends AbstractPlugin
             return $fallback;
         }
 
-        $auth = new AuthService();
+        $auth = BaseContainer::instance()->auth();
         $user = $auth->user();
         if ($user === null) {
             return $fallback;
@@ -97,7 +96,7 @@ final class Plugin extends AbstractPlugin
             $userId,
             Gate::allows($userId, PostTypes::capability('post'), $user),
             Gate::allows($userId, 'content.create', $user),
-            PostAuthor::isCoAuthor($postId, $userId)
+            BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $userId)
         );
 
         return $canManage ? route('plugin.frontend-posts.edit', ['id' => $postId]) : $fallback;

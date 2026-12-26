@@ -39,7 +39,7 @@ final class ReactionModelTest extends TestCase
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', [['kind' => 'like', 'cnt' => '1']]);
         Db::setAdapter($mock);
 
-        $result = Reaction::toggle('post', 5, 'actor-1', 3, 'like');
+        $result = (new Reaction(Db::adapter()))->toggle('post', 5, 'actor-1', 3, 'like');
 
         $this->assertSame('added', $result['action']);
         $this->assertTrue($result['active']);
@@ -63,7 +63,7 @@ final class ReactionModelTest extends TestCase
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', []);
         Db::setAdapter($mock);
 
-        $result = Reaction::toggle('post', 5, 'actor-1', 3, 'like');
+        $result = (new Reaction(Db::adapter()))->toggle('post', 5, 'actor-1', 3, 'like');
 
         $this->assertSame('removed', $result['action']);
         $this->assertFalse($result['active']);
@@ -80,7 +80,7 @@ final class ReactionModelTest extends TestCase
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', [['kind' => 'heart', 'cnt' => '1']]);
         Db::setAdapter($mock);
 
-        $result = Reaction::toggle('post', 5, 'actor-1', 3, 'heart');
+        $result = (new Reaction(Db::adapter()))->toggle('post', 5, 'actor-1', 3, 'heart');
 
         $this->assertSame('changed', $result['action']);
         $this->assertTrue($result['active']);
@@ -96,7 +96,7 @@ final class ReactionModelTest extends TestCase
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', []);
         Db::setAdapter($mock);
 
-        Reaction::toggle('comment', 9, 'actor-9', null, 'fire');
+        (new Reaction(Db::adapter()))->toggle('comment', 9, 'actor-9', null, 'fire');
 
         $queries = $mock->queries();
         $this->assertStringStartsWith(

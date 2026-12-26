@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Журнал аудита действий в админке (таблица `audit_logs`).
  *
@@ -15,6 +17,10 @@ final class AuditLog
 
     private const COLUMNS = '`id`, `user_id`, `username`, `role`, `ip_address`, `action`, `description`, `category`, `payload`, `created_at`';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Добавить запись в журнал.
      *
@@ -23,9 +29,9 @@ final class AuditLog
      *     action: string, description: string, category: string, payload: ?string
      * } $row
      */
-    public static function log(array $row): void
+    public function log(array $row): void
     {
-        Db::run(
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '`
                 (`user_id`, `username`, `role`, `ip_address`, `action`, `description`, `category`, `payload`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())',
@@ -47,9 +53,9 @@ final class AuditLog
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function latest(int $limit = 100, int $offset = 0): array
+    public function latest(int $limit = 100, int $offset = 0): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` ORDER BY `id` DESC LIMIT ? OFFSET ?',
             [$limit, $offset]
         )->fetchAll();
@@ -57,15 +63,15 @@ final class AuditLog
         return $rows;
     }
 
-    public static function count(): int
+    public function count(): int
     {
-        return (int) Db::run('SELECT COUNT(*) FROM `' . self::TABLE . '`')->fetchColumn();
+        return (int) $this->db->run('SELECT COUNT(*) FROM `' . self::TABLE . '`')->fetchColumn();
     }
 
     /** Удалить записи старше заданного числа дней. Возвращает число удалённых строк. */
-    public static function purgeOld(int $days): int
+    public function purgeOld(int $days): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             'DELETE FROM `' . self::TABLE . '` WHERE `created_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
             [$days]
         )->rowCount();

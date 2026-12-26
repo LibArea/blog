@@ -36,10 +36,10 @@ final class CommentController extends Controller
         return $this->adminRender('admin/comments/index', [
             'title' => $this->t('admin.comments_title'),
             'active' => 'comments',
-            'comments' => Comment::forAdmin($status, $limit, $offset),
+            'comments' => $this->container->comment()->forAdmin($status, $limit, $offset),
             'status_filter' => $status,
-            'counts' => Comment::counts(),
-            'deleted_count' => Comment::countDeleted(),
+            'counts' => $this->container->comment()->counts(),
+            'deleted_count' => $this->container->comment()->countDeleted(),
             'page' => $page,
             'csrf' => Csrf::token(),
         ]);
@@ -63,9 +63,9 @@ final class CommentController extends Controller
         return $this->adminRender('admin/comments/deleted', [
             'title' => $this->t('admin.comments_deleted'),
             'active' => 'comments',
-            'comments' => Comment::forAdminDeleted($limit, $offset),
-            'total' => Comment::countDeleted(),
-            'counts' => Comment::counts(),
+            'comments' => $this->container->comment()->forAdminDeleted($limit, $offset),
+            'total' => $this->container->comment()->countDeleted(),
+            'counts' => $this->container->comment()->counts(),
             'page' => $page,
             'csrf' => Csrf::token(),
         ]);
@@ -82,7 +82,7 @@ final class CommentController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
 
         if ($id > 0) {
-            Comment::restore($id);
+            $this->container->comment()->restore($id);
             Audit::log('comment.restore', 'comment', $id);
             Session::setFlash('admin', $this->t('admin.comment_restored'));
         }
@@ -97,10 +97,10 @@ final class CommentController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
         $status = trim((string) $this->request()->post('status')->asString());
 
-        $existing = $id > 0 ? Comment::find($id) : null;
+        $existing = $id > 0 ? $this->container->comment()->find($id) : null;
         $wasApproved = $existing !== null && (string) ($existing['status'] ?? '') === Comment::STATUS_APPROVED;
 
-        if ($id > 0 && Comment::setStatus($id, $status)) {
+        if ($id > 0 && $this->container->comment()->setStatus($id, $status)) {
             Audit::log('comment.status', 'comment', $id, ['status' => $status]);
 
             // Одобрение — сообщаем автору и участникам ветки (на сайте).
@@ -158,7 +158,7 @@ final class CommentController extends Controller
             Redirect::to($back);
         }
 
-        if (Comment::update($id, $content)) {
+        if ($this->container->comment()->update($id, $content)) {
             Audit::log('comment.update', 'comment', $id);
             Session::setFlash('admin', $this->t('admin.comment_edited'));
         }
@@ -175,7 +175,7 @@ final class CommentController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
 
         if ($id > 0) {
-            Comment::delete($id);
+            $this->container->comment()->delete($id);
             Audit::log('comment.delete', 'comment', $id);
             $this->container->hooks()->doAction(Hooks::COMMENT_DELETED, $id, 'admin');
             Session::setFlash('admin', $this->t('admin.comment_deleted'));

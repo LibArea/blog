@@ -24,7 +24,7 @@ final class PostAdminQuerySectionTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        [$posts, $total] = PostAdminQuery::adminPage('review', '', 'pending', 20, 0, 55, [7, 9]);
+        [$posts, $total] = (new PostAdminQuery(Db::adapter()))->adminPage('review', '', 'pending', 20, 0, 55, [7, 9]);
 
         $this->assertSame([], $posts);
         $this->assertSame(0, $total);
@@ -42,7 +42,7 @@ final class PostAdminQuerySectionTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        PostAdminQuery::adminPage('review', '', 'all', 20, 0, 55);
+        (new PostAdminQuery(Db::adapter()))->adminPage('review', '', 'all', 20, 0, 55);
 
         $sql = $mock->queries()[0][0];
         $this->assertStringNotContainsString('term_relationships', $sql);
@@ -54,7 +54,7 @@ final class PostAdminQuerySectionTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $counts = PostAdminQuery::adminCounts('review', 55, [7]);
+        $counts = (new PostAdminQuery(Db::adapter()))->adminCounts('review', 55, [7]);
 
         $queries = $mock->queries();
         $this->assertStringContainsString('term_relationships', $queries[0][0]);
@@ -68,7 +68,7 @@ final class PostAdminQuerySectionTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        PostAdminQuery::trashedPage(20, 0, 55, 'review', [7]);
+        (new PostAdminQuery(Db::adapter()))->trashedPage(20, 0, 55, 'review', [7]);
 
         $sql = $mock->queries()[0][0];
         $this->assertStringContainsString('deleted_at` IS NOT NULL', $sql);

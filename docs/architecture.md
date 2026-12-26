@@ -51,6 +51,18 @@
 в юнит-тестах (MockDatabase, SessionMock и т.п.). При появлении DI-контейнера
 фасады снимаются, сервисы получают контракт через конструктор.
 
+Контракты и сервисы регистрируются в `ContainerFactory` (один экземпляр на запрос):
+кроме перечисленных выше адаптеров, там зарегистрированы контракт `Request`
+(`HlebRequestAdapter` поверх текущего Hleb-запроса) и `AuthService`. В контроллерах
+они доступны через `$this->container->appRequest()` и `$this->container->auth()`
+(метод `request()` в базовом контейнере занят Hleb и возвращает `RequestInterface`,
+поэтому у обёртки отдельное имя).
+
+Прямое создание `new AuthService()` в коде приложения не используется: контроллеры
+и их трейты берут `$this->container->auth()`, сервисы, хелперы, события, middleware
+и плагины — `BaseContainer::instance()->auth()`; исключение — только регистрация
+в `ContainerFactory`.
+
 Хелперы `route()`, `content_route()`, `plugin_route()`, `route_absolute()` идут
 через `App\Models\UrlRouter` → `App\Contracts\UrlRouter`, поэтому шаблоны тем не
 зависят от `Hleb\Static\Router` напрямую.
@@ -511,6 +523,26 @@ OPcache сбрасываются. Доступно в админке («Сост
 запросы, чтобы колонки не расходились. Аналитические сводки (просмотры,
 вопросы, активность публикаций по дням, последние записи для дашборда и данные
 аудита контента) собраны в `App\Models\PostStats`, а не в публичном `PostQuery`.
+Модели DI-миграции — `PostStats`, `PostSlug`, `PostFeedQuery`, `PostSearch`,
+`Migration`, `PostViewDaily`, `PostArchive`, `RateLimit`, `AuditLog`,
+`PaymentEvent`, `Subscription`, `UserMeta`, `AccessGrant`, `PostAutosave`,
+`PostRevision`, `SectionModerator`, `Payment`, `PaymentOrder`, `PostMeta`,
+`PostAuthor`, `OAuthIdentity`, `ContactMessage`, `Notification`, `Reaction`,
+`MenuItem`, `Webmention`, `Media`, `Comment`, `UserQuery`, `User`, `Post`,
+`PostAdminQuery`, `PostQuery`, `Taxonomy`: получают `App\Contracts\Database`
+через конструктор, не вызывают `Db::` и создаются в `ContainerFactory` заново на
+каждый вызов с текущим `Db::adapter()` (не кэшируются как синглтоны — так
+подмена `Db::setAdapter()` в тестах действует и между тестами). Доступны как
+`postStats()`, `postSlug()`, `postFeedQuery()`, `postSearch()`, `migration()`,
+`postViewDaily()`, `postArchive()`, `rateLimit()`, `auditLog()`,
+`paymentEvent()`, `subscription()`, `userMeta()`, `accessGrant()`,
+`postAutosave()`, `postRevision()`, `sectionModerator()`, `payment()`,
+`paymentOrder()`, `postMeta()`, `postAuthor()`, `oauthIdentity()`,
+`contactMessage()`, `notification()`, `reaction()`, `menuItem()`,
+`webmention()`, `media()`, `comment()`, `userQuery()`, `user()`, `post()`,
+`postAdminQuery()`, `postQuery()`, `taxonomy()` в контейнере и через
+`BaseContainer::instance()`. Контракт `Database` в контейнере отдаёт
+`Db::adapter()`, поэтому подмена `Db::setAdapter()` в тестах продолжает работать.
 
 Термины по набору slug выбираются пачкой — `Taxonomy::findBySlugs()` (язык с
 fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); обе использует

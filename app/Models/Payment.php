@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Попытки оплаты у внешнего провайдера.
  *
@@ -24,7 +26,11 @@ final class Payment
 
     public const STATUS_REFUNDED = 'refunded';
 
-    public static function create(
+    public function __construct(private readonly Database $db)
+    {
+    }
+
+    public function create(
         int $orderId,
         string $provider,
         string $providerPaymentId,
@@ -32,7 +38,7 @@ final class Payment
         string $currency,
         ?string $confirmationUrl = null
     ): int {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
                 (`order_id`, `provider`, `provider_payment_id`, `status`, `amount`, `currency`,
                  `confirmation_url`, `created_at`, `updated_at`)
@@ -48,17 +54,17 @@ final class Payment
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /** @return array<string, mixed>|null */
-    public static function findByProvider(string $provider, string $providerPaymentId): ?array
+    public function findByProvider(string $provider, string $providerPaymentId): ?array
     {
         if ($provider === '' || $providerPaymentId === '') {
             return null;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id`, `order_id`, `provider`, `provider_payment_id`, `status`,
                     `amount`, `currency`, `confirmation_url`, `created_at`, `updated_at`, `paid_at`
              FROM `" . self::TABLE . "`
@@ -73,13 +79,13 @@ final class Payment
     /**
      * @return list<array<string, mixed>>
      */
-    public static function forOrder(int $orderId): array
+    public function forOrder(int $orderId): array
     {
         if ($orderId < 1) {
             return [];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `order_id`, `provider`, `provider_payment_id`, `status`,
                     `amount`, `currency`, `confirmation_url`, `created_at`, `updated_at`, `paid_at`
              FROM `" . self::TABLE . "`
@@ -91,13 +97,13 @@ final class Payment
         return array_values((array) $rows);
     }
 
-    public static function markSucceeded(int $id): bool
+    public function markSucceeded(int $id): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `paid_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `status` IN (?, ?)",
@@ -107,13 +113,13 @@ final class Payment
         return $statement->rowCount() > 0;
     }
 
-    public static function markFailed(int $id): bool
+    public function markFailed(int $id): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `updated_at` = NOW()
              WHERE `id` = ? AND `status` = ?",
@@ -123,13 +129,13 @@ final class Payment
         return $statement->rowCount() > 0;
     }
 
-    public static function markRefunded(int $id): bool
+    public function markRefunded(int $id): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `updated_at` = NOW()
              WHERE `id` = ? AND `status` = ?",

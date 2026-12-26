@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Comments;
 
-use App\Models\User;
 use App\Services\Security\Gate;
 
 /**
@@ -41,7 +40,7 @@ final class CommentPolicy
     /** Администратор. */
     public function isAdmin(): bool
     {
-        return $this->viewer !== null && User::isAdmin($this->viewer);
+        return $this->viewer !== null && \App\Bootstrap\BaseContainer::instance()->user()->isAdmin($this->viewer);
     }
 
     /**

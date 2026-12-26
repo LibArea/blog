@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Pagination\PageRows;
 
 /**
@@ -12,13 +13,17 @@ use App\Services\Pagination\PageRows;
  */
 final class PostFeedQuery
 {
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * @param array{sql: string, params: array<int, mixed>} $condition условие FeedVisibility
      * @param string $extraJoins дополнительные JOIN'ы после JOIN'ов автора и обложки
      * @param array<int, mixed> $extraParams параметры для extraJoins (в порядке `?`)
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function page(
+    public function page(
         array $condition,
         int $limit,
         int $offset,
@@ -35,7 +40,7 @@ final class PostFeedQuery
         $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
         $params = [...$extraParams, ...$condition['params'], ...$localeParams];
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
             . $joins . "
@@ -48,7 +53,7 @@ final class PostFeedQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = (int) Db::run(
+            $total = (int) $this->db->run(
                 'SELECT COUNT(*) ' . $joins . ' WHERE ' . $where,
                 $params
             )->fetchColumn();

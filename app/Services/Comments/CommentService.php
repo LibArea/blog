@@ -6,10 +6,7 @@ namespace App\Services\Comments;
 
 use App\Services\Hooks\Hooks;
 use App\Models\Comment;
-use App\Models\PostQuery;
-use App\Models\User;
-use App\Models\UserQuery;
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 use App\Services\Http\Url;
 use App\Services\Hooks\HookManager;
 use App\Services\Mail\Mailer;
@@ -66,7 +63,7 @@ final class CommentService
             return $result;
         }
 
-        $auth = new AuthService();
+        $auth = BaseContainer::instance()->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         // Капча — только гостям: вошедший пользователь уже подтвердил себя входом.
@@ -88,7 +85,7 @@ final class CommentService
         }
         $content = mb_substr($content, 0, Comment::MAX_LENGTH);
 
-        $post = PostQuery::findPublishedAnyVisibility('post', $slug);
+        $post = BaseContainer::instance()->postQuery()->findPublishedAnyVisibility('post', $slug);
         if ($post === null || !PostAccess::canView($post, $user)) {
             throw new ContentNotFoundException(($this->t)('error.404.title'));
         }
@@ -102,7 +99,7 @@ final class CommentService
             return ['status' => 'error', 'error' => ($this->t)('comment.reg_only')] + $result;
         }
 
-        if ($user !== null && !User::isEmailVerified($user)) {
+        if ($user !== null && !BaseContainer::instance()->user()->isEmailVerified($user)) {
             return ['status' => 'error', 'error' => ($this->t)('auth.email_not_verified')] + $result;
         }
 
@@ -155,7 +152,7 @@ final class CommentService
             ? Comment::STATUS_SPAM
             : ($moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED);
 
-        $commentId = Comment::create([
+        $commentId = BaseContainer::instance()->comment()->create([
             'post_id' => (int) $post['id'],
             'parent_id' => $parentId > 0 ? $parentId : null,
             'user_id' => $user['id'] ?? null,
@@ -212,7 +209,7 @@ final class CommentService
      */
     public function notifyApproved(int $commentId): void
     {
-        $comment = Comment::find($commentId);
+        $comment = BaseContainer::instance()->comment()->find($commentId);
         if ($comment === null
             || !empty($comment['deleted_at'])
             || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
@@ -221,7 +218,7 @@ final class CommentService
             return;
         }
 
-        $post = PostQuery::findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
+        $post = BaseContainer::instance()->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
         if ($post === null) {
             return;
         }
@@ -257,13 +254,13 @@ final class CommentService
             return -1;
         }
 
-        $parent = Comment::find($parentId);
+        $parent = BaseContainer::instance()->comment()->find($parentId);
         if ($parent === null || (int) $parent['post_id'] !== $postId) {
             return 0;
         }
 
         $maxDepth = \App\Repositories\SettingsLocator::get()->number('comments.max_depth', 1, 5);
-        $parentDepth = Comment::depth($parentId);
+        $parentDepth = BaseContainer::instance()->comment()->depth($parentId);
 
         // Ответ глубже лимита крепим к последнему разрешённому уровню
         // (глубина от корня — как у Comment::depth(), корень = 1).
@@ -274,7 +271,7 @@ final class CommentService
             }
             $stepsUp = $parentDepth - $targetRootDepth + 1;
 
-            return Comment::ancestorAtDepth($parentId, $stepsUp) ?? 0;
+            return BaseContainer::instance()->comment()->ancestorAtDepth($parentId, $stepsUp) ?? 0;
         }
 
         return $parentId;
@@ -291,7 +288,7 @@ final class CommentService
             return;
         }
 
-        $parent = Comment::find($parentId);
+        $parent = BaseContainer::instance()->comment()->find($parentId);
         if ($parent === null) {
             return;
         }
@@ -301,7 +298,7 @@ final class CommentService
             return;
         }
 
-        $recipient = UserQuery::findById($recipientId);
+        $recipient = BaseContainer::instance()->userQuery()->findById($recipientId);
         if ($recipient === null) {
             return;
         }
@@ -338,7 +335,7 @@ final class CommentService
      */
     private function ownerIdOf(string $email): ?int
     {
-        $user = UserQuery::findByEmail($email);
+        $user = BaseContainer::instance()->userQuery()->findByEmail($email);
 
         return $user !== null ? (int) ($user['id'] ?? 0) : null;
     }

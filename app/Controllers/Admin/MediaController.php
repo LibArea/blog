@@ -6,8 +6,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\MediaAdminHelpers;
-use App\Models\Media;
-use App\Models\PostAdminQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Content\MediaUploadService;
 use App\Services\Hooks\Hooks;
@@ -35,18 +33,18 @@ final class MediaController extends Controller
         $offset = ($page - 1) * $limit;
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
 
-        $total = $query !== '' ? Media::countSearch($query) : Media::count();
+        $total = $query !== '' ? $this->container->media()->countSearch($query) : $this->container->media()->count();
 
         return $this->adminRender('admin/media/index', [
             'title' => $this->t('admin.media_title'),
             'active' => 'media',
-            'media' => $query !== '' ? Media::search($query, $limit, $offset) : Media::all($limit, $offset),
+            'media' => $query !== '' ? $this->container->media()->search($query, $limit, $offset) : $this->container->media()->all($limit, $offset),
             'total' => $total,
             'query' => $query,
             'page' => $page,
             'hasMore' => $total > $page * $limit,
             'csrf' => Csrf::token(),
-            'posts' => PostAdminQuery::titlesForSelect(100),
+            'posts' => $this->container->postAdminQuery()->titlesForSelect(100),
         ]);
     }
 
@@ -67,12 +65,12 @@ final class MediaController extends Controller
         $limit = $tab === 'recent' ? 12 : 24;
 
         if ($tab === 'recent') {
-            $rows = Media::all($limit);
+            $rows = $this->container->media()->all($limit);
             $total = count($rows);
             $pages = 1;
         } else {
-            $rows = Media::search($query, $limit, ($page - 1) * $limit);
-            $total = Media::countSearch($query);
+            $rows = $this->container->media()->search($query, $limit, ($page - 1) * $limit);
+            $total = $this->container->media()->countSearch($query);
             $pages = Paginator::lastPageFor($total, $limit);
         }
 
@@ -120,7 +118,7 @@ final class MediaController extends Controller
         }
 
         try {
-            $image = (new MediaUploadService())->upload($file, (int) (new AuthService())->id());
+            $image = (new MediaUploadService())->upload($file, (int) ($this->container->auth())->id());
         } catch (UploadException $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {

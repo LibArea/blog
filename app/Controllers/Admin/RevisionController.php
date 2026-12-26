@@ -81,7 +81,7 @@ final class RevisionController extends Controller
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
 
         if (!$this->service()->restore($id, $found['revision'], $userId, $expectedVersion)) {
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));

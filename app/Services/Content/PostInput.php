@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\Media;
 use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\Taxonomy;
 
 /**
  * Проверка и нормализация полей записи для сервисов создания и редактирования.
@@ -93,7 +90,7 @@ final class PostInput
                 'price' => max(0, $price),
                 'currency' => $currency,
                 'title' => $title,
-                'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId),
+                'slug' => \App\Bootstrap\BaseContainer::instance()->post()->uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId),
                 'excerpt' => $excerpt !== '' ? $excerpt : null,
                 'content_json' => (string) $checked['json'],
                 'category_id' => self::categoryId($input['category_id'] ?? null),
@@ -141,7 +138,7 @@ final class PostInput
         $existing = '';
         if ($excludeId !== null && $excludeId > 0) {
             try {
-                $existing = (string) PostAdminQuery::passwordHash($excludeId);
+                $existing = (string) \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->passwordHash($excludeId);
             } catch (\Throwable) {
                 $existing = '';
             }
@@ -174,7 +171,7 @@ final class PostInput
             return null;
         }
 
-        if (Media::find($id) === null) {
+        if (\App\Bootstrap\BaseContainer::instance()->media()->find($id) === null) {
             $errors[] = 'cover_not_found';
 
             return null;
@@ -225,9 +222,9 @@ final class PostInput
             return null;
         }
 
-        $category = Taxonomy::find($id);
+        $category = \App\Bootstrap\BaseContainer::instance()->taxonomy()->find($id);
 
-        return $category !== null && (string) ($category['taxonomy'] ?? '') === Taxonomy::CATEGORY
+        return $category !== null && (string) ($category['taxonomy'] ?? '') === \App\Models\Taxonomy::CATEGORY
             ? $id
             : null;
     }

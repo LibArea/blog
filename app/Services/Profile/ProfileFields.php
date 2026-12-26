@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Profile;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\UserMeta;
 
 /**
@@ -192,7 +193,7 @@ final class ProfileFields
         self::store($fields);
 
         // Значения удалённого поля больше не нужны.
-        UserMeta::deleteWhereKey($key);
+        BaseContainer::instance()->userMeta()->deleteWhereKey($key);
     }
 
     /** @param array<string, array<string, mixed>> $fields */
@@ -207,7 +208,7 @@ final class ProfileFields
     /** @return array<string, string> ключ => значение */
     public static function values(int $userId): array
     {
-        $values = UserMeta::all($userId);
+        $values = BaseContainer::instance()->userMeta()->all($userId);
         $result = [];
 
         foreach (self::schema() as $key => $field) {
@@ -341,7 +342,7 @@ final class ProfileFields
     {
         foreach (self::schema() as $key => $field) {
             $value = trim((string) ($input[$key] ?? ''));
-            UserMeta::set($userId, $key, $value === '' ? null : $value);
+            BaseContainer::instance()->userMeta()->set($userId, $key, $value === '' ? null : $value);
         }
     }
 }

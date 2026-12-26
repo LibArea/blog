@@ -26,7 +26,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        $id = Post::createPost([
+        $id = (new Post(\App\Models\Db::adapter()))->createPost([
             'type' => 'post',
             'locale' => 'en',
             'translation_group' => 'group-1',
@@ -50,7 +50,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        Post::createPost([
+        (new Post(\App\Models\Db::adapter()))->createPost([
             'type' => 'post',
             'locale' => 'ru',
             'status' => 'draft',
@@ -73,7 +73,7 @@ final class PostTranslationTest extends TestCase
             ->rowsForNext([]);
         \App\Models\Db::setAdapter($db);
 
-        $slug = Post::uniqueSlug('hello', null, 'en');
+        $slug = (new Post(\App\Models\Db::adapter()))->uniqueSlug('hello', null, 'en');
 
         $this->assertSame('hello-2', $slug);
         $queries = $db->queries();
@@ -86,7 +86,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        $this->assertFalse(Post::slugExists('hello', null, 'en'));
+        $this->assertFalse((new Post(\App\Models\Db::adapter()))->slugExists('hello', null, 'en'));
         $queries = $db->queries();
         $this->assertCount(2, $queries);
         $this->assertStringContainsString('`locale` = ?', $queries[0][0]);

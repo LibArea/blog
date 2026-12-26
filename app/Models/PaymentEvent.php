@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Журнал входящих событий платёжных шлюзов.
  *
@@ -14,7 +16,11 @@ final class PaymentEvent
 {
     public const TABLE = 'payment_events';
 
-    public static function log(
+    public function __construct(private readonly Database $db)
+    {
+    }
+
+    public function log(
         ?int $orderId,
         ?int $paymentId,
         string $provider,
@@ -27,7 +33,7 @@ final class PaymentEvent
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "INSERT IGNORE INTO `" . self::TABLE . "`
                 (`order_id`, `payment_id`, `provider`, `external_event_id`, `event_type`,
                  `payload`, `processed_at`, `created_at`)
@@ -46,13 +52,13 @@ final class PaymentEvent
         return $statement->rowCount() > 0;
     }
 
-    public static function has(string $provider, string $externalEventId): bool
+    public function has(string $provider, string $externalEventId): bool
     {
         if ($provider === '' || $externalEventId === '') {
             return false;
         }
 
-        $found = Db::run(
+        $found = $this->db->run(
             "SELECT 1 FROM `" . self::TABLE . "`
              WHERE `provider` = ? AND `external_event_id` = ?
              LIMIT 1",
@@ -65,13 +71,13 @@ final class PaymentEvent
     /**
      * @return list<array<string, mixed>>
      */
-    public static function forOrder(int $orderId): array
+    public function forOrder(int $orderId): array
     {
         if ($orderId < 1) {
             return [];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `order_id`, `payment_id`, `provider`, `external_event_id`,
                     `event_type`, `payload`, `processed_at`, `created_at`
              FROM `" . self::TABLE . "`

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Plugins\Karma;
 
 use App\Models\Db;
-use App\Models\PostQuery;
 use App\Models\PostSelect;
 use App\Models\PublishedScope;
 use App\Services\Feed\FeedProvider;
@@ -53,7 +52,7 @@ final class KarmaFeed implements FeedProvider
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = PostQuery::countPage(PublishedScope::where());
+            $total = \App\Bootstrap\BaseContainer::instance()->postQuery()->countPage(PublishedScope::where());
         }
 
         return [$posts, $total];

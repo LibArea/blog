@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\I18n;
 
-use App\Models\UserMeta;
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 
 /**
  * Определение языка интерфейса из запроса и настроек пользователя.
@@ -144,7 +143,7 @@ final class LocaleResolver
         }
 
         try {
-            $value = UserMeta::get($userId, Locales::userMetaKey());
+            $value = BaseContainer::instance()->userMeta()->get($userId, Locales::userMetaKey());
         } catch (\Throwable) {
             return null;
         }
@@ -164,7 +163,7 @@ final class LocaleResolver
         }
 
         try {
-            UserMeta::set($userId, Locales::userMetaKey(), $canonical);
+            BaseContainer::instance()->userMeta()->set($userId, Locales::userMetaKey(), $canonical);
 
             return true;
         } catch (\Throwable) {
@@ -176,7 +175,7 @@ final class LocaleResolver
     public static function currentUserId(): ?int
     {
         try {
-            $id = (new AuthService())->id();
+            $id = BaseContainer::instance()->auth()->id();
         } catch (\Throwable) {
             return null;
         }

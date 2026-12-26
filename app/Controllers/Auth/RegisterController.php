@@ -8,8 +8,6 @@ use App\Services\Hooks\Hooks;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\Requests\RegisterRequest;
 use App\Services\Security\Captcha;
@@ -80,7 +78,7 @@ final class RegisterController extends Controller
             $this->backWithError($error['field'], $error['message'], route('register'));
         }
 
-        if (UserQuery::findByEmail($form->email()) !== null) {
+        if ($this->container->userQuery()->findByEmail($form->email()) !== null) {
             $this->backWithError('email', $this->t('auth.email_exists'), route('register'));
         }
 
@@ -89,7 +87,7 @@ final class RegisterController extends Controller
             $this->backWithError('form', implode(' ', array_map('strval', $pluginErrors)), route('register'));
         }
 
-        $id = User::create([
+        $id = $this->container->user()->create([
             'username' => $form->username(),
             'email' => $form->email(),
             'password' => password_hash($form->password(), PASSWORD_DEFAULT),
@@ -97,7 +95,7 @@ final class RegisterController extends Controller
             'is_active' => 1,
         ]);
 
-        $token = User::issueEmailVerification($id);
+        $token = $this->container->user()->issueEmailVerification($id);
         (new AccountMailer())->sendVerification($id, $form->email(), $form->username(), $token);
 
         $this->container->hooks()->doAction(Hooks::AUTH_REGISTER_SAVED, $id, $this->request());
@@ -116,17 +114,17 @@ final class RegisterController extends Controller
      */
     public function verifyEmail(int $id, string $token): void
     {
-        $user = UserQuery::findById($id);
+        $user = $this->container->userQuery()->findById($id);
         if ($user === null) {
             $this->backWithError('account_error', $this->t('auth.verify_invalid'), route('login'));
         }
 
-        if (User::isEmailVerified($user)) {
+        if ($this->container->user()->isEmailVerified($user)) {
             Session::setFlash('account_success', $this->t('auth.verify_already'));
             Redirect::to($this->service()->check() ? route('account.index') : route('login'));
         }
 
-        if (User::verifyEmailToken($id, $token)) {
+        if ($this->container->user()->verifyEmailToken($id, $token)) {
             Session::setFlash('account_success', $this->t('auth.verify_done'));
         } else {
             Session::setFlash('account_error', $this->t('auth.verify_invalid'));
@@ -144,11 +142,11 @@ final class RegisterController extends Controller
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
-        if (User::isEmailVerified($user)) {
+        if ($this->container->user()->isEmailVerified($user)) {
             $this->backWithError('account_error', $this->t('auth.verify_already'), route('account.index'));
         }
 
-        $token = User::issueEmailVerification((int) $user['id']);
+        $token = $this->container->user()->issueEmailVerification((int) $user['id']);
         (new AccountMailer())->sendVerification((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
         Session::setFlash('account_success', $this->t('auth.verify_sent'));
         Redirect::to(route('account.index'));

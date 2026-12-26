@@ -6,8 +6,6 @@ namespace Plugins\Series;
 
 use App\Models\Db;
 use App\Models\Post;
-use App\Models\PostAuthor;
-use App\Models\PostQuery;
 use App\Services\Security\Gate;
 
 /**
@@ -242,7 +240,7 @@ final class SeriesService
             }
             $allowed = $ownerId === $actorId
                 || self::canManageAll($actorId, $actor)
-                || PostAuthor::isCoAuthor($postId, $actorId);
+                || \App\Bootstrap\BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $actorId);
             if (!$allowed) {
                 return false;
             }
@@ -307,7 +305,7 @@ final class SeriesService
             $positions[$postId] = max(1, (int) ($row['position'] ?? 1));
         }
 
-        $posts = PostQuery::publishedByIds($ids);
+        $posts = \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedByIds($ids);
         foreach ($posts as &$post) {
             $post['series_order'] = $positions[(int) ($post['id'] ?? 0)] ?? 0;
         }

@@ -7,7 +7,6 @@ namespace App\Controllers\Account;
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
-use App\Models\Comment;
 use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
@@ -37,14 +36,14 @@ final class CommentsController extends Controller
         $page = $this->pageNumber();
         $limit = 20;
         $offset = ($page - 1) * $limit;
-        $total = Comment::countForUser((int) $user['id']);
+        $total = $this->container->comment()->countForUser((int) $user['id']);
 
         return $this->container->viewFinder()->render('auth/comments', [
             'hide_sidebar' => true,
             'wide_content' => true,
             'title' => $this->t('auth.comments_title'),
             'user' => $user,
-            'comments' => Comment::forUser((int) $user['id'], $limit, $offset),
+            'comments' => $this->container->comment()->forUser((int) $user['id'], $limit, $offset),
             'total' => $total,
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, $limit),
@@ -59,7 +58,7 @@ final class CommentsController extends Controller
     {
         $user = $this->requireUser();
 
-        $comment = Comment::findOwned($id, (int) $user['id']);
+        $comment = $this->container->comment()->findOwned($id, (int) $user['id']);
         if ($comment === null) {
             $this->backWithError('account_error', $this->t('auth.comment_not_found'), route('account.comments'));
         }
@@ -87,7 +86,7 @@ final class CommentsController extends Controller
     {
         $user = $this->requireUser();
 
-        $comment = Comment::findOwned($id, (int) $user['id']);
+        $comment = $this->container->comment()->findOwned($id, (int) $user['id']);
         if ($comment === null) {
             $this->backWithError('account_error', $this->t('auth.comment_not_found'), route('account.comments'));
         }

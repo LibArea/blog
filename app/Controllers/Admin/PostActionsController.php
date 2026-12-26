@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\Taxonomy;
 use App\Services\Export\PostMarkdown;
 use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
@@ -32,7 +29,7 @@ final class PostActionsController extends Controller
         $raw = $this->request()->post('ids')->value();
         $ids = is_array($raw) ? array_slice(array_map('intval', $raw), 0, 200) : [];
         $ids = array_values(array_filter($ids, function (int $id): bool {
-            $row = PostAdminQuery::accessRow($id);
+            $row = $this->container->postAdminQuery()->accessRow($id);
 
             return $row !== null
                 && $row['type'] === 'post'
@@ -47,12 +44,12 @@ final class PostActionsController extends Controller
         $done = 0;
 
         if (in_array($action, ['publish', 'draft'], true)) {
-            $done = Post::setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
+            $done = $this->container->post()->setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
             Audit::log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
             Session::setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
         } elseif ($action === 'trash') {
             foreach ($ids as $id) {
-                Post::softDelete($id);
+                $this->container->post()->softDelete($id);
                 $done++;
             }
             Audit::log('post.bulk_trash', 'post', null, ['ids' => $ids]);
@@ -71,7 +68,7 @@ final class PostActionsController extends Controller
     {
         $this->authorizeRecordOfType($id, 'post');
 
-        Post::softDelete($id);
+        $this->container->post()->softDelete($id);
 
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::POST_DELETED, $id);
@@ -84,7 +81,7 @@ final class PostActionsController extends Controller
     {
         $this->authorizeRecordOfType($id, 'post');
 
-        Post::restore($id);
+        $this->container->post()->restore($id);
         Audit::log('post.restore', 'post', $id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
         Redirect::to(route('admin.posts.index') . '?status=deleted');
@@ -95,12 +92,12 @@ final class PostActionsController extends Controller
     {
         $this->authorizeRecord((int) $id);
 
-        $post = PostAdminQuery::findById((int) $id);
+        $post = $this->container->postAdminQuery()->findById((int) $id);
         if ($post === null) {
             throw new Http404NotFoundException();
         }
 
-        $document = (new PostMarkdown())->render($post, Taxonomy::forPostAllTypes((int) $post['id']));
+        $document = (new PostMarkdown())->render($post, $this->container->taxonomy()->forPostAllTypes((int) $post['id']));
 
         $slug = (string) $post['slug'] !== '' ? (string) $post['slug'] : 'post-' . $post['id'];
 

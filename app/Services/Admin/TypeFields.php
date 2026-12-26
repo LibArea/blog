@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\PostMeta;
 use App\Services\Content\PostTypes;
 
 /**
@@ -28,7 +27,7 @@ final class TypeFields
             return [];
         }
 
-        $raw = PostMeta::forPosts([$postId])[$postId] ?? [];
+        $raw = \App\Bootstrap\BaseContainer::instance()->postMeta()->forPosts([$postId])[$postId] ?? [];
         $values = [];
 
         foreach ($fields as $name => $field) {
@@ -55,12 +54,12 @@ final class TypeFields
             $saved[$name] = $value;
 
             if ($value === null || $value === '') {
-                PostMeta::delete($postId, $name);
+                \App\Bootstrap\BaseContainer::instance()->postMeta()->delete($postId, $name);
 
                 continue;
             }
 
-            PostMeta::set($postId, $name, $value);
+            \App\Bootstrap\BaseContainer::instance()->postMeta()->set($postId, $name, $value);
         }
 
         return $saved;

@@ -7,10 +7,8 @@ namespace App\Services\Payments;
 use App\Models\AccessGrant;
 use App\Models\Db;
 use App\Models\Payment;
-use App\Models\PaymentEvent;
+use App\Bootstrap\BaseContainer;
 use App\Models\PaymentOrder;
-use App\Models\PostAuthor;
-use App\Models\PostQuery;
 use App\Services\Content\PostAccess;
 
 /**
@@ -43,7 +41,7 @@ final class PaymentService
             return $this->orderResult(false, 'auth_required');
         }
 
-        $post = PostQuery::findPublishedByIdAnyVisibility($postId);
+        $post = BaseContainer::instance()->postQuery()->findPublishedByIdAnyVisibility($postId);
         if ($post === null
             || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
             return $this->orderResult(false, 'post_not_found');
@@ -57,16 +55,16 @@ final class PaymentService
             return $this->orderResult(false, 'amount_invalid');
         }
 
-        if ((int) ($post['author_id'] ?? 0) === $userId || PostAuthor::isCoAuthor($postId, $userId)) {
+        if ((int) ($post['author_id'] ?? 0) === $userId || BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $userId)) {
             return $this->orderResult(false, 'already_available');
         }
 
-        if (AccessGrant::hasActive($userId, AccessGrant::RESOURCE_POST, $postId)) {
+        if (BaseContainer::instance()->accessGrant()->hasActive($userId, AccessGrant::RESOURCE_POST, $postId)) {
             return $this->orderResult(false, 'already_purchased');
         }
 
         $currency = PostAccess::currency($post);
-        $orderId = PaymentOrder::create([
+        $orderId = BaseContainer::instance()->paymentOrder()->create([
             'user_id' => $userId,
             'kind' => PaymentOrder::KIND_POST,
             'resource_type' => AccessGrant::RESOURCE_POST,
@@ -112,7 +110,7 @@ final class PaymentService
         }
         $title = mb_substr($title, 0, 191);
 
-        $orderId = PaymentOrder::create([
+        $orderId = BaseContainer::instance()->paymentOrder()->create([
             'user_id' => $userId,
             'email' => $email,
             'kind' => PaymentOrder::KIND_DONATION,
@@ -145,7 +143,7 @@ final class PaymentService
             return ['ok' => false, 'error' => 'invalid_payment_id', 'payment_id' => null];
         }
 
-        $order = PaymentOrder::find($orderId);
+        $order = BaseContainer::instance()->paymentOrder()->find($orderId);
         if ($order === null) {
             return ['ok' => false, 'error' => 'order_not_found', 'payment_id' => null];
         }
@@ -153,11 +151,11 @@ final class PaymentService
             return ['ok' => false, 'error' => 'order_not_pending', 'payment_id' => null];
         }
 
-        if (Payment::findByProvider($provider, $providerPaymentId) !== null) {
+        if (BaseContainer::instance()->payment()->findByProvider($provider, $providerPaymentId) !== null) {
             return ['ok' => false, 'error' => 'duplicate_payment', 'payment_id' => null];
         }
 
-        $paymentId = Payment::create(
+        $paymentId = BaseContainer::instance()->payment()->create(
             $orderId,
             $provider,
             $providerPaymentId,
@@ -165,7 +163,7 @@ final class PaymentService
             (string) $order['currency'],
             $confirmationUrl
         );
-        PaymentOrder::setProvider($orderId, $provider);
+        BaseContainer::instance()->paymentOrder()->setProvider($orderId, $provider);
 
         return ['ok' => true, 'error' => null, 'payment_id' => $paymentId];
     }
@@ -185,7 +183,7 @@ final class PaymentService
         ?string $eventId = null,
         string $payload = ''
     ): array {
-        $payment = Payment::findByProvider($provider, $providerPaymentId);
+        $payment = BaseContainer::instance()->payment()->findByProvider($provider, $providerPaymentId);
         if ($payment === null) {
             return $this->completeResult(false, 'payment_not_found');
         }
@@ -193,11 +191,11 @@ final class PaymentService
         $orderId = (int) $payment['order_id'];
         $paymentId = (int) $payment['id'];
 
-        if ($eventId !== null && $eventId !== '' && PaymentEvent::has($provider, $eventId)) {
+        if ($eventId !== null && $eventId !== '' && BaseContainer::instance()->paymentEvent()->has($provider, $eventId)) {
             return $this->completeResult(true, null, true, $orderId);
         }
 
-        $order = PaymentOrder::find($orderId);
+        $order = BaseContainer::instance()->paymentOrder()->find($orderId);
         if ($order === null) {
             return $this->completeResult(false, 'order_not_found', false, $orderId);
         }
@@ -226,8 +224,8 @@ final class PaymentService
             $eventId,
             $payload
         ): array {
-            $paymentUpdated = Payment::markSucceeded($paymentId);
-            $orderUpdated = PaymentOrder::markPaid($orderId, $provider);
+            $paymentUpdated = BaseContainer::instance()->payment()->markSucceeded($paymentId);
+            $orderUpdated = BaseContainer::instance()->paymentOrder()->markPaid($orderId, $provider);
 
             if (!$paymentUpdated && !$orderUpdated) {
                 return $this->completeResult(false, 'status_transition_failed', false, $orderId);
@@ -240,8 +238,8 @@ final class PaymentService
                 && (int) ($order['user_id'] ?? 0) > 0) {
                 $userId = (int) $order['user_id'];
                 $postId = (int) $order['resource_id'];
-                if (!AccessGrant::hasActive($userId, AccessGrant::RESOURCE_POST, $postId)) {
-                    AccessGrant::grant(
+                if (!BaseContainer::instance()->accessGrant()->hasActive($userId, AccessGrant::RESOURCE_POST, $postId)) {
+                    BaseContainer::instance()->accessGrant()->grant(
                         $userId,
                         AccessGrant::RESOURCE_POST,
                         $postId,
@@ -253,7 +251,7 @@ final class PaymentService
             }
 
             if (($eventId !== null && $eventId !== '') || $payload !== '') {
-                PaymentEvent::log(
+                BaseContainer::instance()->paymentEvent()->log(
                     $orderId,
                     $paymentId,
                     $provider,

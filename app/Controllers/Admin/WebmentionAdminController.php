@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Webmention;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -29,10 +28,10 @@ final class WebmentionAdminController extends Controller
         return $this->adminRender('admin/webmentions/index', [
             'title' => $this->t('admin.webmentions_title'),
             'active' => 'webmentions',
-            'mentions' => Webmention::forAdmin($status, $limit, $offset),
+            'mentions' => $this->container->webmention()->forAdmin($status, $limit, $offset),
             'status_filter' => $status,
-            'counts' => Webmention::counts(),
-            'outbox' => Webmention::outboxCounts(),
+            'counts' => $this->container->webmention()->counts(),
+            'outbox' => $this->container->webmention()->outboxCounts(),
             'page' => $page,
             'csrf' => Csrf::token(),
         ]);
@@ -45,7 +44,7 @@ final class WebmentionAdminController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
         $status = trim((string) $this->request()->post('status')->asString());
 
-        if ($id > 0 && Webmention::setStatus($id, $status)) {
+        if ($id > 0 && $this->container->webmention()->setStatus($id, $status)) {
             Audit::log('webmention.status', 'webmention', $id, ['status' => $status]);
             Session::setFlash('admin', $this->t('admin.webmention_status_updated'));
         }
@@ -60,7 +59,7 @@ final class WebmentionAdminController extends Controller
         $id = $this->request()->post('id')->asPositiveInt();
 
         if ($id > 0) {
-            Webmention::delete($id);
+            $this->container->webmention()->delete($id);
             Audit::log('webmention.delete', 'webmention', $id);
             Session::setFlash('admin', $this->t('admin.webmention_deleted'));
         }

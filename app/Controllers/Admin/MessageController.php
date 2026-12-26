@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\ContactMessage;
 use App\Services\Security\Audit;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
@@ -28,14 +27,14 @@ final class MessageController extends Controller
     public function index(): string
     {
         $page = $this->pageNumber();
-        $total = ContactMessage::countAll();
+        $total = $this->container->contactMessage()->countAll();
 
         return $this->adminRender('admin/messages/index', [
             'title' => $this->t('admin.messages_title'),
             'active' => 'messages',
-            'rows' => ContactMessage::latest(self::PER_PAGE, ($page - 1) * self::PER_PAGE),
+            'rows' => $this->container->contactMessage()->latest(self::PER_PAGE, ($page - 1) * self::PER_PAGE),
             'total' => $total,
-            'unread' => ContactMessage::countUnread(),
+            'unread' => $this->container->contactMessage()->countUnread(),
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, self::PER_PAGE),
         ]);
@@ -45,13 +44,13 @@ final class MessageController extends Controller
     {
 
         $id = $this->request()->post('id')->asPositiveInt();
-        $message = $id > 0 ? ContactMessage::find($id) : null;
+        $message = $id > 0 ? $this->container->contactMessage()->find($id) : null;
 
         if ($message === null) {
             throw new Http404NotFoundException();
         }
 
-        ContactMessage::markRead($id);
+        $this->container->contactMessage()->markRead($id);
         Audit::log('contact.read', 'contact_message', $id);
 
         Redirect::to(route('admin.messages.index'));
@@ -60,7 +59,7 @@ final class MessageController extends Controller
     public function readAll(): void
     {
 
-        $count = ContactMessage::markAllRead();
+        $count = $this->container->contactMessage()->markAllRead();
         Audit::log('contact.read_all', 'contact_message', null, ['count' => $count]);
 
         Session::setFlash('admin', $this->t('admin.messages_all_read', ['count' => $count]));
@@ -71,13 +70,13 @@ final class MessageController extends Controller
     {
 
         $id = $this->request()->post('id')->asPositiveInt();
-        $message = $id > 0 ? ContactMessage::find($id) : null;
+        $message = $id > 0 ? $this->container->contactMessage()->find($id) : null;
 
         if ($message === null) {
             throw new Http404NotFoundException();
         }
 
-        ContactMessage::delete($id);
+        $this->container->contactMessage()->delete($id);
         Audit::log('contact.delete', 'contact_message', $id);
 
         Redirect::to(route('admin.messages.index'));

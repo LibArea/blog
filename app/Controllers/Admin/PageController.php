@@ -6,11 +6,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
-use App\Models\MenuItem;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
-use App\Models\PostSlug;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
@@ -38,14 +33,14 @@ final class PageController extends Controller
     public function pagesList(): string
     {
         // Тот же список контента, что у постов и вопросов: тип — параметр.
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $managesAll = ContentPolicy::canManageType('page', $userId);
         $authorId = $managesAll ? null : $userId;
         $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
         $localeFilter = $this->adminLocaleFilter();
         $missing = $localeFilter === 'missing';
         $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
-        [$pages] = PostAdminQuery::adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale, $missing);
+        [$pages] = $this->container->postAdminQuery()->adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale, $missing);
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
@@ -54,7 +49,7 @@ final class PageController extends Controller
             'localeFilter' => $localeFilter,
             'contentLocales' => ContentI18n::contentLocales(),
             'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
-            'translationLocalesByGroup' => PostAdminQuery::translationLocalesByGroup($pages, 'page'),
+            'translationLocalesByGroup' => $this->container->postAdminQuery()->translationLocalesByGroup($pages, 'page'),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -115,12 +110,12 @@ final class PageController extends Controller
         $data = $this->forms()->validatePageData();
 
         $id = Db::transaction(function () use ($data): int {
-            $id = Post::createPost(array_merge($data, [
+            $id = $this->container->post()->createPost(array_merge($data, [
                 'type' => 'page',
-                'author_id' => (new AuthService())->id(),
+                'author_id' => ($this->container->auth())->id(),
             ]));
             $this->forms()->syncPageMenu($id, $data, null);
-            PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) (new AuthService())->id());
+            $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($this->container->auth())->id());
 
             return $id;
         });
@@ -138,7 +133,7 @@ final class PageController extends Controller
     /** Форма редактирования страницы. */
     public function pageEdit(int $id): string
     {
-        $page = PostAdminQuery::findForEdit($id);
+        $page = $this->container->postAdminQuery()->findForEdit($id);
 
         if ($page === null || ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -150,8 +145,8 @@ final class PageController extends Controller
             'title' => $this->t('admin.page_edit_title'),
             'active' => 'pages',
             'page' => $page,
-            'in_menu' => MenuItem::findByUrl('/' . (string) $page['slug']) !== null,
-            'preview_url' => Post::previewUrl($id),
+            'in_menu' => $this->container->menuItem()->findByUrl('/' . (string) $page['slug']) !== null,
+            'preview_url' => $this->container->post()->previewUrl($id),
             ...$this->contentFormContext($id),
             ...$this->translationContext($page),
         ]);
@@ -164,7 +159,7 @@ final class PageController extends Controller
     /** Обновить страницу. */
     public function pageUpdate(int $id): void
     {
-        $page = PostAdminQuery::findForEdit($id);
+        $page = $this->container->postAdminQuery()->findForEdit($id);
 
         if ($page === null || ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -186,12 +181,12 @@ final class PageController extends Controller
 
         $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion, $forms): bool {
             $oldSlug = (string) $page['slug'];
-            if (!Post::updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
+            if (!$this->container->post()->updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
             }
-            PostSlug::remember($id, $oldSlug, (string) $data['slug'], (string) ($data['locale'] ?? $page['locale'] ?? ''));
+            $this->container->postSlug()->remember($id, $oldSlug, (string) $data['slug'], (string) ($data['locale'] ?? $page['locale'] ?? ''));
             $forms->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
-            PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
+            $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
 
             return true;
         });
@@ -220,16 +215,16 @@ final class PageController extends Controller
     /** Сбросить кэш всех переводов страницы. */
     private function invalidatePostGroup(int $id): void
     {
-        $row = PostAdminQuery::findForEdit($id);
+        $row = $this->container->postAdminQuery()->findForEdit($id);
         if ($row !== null) {
-            PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($row)));
+            PageCache::forgetTags(CacheInvalidator::forPostGroup($this->container->postAdminQuery()->translationGroupIds($row)));
         }
     }
 
     /** Создать черновик перевода страницы (POST). */
     public function pageTranslate(int $id): void
     {
-        $page = PostAdminQuery::findForEdit($id);
+        $page = $this->container->postAdminQuery()->findForEdit($id);
         if ($page === null || (string) ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -245,7 +240,7 @@ final class PageController extends Controller
         }
 
         try {
-            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) (new AuthService())->id());
+            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             Redirect::to(route('admin.pages.edit', ['id' => $id]));
@@ -267,15 +262,15 @@ final class PageController extends Controller
 
         $this->authorizeRecordOfType($id, 'page');
 
-        $page = PostAdminQuery::findForEdit($id);
+        $page = $this->container->postAdminQuery()->findForEdit($id);
         if ($page !== null) {
-            $item = MenuItem::findByUrl('/' . (string) $page['slug']);
+            $item = $this->container->menuItem()->findByUrl('/' . (string) $page['slug']);
             if ($item !== null) {
-                MenuItem::delete((int) $item['id']);
+                $this->container->menuItem()->delete((int) $item['id']);
             }
         }
 
-        Post::softDelete($id);
+        $this->container->post()->softDelete($id);
         Audit::log('page.delete', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_deleted'));
         Redirect::to(route('admin.pages.index'));

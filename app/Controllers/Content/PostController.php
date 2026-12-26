@@ -5,14 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Models\Post;
-use App\Models\Taxonomy;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Models\PostQuery;
-use App\Models\PostSlug;
-use App\Models\PostAdminQuery;
 use App\Models\PostContent;
-use App\Models\PostMeta;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -63,7 +57,7 @@ final class PostController extends Controller
             }
         }
 
-        $post = PostQuery::findPublishedAnyVisibilityAmong($types, $slug);
+        $post = $this->container->postQuery()->findPublishedAnyVisibilityAmong($types, $slug);
         if ($post !== null) {
             $type = (string) ($post['type'] ?? '');
 
@@ -90,7 +84,7 @@ final class PostController extends Controller
         }
 
         // Прежний адрес записи после смены slug: 301 на текущий адрес.
-        $moved = PostSlug::target($slug, \App\Services\I18n\ContentLocale::current());
+        $moved = $this->container->postSlug()->target($slug, \App\Services\I18n\ContentLocale::current());
         if ($moved !== null) {
             $route = (string) (PostTypes::routable()[$moved['type']]['route'] ?? '');
             if ($route === '/{slug}') {
@@ -136,7 +130,7 @@ final class PostController extends Controller
     {
         $this->applyVisibilityHeaders($page);
 
-        $page['co_authors'] = \App\Models\PostAuthor::forPost((int) ($page['id'] ?? 0));
+        $page['co_authors'] = $this->container->postAuthor()->forPost((int) ($page['id'] ?? 0));
         $translations = PostTranslations::translationsFor($page);
 
         return $this->container->viewFinder()->render(PostTypes::template('page') ?? 'blog/page', [
@@ -167,7 +161,7 @@ final class PostController extends Controller
      */
     private function viewer(): ?array
     {
-        $auth = new AuthService();
+        $auth = $this->container->auth();
 
         return $auth->check() ? $auth->user() : null;
     }
@@ -274,7 +268,7 @@ final class PostController extends Controller
             if (($config['route'] ?? '') !== '/{slug}') {
                 continue;
             }
-            $found = PostQuery::findPublishedAnyVisibility($type, $slug);
+            $found = $this->container->postQuery()->findPublishedAnyVisibility($type, $slug);
             if ($found !== null) {
                 $target = $found;
                 break;
@@ -306,7 +300,7 @@ final class PostController extends Controller
             if (($config['route'] ?? '') !== '/{slug}') {
                 continue;
             }
-            $found = PostQuery::findPublishedAnyVisibility($type, $slug);
+            $found = $this->container->postQuery()->findPublishedAnyVisibility($type, $slug);
             if ($found !== null) {
                 PostAccess::lock((int) ($found['id'] ?? 0));
                 Redirect::to(PostTypes::url($type, (string) ($found['slug'] ?? $slug)));
@@ -328,9 +322,9 @@ final class PostController extends Controller
     public function preview(int $id, string $token): string
     {
         // Выборка с автором и обложкой: стандартная тема обращается к author_name.
-        $post = PostAdminQuery::findById($id);
+        $post = $this->container->postAdminQuery()->findById($id);
 
-        if ($post === null || !hash_equals(Post::previewToken($id), $token)) {
+        if ($post === null || !hash_equals($this->container->post()->previewToken($id), $token)) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
@@ -359,7 +353,7 @@ final class PostController extends Controller
                 'content_html' => $renderer->render($rawContent),
                 'toc' => $renderer->headings($rawContent),
                 'related' => [],
-                'tags' => Taxonomy::forPost((int) $post['id']),
+                'tags' => $this->container->taxonomy()->forPost((int) $post['id']),
                 'preview_mode' => true,
                 'comments' => [],
                 'comments_flat' => false,
@@ -397,11 +391,11 @@ final class PostController extends Controller
             'record' => $post,
             'record_title' => (string) $post['title'],
             'question' => $post,
-            'answer' => (string) PostMeta::get((int) $post['id'], 'question_answer', ''),
-            'fields' => PostMeta::all((int) $post['id']),
+            'answer' => (string) $this->container->postMeta()->get((int) $post['id'], 'question_answer', ''),
+            'fields' => $this->container->postMeta()->all((int) $post['id']),
             'content_html' => $renderer->render($rawContent),
             'toc' => $renderer->headings($rawContent),
-            'tags' => Taxonomy::forPost((int) $post['id']),
+            'tags' => $this->container->taxonomy()->forPost((int) $post['id']),
             'related' => [],
             'mentions' => [],
             'comments' => [],

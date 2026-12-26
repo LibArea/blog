@@ -4,13 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
-use App\Models\Media;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
 use App\Models\Taxonomy;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostCreator;
@@ -167,7 +161,7 @@ final class PublishController extends PluginController
         $publishedSlug = null;
         $publishedId = (int) ($this->request()->get('published')?->asPositiveInt() ?? 0);
         if ($publishedId > 0) {
-            $row = PostAdminQuery::findById($publishedId);
+            $row = $this->container->postAdminQuery()->findById($publishedId);
             if (
                 $row !== null
                 && (int) ($row['author_id'] ?? 0) === (int) ($user['id'] ?? 0)
@@ -202,7 +196,7 @@ final class PublishController extends PluginController
         $locale = ContentI18n::enabled() ? ContentI18n::defaultLocale() : null;
         $items = [];
 
-        foreach (Taxonomy::suggestTags($query, 8, $locale) as $row) {
+        foreach ($this->container->taxonomy()->suggestTags($query, 8, $locale) as $row) {
             $items[] = [
                 'name' => (string) $row['name'],
                 'slug' => (string) $row['slug'],
@@ -235,7 +229,7 @@ final class PublishController extends PluginController
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));
         $items = [];
 
-        foreach (UserQuery::suggestCoauthors($query, 20) as $row) {
+        foreach ($this->container->userQuery()->suggestCoauthors($query, 20) as $row) {
             $items[] = [
                 'id' => $row['id'],
                 'username' => $row['username'],
@@ -362,7 +356,7 @@ final class PublishController extends PluginController
 
         $id = (int) ($result['id'] ?? 0);
         $status = (string) ($result['status'] ?? 'draft');
-        $row = PostAdminQuery::findById($id);
+        $row = $this->container->postAdminQuery()->findById($id);
         $scheduled = $row !== null && $this->isScheduledRow($row);
         $slug = trim((string) ($row['slug'] ?? ''));
 
@@ -463,7 +457,7 @@ final class PublishController extends PluginController
             return '';
         }
 
-        Post::softDelete($id);
+        $this->container->post()->softDelete($id);
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
@@ -499,11 +493,11 @@ final class PublishController extends PluginController
      */
     private function emailVerificationBlocksPublish(array $user): bool
     {
-        if (User::isEmailVerified($user)) {
+        if ($this->container->user()->isEmailVerified($user)) {
             return false;
         }
 
-        $caps = Gate::roleCapabilities(User::role($user));
+        $caps = Gate::roleCapabilities($this->container->user()->role($user));
 
         return in_array('content.create', $caps, true) || in_array('content.edit', $caps, true);
     }
@@ -544,7 +538,7 @@ final class PublishController extends PluginController
      */
     private function findEditablePost(int $id, array $user, array $labels): array
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = $this->container->postAdminQuery()->findForEdit($id);
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($labels['errors']['not_found']);
         }
@@ -569,7 +563,7 @@ final class PublishController extends PluginController
             $userId,
             Gate::allows($userId, PostTypes::capability('post'), $user),
             Gate::allows($userId, 'content.create', $user),
-            PostAuthor::isCoAuthor((int) ($post['id'] ?? 0), $userId)
+            $this->container->postAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId)
         );
     }
 
@@ -586,7 +580,7 @@ final class PublishController extends PluginController
             ? array_map('intval', $extra['form']['co_author_ids'])
             : array_map(
                 static fn (array $row): int => (int) $row['id'],
-                PostAuthor::forPost((int) ($post['id'] ?? 0))
+                $this->container->postAuthor()->forPost((int) ($post['id'] ?? 0))
             );
 
         return array_merge($this->pageData($user), [
@@ -603,7 +597,7 @@ final class PublishController extends PluginController
                 'description' => $labels['edit_intro'],
                 'robots' => 'noindex, nofollow',
             ],
-            'preview_url' => Post::previewUrl((int) ($post['id'] ?? 0)),
+            'preview_url' => $this->container->post()->previewUrl((int) ($post['id'] ?? 0)),
         ], $extra);
     }
 
@@ -616,7 +610,7 @@ final class PublishController extends PluginController
         $categoryId = 0;
         $tags = [];
 
-        foreach (Taxonomy::forPostAllTypes((int) ($post['id'] ?? 0)) as $row) {
+        foreach ($this->container->taxonomy()->forPostAllTypes((int) ($post['id'] ?? 0)) as $row) {
             if ((string) ($row['taxonomy'] ?? '') === Taxonomy::CATEGORY) {
                 $categoryId = (int) ($row['id'] ?? 0);
             } else {
@@ -637,7 +631,7 @@ final class PublishController extends PluginController
             'published_at' => $this->datetimeLocal((string) ($post['published_at'] ?? '')),
             'co_author_ids' => array_map(
                 static fn (array $row): int => (int) $row['id'],
-                PostAuthor::forPost((int) ($post['id'] ?? 0))
+                $this->container->postAuthor()->forPost((int) ($post['id'] ?? 0))
             ),
             'price' => $this->priceInput((int) ($post['price'] ?? 0)),
             'currency' => (string) ($post['currency'] ?? 'RUB'),
@@ -654,7 +648,7 @@ final class PublishController extends PluginController
         }
 
         try {
-            return PostAdminQuery::passwordHash($postId) !== '';
+            return $this->container->postAdminQuery()->passwordHash($postId) !== '';
         } catch (\Throwable) {
             return false;
         }
@@ -740,7 +734,7 @@ final class PublishController extends PluginController
             return '';
         }
 
-        $media = Media::find($coverId);
+        $media = $this->container->media()->find($coverId);
 
         return $this->coverUrlFromPath((string) ($media['path'] ?? ''));
     }
@@ -856,7 +850,7 @@ final class PublishController extends PluginController
     private function coauthorUsers(array $includeIds = []): array
     {
         $users = [];
-        foreach (UserQuery::forCoauthorPicker($includeIds) as $row) {
+        foreach ($this->container->userQuery()->forCoauthorPicker($includeIds) as $row) {
             $users[] = [
                 'id' => (int) $row['id'],
                 'username' => (string) $row['username'],
@@ -872,7 +866,7 @@ final class PublishController extends PluginController
     {
         $categories = [];
 
-        foreach (Taxonomy::all(Taxonomy::CATEGORY) as $category) {
+        foreach ($this->container->taxonomy()->all(Taxonomy::CATEGORY) as $category) {
             $categories[] = [
                 'id' => (int) ($category['id'] ?? 0),
                 'name' => (string) ($category['name'] ?? ''),

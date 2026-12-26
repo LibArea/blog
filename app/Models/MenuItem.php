@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Пункты меню сайта, выводимые в шапке темы.
  *
@@ -18,20 +20,24 @@ final class MenuItem
 
     public const MENU = 'main';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Все пункты главного меню по порядку.
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function all(): array
+    public function all(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `menu` = ?
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
 
-        return $rows;
+        return (array) $rows;
     }
 
     /**
@@ -39,10 +45,10 @@ final class MenuItem
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }
@@ -52,16 +58,16 @@ final class MenuItem
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function visible(): array
+    public function visible(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `label`, `url`, `target` FROM `" . self::TABLE . "`
              WHERE `menu` = ? AND `is_active` = 1
              ORDER BY `sort_order` ASC, `id` ASC",
             [self::MENU]
         )->fetchAll();
 
-        return $rows;
+        return (array) $rows;
     }
 
     /**
@@ -69,46 +75,47 @@ final class MenuItem
      *
      * @return array<string, mixed>|null
      */
-    public static function findByUrl(string $url): ?array
+    public function findByUrl(string $url): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `menu` = ? AND `url` = ? LIMIT 1",
             [self::MENU, $url]
         )->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
+
     /** @return array<string, mixed>|null */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
 
-    public static function count(): int
+    public function count(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) AS c FROM `" . self::TABLE . "` WHERE `menu` = ?",
             [self::MENU]
         )->fetch()['c'];
     }
 
     /** Добавить пункт в конец списка. */
-    public static function create(string $label, string $url, bool $active = true): int
+    public function create(string $label, string $url, bool $active = true): int
     {
-        $next = (int) Db::run(
+        $next = (int) $this->db->run(
             "SELECT COALESCE(MAX(`sort_order`), 0) + 1 AS n FROM `" . self::TABLE . "` WHERE `menu` = ?",
             [self::MENU]
         )->fetch()['n'];
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `sort_order`, `is_active`)
              VALUES (?, ?, ?, ?, ?)",
             [self::MENU, $label, $url, $next, $active ? 1 : 0]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -116,9 +123,9 @@ final class MenuItem
      *
      * @param array<string, mixed> $data
      */
-    public static function importCreate(array $data): int
+    public function importCreate(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())",
             [
@@ -131,26 +138,26 @@ final class MenuItem
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
-    public static function update(int $id, string $label, string $url, bool $active): void
+    public function update(int $id, string $label, string $url, bool $active): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `label` = ?, `url` = ?, `is_active` = ? WHERE `id` = ?",
             [$label, $url, $active ? 1 : 0, $id]
         );
     }
 
-    public static function delete(int $id): void
+    public function delete(int $id): void
     {
-        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /** Передвинуть пункт на одну позицию вверх (-1) или вниз (+1). */
-    public static function move(int $id, int $direction): void
+    public function move(int $id, int $direction): void
     {
-        $items = self::all();
+        $items = $this->all();
         $index = null;
 
         foreach ($items as $i => $item) {
@@ -183,7 +190,7 @@ final class MenuItem
                 $sort = $index + 1;
             }
 
-            Db::run(
+            $this->db->run(
                 "UPDATE `" . self::TABLE . "` SET `sort_order` = ? WHERE `id` = ?",
                 [$sort, $itemId]
             );

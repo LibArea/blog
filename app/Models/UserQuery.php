@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Чтения по пользователям: поиск, списки админки, счётчики, баны.
  */
@@ -13,11 +15,15 @@ final class UserQuery
 
     private const COLUMNS = '`id`, `username`, `email`, `about`, `password`, `role`, `is_active`, `notify_replies`, `notify_activity`, `show_author_page`, `avatar_id`, `email_verified_at`, `email_verify_hash`, `created_at`, `updated_at`, `last_login_at`, `last_login_ip`, `registered_via`, `deleted_at`, `totp_enabled`, `totp_secret`, `totp_recovery`, `totp_last_step`';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /** Найти активного пользователя по email.
      * @return array<string, mixed>|null */
-    public static function findByEmail(string $email): ?array
+    public function findByEmail(string $email): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `email` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$email]
@@ -28,9 +34,9 @@ final class UserQuery
 
     /** Найти пользователя по id.
      * @return array<string, mixed>|null */
-    public static function findById(int $id): ?array
+    public function findById(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
@@ -41,9 +47,9 @@ final class UserQuery
 
     /** Найти активного пользователя по нику.
      * @return array<string, mixed>|null */
-    public static function findByUsername(string $username): ?array
+    public function findByUsername(string $username): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$username]
@@ -53,18 +59,18 @@ final class UserQuery
     }
 
     /** Занят ли username (активным пользователем). */
-    public static function usernameExists(string $username): bool
+    public function usernameExists(string $username): bool
     {
-        return Db::run(
+        return $this->db->run(
             "SELECT 1 FROM `" . self::TABLE . "` WHERE `username` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$username]
         )->fetchColumn() !== false;
     }
 
     /** Сколько пользователей с данной ролью. */
-    public static function countByRole(string $role): int
+    public function countByRole(string $role): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `role` = ?",
             [$role]
         )->fetchColumn();
@@ -76,7 +82,7 @@ final class UserQuery
      * @param array<int, string> $roles
      * @return array<int, int>
      */
-    public static function idsByRole(array $roles): array
+    public function idsByRole(array $roles): array
     {
         $roles = array_values(array_filter($roles));
         if ($roles === []) {
@@ -84,7 +90,7 @@ final class UserQuery
         }
 
         $placeholders = implode(',', array_fill(0, count($roles), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "`
              WHERE `role` IN ($placeholders) AND `deleted_at` IS NULL AND `is_active` = 1",
             $roles
@@ -94,9 +100,9 @@ final class UserQuery
     }
 
     /** Путь к аватару пользователя (или null). */
-    public static function avatarPath(int $userId): ?string
+    public function avatarPath(int $userId): ?string
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT m.`path` FROM `" . self::TABLE . "` u JOIN `media` m ON m.`id` = u.`avatar_id` WHERE u.`id` = ? LIMIT 1",
             [$userId]
         )->fetch();
@@ -114,7 +120,7 @@ final class UserQuery
      * @param array<int, int> $userIds
      * @return array<int, string> id => путь (только пользователи с аватаром)
      */
-    public static function avatarPathsForIds(array $userIds): array
+    public function avatarPathsForIds(array $userIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
         if ($ids === []) {
@@ -122,7 +128,7 @@ final class UserQuery
         }
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT u.`id`, m.`path` FROM `" . self::TABLE . "` u
              JOIN `media` m ON m.`id` = u.`avatar_id`
              WHERE u.`id` IN ($placeholders)",
@@ -141,9 +147,9 @@ final class UserQuery
     }
 
     /** Путь к аватару владельца сайта — первого активного администратора (или null). */
-    public static function ownerAvatarPath(): ?string
+    public function ownerAvatarPath(): ?string
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT id FROM " . self::TABLE . "
              WHERE role = 'admin' AND deleted_at IS NULL AND is_active = 1
              ORDER BY id ASC LIMIT 1"
@@ -153,23 +159,23 @@ final class UserQuery
             return null;
         }
 
-        return self::avatarPath((int) $row['id']);
+        return $this->avatarPath((int) $row['id']);
     }
 
     /** Занят ли email другим пользователем. */
-    public static function emailExists(string $email, ?int $excludeId = null): bool
+    public function emailExists(string $email, ?int $excludeId = null): bool
     {
         $row = $excludeId !== null
-            ? Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? AND `id` <> ? LIMIT 1", [$email, $excludeId])->fetch()
-            : Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? LIMIT 1", [$email])->fetch();
+            ? $this->db->run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? AND `id` <> ? LIMIT 1", [$email, $excludeId])->fetch()
+            : $this->db->run("SELECT `id` FROM `" . self::TABLE . "` WHERE `email` = ? LIMIT 1", [$email])->fetch();
 
         return is_array($row) && $row !== [];
     }
 
     /** Забанен ли пользователь (есть действующая запись в user_bans). */
-    public static function isBanned(int $userId): bool
+    public function isBanned(int $userId): bool
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id` FROM `user_bans`
              WHERE `user_id` = ?
                AND `unbanned_at` IS NULL
@@ -191,11 +197,11 @@ final class UserQuery
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function forAdminPage(string $search = '', int $limit = 30, int $offset = 0): array
+    public function forAdminPage(string $search = '', int $limit = 30, int $offset = 0): array
     {
         [$where, $params] = self::searchClause($search);
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT u.`id`, u.`username`, u.`email`, u.`role`, u.`is_active`,
                     u.`created_at`, u.`last_login_at`, u.`last_login_ip`,
                     u.`registered_via`,
@@ -235,13 +241,13 @@ final class UserQuery
         if ($users === []) {
             // Пустая страница за пределами выдачи: COUNT(*) OVER () вернуть нечего.
             if ($offset > 0) {
-                $total = (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "` u $where", $params)->fetchColumn();
+                $total = (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "` u $where", $params)->fetchColumn();
             }
 
             return [[], $total];
         }
 
-        return [self::withActivityCounters($users), $total];
+        return [$this->withActivityCounters($users), $total];
     }
 
     /**
@@ -251,10 +257,10 @@ final class UserQuery
      * @param array<int, int|string> $includeIds
      * @return list<array{id:int, username:string, role:string}>
      */
-    public static function forCoauthorPicker(array $includeIds = [], int $limit = 500): array
+    public function forCoauthorPicker(array $includeIds = [], int $limit = 500): array
     {
         $limit = max(1, min(1000, $limit));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
              WHERE `deleted_at` IS NULL
              ORDER BY `id` ASC
@@ -262,7 +268,7 @@ final class UserQuery
             [$limit]
         )->fetchAll();
 
-        $users = self::pickerUsers((array) $rows);
+        $users = $this->pickerUsers((array) $rows);
         $known = array_column($users, 'id');
         $missing = [];
         foreach ($includeIds as $value) {
@@ -277,14 +283,14 @@ final class UserQuery
         }
 
         $placeholders = implode(',', array_fill(0, count($missing), '?'));
-        $extra = Db::run(
+        $extra = $this->db->run(
             "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
              WHERE `deleted_at` IS NULL AND `id` IN ($placeholders)
              ORDER BY `id` ASC",
             $missing
         )->fetchAll();
 
-        return array_merge($users, self::pickerUsers((array) $extra));
+        return array_merge($users, $this->pickerUsers((array) $extra));
     }
 
     /**
@@ -292,7 +298,7 @@ final class UserQuery
      *
      * @return list<array{id:int, username:string, role:string}>
      */
-    public static function suggestCoauthors(string $query, int $limit = 20): array
+    public function suggestCoauthors(string $query, int $limit = 20): array
     {
         $query = trim($query);
         if ($query === '') {
@@ -301,7 +307,7 @@ final class UserQuery
 
         $limit = max(1, min(50, $limit));
         $like = '%' . self::escapeLike($query) . '%';
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `username`, `role` FROM `" . self::TABLE . "`
              WHERE `deleted_at` IS NULL
                AND (`username` LIKE ? ESCAPE '\\\\' OR `email` LIKE ? ESCAPE '\\\\')
@@ -310,14 +316,14 @@ final class UserQuery
             [$like, $like, $limit]
         )->fetchAll();
 
-        return self::pickerUsers((array) $rows);
+        return $this->pickerUsers((array) $rows);
     }
 
     /**
      * @param array<int, mixed> $rows
      * @return list<array{id:int, username:string, role:string}>
      */
-    private static function pickerUsers(array $rows): array
+    private function pickerUsers(array $rows): array
     {
         $users = [];
         foreach ($rows as $row) {
@@ -347,12 +353,12 @@ final class UserQuery
      * @param array<int, array<string, mixed>> $users
      * @return array<int, array<string, mixed>>
      */
-    private static function withActivityCounters(array $users): array
+    private function withActivityCounters(array $users): array
     {
         $ids = array_map(static fn (array $u): int => (int) $u['id'], $users);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
-        $postRows = Db::run(
+        $postRows = $this->db->run(
             "SELECT `author_id`, COUNT(*) AS `cnt`
              FROM `posts`
              WHERE `deleted_at` IS NULL AND `author_id` IN ($placeholders)
@@ -376,7 +382,7 @@ final class UserQuery
         $usersByIp = [];
         if ($ips !== []) {
             $ipPlaceholders = implode(',', array_fill(0, count($ips), '?'));
-            $ipRows = Db::run(
+            $ipRows = $this->db->run(
                 "SELECT `last_login_ip`, COUNT(*) AS `cnt`
                  FROM `" . self::TABLE . "`
                  WHERE `deleted_at` IS NULL AND `last_login_ip` IN ($ipPlaceholders)
@@ -398,18 +404,18 @@ final class UserQuery
     }
 
     /** Сколько пользователей забанено сейчас (для бейджа в меню). */
-    public static function countBanned(): int
+    public function countBanned(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(DISTINCT `user_id`) FROM `user_bans`
              WHERE `unbanned_at` IS NULL AND (`expires_at` IS NULL OR `expires_at` > NOW())"
         )->fetchColumn();
     }
 
     /** Сколько администраторов (защита от снятия последнего). */
-    public static function countAdmins(): int
+    public function countAdmins(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "`
              WHERE `role` = 'admin' AND `deleted_at` IS NULL AND `is_active` = 1"
         )->fetchColumn();
@@ -420,9 +426,9 @@ final class UserQuery
      *
      * @return array{total:int,active:int}
      */
-    public static function summary(): array
+    public function summary(): array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT COUNT(*) AS `total`, COALESCE(SUM(`is_active` = 1), 0) AS `active`
              FROM `" . self::TABLE . "`
              WHERE `deleted_at` IS NULL"
@@ -439,10 +445,10 @@ final class UserQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allActiveForImport(): array
+    public function allActiveForImport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `username`, `email` FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL"
         )->fetchAll();
 
@@ -450,17 +456,17 @@ final class UserQuery
     }
 
     /** Сколько демо-пользователей (email на @example.com). */
-    public static function countDemo(): int
+    public function countDemo(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL AND `email` LIKE '%@example.com'"
         )->fetchColumn();
     }
 
     /** id первого администратора (или 0, если такого нет). */
-    public static function firstAdminId(): int
+    public function firstAdminId(): int
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "`
              WHERE `role` = 'admin' AND `deleted_at` IS NULL
              ORDER BY `id` ASC LIMIT 1"

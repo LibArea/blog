@@ -31,7 +31,7 @@ final class UserQueryCoauthorTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $users = UserQuery::forCoauthorPicker([9, 1, 9]);
+        $users = (new UserQuery(Db::adapter()))->forCoauthorPicker([9, 1, 9]);
 
         $this->assertSame([
             ['id' => 1, 'username' => 'alice', 'role' => 'editor'],
@@ -54,7 +54,7 @@ final class UserQueryCoauthorTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $users = UserQuery::forCoauthorPicker([1]);
+        $users = (new UserQuery(Db::adapter()))->forCoauthorPicker([1]);
 
         $this->assertCount(1, $users);
         $this->assertCount(1, $mock->queries());
@@ -65,7 +65,7 @@ final class UserQueryCoauthorTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $this->assertSame([], UserQuery::suggestCoauthors('   '));
+        $this->assertSame([], (new UserQuery(Db::adapter()))->suggestCoauthors('   '));
         $this->assertSame([], $mock->queries());
     }
 
@@ -77,7 +77,7 @@ final class UserQueryCoauthorTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $items = UserQuery::suggestCoauthors(' 100%_ ', 15);
+        $items = (new UserQuery(Db::adapter()))->suggestCoauthors(' 100%_ ', 15);
 
         $this->assertSame([
             ['id' => 7, 'username' => 'bob_100%', 'role' => 'user'],

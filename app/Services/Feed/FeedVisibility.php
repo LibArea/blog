@@ -6,7 +6,6 @@ namespace App\Services\Feed;
 
 use App\Bootstrap\BaseContainer;
 use App\Models\PublishedScope;
-use App\Services\Auth\AuthService;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostTypes;
 use App\Services\Hooks\HookManager;
@@ -49,7 +48,7 @@ final class FeedVisibility
     public static function viewer(): ?array
     {
         try {
-            $auth = new AuthService();
+            $auth = BaseContainer::instance()->auth();
 
             return $auth->check() ? $auth->user() : null;
         } catch (\Throwable) {

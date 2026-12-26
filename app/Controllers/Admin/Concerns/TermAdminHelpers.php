@@ -6,7 +6,6 @@ namespace App\Controllers\Admin\Concerns;
 
 use App\Models\Post;
 use App\Models\Taxonomy;
-use App\Models\UserQuery;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\Hooks;
@@ -35,7 +34,7 @@ trait TermAdminHelpers
         $localeFilter = $this->adminLocaleFilter();
         $missing = $localeFilter === 'missing';
         $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
-        $items = Taxonomy::allForAdmin($type, $locale, $missing);
+        $items = $this->container->taxonomy()->allForAdmin($type, $locale, $missing);
 
         return $this->adminRender('admin/taxonomy/index', [
             'title' => $title,
@@ -49,7 +48,7 @@ trait TermAdminHelpers
             'delete_route' => $type === Taxonomy::TAG ? 'admin.tags.delete' : 'admin.categories.delete',
             'public_base' => $publicBase,
             'items' => $items,
-            'translationLocalesByGroup' => Taxonomy::translationLocalesByGroup($items, $type),
+            'translationLocalesByGroup' => $this->container->taxonomy()->translationLocalesByGroup($items, $type),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -59,7 +58,7 @@ trait TermAdminHelpers
     {
         $term = null;
         if ($id !== null) {
-            $term = Taxonomy::find($id);
+            $term = $this->container->taxonomy()->find($id);
             if ($term === null || $term['taxonomy'] !== $type) {
                 throw new Http404NotFoundException($this->t('error.404.title'));
             }
@@ -92,7 +91,7 @@ trait TermAdminHelpers
             && $type === Taxonomy::CATEGORY
             && Gate::allowsCurrent('user.manage');
         if ($id !== null && $canManageModerators) {
-            $params['users'] = UserQuery::forAdminPage('', 500, 0)[0];
+            $params['users'] = $this->container->userQuery()->forAdminPage('', 500, 0)[0];
             $params['moderatorIds'] = SectionModerators::usersForCategory($id);
         }
         $params['canManageModerators'] = $canManageModerators;
@@ -104,7 +103,7 @@ trait TermAdminHelpers
     private function termStore(string $type, string $base): void
     {
         $data = $this->validateTermData($type, null);
-        $termId = Taxonomy::createTaxonomy(
+        $termId = $this->container->taxonomy()->createTaxonomy(
             $type,
             $data['name'],
             $data['slug'],
@@ -115,7 +114,7 @@ trait TermAdminHelpers
             $data['locale']
         );
 
-        Taxonomy::setLogo($termId, $this->extractTermLogo('', $this->termEditUrl($type, $termId)));
+        $this->container->taxonomy()->setLogo($termId, $this->extractTermLogo('', $this->termEditUrl($type, $termId)));
 
         $this->forgetTermPages($type, null, $data['slug'], $termId);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $termId, $type, 'created');
@@ -127,13 +126,13 @@ trait TermAdminHelpers
     /** Обновить термин. */
     private function termUpdate(string $type, string $base, int $id): void
     {
-        $term = Taxonomy::find($id);
+        $term = $this->container->taxonomy()->find($id);
         if ($term === null || $term['taxonomy'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
         $data = $this->validateTermData($type, $id);
-        Taxonomy::updateTerm(
+        $this->container->taxonomy()->updateTerm(
             $id,
             $data['name'],
             $data['slug'],
@@ -143,7 +142,7 @@ trait TermAdminHelpers
             $data['color']
         );
 
-        Taxonomy::setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $this->termEditUrl($type, $id)));
+        $this->container->taxonomy()->setLogo($id, $this->extractTermLogo((string) ($term['logo_path'] ?? ''), $this->termEditUrl($type, $id)));
 
         // Модераторы раздела: назначать может только пользователь с правом
         // управления пользователями, иначе поле формы игнорируется.
@@ -152,7 +151,7 @@ trait TermAdminHelpers
             $selected = is_array($rawModerators) ? array_map('intval', $rawModerators) : [];
             $allowed = array_map(
                 static fn (array $user): int => (int) $user['id'],
-                UserQuery::forAdminPage('', 500, 0)[0]
+                $this->container->userQuery()->forAdminPage('', 500, 0)[0]
             );
             $selected = array_values(array_intersect($selected, $allowed));
             SectionModerators::setUsersForCategory($id, $selected);
@@ -170,13 +169,13 @@ trait TermAdminHelpers
     /** Удалить термин. */
     private function termDelete(string $type, string $base, int $id): void
     {
-        $term = Taxonomy::find($id);
+        $term = $this->container->taxonomy()->find($id);
         if ($term !== null && $term['taxonomy'] === $type) {
             if (!empty($term['logo_path'])) {
                 ImageProcessor::deleteFiles((string) $term['logo_path']);
             }
             $group = (string) ($term['translation_group'] ?? '');
-            Taxonomy::deleteTerm($id);
+            $this->container->taxonomy()->deleteTerm($id);
             $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null, $id, $group);
             $this->container->hooks()->doAction(Hooks::TERM_DELETED, $id, $type);
             Session::setFlash('admin', $this->t('admin.term_deleted'));
@@ -248,10 +247,10 @@ trait TermAdminHelpers
     private function forgetTermPages(string $type, ?string $oldSlug, ?string $newSlug, ?int $id = null, ?string $group = null): void
     {
         $rows = [];
-        $term = $id !== null ? Taxonomy::find($id) : null;
+        $term = $id !== null ? $this->container->taxonomy()->find($id) : null;
         $group = $group ?? (string) ($term['translation_group'] ?? '');
         if ($group !== '') {
-            $rows = Taxonomy::translationsForGroup($group, $type);
+            $rows = $this->container->taxonomy()->translationsForGroup($group, $type);
         }
         if ($term !== null) {
             $rows[] = ['id' => (int) $term['id'], 'slug' => (string) $term['slug']];
@@ -275,7 +274,7 @@ trait TermAdminHelpers
         $locale = Locales::canonical((string) ($term['locale'] ?? '')) ?? $default;
         $group = (string) ($term['translation_group'] ?? '');
         $translations = $enabled && $group !== '' && $term !== null
-            ? Taxonomy::translationsForGroup($group, $type)
+            ? $this->container->taxonomy()->translationsForGroup($group, $type)
             : [];
         $byLocale = [];
         foreach ($translations as $translation) {
@@ -294,7 +293,7 @@ trait TermAdminHelpers
     /** Создать черновик перевода термина (POST). */
     private function termTranslate(string $type, int $id): void
     {
-        $term = Taxonomy::find($id);
+        $term = $this->container->taxonomy()->find($id);
         if ($term === null || $term['taxonomy'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -314,8 +313,8 @@ trait TermAdminHelpers
             return;
         }
 
-        $group = Taxonomy::ensureTranslationGroup($id);
-        $existing = Taxonomy::translationInGroup($group, $type, $locale);
+        $group = $this->container->taxonomy()->ensureTranslationGroup($id);
+        $existing = $this->container->taxonomy()->translationInGroup($group, $type, $locale);
         if ($existing !== null) {
             Session::setFlash('admin', $this->t('admin.translation_exists'));
             Redirect::to($this->termEditUrl($type, (int) $existing['id']));
@@ -323,7 +322,7 @@ trait TermAdminHelpers
             return;
         }
 
-        $newId = Taxonomy::createTaxonomy(
+        $newId = $this->container->taxonomy()->createTaxonomy(
             $type,
             (string) $term['name'],
             (string) $term['slug'],
@@ -350,7 +349,7 @@ trait TermAdminHelpers
     private function validateTermData(string $type, ?int $id): array
     {
         $formPath = $id === null ? $this->termCreateUrl($type) : $this->termEditUrl($type, $id);
-        $existing = $id !== null ? Taxonomy::find($id) : null;
+        $existing = $id !== null ? $this->container->taxonomy()->find($id) : null;
 
         $name = trim((string) $this->request()->post('name')->asString());
         $slug = trim((string) $this->request()->post('slug')->asString());
@@ -378,7 +377,7 @@ trait TermAdminHelpers
         }
 
         $slug = Post::makeSlug($slug !== '' ? $slug : $name);
-        if (Taxonomy::slugExists($slug, $id, $locale, $type)) {
+        if ($this->container->taxonomy()->slugExists($slug, $id, $locale, $type)) {
             Session::setFlash('admin_error', $this->t('admin.slug_taken'));
             Redirect::to($formPath);
         }

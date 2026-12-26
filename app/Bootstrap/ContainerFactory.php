@@ -9,18 +9,55 @@ use App\Bootstrap\Services\RequestIdInterface;
 use App\Contracts\Database;
 use App\Contracts\MigrationRunner;
 use App\Contracts\Redirect;
+use App\Contracts\Request;
 use App\Contracts\RuntimeConfig;
 use App\Contracts\Session;
 use App\Contracts\SettingsRepository;
 use App\Contracts\UrlRouter;
+use App\Models\AccessGrant;
+use App\Models\AuditLog;
+use App\Models\Comment;
+use App\Models\ContactMessage;
+use App\Models\Db;
 use App\Models\HlebConfigAdapter;
-use App\Models\HlebDatabaseAdapter;
 use App\Models\HlebMigrationAdapter;
 use App\Models\HlebRedirectAdapter;
+use App\Models\HlebRequestAdapter;
 use App\Models\HlebSessionAdapter;
 use App\Models\HlebUrlRouterAdapter;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Migration;
+use App\Models\Notification;
+use App\Models\OAuthIdentity;
+use App\Models\Payment;
+use App\Models\PaymentEvent;
+use App\Models\Post;
+use App\Models\PaymentOrder;
+use App\Models\PostAdminQuery;
+use App\Models\PostArchive;
+use App\Models\PostAuthor;
+use App\Models\PostAutosave;
+use App\Models\PostFeedQuery;
+use App\Models\PostMeta;
+use App\Models\PostQuery;
+use App\Models\PostRevision;
+use App\Models\PostSearch;
+use App\Models\PostSlug;
+use App\Models\PostStats;
+use App\Models\PostViewDaily;
+use App\Models\RateLimit;
+use App\Models\Reaction;
+use App\Models\SectionModerator;
+use App\Models\Subscription;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserMeta;
+use App\Models\UserQuery;
+use App\Models\Webmention;
 use App\Repositories\DbSettingsRepository;
 use App\Repositories\RuntimeDatabaseAdapter;
+use App\Services\Auth\AuthService;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
 use App\Services\Settings\SettingsSchema;
@@ -45,6 +82,14 @@ final class ContainerFactory extends BaseContainerFactory
     {
         // Here objects are created as singletons according to the interface (or class) they correspond to.
         // Здесь создаются объекты как singleton согласно соответствию с интерфейсом (или классом).
+        // Модели с внедрённым Database создаются заново на каждый вызов с текущим
+        // адаптером (Db::adapter()), чтобы подмена Db::setAdapter() в тестах
+        // действовала и не кэшировалась между тестами.
+        $model = self::model($id);
+        if ($model !== null) {
+            return $model;
+        }
+
         self::has($id) or self::$singletons[$id] = match ($id) {
 
             // An example of a custom service for getting a request ID.
@@ -70,18 +115,68 @@ final class ContainerFactory extends BaseContainerFactory
 
             // Контракты-обёртки над Hleb: те же адаптеры, что и за статическими фасадами.
             // Доступны из контейнера и для внедрения через конструктор.
-            Database::class => new HlebDatabaseAdapter(),
+            // Тот же адаптер, что и у фасада Db, — точки подмены в тестах продолжают работать.
+            Database::class => Db::adapter(),
             Session::class => new HlebSessionAdapter(),
             Redirect::class => new HlebRedirectAdapter(),
             RuntimeConfig::class => new HlebConfigAdapter(),
             UrlRouter::class => new HlebUrlRouterAdapter(),
             MigrationRunner::class => new HlebMigrationAdapter(),
+            // Запрос приложения: обёртка текущего Hleb-запроса (один на запрос).
+            Request::class => new HlebRequestAdapter(BaseContainer::instance()->request()),
+            // Сервис аутентификации: один экземпляр на запрос (внутри кэш пользователя).
+            AuthService::class => new AuthService(),
             // ... //
 
             default => null
         };
 
         return self::$singletons[$id];
+    }
+
+    /**
+     * Модели с Database через конструктор (DI-миграция).
+     * Создаются на каждый вызов с актуальным Db::adapter(), не кэшируются.
+     */
+    private static function model(string $id): ?object
+    {
+        return match ($id) {
+            PostStats::class => new PostStats(Db::adapter()),
+            PostSlug::class => new PostSlug(Db::adapter()),
+            Migration::class => new Migration(Db::adapter()),
+            PostFeedQuery::class => new PostFeedQuery(Db::adapter()),
+            PostSearch::class => new PostSearch(Db::adapter()),
+            PostViewDaily::class => new PostViewDaily(Db::adapter()),
+            PostArchive::class => new PostArchive(Db::adapter()),
+            RateLimit::class => new RateLimit(Db::adapter()),
+            AuditLog::class => new AuditLog(Db::adapter()),
+            PaymentEvent::class => new PaymentEvent(Db::adapter()),
+            Subscription::class => new Subscription(Db::adapter()),
+            UserMeta::class => new UserMeta(Db::adapter()),
+            AccessGrant::class => new AccessGrant(Db::adapter()),
+            PostAutosave::class => new PostAutosave(Db::adapter()),
+            PostRevision::class => new PostRevision(Db::adapter()),
+            SectionModerator::class => new SectionModerator(Db::adapter()),
+            Payment::class => new Payment(Db::adapter()),
+            PaymentOrder::class => new PaymentOrder(Db::adapter()),
+            PostMeta::class => new PostMeta(Db::adapter()),
+            PostAuthor::class => new PostAuthor(Db::adapter()),
+            OAuthIdentity::class => new OAuthIdentity(Db::adapter()),
+            ContactMessage::class => new ContactMessage(Db::adapter()),
+            Notification::class => new Notification(Db::adapter()),
+            Reaction::class => new Reaction(Db::adapter()),
+            MenuItem::class => new MenuItem(Db::adapter()),
+            Webmention::class => new Webmention(Db::adapter()),
+            Media::class => new Media(Db::adapter()),
+            Comment::class => new Comment(Db::adapter()),
+            UserQuery::class => new UserQuery(Db::adapter()),
+            User::class => new User(Db::adapter()),
+            Post::class => new Post(Db::adapter()),
+            PostAdminQuery::class => new PostAdminQuery(Db::adapter()),
+            PostQuery::class => new PostQuery(Db::adapter()),
+            Taxonomy::class => new Taxonomy(Db::adapter()),
+            default => null,
+        };
     }
 
     /**

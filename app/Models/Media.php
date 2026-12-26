@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Медиафайлы (изображения): загруженные в uploads/ и учтённые в таблице `media`.
  */
@@ -13,10 +15,14 @@ final class Media
 
     private const COLUMNS = '`id`, `disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`';
 
-    /** @param array<string, mixed> $data */
-    public static function create(array $data): int
+    public function __construct(private readonly Database $db)
     {
-        Db::run(
+    }
+
+    /** @param array<string, mixed> $data */
+    public function create(array $data): int
+    {
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())",
@@ -33,7 +39,7 @@ final class Media
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -41,19 +47,19 @@ final class Media
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function all(int $limit = 60, int $offset = 0): array
+    public function all(int $limit = 60, int $offset = 0): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
 
-        return $rows;
+        return (array) $rows;
     }
 
-    public static function count(): int
+    public function count(): int
     {
-        return (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
+        return (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
     }
 
     /**
@@ -61,12 +67,12 @@ final class Media
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function search(?string $query, int $limit = 24, int $offset = 0): array
+    public function search(?string $query, int $limit = 24, int $offset = 0): array
     {
         [$where, $params] = self::searchWhere($query);
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`" . $where . " ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [...$params, $limit, $offset]
         )->fetchAll();
@@ -74,11 +80,11 @@ final class Media
         return $rows;
     }
 
-    public static function countSearch(?string $query): int
+    public function countSearch(?string $query): int
     {
         [$where, $params] = self::searchWhere($query);
 
-        return (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
+        return (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
     }
 
     /**
@@ -100,9 +106,9 @@ final class Media
     }
 
     /** @return array<string, mixed>|null */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
+        $row = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1", [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
@@ -112,18 +118,18 @@ final class Media
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
+        $rows = $this->db->run("SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` ASC")->fetchAll();
 
         return $rows;
     }
 
     /** id файла по пути (или null, если его ещё нет) — для импорта. */
-    public static function findIdByPath(string $path): ?int
+    public function findIdByPath(string $path): ?int
     {
-        $row = Db::run("SELECT `id` FROM `" . self::TABLE . "` WHERE `path` = ? LIMIT 1", [$path])->fetch();
+        $row = $this->db->run("SELECT `id` FROM `" . self::TABLE . "` WHERE `path` = ? LIMIT 1", [$path])->fetch();
 
         return is_array($row) && $row !== [] ? (int) $row['id'] : null;
     }
@@ -133,10 +139,10 @@ final class Media
      *
      * @return array<int, array{id:int, path:string}>
      */
-    public static function allPaths(): array
+    public function allPaths(): array
     {
         /** @var array<int, array{id:int, path:string}> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `path` FROM `" . self::TABLE . "` ORDER BY `id`"
         )->fetchAll();
 
@@ -148,9 +154,9 @@ final class Media
      *
      * @param array{path:string,width:int,height:int,bytes:int,mime:string} $image
      */
-    public static function updateOptimized(int $id, array $image): void
+    public function updateOptimized(int $id, array $image): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `path` = ?, `mime` = ?, `width` = ?, `height` = ?, `bytes` = ? WHERE `id` = ?",
             [$image['path'], $image['mime'], $image['width'], $image['height'], $image['bytes'], $id]
         );
@@ -161,9 +167,9 @@ final class Media
      *
      * @param array<string, mixed> $data
      */
-    public static function importCreate(array $data): int
+    public function importCreate(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "` (`disk`, `user_id`, `purpose`, `path`, `mime`, `width`, `height`, `bytes`, `alt`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
@@ -180,16 +186,16 @@ final class Media
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
-    public static function delete(int $id): void
+    public function delete(int $id): void
     {
-        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /** Обновить alt-текст файла. */
-    public static function updateAlt(int $id, ?string $alt): bool
+    public function updateAlt(int $id, ?string $alt): bool
     {
         if ($id <= 0) {
             return false;
@@ -198,25 +204,21 @@ final class Media
         $alt = trim((string) $alt);
         $alt = $alt === '' ? null : mb_substr($alt, 0, 255);
 
-        Db::run("UPDATE `" . self::TABLE . "` SET `alt` = ? WHERE `id` = ?", [$alt, $id]);
+        $this->db->run("UPDATE `" . self::TABLE . "` SET `alt` = ? WHERE `id` = ?", [$alt, $id]);
 
         return true;
     }
 
-    /**
-     * Сколько записей ссылаются на файл: обложкой или картинкой в тексте.
-     * Удалять файл, который где-то используется, нельзя.
-     */
     /** Сколько пользователей используют файл как аватар. */
-    public static function usedAsAvatar(int $id): int
+    public function usedAsAvatar(int $id): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `users` WHERE `avatar_id` = ? AND `deleted_at` IS NULL",
             [$id]
         )->fetchColumn();
     }
 
-    public static function usedInPosts(int $id, string $path): int
+    public function usedInPosts(int $id, string $path): int
     {
         $path = trim($path);
         if ($path === '') {
@@ -225,7 +227,7 @@ final class Media
 
         $like = '%' . addcslashes($path, "\\%_") . '%';
 
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts`
              WHERE `deleted_at` IS NULL
                AND (`cover_id` = ? OR `content_json` LIKE ? ESCAPE '\\\\')",

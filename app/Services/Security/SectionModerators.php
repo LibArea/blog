@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\SectionModerator;
+use App\Bootstrap\BaseContainer;
 use App\Services\Content\PostTypes;
 
 /**
@@ -26,13 +26,13 @@ final class SectionModerators
     /** @return array<int, list<int>> userId => list<categoryId> */
     public static function all(): array
     {
-        return SectionModerator::all();
+        return BaseContainer::instance()->sectionModerator()->all();
     }
 
     /** @return list<int> */
     public static function categoriesOf(int $userId): array
     {
-        return SectionModerator::categoriesForUser($userId);
+        return BaseContainer::instance()->sectionModerator()->categoriesForUser($userId);
     }
 
     public static function isModerator(int $userId, int $categoryId): bool
@@ -49,13 +49,13 @@ final class SectionModerators
      */
     public static function setForUser(int $userId, array $categoryIds): void
     {
-        SectionModerator::replaceForUser($userId, $categoryIds);
+        BaseContainer::instance()->sectionModerator()->replaceForUser($userId, $categoryIds);
     }
 
     /** @return list<int> id пользователей-модераторов раздела */
     public static function usersForCategory(int $categoryId): array
     {
-        return SectionModerator::usersForCategory($categoryId);
+        return BaseContainer::instance()->sectionModerator()->usersForCategory($categoryId);
     }
 
     /**
@@ -65,7 +65,7 @@ final class SectionModerators
      */
     public static function setUsersForCategory(int $categoryId, array $userIds): void
     {
-        SectionModerator::replaceForCategory($categoryId, $userIds);
+        BaseContainer::instance()->sectionModerator()->replaceForCategory($categoryId, $userIds);
     }
 
     /**

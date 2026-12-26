@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Произвольные метаданные записи: хранилище плагинов.
  *
@@ -18,18 +20,22 @@ final class PostMeta
     /** Ключ должен подходить для Twig-вызова post_meta(post.id, 'ключ'). */
     public const KEY_PATTERN = '/^[a-z0-9][a-z0-9_-]{0,99}$/i';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Прочитать значение одного ключа.
      *
      * @param mixed $default что вернуть, если ключа нет
      */
-    public static function get(int $postId, string $key, mixed $default = null): mixed
+    public function get(int $postId, string $key, mixed $default = null): mixed
     {
         if (!self::isValidKey($key)) {
             return $default;
         }
 
-        $raw = Db::run(
+        $raw = $this->db->run(
             'SELECT `meta_value` FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `meta_key` = ? LIMIT 1',
             [$postId, $key]
         )->fetchColumn();
@@ -46,14 +52,14 @@ final class PostMeta
     /**
      * Записать значение. null удаляет ключ.
      */
-    public static function set(int $postId, string $key, mixed $value): void
+    public function set(int $postId, string $key, mixed $value): void
     {
         if (!self::isValidKey($key)) {
             throw new \InvalidArgumentException('Недопустимый ключ метаданных: ' . $key);
         }
 
         if ($value === null) {
-            self::delete($postId, $key);
+            $this->delete($postId, $key);
 
             return;
         }
@@ -63,7 +69,7 @@ final class PostMeta
             throw new \InvalidArgumentException('Значение метаданных не кодируется в JSON: ' . $key);
         }
 
-        Db::run(
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '` (`post_id`, `meta_key`, `meta_value`)
              VALUES (?, ?, ?)
              ON DUPLICATE KEY UPDATE `meta_value` = VALUES(`meta_value`)',
@@ -76,15 +82,15 @@ final class PostMeta
      *
      * @return array<string, mixed> ключ => раскодированное значение
      */
-    public static function all(int $postId): array
+    public function all(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `meta_key`, `meta_value` FROM `' . self::TABLE . '` WHERE `post_id` = ?',
             [$postId]
         )->fetchAll();
 
         $result = [];
-        foreach ($rows as $row) {
+        foreach ((array) $rows as $row) {
             if (!is_array($row)) {
                 continue;
             }
@@ -106,7 +112,7 @@ final class PostMeta
      * @param array<int, int> $postIds
      * @return array<int, array<string, mixed>> postId => [ключ => значение]
      */
-    public static function forPosts(array $postIds): array
+    public function forPosts(array $postIds): array
     {
         $ids = array_values(array_unique(array_map('intval', $postIds)));
         if ($ids === []) {
@@ -115,14 +121,14 @@ final class PostMeta
 
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `post_id`, `meta_key`, `meta_value` FROM `' . self::TABLE . '`
              WHERE `post_id` IN (' . $placeholders . ')',
             $ids
         )->fetchAll();
 
         $result = [];
-        foreach ($rows as $row) {
+        foreach ((array) $rows as $row) {
             if (!is_array($row)) {
                 continue;
             }
@@ -147,7 +153,7 @@ final class PostMeta
      *
      * @return array<int, int>
      */
-    public static function findIds(string $key, mixed $value): array
+    public function findIds(string $key, mixed $value): array
     {
         if (!self::isValidKey($key)) {
             return [];
@@ -158,13 +164,13 @@ final class PostMeta
             return [];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `post_id` FROM `' . self::TABLE . '` WHERE `meta_key` = ? AND `meta_value` = ?',
             [$key, $encoded]
         )->fetchAll();
 
         $ids = [];
-        foreach ($rows as $row) {
+        foreach ((array) $rows as $row) {
             $id = (int) ($row['post_id'] ?? 0);
             if ($id > 0) {
                 $ids[] = $id;
@@ -175,10 +181,10 @@ final class PostMeta
     }
 
     /** Удалить все метаданные поста или один ключ. */
-    public static function delete(int $postId, ?string $key = null): void
+    public function delete(int $postId, ?string $key = null): void
     {
         if ($key === null) {
-            Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+            $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
 
             return;
         }
@@ -187,7 +193,7 @@ final class PostMeta
             return;
         }
 
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `meta_key` = ?', [$postId, $key]);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `meta_key` = ?', [$postId, $key]);
     }
 
     public static function isValidKey(string $key): bool
@@ -200,10 +206,10 @@ final class PostMeta
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `post_id`, `meta_key`, `meta_value` FROM `' . self::TABLE . '` ORDER BY `id` ASC'
         )->fetchAll();
 

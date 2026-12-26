@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\System;
 
-use App\Models\Migration;
+use App\Bootstrap\BaseContainer;
 
 /**
  * Версия движка и версия схемы базы.
@@ -38,7 +38,7 @@ final class Version
     /** Последняя применённая миграция или null, если таблицы ещё нет. */
     public static function schema(): ?string
     {
-        return Migration::latest();
+        return BaseContainer::instance()->migration()->latest();
     }
 
     /**

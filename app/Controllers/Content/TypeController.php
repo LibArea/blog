@@ -12,7 +12,6 @@ use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
 use App\Models\PostContent;
-use App\Models\PostMeta;
 use App\Models\PostQuery;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
@@ -58,9 +57,9 @@ abstract class TypeController extends Controller
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array => [
-                PostQuery::publishedByTypePage($type, $limit, $offset, $condition),
-                PostQuery::countPublishedByType($type, $condition),
+            fn (int $limit, int $offset): array => [
+                $this->container->postQuery()->publishedByTypePage($type, $limit, $offset, $condition),
+                $this->container->postQuery()->countPublishedByType($type, $condition),
             ]
         );
 
@@ -84,7 +83,7 @@ abstract class TypeController extends Controller
         $type = $this->type();
         $template = $this->template($type);
 
-        $post = PostQuery::findPublishedByType($type, $slug);
+        $post = $this->container->postQuery()->findPublishedByType($type, $slug);
         if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -113,7 +112,7 @@ abstract class TypeController extends Controller
             'type' => $type,
             'post' => $post,
             'content_html' => $content,
-            'fields' => PostMeta::all((int) $post['id']),
+            'fields' => $this->container->postMeta()->all((int) $post['id']),
         ]);
     }
 

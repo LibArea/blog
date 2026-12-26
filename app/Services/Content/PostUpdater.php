@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\PostAdminQuery;
 
 /**
  * Редактирование записи из готовых полей — без привязки к админке.
@@ -25,7 +24,7 @@ final class PostUpdater
      */
     public function update(int $id, array $input, int $userId, ?int $expectedVersion = null): array
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($id);
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             return ['ok' => false, 'errors' => ['not_found'], 'id' => null, 'slug' => null, 'status' => 'draft'];
         }

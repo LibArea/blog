@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Models\Post;
 use App\Services\Content\PostCreator;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
  * Проверки PostCreator без базы: коды ошибок валидации до обращения к БД.
@@ -78,10 +82,11 @@ final class PostCreatorTest extends TestCase
 
     public function testPreviewUrlUsesIdAndSignature(): void
     {
-        $url = \App\Models\Post::previewUrl(42);
+        $post = new Post(new MockDatabase());
+        $url = $post->previewUrl(42);
 
         $this->assertMatchesRegularExpression('#^/preview/42/[a-f0-9]{32}$#', $url);
-        $this->assertStringEndsWith(\App\Models\Post::previewToken(42), $url);
+        $this->assertStringEndsWith($post->previewToken(42), $url);
     }
 
     public function testAuthorIsRequired(): void

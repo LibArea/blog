@@ -13,7 +13,6 @@ use App\Bootstrap\BaseContainer;
 use App\Models\RuntimeConfig;
 use App\Models\UrlRouter;
 use App\Repositories\SettingsLocator;
-use App\Services\Auth\AuthService;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\ContentPolicy;
@@ -131,7 +130,7 @@ if (!function_exists('new_post_url')) {
         $url = '';
 
         try {
-            $auth = new AuthService();
+            $auth = BaseContainer::instance()->auth();
             $user = $auth->user();
             $userId = (int) ($user['id'] ?? 0);
 
@@ -169,7 +168,7 @@ if (!function_exists('post_edit_url')) {
             $postId = (int) ($post['id'] ?? 0);
             if ($postId > 0) {
                 try {
-                    $auth = new AuthService();
+                    $auth = BaseContainer::instance()->auth();
                     $user = $auth->user();
                     $userId = (int) ($user['id'] ?? 0);
                     if ($user !== null && $userId > 0 && ContentPolicy::canManagePost($post, $userId, $user)) {

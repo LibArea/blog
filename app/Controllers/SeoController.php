@@ -8,7 +8,6 @@ use App\Models\Taxonomy;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use Hleb\Base\Controller;
-use App\Models\PostQuery;
 use App\Models\PostContent;
 use App\Services\Content\PostAccess;
 
@@ -24,7 +23,7 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/xml; charset=utf-8');
 
-        $lastPostUpdate = PostQuery::lastPublishedUpdate();
+        $lastPostUpdate = $this->container->postQuery()->lastPublishedUpdate();
 
         $urls = [];
         $locales = \App\Services\I18n\ContentI18n::enabled()
@@ -36,7 +35,7 @@ final class SeoController extends Controller
             $urls[] = ['loc' => Url::absolute(Url::content('/categories', $locale)), 'priority' => '0.5', 'changefreq' => 'weekly'];
         }
 
-        foreach (PostQuery::sitemapEntries() as $row) {
+        foreach ($this->container->postQuery()->sitemapEntries() as $row) {
             $locale = (string) ($row['locale'] ?? $locales[0]);
             $urls[] = [
                 'loc' => Url::absolute(\App\Services\Content\PostTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
@@ -46,9 +45,9 @@ final class SeoController extends Controller
             ];
         }
 
-        $categoryUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::CATEGORY);
+        $categoryUpdated = $this->container->taxonomy()->lastPostUpdateBySlug(Taxonomy::CATEGORY);
         foreach ($locales as $locale) {
-            foreach (Taxonomy::allForAdmin(Taxonomy::CATEGORY, $locale) as $category) {
+            foreach ($this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY, $locale) as $category) {
                 // Пустые категории не индексируются — и в карту сайта не попадают.
                 if ((int) ($category['cnt'] ?? 0) < 1) {
                     continue;
@@ -65,9 +64,9 @@ final class SeoController extends Controller
         }
 
         $minTagPosts = $this->container->typedSettings()->number('seo.tags_min_posts', 0, 50);
-        $tagUpdated = Taxonomy::lastPostUpdateBySlug(Taxonomy::TAG);
+        $tagUpdated = $this->container->taxonomy()->lastPostUpdateBySlug(Taxonomy::TAG);
         foreach ($locales as $locale) {
-            foreach (Taxonomy::allForAdmin(Taxonomy::TAG, $locale) as $tag) {
+            foreach ($this->container->taxonomy()->allForAdmin(Taxonomy::TAG, $locale) as $tag) {
                 // Тонкие теги отдаются с noindex — в карте сайта им места нет.
                 if ($minTagPosts > 0 && (int) ($tag['cnt'] ?? 0) < $minTagPosts) {
                     continue;
@@ -104,7 +103,7 @@ final class SeoController extends Controller
         $this->response()->setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
 
         return $this->rssChannel(
-            PostQuery::latestPublished(20),
+            $this->container->postQuery()->latestPublished(20),
             [
                 'title' => (string) $this->container->typedSettings()->value('site.name'),
                 'link' => Url::absolute(Url::content('/')),
@@ -119,7 +118,7 @@ final class SeoController extends Controller
      */
     public function categoryFeed(string $slug): string
     {
-        $category = Taxonomy::findBySlug(Taxonomy::CATEGORY, $slug);
+        $category = $this->container->taxonomy()->findBySlug(Taxonomy::CATEGORY, $slug);
         if ($category === null) {
             throw new \Hleb\Http404NotFoundException();
         }
@@ -130,7 +129,7 @@ final class SeoController extends Controller
         $feedTitle = $site !== '' ? $site . ' — ' . (string) $category['name'] : (string) $category['name'];
 
         return $this->rssChannel(
-            Taxonomy::posts(Taxonomy::CATEGORY, $slug, 20, 0, (int) $category['id']),
+            $this->container->taxonomy()->posts(Taxonomy::CATEGORY, $slug, 20, 0, (int) $category['id']),
             [
                 'title' => $feedTitle,
                 'link' => Url::absolute(Url::term('category', $slug)),
@@ -151,11 +150,11 @@ final class SeoController extends Controller
 
         $site = (string) $this->container->typedSettings()->value('site.name');
         $description = (string) $this->container->typedSettings()->value('site.description');
-        $posts = PostQuery::latestPublished(20);
+        $posts = $this->container->postQuery()->latestPublished(20);
 
         $items = [];
         $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
-        $tagsMap = Taxonomy::tagsForPosts($ids);
+        $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
 
         foreach ($posts as $post) {
             $url = Url::absolute(Url::post((string) $post['slug']));

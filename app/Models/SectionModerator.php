@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Назначения модераторов разделов (категорий).
  *
@@ -17,14 +19,18 @@ final class SectionModerator
     /** @var array<int, list<int>>|null кэш на запрос: userId => list<categoryId> */
     private static ?array $byUser = null;
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /** @return array<int, list<int>> userId => list<categoryId> */
-    public static function all(): array
+    public function all(): array
     {
         if (self::$byUser !== null) {
             return self::$byUser;
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `user_id`, `category_id` FROM `" . self::TABLE . "`
              ORDER BY `user_id` ASC, `category_id` ASC"
         )->fetchAll();
@@ -46,24 +52,24 @@ final class SectionModerator
     }
 
     /** @return list<int> */
-    public static function categoriesForUser(int $userId): array
+    public function categoriesForUser(int $userId): array
     {
         if ($userId < 1) {
             return [];
         }
 
-        return self::all()[$userId] ?? [];
+        return $this->all()[$userId] ?? [];
     }
 
     /** @return list<int> */
-    public static function usersForCategory(int $categoryId): array
+    public function usersForCategory(int $categoryId): array
     {
         if ($categoryId < 1) {
             return [];
         }
 
         $users = [];
-        foreach (self::all() as $userId => $categoryIds) {
+        foreach ($this->all() as $userId => $categoryIds) {
             if (in_array($categoryId, $categoryIds, true)) {
                 $users[] = $userId;
             }
@@ -74,18 +80,19 @@ final class SectionModerator
     }
 
     /** @param array<int, mixed> $categoryIds */
-    public static function replaceForUser(int $userId, array $categoryIds): void
+    public function replaceForUser(int $userId, array $categoryIds): void
     {
         if ($userId < 1) {
             return;
         }
 
         $ids = self::normalizeIds($categoryIds);
+        $db = $this->db;
 
-        Db::transaction(static function () use ($userId, $ids): void {
-            Db::run("DELETE FROM `" . self::TABLE . "` WHERE `user_id` = ?", [$userId]);
+        $db->transaction(static function () use ($db, $userId, $ids): void {
+            $db->run("DELETE FROM `" . self::TABLE . "` WHERE `user_id` = ?", [$userId]);
             foreach ($ids as $categoryId) {
-                Db::run(
+                $db->run(
                     "INSERT IGNORE INTO `" . self::TABLE . "` (`user_id`, `category_id`) VALUES (?, ?)",
                     [$userId, $categoryId]
                 );
@@ -96,18 +103,19 @@ final class SectionModerator
     }
 
     /** @param array<int, mixed> $userIds */
-    public static function replaceForCategory(int $categoryId, array $userIds): void
+    public function replaceForCategory(int $categoryId, array $userIds): void
     {
         if ($categoryId < 1) {
             return;
         }
 
         $ids = self::normalizeIds($userIds);
+        $db = $this->db;
 
-        Db::transaction(static function () use ($categoryId, $ids): void {
-            Db::run("DELETE FROM `" . self::TABLE . "` WHERE `category_id` = ?", [$categoryId]);
+        $db->transaction(static function () use ($db, $categoryId, $ids): void {
+            $db->run("DELETE FROM `" . self::TABLE . "` WHERE `category_id` = ?", [$categoryId]);
             foreach ($ids as $userId) {
-                Db::run(
+                $db->run(
                     "INSERT IGNORE INTO `" . self::TABLE . "` (`user_id`, `category_id`) VALUES (?, ?)",
                     [$userId, $categoryId]
                 );

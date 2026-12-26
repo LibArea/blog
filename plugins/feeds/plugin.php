@@ -218,7 +218,7 @@ final class Plugin extends AbstractPlugin
             return;
         }
 
-        $auth = new AuthService();
+        $auth = BaseContainer::instance()->auth();
         $user = $auth->check() ? $auth->user() : null;
         $userId = is_array($user) ? (int) ($user['id'] ?? 0) : 0;
 

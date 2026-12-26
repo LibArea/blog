@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Maintenance;
 
-use App\Models\AuditLog;
-use App\Models\ContactMessage;
-use App\Models\Notification;
-use App\Models\PostAutosave;
-use App\Models\RateLimit;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Cache\PageCache;
@@ -124,9 +119,9 @@ final class Maintenance
             'autosaves' => $this->purgeAutosaves(),
             'page_cache' => PageCache::purgeExpired(),
             'logs' => $this->purgeLogs(),
-            'outbox' => Webmention::purgeOutbox(self::OUTBOX_DAYS),
-            'notifications' => Notification::purge(),
-            'contact_messages' => ContactMessage::purge(self::CONTACT_DAYS),
+            'outbox' => \App\Bootstrap\BaseContainer::instance()->webmention()->purgeOutbox(self::OUTBOX_DAYS),
+            'notifications' => \App\Bootstrap\BaseContainer::instance()->notification()->purge(),
+            'contact_messages' => \App\Bootstrap\BaseContainer::instance()->contactMessage()->purge(self::CONTACT_DAYS),
         ];
     }
 
@@ -324,7 +319,7 @@ final class Maintenance
     private function purgeRateLimits(): int
     {
         try {
-            return RateLimit::purgeOld();
+            return \App\Bootstrap\BaseContainer::instance()->rateLimit()->purgeOld();
         } catch (Throwable) {
             return 0;
         }
@@ -333,7 +328,7 @@ final class Maintenance
     private function purgeAuditLogs(): int
     {
         try {
-            return AuditLog::purgeOld(self::AUDIT_DAYS);
+            return \App\Bootstrap\BaseContainer::instance()->auditLog()->purgeOld(self::AUDIT_DAYS);
         } catch (Throwable) {
             return 0;
         }
@@ -342,7 +337,7 @@ final class Maintenance
     private function purgeAutosaves(): int
     {
         try {
-            return PostAutosave::purgeOld(self::AUTOSAVE_DAYS);
+            return \App\Bootstrap\BaseContainer::instance()->postAutosave()->purgeOld(self::AUTOSAVE_DAYS);
         } catch (Throwable) {
             return 0;
         }

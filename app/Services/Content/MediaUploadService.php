@@ -25,7 +25,7 @@ final class MediaUploadService
     {
         $image = (new ImageProcessor())->storeUpload($file);
 
-        $id = Media::create([
+        $id = \App\Bootstrap\BaseContainer::instance()->media()->create([
             'disk' => 'local',
             'purpose' => $purpose,
             'user_id' => $userId,

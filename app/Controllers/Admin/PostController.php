@@ -5,11 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Media;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAutosave;
-use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Auth\AuthService;
@@ -51,12 +46,12 @@ final class PostController extends Controller
         // «Удалённые» — та же страница, но из мягко удалённых записей.
         $deleted = $status === 'deleted';
         if ($deleted) {
-            [$posts, $total] = PostAdminQuery::trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds, $locale, $missing);
+            [$posts, $total] = $this->container->postAdminQuery()->trashedPage($limit, $params['offset'], $authorId, 'post', $sectionIds, $locale, $missing);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale, $missing);
+            [$posts, $total] = $this->container->postAdminQuery()->adminPage('post', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale, $missing);
         }
 
-        $scheduledUpcoming = $deleted ? [] : PostAdminQuery::scheduledUpcoming(7, 10, $authorId);
+        $scheduledUpcoming = $deleted ? [] : $this->container->postAdminQuery()->scheduledUpcoming(7, 10, $authorId);
         foreach ($scheduledUpcoming as &$scheduledRow) {
             $type = (string) ($scheduledRow['type'] ?? 'post');
             $scheduledRow['admin_url'] = $type === 'post'
@@ -74,8 +69,8 @@ final class PostController extends Controller
             'localeFilter' => $localeFilter,
             'contentLocales' => ContentI18n::contentLocales(),
             'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
-            'counts' => PostAdminQuery::adminCounts('post', $authorId, $sectionIds, $locale, $missing),
-            'translationLocalesByGroup' => PostAdminQuery::translationLocalesByGroup($posts, 'post'),
+            'counts' => $this->container->postAdminQuery()->adminCounts('post', $authorId, $sectionIds, $locale, $missing),
+            'translationLocalesByGroup' => $this->container->postAdminQuery()->translationLocalesByGroup($posts, 'post'),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, $limit),
@@ -94,8 +89,8 @@ final class PostController extends Controller
             'title' => $this->t('admin.post_new_title'),
             'active' => 'posts',
             'post' => null,
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY, ContentI18n::defaultLocale()),
-            'mediaList' => Media::all(200),
+            'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY, ContentI18n::defaultLocale()),
+            'mediaList' => $this->container->media()->all(200),
             'currentCover' => 0,
             ...$this->contentFormContext(),
             ...$this->translationContext(),
@@ -112,7 +107,7 @@ final class PostController extends Controller
         }
 
         $data = $this->forms()->validatePostData();
-        $authorId = (int) (new AuthService())->id();
+        $authorId = (int) ($this->container->auth())->id();
 
         $id = (new PostAdminService($this->forms()))->create($data, $authorId);
 
@@ -126,7 +121,7 @@ final class PostController extends Controller
     /** Форма редактирования поста. */
     public function edit(int $id): string
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = $this->container->postAdminQuery()->findForEdit($id);
 
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -135,7 +130,7 @@ final class PostController extends Controller
         $this->authorizePost($post);
 
         $currentCategory = null;
-        $allCategories = Taxonomy::all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
+        $allCategories = $this->container->taxonomy()->all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
 
         // Возвращаем в форму категорию и теги (MPTT/плоские связи).
         $postTaxIds = $this->forms()->postTaxonomyIds($id);
@@ -153,11 +148,11 @@ final class PostController extends Controller
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
-            'mediaList' => Media::all(200),
+            'mediaList' => $this->container->media()->all(200),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
-            'revisions' => PostRevision::forPost($id, 10),
-            'autosave' => PostAutosave::get($id, (new AuthService())->id()),
-            'preview_url' => Post::previewUrl($id),
+            'revisions' => $this->container->postRevision()->forPost($id, 10),
+            'autosave' => $this->container->postAutosave()->get($id, ($this->container->auth())->id()),
+            'preview_url' => $this->container->post()->previewUrl($id),
             ...$this->contentFormContext($id),
             ...$this->translationContext($post),
         ]);
@@ -166,7 +161,7 @@ final class PostController extends Controller
     /** Обновление поста (POST). */
     public function update(int $id): void
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = $this->container->postAdminQuery()->findForEdit($id);
 
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -185,7 +180,7 @@ final class PostController extends Controller
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $service = new PostAdminService($forms);
 
         $updated = $service->update($id, $post, $data, $expectedVersion, $userId);
@@ -201,7 +196,7 @@ final class PostController extends Controller
         }
 
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
-        PostAutosave::clear($id, $userId);
+        $this->container->postAutosave()->clear($id, $userId);
 
         PostSaveEvents::dispatch($id, $data, false, webmention: true);
 
@@ -219,7 +214,7 @@ final class PostController extends Controller
     /** Создать черновик перевода записи (POST). */
     public function translate(int $id): void
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = $this->container->postAdminQuery()->findForEdit($id);
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -235,7 +230,7 @@ final class PostController extends Controller
         }
 
         try {
-            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) (new AuthService())->id());
+            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             Redirect::to(route('admin.posts.edit', ['id' => $id]));
@@ -256,7 +251,7 @@ final class PostController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
 
-        $autosaveRow = PostAdminQuery::accessRow($id);
+        $autosaveRow = $this->container->postAdminQuery()->accessRow($id);
         if ($autosaveRow === null) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.404.title')]);
         }
@@ -264,13 +259,13 @@ final class PostController extends Controller
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.403.title')]);
         }
 
-        return (string) json_encode($this->forms()->autosave($id, (int) (new AuthService())->id()));
+        return (string) json_encode($this->forms()->autosave($id, (int) ($this->container->auth())->id()));
     }
 
     /** Сменить секретную ссылку предпросмотра (POST). Старый токен перестаёт действовать. */
     public function rotatePreview(int $id): void
     {
-        $post = PostAdminQuery::findForEdit($id);
+        $post = $this->container->postAdminQuery()->findForEdit($id);
 
         if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -278,7 +273,7 @@ final class PostController extends Controller
 
         $this->authorizePost($post);
 
-        Post::rotatePreviewToken($id);
+        $this->container->post()->rotatePreviewToken($id);
         Audit::log('post.preview_rotate', 'post', $id);
         Session::setFlash('admin', $this->t('admin.preview_rotated'));
 

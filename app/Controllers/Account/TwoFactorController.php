@@ -6,7 +6,6 @@ namespace App\Controllers\Account;
 
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
-use App\Models\User;
 use App\Services\Auth\Requests\RawValue;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -75,7 +74,7 @@ final class TwoFactorController extends Controller
         }
 
         // Смена второго фактора из захваченной сессии невозможна без пароля.
-        if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
+        if (!$this->container->user()->verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
             $this->backWithError('form', $this->t('auth.current_password_wrong'), route('account.totp.setup'));
         }
 
@@ -89,7 +88,7 @@ final class TwoFactorController extends Controller
             $recoveryPlain
         );
 
-        User::enableTotp((int) $user['id'], $secret, $hashes);
+        $this->container->user()->enableTotp((int) $user['id'], $secret, $hashes);
 
         Session::set('totp_setup_secret', null);
         Session::set('totp_setup_recovery', null);
@@ -111,18 +110,18 @@ final class TwoFactorController extends Controller
     {
 
         $user = $this->requireUser();
-        if (!User::totpEnabled($user)) {
+        if (!$this->container->user()->totpEnabled($user)) {
             Redirect::to(route('account.index'));
         }
 
         // Одного кода мало: отключение из чужой сессии требует и пароля.
-        if (!User::verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
+        if (!$this->container->user()->verifyPassword($user, self::rawString($this->request()->post('password')->value()))) {
             $this->backWithError('account_error', $this->t('auth.current_password_wrong'), route('account.index'));
         }
 
         $code = trim((string) $this->request()->post('code')->asString());
-        $secret = User::totpSecret($user);
-        $recovery = User::totpRecovery($user);
+        $secret = $this->container->user()->totpSecret($user);
+        $recovery = $this->container->user()->totpRecovery($user);
 
         $confirmed = false;
 
@@ -132,7 +131,7 @@ final class TwoFactorController extends Controller
             [$left, $ok] = Totp::verifyAndConsumeRecovery($recovery, $code);
             if ($ok) {
                 // Использованный recovery-код вычёркиваем даже при отключении.
-                User::setTotpRecovery((int) $user['id'], $left);
+                $this->container->user()->setTotpRecovery((int) $user['id'], $left);
                 $confirmed = true;
             }
         }
@@ -141,7 +140,7 @@ final class TwoFactorController extends Controller
             $this->backWithError('account_error', $this->t('auth.totp_invalid'), route('account.index'));
         }
 
-        User::disableTotp((int) $user['id']);
+        $this->container->user()->disableTotp((int) $user['id']);
         Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
         Session::setFlash('form_success', $this->t('auth.totp_disabled_ok'));
 

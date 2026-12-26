@@ -4,14 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\Comment;
-use App\Models\ContactMessage;
-use App\Models\Media;
-use App\Models\PostAdminQuery;
+use App\Bootstrap\BaseContainer;
 use App\Models\PostStats;
 use App\Models\PostViewDaily;
-use App\Models\UserQuery;
-use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Backup\S3Storage;
 use App\Services\Health\Readiness;
@@ -29,9 +24,15 @@ final class Dashboard
     /** Сколько дней показывать в графике активности. */
     public const ACTIVITY_DAYS = 14;
 
+    private readonly PostStats $stats;
+
+    private readonly PostViewDaily $daily;
+
     /** Автор, если роль видит только свои записи; null — все. */
-    public function __construct(private readonly ?int $authorId = null)
+    public function __construct(private readonly ?int $authorId = null, ?PostStats $stats = null, ?PostViewDaily $daily = null)
     {
+        $this->stats = $stats ?? BaseContainer::instance()->postStats();
+        $this->daily = $daily ?? BaseContainer::instance()->postViewDaily();
     }
 
     /**
@@ -49,8 +50,8 @@ final class Dashboard
      */
     public function summary(): array
     {
-        $posts = PostAdminQuery::adminCounts('post', $this->authorId);
-        $comments = Comment::counts();
+        $posts = BaseContainer::instance()->postAdminQuery()->adminCounts('post', $this->authorId);
+        $comments = BaseContainer::instance()->comment()->counts();
 
         $total = 0;
         foreach ($comments as $count) {
@@ -70,15 +71,15 @@ final class Dashboard
                 'approved' => (int) ($comments['approved'] ?? 0),
                 'spam' => (int) ($comments['spam'] ?? 0),
                 'total' => $total,
-                'deleted' => Comment::countDeleted(),
+                'deleted' => BaseContainer::instance()->comment()->countDeleted(),
             ],
             'users' => $this->users(),
-            'media' => Media::count(),
+            'media' => BaseContainer::instance()->media()->count(),
             'messages' => [
-                'total' => ContactMessage::countAll(),
-                'unread' => ContactMessage::countUnread(),
+                'total' => BaseContainer::instance()->contactMessage()->countAll(),
+                'unread' => BaseContainer::instance()->contactMessage()->countUnread(),
             ],
-            'webmentions' => Webmention::countPending(),
+            'webmentions' => BaseContainer::instance()->webmention()->countPending(),
             'questions' => $this->questions($this->authorId),
             'views' => $this->views(),
         ];
@@ -94,8 +95,8 @@ final class Dashboard
         $today = date('Y-m-d');
         $weekStart = (new \DateTimeImmutable('today'))->modify('-6 days')->format('Y-m-d');
 
-        $total = PostStats::totalViews($this->authorId);
-        $daily = PostViewDaily::summary($today, $weekStart, $this->authorId);
+        $total = $this->stats->totalViews($this->authorId);
+        $daily = $this->daily->summary($today, $weekStart, $this->authorId);
 
         return [
             'total' => $total,
@@ -111,7 +112,7 @@ final class Dashboard
      */
     private function questions(?int $authorId = null): array
     {
-        return PostStats::questionCounts($authorId);
+        return $this->stats->questionCounts($authorId);
     }
     /**
      * Публикации и комментарии по дням за последние N дней.
@@ -126,9 +127,9 @@ final class Dashboard
         $days = max(1, min(60, $days));
         $from = (new \DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
 
-        $posts = PostStats::publishedByDay($from->format('Y-m-d'), $this->authorId);
-        $comments = Comment::countsByDay($from->format('Y-m-d'));
-        $views = PostViewDaily::byDay($from->format('Y-m-d'), $this->authorId);
+        $posts = $this->stats->publishedByDay($from->format('Y-m-d'), $this->authorId);
+        $comments = BaseContainer::instance()->comment()->countsByDay($from->format('Y-m-d'));
+        $views = $this->daily->byDay($from->format('Y-m-d'), $this->authorId);
 
         // Одна шкала для постов и комментариев: иначе один пост и один комментарий
         // выглядят одинаково высокими и график врёт о соотношении.
@@ -164,7 +165,7 @@ final class Dashboard
      */
     public function recentComments(int $limit = 5): array
     {
-        return Comment::forAdmin(null, max(1, $limit));
+        return BaseContainer::instance()->comment()->forAdmin(null, max(1, $limit));
     }
 
     /**
@@ -172,7 +173,7 @@ final class Dashboard
      */
     public function recentPosts(int $limit = 5): array
     {
-        return $this->withAdminUrl(PostStats::recentForAdmin(max(1, $limit), $this->authorId));
+        return $this->withAdminUrl($this->stats->recentForAdmin(max(1, $limit), $this->authorId));
     }
 
     /**
@@ -198,7 +199,7 @@ final class Dashboard
      */
     public function recentMessages(int $limit = 5): array
     {
-        return ContactMessage::latest(max(1, $limit));
+        return BaseContainer::instance()->contactMessage()->latest(max(1, $limit));
     }
 
     /**
@@ -207,7 +208,7 @@ final class Dashboard
     public function scheduled(int $days = 7, int $limit = 5): array
     {
         return $this->withAdminUrl(
-            PostAdminQuery::scheduledUpcoming($days, max(1, $limit), $this->authorId)
+            BaseContainer::instance()->postAdminQuery()->scheduledUpcoming($days, max(1, $limit), $this->authorId)
         );
     }
 
@@ -251,12 +252,12 @@ final class Dashboard
     /** @return array{total:int,active:int,banned:int} */
     private function users(): array
     {
-        $summary = UserQuery::summary();
+        $summary = BaseContainer::instance()->userQuery()->summary();
 
         return [
             'total' => $summary['total'],
             'active' => $summary['active'],
-            'banned' => UserQuery::countBanned(),
+            'banned' => BaseContainer::instance()->userQuery()->countBanned(),
         ];
     }
 }

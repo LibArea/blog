@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Привязки внешних аккаунтов (Яндекс ID, VK ID, провайдеры плагинов) к пользователю.
  */
@@ -13,10 +15,14 @@ final class OAuthIdentity
 
     private const COLUMNS = '`id`, `user_id`, `provider`, `provider_user_id`, `email`, `created_at`, `last_login_at`';
 
-    /** @return array<string, mixed>|null */
-    public static function findByProvider(string $provider, string $providerUserId): ?array
+    public function __construct(private readonly Database $db)
     {
-        $row = Db::run(
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findByProvider(string $provider, string $providerUserId): ?array
+    {
+        $row = $this->db->run(
             'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `provider` = ? AND `provider_user_id` = ? LIMIT 1',
             [$provider, $providerUserId]
         )->fetch();
@@ -25,9 +31,9 @@ final class OAuthIdentity
     }
 
     /** @return array<string, mixed>|null */
-    public static function findForUser(int $userId, string $provider): ?array
+    public function findForUser(int $userId, string $provider): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `provider` = ? LIMIT 1',
             [$userId, $provider]
         )->fetch();
@@ -36,9 +42,9 @@ final class OAuthIdentity
     }
 
     /** @return array<int, array<string, mixed>> */
-    public static function allForUser(int $userId): array
+    public function allForUser(int $userId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `user_id` = ? ORDER BY `provider` ASC, `id` ASC',
             [$userId]
         )->fetchAll();
@@ -52,21 +58,23 @@ final class OAuthIdentity
      * Внешний аккаунт, уже занятый другим пользователем, не перепривязывается.
      * Прежняя привязка этого же пользователя к другому аккаунту провайдера заменяется.
      */
-    public static function link(int $userId, string $provider, string $providerUserId, ?string $email): bool
+    public function link(int $userId, string $provider, string $providerUserId, ?string $email): bool
     {
         if ($userId < 1 || $provider === '' || $providerUserId === '') {
             return false;
         }
 
+        $db = $this->db;
+
         try {
-            return (bool) Db::transaction(static function () use ($userId, $provider, $providerUserId, $email): bool {
-                $existing = self::findByProvider($provider, $providerUserId);
+            return (bool) $db->transaction(function () use ($userId, $provider, $providerUserId, $email, $db): bool {
+                $existing = $this->findByProvider($provider, $providerUserId);
                 if ($existing !== null) {
                     if ((int) $existing['user_id'] !== $userId) {
                         return false;
                     }
 
-                    Db::run(
+                    $db->run(
                         'UPDATE `' . self::TABLE . '` SET `email` = ? WHERE `id` = ?',
                         [$email, (int) $existing['id']]
                     );
@@ -74,12 +82,12 @@ final class OAuthIdentity
                     return true;
                 }
 
-                $own = self::findForUser($userId, $provider);
+                $own = $this->findForUser($userId, $provider);
                 if ($own !== null) {
-                    Db::run('DELETE FROM `' . self::TABLE . '` WHERE `id` = ?', [(int) $own['id']]);
+                    $db->run('DELETE FROM `' . self::TABLE . '` WHERE `id` = ?', [(int) $own['id']]);
                 }
 
-                Db::run(
+                $db->run(
                     'INSERT INTO `' . self::TABLE . '` (`user_id`, `provider`, `provider_user_id`, `email`, `created_at`)
                      VALUES (?, ?, ?, ?, NOW())',
                     [$userId, $provider, $providerUserId, $email]
@@ -92,16 +100,16 @@ final class OAuthIdentity
         }
     }
 
-    public static function touchLogin(int $id): void
+    public function touchLogin(int $id): void
     {
         if ($id > 0) {
-            Db::run('UPDATE `' . self::TABLE . '` SET `last_login_at` = NOW() WHERE `id` = ?', [$id]);
+            $this->db->run('UPDATE `' . self::TABLE . '` SET `last_login_at` = NOW() WHERE `id` = ?', [$id]);
         }
     }
 
-    public static function unlink(int $userId, string $provider): int
+    public function unlink(int $userId, string $provider): int
     {
-        $statement = Db::run(
+        $statement = $this->db->run(
             'DELETE FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `provider` = ?',
             [$userId, $provider]
         );

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Security\SigningKey;
 
 /**
@@ -30,6 +31,10 @@ final class Post
 
     /** @var list<string>|null кэш занятых корневых адресов на запрос */
     private static ?array $reservedSlugsCache = null;
+
+    public function __construct(private readonly Database $db)
+    {
+    }
 
     /**
      * Занятые корневые адреса: статические пути ядра и префиксы маршрутов
@@ -90,7 +95,7 @@ final class Post
      *
      * @param array<int> $ids
      */
-    public static function setStatusMany(array $ids, string $status): int
+    public function setStatusMany(array $ids, string $status): int
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
         if ($ids === [] || !in_array($status, ['draft', 'published'], true)) {
@@ -106,7 +111,7 @@ final class Post
         }
         $sql .= " WHERE `id` IN ($placeholders) AND `deleted_at` IS NULL";
 
-        Db::run($sql, $params);
+        $this->db->run($sql, $params);
 
         return count($ids);
     }
@@ -117,13 +122,13 @@ final class Post
      * Изменение атомарное: строка должна всё ещё быть в статусе pending и
      * иметь ожидаемую версию, иначе запись уже изменилась в другой вкладке.
      */
-    public static function moderate(int $id, string $status, int $expectedVersion): bool
+    public function moderate(int $id, string $status, int $expectedVersion): bool
     {
         if ($id <= 0 || $expectedVersion <= 0 || !in_array($status, ['draft', 'published'], true)) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `posts`
              SET `status` = ?, `updated_at` = NOW(), `version` = `version` + 1,
                  `published_at` = IF(? = 'published', IFNULL(`published_at`, NOW()), `published_at`)
@@ -139,7 +144,7 @@ final class Post
      *
      * @param array<string, mixed> $revision
      */
-    public static function applyRevision(int $postId, array $revision, ?int $expectedVersion = null): bool
+    public function applyRevision(int $postId, array $revision, ?int $expectedVersion = null): bool
     {
         $title = $revision['title'] ?? '';
         $contentJson = $revision['content_json'] ?? null;
@@ -165,7 +170,7 @@ final class Post
             $params[] = $expectedVersion;
         }
 
-        $statement = Db::run($sql, $params);
+        $statement = $this->db->run($sql, $params);
 
         return $expectedVersion === null || $statement->rowCount() > 0;
     }
@@ -178,33 +183,33 @@ final class Post
      * После Post::rotatePreviewToken() номер версии входит в подпись,
      * и прежние ссылки перестают действовать. Для версии 0 формула прежняя.
      */
-    public static function previewToken(int $id): string
+    public function previewToken(int $id): string
     {
-        $version = self::previewVersion($id);
+        $version = $this->previewVersion($id);
         $payload = $version > 0 ? 'preview:' . $id . ':' . $version : 'preview:' . $id;
 
         return substr(hash_hmac('sha256', $payload, SigningKey::get()), 0, 32);
     }
 
     /** Готовая ссылка предпросмотра черновика /preview/{id}/{token}. */
-    public static function previewUrl(int $id): string
+    public function previewUrl(int $id): string
     {
-        return route('preview', ['id' => $id, 'token' => self::previewToken($id)]);
+        return route('preview', ['id' => $id, 'token' => $this->previewToken($id)]);
     }
 
     /** Сменить секретную ссылку предпросмотра: прежний токен перестанет работать. */
-    public static function rotatePreviewToken(int $id): void
+    public function rotatePreviewToken(int $id): void
     {
         if ($id > 0) {
-            Db::run('UPDATE `posts` SET `preview_version` = `preview_version` + 1 WHERE `id` = ?', [$id]);
+            $this->db->run('UPDATE `posts` SET `preview_version` = `preview_version` + 1 WHERE `id` = ?', [$id]);
         }
     }
 
     /** Номер версии ссылки предпросмотра (0, если колонка ещё не мигрирована). */
-    private static function previewVersion(int $id): int
+    private function previewVersion(int $id): int
     {
         try {
-            $value = Db::run('SELECT `preview_version` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+            $value = $this->db->run('SELECT `preview_version` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
 
             return $value === false ? 0 : (int) $value;
         } catch (\Throwable) {
@@ -218,17 +223,17 @@ final class Post
      * Посты в корзине тоже учитываются: уникальный индекс `locale, slug`
      * не даст вставить дубликат. Одинаковый slug в другом языке разрешён.
      */
-    public static function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null): bool
+    public function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null): bool
     {
         $locale = \App\Services\I18n\Locales::canonical((string) ($locale ?? ''))
             ?? \App\Services\I18n\ContentI18n::defaultLocale();
 
         $row = $excludeId !== null
-            ? Db::run(
+            ? $this->db->run(
                 "SELECT `id` FROM `posts` WHERE `slug` = ? AND `locale` = ? AND `id` <> ? LIMIT 1",
                 [$slug, $locale, $excludeId]
             )->fetch()
-            : Db::run(
+            : $this->db->run(
                 "SELECT `id` FROM `posts` WHERE `slug` = ? AND `locale` = ? LIMIT 1",
                 [$slug, $locale]
             )->fetch();
@@ -239,7 +244,9 @@ final class Post
 
         // Старый адрес другой записи тоже не занимаем: по нему стоит 301.
         // Свой прежний адрес владелец может вернуть.
-        return PostSlug::exists($slug, $excludeId, $locale);
+        // Свежий экземпляр с текущим адаптером: Post остаётся статической моделью
+        // и должен видеть подмену БД в тестах (Db::setAdapter()).
+        return (new PostSlug(Db::adapter()))->exists($slug, $excludeId, $locale);
     }
 
     /**
@@ -248,7 +255,7 @@ final class Post
      * Транслитерирует источник, обходит системные пути и подбирает читаемый
      * суффикс вместо случайного, чтобы адрес оставался предсказуемым.
      */
-    public static function uniqueSlug(string $source, ?int $excludeId = null, ?string $locale = null): string
+    public function uniqueSlug(string $source, ?int $excludeId = null, ?string $locale = null): string
     {
         $base = self::makeSlug($source);
 
@@ -259,7 +266,7 @@ final class Post
         $candidate = $base;
         $suffix = 1;
 
-        while (self::slugExists($candidate, $excludeId, $locale)) {
+        while ($this->slugExists($candidate, $excludeId, $locale)) {
             $suffix++;
             if ($suffix > 50) {
                 return $base . '-' . bin2hex(random_bytes(2));
@@ -276,7 +283,7 @@ final class Post
      * @param array<string, mixed> $data ключи: type, status, title, slug, excerpt,
      *                   content_json, author_id, published_at, seo_title, seo_description
      */
-    public static function createPost(array $data): int
+    public function createPost(array $data): int
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
@@ -288,7 +295,7 @@ final class Post
             $group = self::newTranslationGroup();
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `posts`
              (`type`, `locale`, `translation_group`, `status`, `visibility`, `password_hash`, `price`, `currency`, `title`, `slug`, `excerpt`, `content_json`, `search_text`, `reading_minutes`,
               `cover_id`, `author_id`, `seo_title`, `seo_description`, `in_sitemap`, `is_pinned`, `comments_closed`, `published_at`, `created_at`, `updated_at`)
@@ -320,7 +327,7 @@ final class Post
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /** Новая группа переводов: общий идентификатор равноправных версий. */
@@ -330,15 +337,15 @@ final class Post
     }
 
     /** Назначить группу перевода существующей записи, если её ещё нет. */
-    public static function ensureTranslationGroup(int $id): string
+    public function ensureTranslationGroup(int $id): string
     {
-        $current = Db::run('SELECT `translation_group` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+        $current = $this->db->run('SELECT `translation_group` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
         if (is_string($current) && $current !== '') {
             return $current;
         }
 
         $group = self::newTranslationGroup();
-        Db::run('UPDATE `posts` SET `translation_group` = ? WHERE `id` = ?', [$group, $id]);
+        $this->db->run('UPDATE `posts` SET `translation_group` = ? WHERE `id` = ?', [$group, $id]);
 
         return $group;
     }
@@ -349,7 +356,7 @@ final class Post
      *
      * @param array<string, mixed> $data
      */
-    public static function updatePost(int $id, array $data, ?int $expectedVersion = null): bool
+    public function updatePost(int $id, array $data, ?int $expectedVersion = null): bool
     {
         $title = $data['title'] ?? '';
         $contentJson = $data['content_json'] ?? null;
@@ -405,24 +412,24 @@ final class Post
             $params[] = $expectedVersion;
         }
 
-        $statement = Db::run($sql, $params);
+        $statement = $this->db->run($sql, $params);
 
         return $expectedVersion === null || $statement->rowCount() > 0;
     }
 
     /** Мягкое удаление поста. */
-    public static function softDelete(int $id): void
+    public function softDelete(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `posts` SET `deleted_at` = NOW(), `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
             [$id]
         );
     }
 
     /** Восстановить пост из корзины. */
-    public static function restore(int $id): void
+    public function restore(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `posts` SET `deleted_at` = NULL, `updated_at` = NOW(), `version` = `version` + 1
              WHERE `id` = ? AND `deleted_at` IS NOT NULL",
             [$id]
@@ -464,10 +471,10 @@ final class Post
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run('SELECT ' . self::EXPORT_COLUMNS . ' FROM `posts` ORDER BY `id` ASC')->fetchAll();
+        $rows = $this->db->run('SELECT ' . self::EXPORT_COLUMNS . ' FROM `posts` ORDER BY `id` ASC')->fetchAll();
 
         return $rows;
     }
@@ -477,7 +484,7 @@ final class Post
      *
      * @param array<string, mixed> $data
      */
-    public static function importCreate(array $data): int
+    public function importCreate(array $data): int
     {
         $locale = \App\Services\I18n\Locales::canonical((string) ($data['locale'] ?? ''))
             ?? \App\Services\I18n\ContentI18n::defaultLocale();
@@ -486,7 +493,7 @@ final class Post
             $group = null;
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `posts`
              (`type`, `locale`, `translation_group`, `status`, `visibility`, `price`, `currency`, `title`, `slug`, `excerpt`,
               `content_json`, `search_text`, `reading_minutes`, `cover_id`, `author_id`, `seo_title`, `seo_description`,
@@ -520,6 +527,6 @@ final class Post
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 }

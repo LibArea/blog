@@ -5,12 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Models\Db;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
-use App\Models\PostAutosave;
-use App\Models\PostRevision;
-use App\Models\Taxonomy;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Content\PostPersistence;
@@ -96,26 +90,26 @@ final class PostAdminService
         }
 
         $result = (array) Db::transaction(function () use ($sourceId, $canonical, $userId): array {
-            $source = PostAdminQuery::findForEdit($sourceId);
+            $source = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($sourceId);
             if ($source === null) {
                 return ['id' => 0, 'created' => false];
             }
 
-            $group = Post::ensureTranslationGroup($sourceId);
+            $group = \App\Bootstrap\BaseContainer::instance()->post()->ensureTranslationGroup($sourceId);
             $type = (string) $source['type'];
-            $existing = PostAdminQuery::translationInGroup($group, $type, $canonical);
+            $existing = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->translationInGroup($group, $type, $canonical);
             if ($existing !== null) {
                 return ['id' => (int) $existing['id'], 'created' => false];
             }
 
             $sourceSlug = (string) $source['slug'];
-            $slug = Post::uniqueSlug(
+            $slug = \App\Bootstrap\BaseContainer::instance()->post()->uniqueSlug(
                 $sourceSlug !== '' ? $sourceSlug : (string) $source['title'],
                 null,
                 $canonical
             );
 
-            $id = Post::createPost([
+            $id = \App\Bootstrap\BaseContainer::instance()->post()->createPost([
                 'type' => $type,
                 'locale' => $canonical,
                 'translation_group' => $group,
@@ -138,10 +132,10 @@ final class PostAdminService
                 'published_at' => null,
             ]);
 
-            $this->syncTranslatedTaxonomies($id, Taxonomy::forPostAllTypes($sourceId), $canonical);
+            $this->syncTranslatedTaxonomies($id, \App\Bootstrap\BaseContainer::instance()->taxonomy()->forPostAllTypes($sourceId), $canonical);
 
-            $coAuthorIds = array_map(static fn (array $row): int => (int) $row['id'], PostAuthor::forPost($sourceId));
-            PostAuthor::sync($id, $coAuthorIds, $userId);
+            $coAuthorIds = array_map(static fn (array $row): int => (int) $row['id'], \App\Bootstrap\BaseContainer::instance()->postAuthor()->forPost($sourceId));
+            \App\Bootstrap\BaseContainer::instance()->postAuthor()->sync($id, $coAuthorIds, $userId);
             $this->snapshot($id, $userId, 'create');
 
             return ['id' => $id, 'created' => true];
@@ -168,8 +162,8 @@ final class PostAdminService
             }
         }
 
-        Taxonomy::detachAll($postId);
-        Taxonomy::attach($postId, array_keys($ids));
+        \App\Bootstrap\BaseContainer::instance()->taxonomy()->detachAll($postId);
+        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attach($postId, array_keys($ids));
     }
 
     /**
@@ -187,15 +181,15 @@ final class PostAdminService
 
         $group = trim((string) ($term['translation_group'] ?? ''));
         if ($group === '') {
-            $group = Taxonomy::ensureTranslationGroup($termId);
+            $group = \App\Bootstrap\BaseContainer::instance()->taxonomy()->ensureTranslationGroup($termId);
         }
 
-        $existing = Taxonomy::translationInGroup($group, $taxonomy, $locale);
+        $existing = \App\Bootstrap\BaseContainer::instance()->taxonomy()->translationInGroup($group, $taxonomy, $locale);
         if ($existing !== null) {
             return (int) $existing['id'];
         }
 
-        return Taxonomy::createTaxonomy(
+        return \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy(
             $taxonomy,
             (string) ($term['name'] ?? ''),
             (string) ($term['slug'] ?? ''),
@@ -211,11 +205,11 @@ final class PostAdminService
     /** Сбросить страничный кэш всех переводов этой записи. */
     private function invalidatePostGroup(int $postId): void
     {
-        $row = PostAdminQuery::findForEdit($postId);
+        $row = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($postId);
         if ($row === null) {
             return;
         }
-        PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($row)));
+        PageCache::forgetTags(CacheInvalidator::forPostGroup(\App\Bootstrap\BaseContainer::instance()->postAdminQuery()->translationGroupIds($row)));
     }
 
     /**
@@ -230,7 +224,7 @@ final class PostAdminService
             return;
         }
 
-        PostAutosave::save($postId, [
+        \App\Bootstrap\BaseContainer::instance()->postAutosave()->save($postId, [
             'title' => (string) ($data['title'] ?? ''),
             'excerpt' => isset($data['excerpt']) && is_string($data['excerpt']) ? $data['excerpt'] : null,
             'content_json' => $content,
@@ -259,9 +253,9 @@ final class PostAdminService
 
     private function snapshot(int $postId, int $userId, string $reason): void
     {
-        $row = PostAdminQuery::findForEdit($postId);
+        $row = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($postId);
         if ($row !== null) {
-            PostRevision::snapshot($postId, $row, $userId, $reason);
+            \App\Bootstrap\BaseContainer::instance()->postRevision()->snapshot($postId, $row, $userId, $reason);
         }
     }
 }

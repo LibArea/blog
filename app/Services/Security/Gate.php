@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\User;
-use App\Models\UserQuery;
 
 /**
  * Проверка прав доступа по ролям (capabilities).
@@ -212,7 +210,7 @@ final class Gate
     {
         // Роль не передана — берём из базы.
         if ($user === null) {
-            $row = UserQuery::findById($userId);
+            $row = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($userId);
             if ($row === null) {
                 return false;
             }
@@ -222,11 +220,11 @@ final class Gate
         // Неактивный аккаунт прав не имеет, даже если массив пользователя
         // передали готовым: иначе заблокированный редактор сохранял бы доступ
         // в обход проверки активности.
-        if (!User::isActive($user)) {
+        if (!\App\Bootstrap\BaseContainer::instance()->user()->isActive($user)) {
             return false;
         }
 
-        $role = User::role($user);
+        $role = \App\Bootstrap\BaseContainer::instance()->user()->role($user);
 
         // Администратору доступно всё, независимо от контекста.
         if ($role === 'admin') {
@@ -244,7 +242,7 @@ final class Gate
 
         // Неподтверждённый e-mail не даёт публиковать и вести записи:
         // право на контент действует только после подтверждения почты.
-        if (!User::isEmailVerified($user) && self::requiresVerifiedEmail($targetCap)) {
+        if (!\App\Bootstrap\BaseContainer::instance()->user()->isEmailVerified($user) && self::requiresVerifiedEmail($targetCap)) {
             return false;
         }
 

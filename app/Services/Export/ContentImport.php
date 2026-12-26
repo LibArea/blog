@@ -4,17 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Models\Comment;
 use App\Models\Db;
-use App\Models\Media;
-use App\Models\MenuItem;
 use App\Models\Post;
-use App\Models\PostAuthor;
-use App\Models\PostContent;
 use App\Models\PostMeta;
-use App\Models\Taxonomy;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostTypes;
 use App\Services\I18n\ContentI18n;
@@ -112,7 +104,7 @@ final class ContentImport
                         continue;
                     }
 
-                    $existing = UserQuery::findByEmail($email);
+                    $existing = \App\Bootstrap\BaseContainer::instance()->userQuery()->findByEmail($email);
                     if ($existing !== null) {
                         $userMap[$oldId] = (int) $existing['id'];
 
@@ -132,7 +124,7 @@ final class ContentImport
                         $role = 'user';
                     }
 
-                    $userMap[$oldId] = User::importCreate([
+                    $userMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->user()->importCreate([
                         'username' => $username,
                         'email' => $email,
                         'role' => $role,
@@ -159,14 +151,14 @@ final class ContentImport
 
                     // Тот же файл уже в медиатеке — переиспользуем запись,
                     // иначе повторный импорт упирается в уникальность пути.
-                    $existingMedia = Media::findIdByPath($path);
+                    $existingMedia = \App\Bootstrap\BaseContainer::instance()->media()->findIdByPath($path);
                     if ($existingMedia !== null) {
                         $mediaMap[(int) ($item['id'] ?? 0)] = $existingMedia;
 
                         continue;
                     }
 
-                    $mediaMap[(int) ($item['id'] ?? 0)] = Media::importCreate([
+                    $mediaMap[(int) ($item['id'] ?? 0)] = \App\Bootstrap\BaseContainer::instance()->media()->importCreate([
                         'disk' => (string) ($item['disk'] ?? 'local'),
                         'user_id' => $userMap[(int) ($item['user_id'] ?? 0)] ?? null,
                         'purpose' => (string) ($item['purpose'] ?? 'post'),
@@ -193,14 +185,14 @@ final class ContentImport
                         continue;
                     }
 
-                    $existing = Taxonomy::findBySlug($taxonomy, $slug);
+                    $existing = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($taxonomy, $slug);
                     if ($existing !== null) {
                         $termMap[$oldId] = (int) $existing['id'];
 
                         continue;
                     }
 
-                    $termMap[$oldId] = Taxonomy::createTaxonomy(
+                    $termMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy(
                         $taxonomy,
                         (string) ($term['name'] ?? $slug),
                         $slug,
@@ -262,7 +254,7 @@ final class ContentImport
                     $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title, $locale);
                     $contentJson = $post['content_json'] ?? null;
 
-                    $postMap[$oldId] = Post::importCreate([
+                    $postMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->post()->importCreate([
                         'type' => $type,
                         'locale' => $locale,
                         'translation_group' => $translationGroup,
@@ -310,7 +302,7 @@ final class ContentImport
                     }
 
                     try {
-                        PostMeta::set($newPostId, $key, $value);
+                        \App\Bootstrap\BaseContainer::instance()->postMeta()->set($newPostId, $key, $value);
                     } catch (Throwable) {
                         // Некорректное значение метаданных не должно срывать импорт.
                     }
@@ -325,7 +317,7 @@ final class ContentImport
 
                     $role = trim((string) ($row['role'] ?? 'coauthor'));
                     $role = mb_substr($role !== '' ? $role : 'coauthor', 0, 20);
-                    PostAuthor::attach($newPostId, $newUserId, $role);
+                    \App\Bootstrap\BaseContainer::instance()->postAuthor()->attach($newPostId, $newUserId, $role);
                 }
 
                 // 5. Связи записей с категориями и тегами.
@@ -342,12 +334,12 @@ final class ContentImport
                             continue;
                         }
 
-                        $term = Taxonomy::findBySlug($taxonomy, $slug);
+                        $term = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($taxonomy, $slug);
                         if ($term === null) {
                             continue;
                         }
 
-                        Taxonomy::attachIgnore($newPostId, (int) $term['id']);
+                        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attachIgnore($newPostId, (int) $term['id']);
                     }
                 }
 
@@ -368,7 +360,7 @@ final class ContentImport
                         ? (string) $comment['status']
                         : 'approved';
 
-                    $commentMap[$oldId] = Comment::importCreate([
+                    $commentMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->comment()->importCreate([
                         'post_id' => $newPostId,
                         'user_id' => $userMap[(int) ($comment['user_id'] ?? 0)] ?? null,
                         'author_name' => $comment['author_name'] ?? null,
@@ -388,7 +380,7 @@ final class ContentImport
                     $newId = $commentMap[$oldId] ?? 0;
                     $newParent = $commentMap[$oldParent] ?? 0;
                     if ($newId > 0 && $newParent > 0) {
-                        Comment::setParent($newId, $newParent);
+                        \App\Bootstrap\BaseContainer::instance()->comment()->setParent($newId, $newParent);
                     }
                 }
 
@@ -402,7 +394,7 @@ final class ContentImport
                         continue;
                     }
 
-                    MenuItem::importCreate([
+                    \App\Bootstrap\BaseContainer::instance()->menuItem()->importCreate([
                         'menu' => (string) ($item['menu'] ?? 'main'),
                         'label' => $label,
                         'url' => (string) ($item['url'] ?? '/'),
@@ -584,8 +576,8 @@ final class ContentImport
             return 'user';
         }
 
-        $actor = $actorId > 0 ? UserQuery::findById($actorId) : null;
-        $actorRole = $actor !== null ? User::role($actor) : '';
+        $actor = $actorId > 0 ? \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($actorId) : null;
+        $actorRole = $actor !== null ? \App\Bootstrap\BaseContainer::instance()->user()->role($actor) : '';
         if ($actorRole === '' || !RoleRegistry::canAssignRole($actorRole, null, $requested)) {
             return 'user';
         }
@@ -655,7 +647,7 @@ final class ContentImport
             $slug = trim($title) !== '' ? $title : 'item-' . bin2hex(random_bytes(3));
         }
 
-        return Post::uniqueSlug($slug, null, $locale);
+        return \App\Bootstrap\BaseContainer::instance()->post()->uniqueSlug($slug, null, $locale);
     }
 
     private function uniqueUsername(string $username): string
@@ -668,7 +660,7 @@ final class ContentImport
         $base = $username;
         $suffix = 1;
 
-        while (UserQuery::usernameExists($username)) {
+        while (\App\Bootstrap\BaseContainer::instance()->userQuery()->usernameExists($username)) {
             $suffix++;
             $username = $base . $suffix;
         }

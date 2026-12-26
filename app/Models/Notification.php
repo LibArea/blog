@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Уведомления на сайте.
  *
@@ -49,12 +51,16 @@ final class Notification
     /** Сбой обслуживания (ролевое, агрегируется). */
     public const SYSTEM_MAINTENANCE = 'system.maintenance_failed';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Добавить адресное уведомление.
      *
      * @param array<string, mixed> $data произвольные данные для шаблона
      */
-    public static function add(
+    public function add(
         int $userId,
         string $type,
         string $url,
@@ -65,7 +71,7 @@ final class Notification
     ): void {
         $encoded = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`user_id`, `type`, `actor_id`, `target_type`, `target_id`, `url`, `data_json`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
@@ -79,9 +85,9 @@ final class Notification
      *
      * @param array<string, mixed> $data
      */
-    public static function bumpAggregate(int $userId, string $type, string $url, array $data = []): void
+    public function bumpAggregate(int $userId, string $type, string $url, array $data = []): void
     {
-        $existing = Db::run(
+        $existing = $this->db->run(
             "SELECT `id`, `data_json` FROM `" . self::TABLE . "`
              WHERE `user_id` = ? AND `type` = ? AND `read_at` IS NULL AND `target_id` IS NULL
              ORDER BY `id` DESC LIMIT 1",
@@ -94,7 +100,7 @@ final class Notification
             $data['count'] = $count + 1;
 
             $encoded = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            Db::run(
+            $this->db->run(
                 "UPDATE `" . self::TABLE . "` SET `data_json` = ?, `url` = ?, `created_at` = NOW() WHERE `id` = ?",
                 [$encoded === false ? null : $encoded, mb_substr($url, 0, 500), (int) $existing['id']]
             );
@@ -103,12 +109,12 @@ final class Notification
         }
 
         $data['count'] = 1;
-        self::add($userId, $type, $url, $data);
+        $this->add($userId, $type, $url, $data);
     }
 
-    public static function unreadCount(int $userId): int
+    public function unreadCount(int $userId): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ? AND `read_at` IS NULL",
             [$userId]
         )->fetchColumn();
@@ -117,9 +123,9 @@ final class Notification
     /**
      * @return list<array<string, mixed>>
      */
-    public static function latest(int $userId, int $limit = 30, int $offset = 0): array
+    public function latest(int $userId, int $limit = 30, int $offset = 0): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
              WHERE `user_id` = ?
              ORDER BY `created_at` DESC, `id` DESC
@@ -132,20 +138,20 @@ final class Notification
             $row['data'] = is_array($data) ? $data : [];
 
             return $row;
-        }, $rows);
+        }, (array) $rows);
     }
 
-    public static function countForUser(int $userId): int
+    public function countForUser(int $userId): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ?",
             [$userId]
         )->fetchColumn();
     }
 
-    public static function markAllRead(int $userId): int
+    public function markAllRead(int $userId): int
     {
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `read_at` = NOW() WHERE `user_id` = ? AND `read_at` IS NULL",
             [$userId]
         );
@@ -154,9 +160,9 @@ final class Notification
     }
 
     /** Отметить одно уведомление прочитанным (только своё). */
-    public static function markRead(int $userId, int $id): bool
+    public function markRead(int $userId, int $id): bool
     {
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `read_at` = NOW()
              WHERE `id` = ? AND `user_id` = ? AND `read_at` IS NULL",
             [$id, $userId]
@@ -170,9 +176,9 @@ final class Notification
      *
      * @return array<string, mixed>|null
      */
-    public static function findForUser(int $userId, int $id): ?array
+    public function findForUser(int $userId, int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id`, `url`, `target_type`, `target_id` FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? LIMIT 1",
             [$id, $userId]
         )->fetch();
@@ -204,17 +210,17 @@ final class Notification
     /**
      * Удалить старые уведомления: прочитанные и совсем древние непрочитанные.
      */
-    public static function purge(int $readDays = 90, int $unreadDays = 180): int
+    public function purge(int $readDays = 90, int $unreadDays = 180): int
     {
         $removed = 0;
 
-        $removed += Db::run(
+        $removed += $this->db->run(
             "DELETE FROM `" . self::TABLE . "`
              WHERE `read_at` IS NOT NULL AND `read_at` < DATE_SUB(NOW(), INTERVAL ? DAY)",
             [$readDays]
         )->rowCount();
 
-        $removed += Db::run(
+        $removed += $this->db->run(
             "DELETE FROM `" . self::TABLE . "`
              WHERE `read_at` IS NULL AND `created_at` < DATE_SUB(NOW(), INTERVAL ? DAY)",
             [$unreadDays]

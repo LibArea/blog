@@ -39,7 +39,7 @@ final class TagController extends Controller
         $locale = $localeFilter !== '' && $localeFilter !== 'all' ? $localeFilter : null;
 
         $items = [];
-        foreach (Taxonomy::suggestTags($query, 8, $locale) as $row) {
+        foreach ($this->container->taxonomy()->suggestTags($query, 8, $locale) as $row) {
             $items[] = [
                 'name' => (string) $row['name'],
                 'slug' => (string) $row['slug'],

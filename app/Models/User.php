@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Пользователи блога: создание, роли, баны, пароль.
  *
@@ -16,12 +18,16 @@ final class User
     /** Допустимые роли. */
     public const ROLES = ['user', 'moderator', 'editor', 'admin'];
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Проверить пароль хеша пользователя.
      *
      * @param array<string, mixed> $user
      */
-    public static function verifyPassword(array $user, string $password): bool
+    public function verifyPassword(array $user, string $password): bool
     {
         return is_string($user['password'] ?? null)
             && $user['password'] !== ''
@@ -33,7 +39,7 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function rehashPasswordIfNeeded(array $user, string $password): bool
+    public function rehashPasswordIfNeeded(array $user, string $password): bool
     {
         $hash = (string) ($user['password'] ?? '');
 
@@ -41,7 +47,7 @@ final class User
             return false;
         }
 
-        Db::run(
+        $this->db->run(
             'UPDATE `' . self::TABLE . '` SET `password` = ? WHERE `id` = ?',
             [password_hash($password, PASSWORD_DEFAULT), (int) ($user['id'] ?? 0)]
         );
@@ -55,7 +61,7 @@ final class User
      * Вызывается, когда email не найден: время ответа не должно выдавать,
      * зарегистрирован адрес или нет.
      */
-    public static function fakePasswordCheck(string $password): void
+    public function fakePasswordCheck(string $password): void
     {
         password_verify($password, '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG');
     }
@@ -65,7 +71,7 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function isActive(array $user): bool
+    public function isActive(array $user): bool
     {
         return (int) ($user['is_active'] ?? 0) === 1 && empty($user['deleted_at']);
     }
@@ -75,28 +81,28 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function role(array $user): string
+    public function role(array $user): string
     {
         return (string) ($user['role'] ?? 'user');
     }
 
     /** @param array<string, mixed> $user */
-    public static function isAdmin(array $user): bool
+    public function isAdmin(array $user): bool
     {
-        return self::role($user) === 'admin';
+        return $this->role($user) === 'admin';
     }
 
     /** @param array<string, mixed> $user */
-    public static function isModerator(array $user): bool
+    public function isModerator(array $user): bool
     {
-        return in_array(self::role($user), ['moderator', 'admin'], true);
+        return in_array($this->role($user), ['moderator', 'admin'], true);
     }
 
     /** Включена ли 2FA у пользователя.
      *
      * @param array<string, mixed> $user
      */
-    public static function totpEnabled(array $user): bool
+    public function totpEnabled(array $user): bool
     {
         return (int) ($user['totp_enabled'] ?? 0) === 1
             && !empty($user['totp_secret']);
@@ -106,7 +112,7 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function totpSecret(array $user): ?string
+    public function totpSecret(array $user): ?string
     {
         $stored = $user['totp_secret'] ?? '';
         if ($stored === '') {
@@ -122,9 +128,9 @@ final class User
      *
      * @param array<int, string> $recoveryHashes
      */
-    public static function enableTotp(int $id, string $secret, array $recoveryHashes): void
+    public function enableTotp(int $id, string $secret, array $recoveryHashes): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `totp_enabled` = 1, `totp_secret` = ?, `totp_recovery` = ?, `totp_last_step` = 0, `updated_at` = NOW()
              WHERE `id` = ?",
@@ -137,9 +143,9 @@ final class User
     }
 
     /** Отключить 2FA. */
-    public static function disableTotp(int $id): void
+    public function disableTotp(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `totp_enabled` = 0, `totp_secret` = NULL, `totp_recovery` = NULL, `totp_last_step` = 0, `updated_at` = NOW()
              WHERE `id` = ?",
@@ -152,7 +158,7 @@ final class User
      * @param array<string, mixed> $user
      * @return array<int, string>
      */
-    public static function totpRecovery(array $user): array
+    public function totpRecovery(array $user): array
     {
         $raw = (string) ($user['totp_recovery'] ?? '');
         if ($raw === '') {
@@ -168,9 +174,9 @@ final class User
      *
      * @param array<int, string> $hashes
      */
-    public static function setTotpRecovery(int $id, array $hashes): void
+    public function setTotpRecovery(int $id, array $hashes): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `totp_recovery` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [(string) json_encode($hashes, JSON_UNESCAPED_UNICODE), $id]
@@ -183,9 +189,9 @@ final class User
      * Атомарный UPDATE закрывает гонку двух параллельных входов
      * с одним и тем же кодом.
      */
-    public static function consumeTotpStep(int $id, int $step): bool
+    public function consumeTotpStep(int $id, int $step): bool
     {
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `totp_last_step` = ?, `updated_at` = NOW()
              WHERE `id` = ? AND `totp_last_step` < ?",
@@ -200,9 +206,9 @@ final class User
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `username`, `email`, `role`, `is_active`, `notify_replies`, `notify_activity`,
                     `show_author_page`, `avatar_id`, `created_at`, `last_login_at`, `registered_via`
              FROM `" . self::TABLE . "` ORDER BY `id` ASC"
@@ -217,9 +223,9 @@ final class User
      *
      * @param array<string, mixed> $data
      */
-    public static function importCreate(array $data): int
+    public function importCreate(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`username`, `email`, `password`, `role`, `is_active`,
               `show_author_page`, `notify_replies`, `notify_activity`, `created_at`, `updated_at`)
@@ -237,7 +243,7 @@ final class User
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -245,9 +251,9 @@ final class User
      *
      * @param array<string, mixed> $data
      */
-    public static function create(array $data): int
+    public function create(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`username`, `email`, `password`, `role`, `is_active`, `registered_via`, `email_verified_at`, `created_at`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, ?, IF(? = 1, NOW(), NULL), NOW(), NOW())",
@@ -262,19 +268,19 @@ final class User
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
      * id пользователя, у которого файл является аватаром (или 0).
      */
-    public static function findByAvatarId(int $mediaId): int
+    public function findByAvatarId(int $mediaId): int
     {
         if ($mediaId < 1) {
             return 0;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "` WHERE `avatar_id` = ? LIMIT 1",
             [$mediaId]
         )->fetch();
@@ -290,7 +296,7 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function isEmailVerified(array $user): bool
+    public function isEmailVerified(array $user): bool
     {
         if (($user['role'] ?? '') === 'admin') {
             return true;
@@ -300,20 +306,20 @@ final class User
     }
 
     /** Сбросить подтверждение email (например, при смене адреса). */
-    public static function resetEmailVerification(int $id): void
+    public function resetEmailVerification(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NULL, `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
     }
 
     /** Выдать токен подтверждения email, возвращает токен для ссылки. */
-    public static function issueEmailVerification(int $id): string
+    public function issueEmailVerification(int $id): string
     {
         $token = bin2hex(random_bytes(24));
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `email_verify_hash` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [hash('sha256', $token), $id]
         );
@@ -322,9 +328,9 @@ final class User
     }
 
     /** Проверить токен и отметить email подтверждённым. */
-    public static function verifyEmailToken(int $id, string $token): bool
+    public function verifyEmailToken(int $id, string $token): bool
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `email_verify_hash` FROM `" . self::TABLE . "` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
@@ -337,7 +343,7 @@ final class User
             return false;
         }
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `email_verified_at` = NOW(), `email_verify_hash` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
@@ -346,18 +352,18 @@ final class User
     }
 
     /** Привязать аватар (id медиафайла) или снять его. */
-    public static function setAvatar(int $id, ?int $mediaId): void
+    public function setAvatar(int $id, ?int $mediaId): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `avatar_id` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$mediaId, $id]
         );
     }
 
     /** Включить/выключить письма об ответах на комментарии. */
-    public static function setNotifyReplies(int $id, bool $enabled): void
+    public function setNotifyReplies(int $id, bool $enabled): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `notify_replies` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$enabled ? 1 : 0, $id]
         );
@@ -368,14 +374,14 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function notifyActivity(array $user): bool
+    public function notifyActivity(array $user): bool
     {
         return (int) ($user['notify_activity'] ?? 1) === 1;
     }
 
-    public static function setNotifyActivity(int $id, bool $enabled): void
+    public function setNotifyActivity(int $id, bool $enabled): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `notify_activity` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$enabled ? 1 : 0, $id]
         );
@@ -385,18 +391,18 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function about(array $user): string
+    public function about(array $user): string
     {
         $value = trim((string) ($user['about'] ?? ''));
 
         return $value === '' ? '' : (string) html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
-    public static function setAbout(int $id, string $about): void
+    public function setAbout(int $id, string $about): void
     {
         $about = trim($about);
         $about = html_entity_decode($about, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `about` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$about !== '' ? $about : null, $id]
         );
@@ -406,69 +412,69 @@ final class User
      *
      * @param array<string, mixed> $user
      */
-    public static function showAuthorPage(array $user): bool
+    public function showAuthorPage(array $user): bool
     {
         return (int) ($user['show_author_page'] ?? 1) === 1;
     }
 
     /** Задать видимость публичной страницы автора. */
-    public static function setShowAuthorPage(int $id, bool $show): void
+    public function setShowAuthorPage(int $id, bool $show): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `show_author_page` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$show ? 1 : 0, $id]
         );
     }
 
     /** Отметить успешный вход. */
-    public static function touchLogin(int $id, ?string $ip = null): void
+    public function touchLogin(int $id, ?string $ip = null): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `last_login_at` = NOW(), `last_login_ip` = ? WHERE `id` = ?",
             [$ip, $id]
         );
     }
 
     /** Обновить имя и email пользователя. */
-    public static function updateProfile(int $id, string $username, string $email): void
+    public function updateProfile(int $id, string $username, string $email): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `username` = ?, `email` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [mb_substr($username, 0, 100), mb_substr($email, 0, 150), $id]
         );
     }
 
     /** Сменить роль. */
-    public static function setRole(int $id, string $role): bool
+    public function setRole(int $id, string $role): bool
     {
         if (!\App\Services\Security\RoleRegistry::exists($role)) {
             return false;
         }
 
-        Db::run("UPDATE `" . self::TABLE . "` SET `role` = ?, `updated_at` = NOW() WHERE `id` = ?", [$role, $id]);
+        $this->db->run("UPDATE `" . self::TABLE . "` SET `role` = ?, `updated_at` = NOW() WHERE `id` = ?", [$role, $id]);
 
         return true;
     }
 
     /** Активировать/деактивировать аккаунт. */
-    public static function setActive(int $id, bool $active): void
+    public function setActive(int $id, bool $active): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `is_active` = ?, `updated_at` = NOW() WHERE `id` = ?",
             [$active ? 1 : 0, $id]
         );
     }
 
     /** Забанить: закрывает прежние активные баны и создаёт новый. */
-    public static function ban(int $id, ?string $reason, ?string $until, int $bannedBy): void
+    public function ban(int $id, ?string $reason, ?string $until, int $bannedBy): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$bannedBy, $id]
         );
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `user_bans` (`user_id`, `banned_by`, `reason`, `created_at`, `expires_at`)
              VALUES (?, ?, ?, NOW(), ?)",
             [$id, $bannedBy, $reason !== null ? mb_substr($reason, 0, 500) : null, $until]
@@ -476,9 +482,9 @@ final class User
     }
 
     /** Разбанить. */
-    public static function unban(int $id, int $by): void
+    public function unban(int $id, int $by): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$by, $id]
@@ -486,14 +492,14 @@ final class User
     }
 
     /** Мягкое удаление: скрыть аккаунт и закрыть баны. */
-    public static function delete(int $id, ?int $by = null): void
+    public function delete(int $id, ?int $by = null): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `deleted_at` = NOW(), `is_active` = 0, `avatar_id` = NULL, `updated_at` = NOW() WHERE `id` = ?",
             [$id]
         );
-        Db::run(
+        $this->db->run(
             "UPDATE `user_bans` SET `unbanned_at` = NOW(), `unbanned_by` = ?
              WHERE `user_id` = ? AND `unbanned_at` IS NULL",
             [$by, $id]
@@ -504,19 +510,19 @@ final class User
      * Создать токен сброса пароля. Возвращает полный токен (selector + verifier) или null,
      * если пользователя с таким email нет.
      */
-    public static function createPasswordReset(string $email): ?string
+    public function createPasswordReset(string $email): ?string
     {
-        $user = UserQuery::findByEmail($email);
+        $user = (new UserQuery(Db::adapter()))->findByEmail($email);
         if ($user === null) {
             return null;
         }
 
-        Db::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
+        $this->db->run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
 
         $selector = bin2hex(random_bytes(9));
         $verifier = bin2hex(random_bytes(20));
 
-        Db::run(
+        $this->db->run(
             'INSERT INTO `password_resets` (`email`, `selector`, `token_hash`, `created_at`) VALUES (?, ?, ?, NOW())',
             [$email, $selector, hash('sha256', $verifier)]
         );
@@ -527,7 +533,7 @@ final class User
     /**
      * Проверить токен сброса (не старше 60 минут). Возвращает email или null.
      */
-    public static function checkPasswordReset(string $token): ?string
+    public function checkPasswordReset(string $token): ?string
     {
         $token = trim($token);
         if (strlen($token) <= 18) {
@@ -537,7 +543,7 @@ final class User
         $selector = substr($token, 0, 18);
         $verifier = substr($token, 18);
 
-        $row = Db::run(
+        $row = $this->db->run(
             'SELECT `email`, `token_hash` FROM `password_resets`
              WHERE `selector` = ? AND `created_at` > DATE_SUB(NOW(), INTERVAL 60 MINUTE) LIMIT 1',
             [$selector]
@@ -553,15 +559,15 @@ final class User
     }
 
     /** Погасить все токены сброса для email. */
-    public static function clearPasswordResets(string $email): void
+    public function clearPasswordResets(string $email): void
     {
-        Db::run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
+        $this->db->run('DELETE FROM `password_resets` WHERE `email` = ?', [$email]);
     }
 
     /** Установить новый пароль. */
-    public static function setPassword(int $id, string $password): void
+    public function setPassword(int $id, string $password): void
     {
-        Db::run(
+        $this->db->run(
             'UPDATE `' . self::TABLE . '` SET `password` = ?, `updated_at` = NOW() WHERE `id` = ?',
             [password_hash($password, PASSWORD_DEFAULT), $id]
         );

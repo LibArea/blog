@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -143,9 +141,9 @@ final class RoleRegistry
             return '';
         }
 
-        $user = UserQuery::findById($userId);
+        $user = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($userId);
 
-        return $user !== null ? User::role($user) : '';
+        return $user !== null ? \App\Bootstrap\BaseContainer::instance()->user()->role($user) : '';
     }
 
     /** @return list<string> права пользователя с учётом переключателей ролей */
@@ -259,7 +257,7 @@ final class RoleRegistry
             return 0;
         }
 
-        return UserQuery::countByRole($slug);
+        return \App\Bootstrap\BaseContainer::instance()->userQuery()->countByRole($slug);
     }
 
     /** Сбросить кэш после изменения списка ролей. */

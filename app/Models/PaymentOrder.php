@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Заказы: донат, покупка записи, будущие подписки.
  *
@@ -34,6 +36,10 @@ final class PaymentOrder
         self::STATUS_REFUNDED,
     ];
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * @param array{
      *     user_id?: int|null,
@@ -47,9 +53,9 @@ final class PaymentOrder
      *     provider?: string|null
      * } $data
      */
-    public static function create(array $data): int
+    public function create(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
                 (`user_id`, `email`, `kind`, `resource_type`, `resource_id`,
                  `title`, `amount`, `currency`, `status`, `provider`, `created_at`, `updated_at`)
@@ -68,17 +74,17 @@ final class PaymentOrder
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /** @return array<string, mixed>|null */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
         if ($id < 1) {
             return null;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT o.`id`, o.`user_id`, o.`email`, o.`kind`, o.`resource_type`, o.`resource_id`,
                     o.`title`, o.`amount`, o.`currency`, o.`status`, o.`provider`,
                     o.`created_at`, o.`updated_at`, o.`paid_at`, o.`cancelled_at`,
@@ -93,13 +99,13 @@ final class PaymentOrder
         return $row === false ? null : $row;
     }
 
-    public static function setProvider(int $id, string $provider): void
+    public function setProvider(int $id, string $provider): void
     {
         if ($id < 1 || $provider === '') {
             return;
         }
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `provider` = ?, `updated_at` = NOW()
              WHERE `id` = ?",
@@ -107,13 +113,13 @@ final class PaymentOrder
         );
     }
 
-    public static function markPaid(int $id, ?string $provider = null): bool
+    public function markPaid(int $id, ?string $provider = null): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `provider` = COALESCE(?, `provider`),
                  `paid_at` = NOW(), `updated_at` = NOW()
@@ -124,13 +130,13 @@ final class PaymentOrder
         return $statement->rowCount() > 0;
     }
 
-    public static function markCancelled(int $id): bool
+    public function markCancelled(int $id): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `cancelled_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `status` = ?",
@@ -140,13 +146,13 @@ final class PaymentOrder
         return $statement->rowCount() > 0;
     }
 
-    public static function markRefunded(int $id): bool
+    public function markRefunded(int $id): bool
     {
         if ($id < 1) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `updated_at` = NOW()
              WHERE `id` = ? AND `status` = ?",
@@ -161,7 +167,7 @@ final class PaymentOrder
      *
      * @return array{0: list<array<string, mixed>>, 1: int}
      */
-    public static function adminPage(string $search = '', string $status = '', int $limit = 30, int $offset = 0): array
+    public function adminPage(string $search = '', string $status = '', int $limit = 30, int $offset = 0): array
     {
         $where = ['1 = 1'];
         $params = [];
@@ -201,7 +207,7 @@ final class PaymentOrder
                 ORDER BY o.`id` DESC
                 LIMIT ? OFFSET ?";
 
-        $rows = Db::run($sql, array_merge($params, [$limit, $offset]))->fetchAll();
+        $rows = $this->db->run($sql, array_merge($params, [$limit, $offset]))->fetchAll();
         $total = 0;
         $orders = [];
         foreach ((array) $rows as $row) {
@@ -225,9 +231,9 @@ final class PaymentOrder
      *
      * @return array{paid_count: int, totals: list<array{currency: string, paid_amount: int, month_amount: int}>}
      */
-    public static function summary(): array
+    public function summary(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `currency`,
                     COUNT(*) AS `cnt`,
                     COALESCE(SUM(`amount`), 0) AS `paid_amount`,

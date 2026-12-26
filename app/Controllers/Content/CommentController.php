@@ -6,16 +6,7 @@ namespace App\Controllers\Content;
 
 use App\Models\Comment;
 use App\Models\HlebRequestAdapter;
-use App\Models\Post;
 use App\Models\Subscription;
-use App\Models\Taxonomy;
-use App\Models\User;
-use App\Models\UserQuery;
-use App\Models\Reaction;
-use App\Models\PostQuery;
-use App\Models\Webmention;
-use App\Models\PostAdminQuery;
-use App\Models\PostContent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -94,10 +85,10 @@ final class CommentController extends Controller
     private function invalidateAfterComment(string $slug): void
     {
         $slug = ltrim($slug, '/');
-        $post = $slug !== '' ? PostQuery::findBySlug($slug) : null;
+        $post = $slug !== '' ? $this->container->postQuery()->findBySlug($slug) : null;
 
         $postId = $post !== null ? (int) $post['id'] : null;
-        $terms = $postId !== null ? Taxonomy::forPostAllTypes($postId) : [];
+        $terms = $postId !== null ? $this->container->taxonomy()->forPostAllTypes($postId) : [];
 
         PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms));
     }
@@ -119,7 +110,7 @@ final class CommentController extends Controller
     {
         $this->applyPostedContentLocale();
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         if ($user === null) {
@@ -128,7 +119,7 @@ final class CommentController extends Controller
             return;
         }
 
-        $comment = Comment::find($id);
+        $comment = $this->container->comment()->find($id);
         if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
             Redirect::to(content_route('homepage'));
@@ -139,7 +130,7 @@ final class CommentController extends Controller
         $back = $this->commentBackUrl($comment);
 
 
-        $rootId = Comment::rootId($id);
+        $rootId = $this->container->comment()->rootId($id);
         if ($rootId < 1) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
             Redirect::to($back);
@@ -147,7 +138,7 @@ final class CommentController extends Controller
             return;
         }
 
-        $subscribed = Subscription::toggle((int) $user['id'], Subscription::COMMENT_THREAD, $rootId);
+        $subscribed = $this->container->subscription()->toggle((int) $user['id'], Subscription::COMMENT_THREAD, $rootId);
         Session::setFlash(
             'comment_success',
             $this->t($subscribed ? 'comment.follow_ok' : 'comment.unfollow_ok')
@@ -164,7 +155,7 @@ final class CommentController extends Controller
     {
         $this->applyPostedContentLocale();
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $viewer = $auth->check() ? $auth->user() : null;
 
         if ($viewer === null) {
@@ -173,7 +164,7 @@ final class CommentController extends Controller
             return;
         }
 
-        $comment = Comment::find($id);
+        $comment = $this->container->comment()->find($id);
         if ($comment === null || !empty($comment['deleted_at'])) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
             Redirect::to(content_route('homepage'));
@@ -207,7 +198,7 @@ final class CommentController extends Controller
         );
 
         // Страница поста в кэше ещё содержит прежний текст комментария.
-        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0));
         if (is_array($post)) {
             $this->invalidateAfterComment((string) ($post['slug'] ?? ''));
         }
@@ -222,7 +213,7 @@ final class CommentController extends Controller
      */
     private function commentBackUrl(array $comment): string
     {
-        $post = PostQuery::findPublishedById((int) ($comment['post_id'] ?? 0));
+        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0));
         $slug = is_array($post) ? (string) ($post['slug'] ?? '') : '';
 
         return ($slug !== '' ? Url::post($slug) : content_route('homepage')) . '#comment-' . (int) ($comment['id'] ?? 0);

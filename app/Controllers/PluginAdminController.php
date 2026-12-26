@@ -106,7 +106,7 @@ use Hleb\Static\Session;
     {
         $capability = (string) ($manifest['capability'] ?? 'plugin.manage');
 
-        if (!(new AuthService())->can($capability)) {
+        if (!($this->container->auth())->can($capability)) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }

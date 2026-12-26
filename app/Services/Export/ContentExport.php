@@ -4,14 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Models\Comment;
-use App\Models\Media;
-use App\Models\MenuItem;
-use App\Models\Post;
-use App\Models\PostAuthor;
-use App\Models\PostMeta;
-use App\Models\Taxonomy;
-use App\Models\User;
 use App\Services\System\Version;
 use PharData;
 use RuntimeException;
@@ -51,15 +43,15 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-        $posts = Post::allForExport();
-        $terms = Taxonomy::allForExport();
-        $links = Taxonomy::relationshipsForExport();
-        $comments = Comment::allForExport();
-        $users = User::allForExport();
-        $media = Media::allForExport();
-        $menu = MenuItem::allForExport();
-        $postMeta = PostMeta::allForExport();
-        $postAuthors = PostAuthor::allForExport();
+        $posts = \App\Bootstrap\BaseContainer::instance()->post()->allForExport();
+        $terms = \App\Bootstrap\BaseContainer::instance()->taxonomy()->allForExport();
+        $links = \App\Bootstrap\BaseContainer::instance()->taxonomy()->relationshipsForExport();
+        $comments = \App\Bootstrap\BaseContainer::instance()->comment()->allForExport();
+        $users = \App\Bootstrap\BaseContainer::instance()->user()->allForExport();
+        $media = \App\Bootstrap\BaseContainer::instance()->media()->allForExport();
+        $menu = \App\Bootstrap\BaseContainer::instance()->menuItem()->allForExport();
+        $postMeta = \App\Bootstrap\BaseContainer::instance()->postMeta()->allForExport();
+        $postAuthors = \App\Bootstrap\BaseContainer::instance()->postAuthor()->allForExport();
 
         [$settings, $omitted] = $this->settings();
 

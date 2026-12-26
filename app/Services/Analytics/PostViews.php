@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Analytics;
 
-use App\Models\PostQuery;
-use App\Models\PostViewDaily;
+use App\Bootstrap\BaseContainer;
 use App\Services\Security\SessionPolicy;
 
 /**
@@ -45,10 +44,10 @@ final class PostViews
         }
 
         try {
-            PostViewDaily::increment($postId, $today);
+            BaseContainer::instance()->postViewDaily()->increment($postId, $today);
             // Просмотр — не редакционное изменение: не даём ON UPDATE
             // CURRENT_TIMESTAMP сдвинуть дату последней правки записи.
-            PostQuery::incrementViews($postId);
+            BaseContainer::instance()->postQuery()->incrementViews($postId);
         } catch (\Throwable) {
             // Таблица ещё не мигрирована или БД недоступна — выдачу не ломаем.
             return false;

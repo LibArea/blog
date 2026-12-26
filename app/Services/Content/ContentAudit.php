@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\PostContent;
-use App\Models\PostQuery;
 use App\Models\PostStats;
-use App\Models\Taxonomy;
 
 /**
  * Отчёт по качеству контента: чего не хватает записям и куда ведут
@@ -17,6 +15,10 @@ use App\Models\Taxonomy;
  */
 final class ContentAudit
 {
+    public function __construct(private readonly PostStats $stats)
+    {
+    }
+
     /** Служебные адреса, которые существуют всегда. */
     private const STATIC_PATHS = [
         '', '/', '/archive', '/search', '/categories', '/feed', '/sitemap.xml', '/robots.txt',
@@ -35,16 +37,16 @@ final class ContentAudit
      */
     public function report(): array
     {
-        $rows = PostStats::publishedForAudit();
+        $rows = $this->stats->publishedForAudit();
 
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
 
         $categories = [];
         if ($ids !== []) {
-            $categories = Taxonomy::categoryForPosts($ids);
+            $categories = \App\Bootstrap\BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
         }
 
-        $slugs = PostQuery::publishedSlugs();
+        $slugs = \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedSlugs();
 
         $report = [
             'total' => count($rows),
@@ -181,7 +183,7 @@ final class ContentAudit
                 return 'пустая ссылка на термин';
             }
 
-            return Taxonomy::findBySlug($first === 'category' ? 'category' : 'tag', $parts[1]) === null
+            return \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($first === 'category' ? 'category' : 'tag', $parts[1]) === null
                 ? 'таксономия не найдена'
                 : null;
         }

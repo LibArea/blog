@@ -6,8 +6,6 @@ namespace App\Services\Import;
 
 use App\Models\Comment;
 use App\Models\Post;
-use App\Models\Taxonomy;
-use App\Models\UserQuery;
 
 /**
  * Импорт записей, страниц, рубрик, тегов и комментариев из WXR-файла WordPress.
@@ -66,10 +64,10 @@ final class WordPressImporter
         ];
 
         foreach ($data['categories'] as $slug => $name) {
-            $this->ensureTerm(Taxonomy::CATEGORY, (string) $slug, (string) $name);
+            $this->ensureTerm(\App\Models\Taxonomy::CATEGORY, (string) $slug, (string) $name);
         }
         foreach ($data['tags'] as $slug => $name) {
-            $this->ensureTerm(Taxonomy::TAG, (string) $slug, (string) $name);
+            $this->ensureTerm(\App\Models\Taxonomy::TAG, (string) $slug, (string) $name);
         }
 
         foreach ($data['posts'] as $item) {
@@ -106,7 +104,7 @@ final class WordPressImporter
             $slug = 'import-' . bin2hex(random_bytes(3));
         }
 
-        if (Post::slugExists($slug)) {
+        if (\App\Bootstrap\BaseContainer::instance()->post()->slugExists($slug)) {
             $stats['skipped']++;
             return null;
         }
@@ -127,7 +125,7 @@ final class WordPressImporter
         $excerpt = trim(html_entity_decode(strip_tags((string) ($item['excerpt'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $excerpt = $excerpt !== '' ? mb_substr($excerpt, 0, 500) : null;
 
-        $postId = Post::createPost([
+        $postId = \App\Bootstrap\BaseContainer::instance()->post()->createPost([
             'type' => $type,
             'status' => $published ? 'published' : 'draft',
             'title' => mb_substr($title, 0, 255),
@@ -142,11 +140,11 @@ final class WordPressImporter
         ]);
 
         foreach ((array) ($item['categories'] ?? []) as $slugCat => $nameCat) {
-            $termId = $this->ensureTerm(Taxonomy::CATEGORY, (string) $slugCat, (string) $nameCat);
+            $termId = $this->ensureTerm(\App\Models\Taxonomy::CATEGORY, (string) $slugCat, (string) $nameCat);
             $this->attach($postId, $termId);
         }
         foreach ((array) ($item['tags'] ?? []) as $slugTag => $nameTag) {
-            $termId = $this->ensureTerm(Taxonomy::TAG, (string) $slugTag, (string) $nameTag);
+            $termId = $this->ensureTerm(\App\Models\Taxonomy::TAG, (string) $slugTag, (string) $nameTag);
             $this->attach($postId, $termId);
         }
 
@@ -182,7 +180,7 @@ final class WordPressImporter
             $email = trim((string) ($comment['email'] ?? ''));
             $date = $this->date((string) ($comment['date'] ?? ''));
 
-            $id = Comment::create([
+            $id = \App\Bootstrap\BaseContainer::instance()->comment()->create([
                 'post_id' => $postId,
                 'parent_id' => null,
                 'user_id' => $this->userIdByEmail($email),
@@ -204,7 +202,7 @@ final class WordPressImporter
 
         foreach ($this->importedComments as [$id, $parent]) {
             if ($parent > 0 && isset($map[$parent])) {
-                Comment::setParent($id, $map[$parent]);
+                \App\Bootstrap\BaseContainer::instance()->comment()->setParent($id, $map[$parent]);
             }
         }
         $this->importedComments = [];
@@ -225,13 +223,13 @@ final class WordPressImporter
             return $this->terms[$key];
         }
 
-        $existing = Taxonomy::findBySlug($taxonomy, $slug);
+        $existing = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($taxonomy, $slug);
         if ($existing !== null) {
             return $this->terms[$key] = (int) $existing['id'];
         }
 
-        $id = Taxonomy::createTaxonomy($taxonomy, mb_substr($name, 0, 100), $slug);
-        if ($taxonomy === Taxonomy::CATEGORY) {
+        $id = \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy($taxonomy, mb_substr($name, 0, 100), $slug);
+        if ($taxonomy === \App\Models\Taxonomy::CATEGORY) {
             $this->createdCategories++;
         } else {
             $this->createdTags++;
@@ -243,12 +241,12 @@ final class WordPressImporter
 
     private function attach(int $postId, int $termId): void
     {
-        Taxonomy::attachIgnore($postId, $termId);
+        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attachIgnore($postId, $termId);
     }
 
     private function preloadUsers(): void
     {
-        $rows = UserQuery::allActiveForImport();
+        $rows = \App\Bootstrap\BaseContainer::instance()->userQuery()->allActiveForImport();
         foreach ($rows as $row) {
             if (!is_array($row)) {
                 continue;

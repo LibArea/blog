@@ -10,7 +10,6 @@ use App\Services\Analytics\Analytics;
 use App\Services\Analytics\PostViews;
 use App\Services\Consent\Consent;
 use App\Services\Seo\IndexNow;
-use App\Services\Auth\AuthService;
 use App\Services\Access\SiteAccess;
 use App\Services\Cache\PageCache;
 use App\Services\Maintenance\Maintenance;
@@ -291,7 +290,7 @@ final class ControllerEvent extends Event
         $authenticated = false;
 
         try {
-            $auth = new AuthService();
+            $auth = $this->container->auth();
             $authenticated = $auth->check();
         } catch (\Throwable) {
             $authenticated = false;
@@ -339,10 +338,10 @@ final class ControllerEvent extends Event
         }
 
         try {
-            $auth = new AuthService();
+            $auth = $this->container->auth();
             $user = $auth->user();
 
-            return $user === null || !\App\Models\User::isAdmin($user);
+            return $user === null || !\App\Bootstrap\BaseContainer::instance()->user()->isAdmin($user);
         } catch (\Throwable) {
             return false;
         }

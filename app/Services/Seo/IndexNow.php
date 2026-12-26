@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Models\PostAdminQuery;
 use App\Services\Content\PostTypes;
 use App\Services\Http\Url;
 
@@ -210,7 +209,7 @@ final class IndexNow
     private static function postRow(int $id): ?array
     {
         try {
-            $row = PostAdminQuery::indexRow($id);
+            $row = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->indexRow($id);
         } catch (\Throwable) {
             return null;
         }

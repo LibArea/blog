@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\RateLimit;
+use App\Bootstrap\BaseContainer;
 
 /**
  * Счётчик попыток на существующей таблице `rate_limits`.
@@ -25,7 +25,7 @@ final class Throttle
         // попыток внутри него, поэтому уникальный ключ срабатывает.
         $windowStart = date('Y-m-d H:i:s', (int) (floor(time() / $windowSeconds) * $windowSeconds));
 
-        $count = RateLimit::increment($identifier, $action, $windowStart);
+        $count = BaseContainer::instance()->rateLimit()->increment($identifier, $action, $windowStart);
 
         return $count <= $max;
     }
@@ -35,7 +35,7 @@ final class Throttle
     {
         [$action, $identifier] = self::split($key);
 
-        RateLimit::clear($identifier, $action);
+        BaseContainer::instance()->rateLimit()->clear($identifier, $action);
     }
 
     /**

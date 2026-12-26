@@ -25,7 +25,7 @@ final class OAuthController extends Controller
         FrontSession::start();
         PageCache::disable();
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $userId = $auth->check() ? $auth->id() : null;
 
         $url = OAuthService::startUrl($provider, $userId);

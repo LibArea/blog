@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Plugins\Newsletter;
 
 use App\Models\Db;
-use App\Models\PostAdminQuery;
 use App\Services\Http\Url;
 
 /**
@@ -205,7 +204,7 @@ final class NewsletterService
     /** @return array{ok:bool,error:?string,id:int} */
     public function createCampaign(int $postId, int $userId): array
     {
-        $post = $postId > 0 ? PostAdminQuery::findById($postId) : null;
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'id' => 0];
         }
@@ -271,7 +270,7 @@ final class NewsletterService
         }
 
         $postId = (int) ($campaign['post_id'] ?? 0);
-        $post = $postId > 0 ? PostAdminQuery::findById($postId) : null;
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'total' => 0];
         }

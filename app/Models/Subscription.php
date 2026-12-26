@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Полиморфные подписки: ветки комментариев, авторы, категории и теги.
  *
@@ -34,31 +36,35 @@ final class Subscription
         self::TAG,
     ];
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     public static function isValidType(string $type): bool
     {
         return in_array($type, self::TARGET_TYPES, true);
     }
 
     /** Переключить подписку пользователя на цель; вернуть новое состояние. */
-    public static function toggle(int $userId, string $targetType, int $targetId): bool
+    public function toggle(int $userId, string $targetType, int $targetId): bool
     {
         if ($userId < 1 || $targetId < 1 || !self::isValidType($targetType)) {
             return false;
         }
 
-        $existing = Db::run(
+        $existing = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "`
              WHERE `user_id` = ? AND `target_type` = ? AND `target_id` = ? LIMIT 1",
             [$userId, $targetType, $targetId]
         )->fetch();
 
         if (is_array($existing) && $existing !== []) {
-            Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
+            $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
 
             return false;
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT IGNORE INTO `" . self::TABLE . "` (`user_id`, `target_type`, `target_id`, `created_at`)
              VALUES (?, ?, ?, NOW())",
             [$userId, $targetType, $targetId]
@@ -73,7 +79,7 @@ final class Subscription
      * @param array<int, int> $targetIds
      * @return array<int, true> id цели => true
      */
-    public static function subscribedTargets(int $userId, string $targetType, array $targetIds): array
+    public function subscribedTargets(int $userId, string $targetType, array $targetIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($userId < 1 || !self::isValidType($targetType) || $ids === []) {
@@ -81,7 +87,7 @@ final class Subscription
         }
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `target_id` FROM `" . self::TABLE . "`
              WHERE `user_id` = ? AND `target_type` = ? AND `target_id` IN ($placeholders)",
             array_merge([$userId, $targetType], $ids)
@@ -100,13 +106,13 @@ final class Subscription
      *
      * @return list<int>
      */
-    public static function subscriberIds(string $targetType, int $targetId): array
+    public function subscriberIds(string $targetType, int $targetId): array
     {
         if ($targetId < 1 || !self::isValidType($targetType)) {
             return [];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `user_id` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ?",
             [$targetType, $targetId]

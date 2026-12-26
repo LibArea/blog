@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Pagination\PageRows;
 
 /**
@@ -11,14 +12,18 @@ use App\Services\Pagination\PageRows;
  */
 final class PostAdminQuery
 {
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Запись по id без ограничений по статусу — для админки.
      *
      * @return array<string, mixed>|null
      */
-    public static function findById(int $id): ?array
+    public function findById(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ' ' . PostSelect::JOINS_AUTHOR_COVER . '
              WHERE p.`id` = ? AND p.`deleted_at` IS NULL
              LIMIT 1',
@@ -29,17 +34,17 @@ final class PostAdminQuery
     }
 
     /** Тип записи по id, включая записи в корзине; null — записи нет. */
-    public static function typeOf(int $id): ?string
+    public function typeOf(int $id): ?string
     {
-        $type = Db::run("SELECT `type` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
+        $type = $this->db->run("SELECT `type` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
 
         return is_string($type) && $type !== '' ? $type : null;
     }
 
     /** Тип активной (не в корзине) записи по id; null — записи нет. */
-    public static function typeOfActive(int $id): ?string
+    public function typeOfActive(int $id): ?string
     {
-        $type = Db::run(
+        $type = $this->db->run(
             "SELECT `type` FROM `posts` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetchColumn();
@@ -48,9 +53,9 @@ final class PostAdminQuery
     }
 
     /** Тип и id записи по id (для поиска владельца); null — записи нет. */
-    public static function authorIdOf(int $id): int
+    public function authorIdOf(int $id): int
     {
-        $authorId = Db::run(
+        $authorId = $this->db->run(
             "SELECT `author_id` FROM `posts` WHERE `id` = ? AND `type` = 'question' LIMIT 1",
             [$id]
         )->fetchColumn();
@@ -59,9 +64,9 @@ final class PostAdminQuery
     }
 
     /** Хеш пароля записи по id (пусто, если не задан или записи нет). */
-    public static function passwordHash(int $id): string
+    public function passwordHash(int $id): string
     {
-        $hash = Db::run("SELECT `password_hash` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
+        $hash = $this->db->run("SELECT `password_hash` FROM `posts` WHERE `id` = ? LIMIT 1", [$id])->fetchColumn();
 
         return is_string($hash) ? $hash : '';
     }
@@ -71,9 +76,9 @@ final class PostAdminQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function indexRow(int $id): ?array
+    public function indexRow(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             'SELECT `slug`, `type`, `status`, `visibility`, `published_at`, `deleted_at` FROM `posts` WHERE `id` = ? LIMIT 1',
             [$id]
         )->fetch();
@@ -87,9 +92,9 @@ final class PostAdminQuery
      *
      * @return array<string, array{posts:int, pages:int, total:int}>
      */
-    public static function activeCountsByLocale(): array
+    public function activeCountsByLocale(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `locale`,
                     COALESCE(SUM(`type` = 'post'), 0) AS `posts`,
                     COALESCE(SUM(`type` = 'page'), 0) AS `pages`,
@@ -114,18 +119,18 @@ final class PostAdminQuery
         return $result;
     }
 
-    public static function countPendingQuestions(): int
+    public function countPendingQuestions(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts` WHERE `type` = 'question' AND `status` = 'pending' AND `deleted_at` IS NULL"
         )->fetchColumn();
     }
 
     /** Пост для редактирования в админке (включая неопубликованные).
      * @return array<string, mixed>|null */
-    public static function findForEdit(int $id): ?array
+    public function findForEdit(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_COVER . ' ' . PostSelect::JOINS_COVER . '
              WHERE p.`id` = ? AND p.`deleted_at` IS NULL LIMIT 1',
             [$id]
@@ -139,14 +144,14 @@ final class PostAdminQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function translationsForGroup(string $group, string $type): array
+    public function translationsForGroup(string $group, string $type): array
     {
         if (trim($group) === '') {
             return [];
         }
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `locale`, `title`, `slug`, `status`, `published_at`
              FROM `posts`
              WHERE `translation_group` = ? AND `type` = ? AND `deleted_at` IS NULL
@@ -162,13 +167,13 @@ final class PostAdminQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function translationInGroup(string $group, string $type, string $locale): ?array
+    public function translationInGroup(string $group, string $type, string $locale): ?array
     {
         if (trim($group) === '') {
             return null;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id`, `locale`, `title`, `slug`, `status`
              FROM `posts`
              WHERE `translation_group` = ? AND `type` = ? AND `locale` = ? AND `deleted_at` IS NULL
@@ -185,7 +190,7 @@ final class PostAdminQuery
      * @param array<string, mixed> $post
      * @return list<int>
      */
-    public static function translationGroupIds(array $post): array
+    public function translationGroupIds(array $post): array
     {
         $id = (int) ($post['id'] ?? 0);
         if ($id < 1) {
@@ -198,7 +203,7 @@ final class PostAdminQuery
             return [$id];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id` FROM `posts`
              WHERE `deleted_at` IS NULL AND `type` = ?
                AND (`id` = ? OR (`translation_group` = ? AND `translation_group` <> ''))",
@@ -218,7 +223,7 @@ final class PostAdminQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function scheduledUpcoming(int $days = 7, int $limit = 10, ?int $authorId = null): array
+    public function scheduledUpcoming(int $days = 7, int $limit = 10, ?int $authorId = null): array
     {
         $days = max(1, min(60, $days));
         $limit = max(1, min(50, $limit));
@@ -241,7 +246,7 @@ final class PostAdminQuery
         $params[] = $limit;
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run($sql, $params)->fetchAll();
+        $rows = $this->db->run($sql, $params)->fetchAll();
 
         return $rows;
     }
@@ -251,10 +256,10 @@ final class PostAdminQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function titlesForSelect(int $limit = 100): array
+    public function titlesForSelect(int $limit = 100): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `title`, `type`, `status`
              FROM `posts`
              WHERE `deleted_at` IS NULL
@@ -275,11 +280,11 @@ final class PostAdminQuery
          * @param list<int> $sectionIds разделы, где пользователь — модератор
          * @return array{0: array<int, array<string, mixed>>, 1: int}
          */
-    public static function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
+    public function adminPage(string $type = 'post', string $query = '', string $status = 'all', int $limit = 50, int $offset = 0, ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         [$where, $params] = self::adminWhere($type, $query, $status, $authorId, $sectionIds, $locale, $missingTranslation);
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ',
                     COUNT(*) OVER () AS `total` '
             . PostSelect::JOINS_AUTHOR_COVER
@@ -293,7 +298,7 @@ final class PostAdminQuery
 
         // Пустая страница за пределами выдачи: COUNT(*) OVER () не с чем вернуть.
         if ($posts === [] && $offset > 0) {
-            $total = (int) Db::run(
+            $total = (int) $this->db->run(
                 "SELECT COUNT(*) FROM `posts` p $where",
                 $params
             )->fetchColumn();
@@ -305,7 +310,7 @@ final class PostAdminQuery
     /** Счётчики по статусам — для вкладок списка.
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array<string, int> */
-    public static function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
+    public function adminCounts(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         $sql = "SELECT COUNT(*) AS `all`,
                     COALESCE(SUM(p.`status` = 'draft'), 0) AS `draft`,
@@ -325,7 +330,7 @@ final class PostAdminQuery
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $sql .= $missingSql;
         $params = array_merge($params, $missingParams);
-        $row = Db::run($sql, $params)->fetch();
+        $row = $this->db->run($sql, $params)->fetch();
 
         return [
             'all' => (int) ($row['all'] ?? 0),
@@ -333,7 +338,7 @@ final class PostAdminQuery
             'scheduled' => (int) ($row['scheduled'] ?? 0),
             'draft' => (int) ($row['draft'] ?? 0),
             'pending' => (int) ($row['pending'] ?? 0),
-            'deleted' => self::countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation),
+            'deleted' => $this->countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation),
         ];
     }
 
@@ -422,7 +427,7 @@ final class PostAdminQuery
      * @param list<int> $sectionIds разделы, где пользователь — модератор
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
+    public function trashedPage(int $limit = 100, int $offset = 0, ?int $authorId = null, string $type = 'post', array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): array
     {
         $where = 'WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
@@ -436,7 +441,7 @@ final class PostAdminQuery
         [$missingSql, $missingParams] = self::missingTranslationCondition('p', $locale, $type, $missingTranslation);
         $where .= $missingSql;
         $params = array_merge($params, $missingParams);
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR . ',
                     COUNT(*) OVER () AS `total` '
             . PostSelect::JOINS_AUTHOR
@@ -449,14 +454,14 @@ final class PostAdminQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation);
+            $total = $this->countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation);
         }
 
         return [$posts, $total];
     }
 
     /** @param list<int> $sectionIds разделы, где пользователь — модератор */
-    public static function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): int
+    public function countTrashed(string $type = 'post', ?int $authorId = null, array $sectionIds = [], ?string $locale = null, bool $missingTranslation = false): int
     {
         $sql = 'SELECT COUNT(*) FROM `posts` p WHERE p.`deleted_at` IS NOT NULL AND p.`type` = ?';
         $params = [$type];
@@ -471,7 +476,7 @@ final class PostAdminQuery
         $sql .= $missingSql;
         $params = array_merge($params, $missingParams);
 
-        return (int) Db::run($sql, $params)->fetchColumn();
+        return (int) $this->db->run($sql, $params)->fetchColumn();
     }
 
     /**
@@ -480,7 +485,7 @@ final class PostAdminQuery
      * @param array<int, array<string, mixed>> $rows
      * @return array<string, list<string>>
      */
-    public static function translationLocalesByGroup(array $rows, string $type): array
+    public function translationLocalesByGroup(array $rows, string $type): array
     {
         $groups = [];
         foreach ($rows as $row) {
@@ -494,7 +499,7 @@ final class PostAdminQuery
         }
 
         $placeholders = implode(',', array_fill(0, count($groups), '?'));
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT DISTINCT `translation_group`, `locale`
              FROM `posts`
              WHERE `deleted_at` IS NULL AND `type` = ? AND `translation_group` IN ({$placeholders})",
@@ -547,9 +552,9 @@ final class PostAdminQuery
 
     /** Тип и автор записи, включая корзину: для проверки прав. */
     /** @return array{id:int,type:string,author_id:int}|null */
-    public static function accessRow(int $id): ?array
+    public function accessRow(int $id): ?array
     {
-        $row = Db::run('SELECT `id`, `type`, `author_id` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        $row = $this->db->run('SELECT `id`, `type`, `author_id` FROM `posts` WHERE `id` = ? LIMIT 1', [$id])->fetch();
         if ($row === false) {
             return null;
         }
@@ -566,25 +571,25 @@ final class PostAdminQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function lockRow(int $id): ?array
+    public function lockRow(int $id): ?array
     {
-        $row = Db::run('SELECT `type`, `deleted_at` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetch();
+        $row = $this->db->run('SELECT `type`, `deleted_at` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetch();
 
         return $row === false ? null : (array) $row;
     }
 
     /** Заблокировать версию поста (SELECT `version` ... FOR UPDATE). */
-    public static function lockVersion(int $id): int
+    public function lockVersion(int $id): int
     {
-        $version = Db::run('SELECT `version` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetchColumn();
+        $version = $this->db->run('SELECT `version` FROM `posts` WHERE `id` = ? FOR UPDATE', [$id])->fetchColumn();
 
         return (int) $version;
     }
 
     /** Перевести вопрос в черновик (отклонение). */
-    public static function setQuestionStatusDraft(int $id): void
+    public function setQuestionStatusDraft(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `posts` SET `status` = 'draft', `updated_at` = NOW(), `version` = `version` + 1
              WHERE `id` = ? AND `type` = 'question'",
             [$id]
@@ -592,18 +597,18 @@ final class PostAdminQuery
     }
 
     /** Удалить вопрос из корзины (без восстановления). */
-    public static function deleteQuestionTrashed(int $id): void
+    public function deleteQuestionTrashed(int $id): void
     {
-        Db::run(
+        $this->db->run(
             "DELETE FROM `posts` WHERE `id` = ? AND `type` = 'question' AND `deleted_at` IS NOT NULL",
             [$id]
         );
     }
 
     /** Установить обложку поста. */
-    public static function setCover(int $postId, int $mediaId): void
+    public function setCover(int $postId, int $mediaId): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `posts` SET `cover_id` = ?, `updated_at` = NOW(), `version` = `version` + 1 WHERE `id` = ?",
             [$mediaId, $postId]
         );

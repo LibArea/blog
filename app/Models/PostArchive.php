@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Архив, карта сайта и дата последнего обновления публикаций.
  */
 final class PostArchive
 {
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /** Список годов и месяцев публикаций для архива.
      * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function months(?array $condition = null): array
+    public function months(?array $condition = null): array
     {
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
@@ -23,7 +29,7 @@ final class PostArchive
             $params = [...$condition['params'], ...$localeParams];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT YEAR(p.`published_at`) AS `year`, MONTH(p.`published_at`) AS `month`, COUNT(*) AS `cnt`
              FROM `posts` p
              WHERE " . $where . "
@@ -38,7 +44,7 @@ final class PostArchive
     /** Посты за конкретный месяц.
      * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function byYearMonth(int $year, int $month, ?array $condition = null): array
+    public function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
@@ -49,7 +55,7 @@ final class PostArchive
             $params = [...$condition['params'], ...$localeParams];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             PostQuery::PUBLIC_SELECT . "
              WHERE " . $where . "
                AND YEAR(p.published_at) = ? AND MONTH(p.published_at) = ?
@@ -63,9 +69,9 @@ final class PostArchive
     /**
      * Время последнего изменения среди опубликованных записей — для lastmod главной.
      */
-    public static function lastUpdate(): ?string
+    public function lastUpdate(): ?string
     {
-        $value = Db::run(
+        $value = $this->db->run(
             "SELECT MAX(COALESCE(`updated_at`, `published_at`))
              FROM `posts` WHERE " . PublishedScope::where('')
         )->fetchColumn();
@@ -78,7 +84,7 @@ final class PostArchive
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function sitemapEntries(): array
+    public function sitemapEntries(): array
     {
         $types = [];
         foreach (\App\Services\Content\PostTypes::publicTypes() as $type => $config) {
@@ -93,7 +99,7 @@ final class PostArchive
 
         $placeholders = implode(', ', array_fill(0, count($types), '?'));
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `type`, `locale`, `slug`, `updated_at`, `published_at` FROM `posts`
              WHERE `type` IN (" . $placeholders . ")
                AND " . PublishedScope::where('', null) . "

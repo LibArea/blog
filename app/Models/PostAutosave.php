@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Автосохранение черновика: у каждого редактора свой черновик записи
  * (post_id + user_id), иначе соавторы перезаписывают друг друга.
@@ -14,10 +16,14 @@ final class PostAutosave
 
     private const COLUMNS = '`post_id`, `user_id`, `title`, `excerpt`, `content_json`, `updated_at`';
 
-    /** @param array<string, mixed> $data */
-    public static function save(int $postId, array $data, ?int $userId): void
+    public function __construct(private readonly Database $db)
     {
-        Db::run(
+    }
+
+    /** @param array<string, mixed> $data */
+    public function save(int $postId, array $data, ?int $userId): void
+    {
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '` (`post_id`, `user_id`, `title`, `excerpt`, `content_json`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, NOW())
              ON DUPLICATE KEY UPDATE
@@ -40,15 +46,15 @@ final class PostAutosave
      *
      * @return array<string, mixed>|null
      */
-    public static function get(int $postId, ?int $userId = null): ?array
+    public function get(int $postId, ?int $userId = null): ?array
     {
         if ($userId !== null) {
-            $row = Db::run(
+            $row = $this->db->run(
                 'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ? LIMIT 1',
                 [$postId, $userId]
             )->fetch();
         } else {
-            $row = Db::run(
+            $row = $this->db->run(
                 'SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `updated_at` DESC, `user_id` ASC LIMIT 1',
                 [$postId]
             )->fetch();
@@ -70,10 +76,10 @@ final class PostAutosave
     /**
      * Удалить черновик записи: только редактора ($userId) или все, если не указан.
      */
-    public static function clear(int $postId, ?int $userId = null): void
+    public function clear(int $postId, ?int $userId = null): void
     {
         if ($userId !== null) {
-            Db::run(
+            $this->db->run(
                 'DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ? AND `user_id` = ?',
                 [$postId, $userId]
             );
@@ -81,13 +87,13 @@ final class PostAutosave
             return;
         }
 
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
     }
 
     /** Удалить автосохранения старше заданного числа дней. Возвращает число удалённых строк. */
-    public static function purgeOld(int $days): int
+    public function purgeOld(int $days): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             'DELETE FROM `' . self::TABLE . '` WHERE `updated_at` < DATE_SUB(NOW(), INTERVAL ? DAY)',
             [$days]
         )->rowCount();

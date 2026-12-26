@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\AuditLog;
-use App\Services\Auth\AuthService;
+use App\Bootstrap\BaseContainer;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -19,7 +18,7 @@ final class Audit
     public static function log(string $action, ?string $targetType = null, ?int $targetId = null, array $details = []): void
     {
         try {
-            $auth = new AuthService();
+            $auth = BaseContainer::instance()->auth();
             $user = $auth->user();
 
             $description = self::label($action);
@@ -31,7 +30,7 @@ final class Audit
                 ? null
                 : (string) json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            AuditLog::log([
+            BaseContainer::instance()->auditLog()->log([
                 'user_id' => $auth->id(),
                 'username' => (string) ($user['username'] ?? 'system'),
                 'role' => (string) ($user['role'] ?? 'system'),
@@ -53,12 +52,12 @@ final class Audit
      */
     public static function latest(int $limit = 100, int $offset = 0): array
     {
-        return AuditLog::latest($limit, $offset);
+        return BaseContainer::instance()->auditLog()->latest($limit, $offset);
     }
 
     public static function count(): int
     {
-        return AuditLog::count();
+        return BaseContainer::instance()->auditLog()->count();
     }
 
     /** Человекочитаемое название действия. */

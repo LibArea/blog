@@ -28,7 +28,7 @@ final class MenuController extends Controller
             'title' => $this->t('admin.menu_title'),
             'active' => 'menu',
             'csrf' => Csrf::token(),
-            'items' => MenuItem::all(),
+            'items' => $this->container->menuItem()->all(),
             'fallback_links' => true,
         ]);
     }
@@ -49,7 +49,7 @@ final class MenuController extends Controller
         if ($label === '') {
             Session::setFlash('admin_error', $this->t('admin.menu_label_required'));
         } else {
-            $id = MenuItem::create($label, MenuItem::safeUrl($url));
+            $id = $this->container->menuItem()->create($label, MenuItem::safeUrl($url));
             Audit::log('menu.create', 'menu', $id, ['label' => $label, 'url' => $url]);
             Session::setFlash('admin', $this->t('admin.menu_added'));
         }
@@ -67,7 +67,7 @@ final class MenuController extends Controller
     public function menuUpdate(int $id): void
     {
 
-        $item = MenuItem::find($id);
+        $item = $this->container->menuItem()->find($id);
         $label = mb_substr(trim((string) $this->request()->post('label')->asString()), 0, 100);
         $url = mb_substr(trim((string) $this->request()->post('url')->asString()), 0, 255);
         $active = trim((string) $this->request()->post('is_active')->asString()) === '1';
@@ -77,7 +77,7 @@ final class MenuController extends Controller
         } elseif ($label === '') {
             Session::setFlash('admin_error', $this->t('admin.menu_label_empty'));
         } else {
-            MenuItem::update($id, $label, MenuItem::safeUrl($url), $active);
+            $this->container->menuItem()->update($id, $label, MenuItem::safeUrl($url), $active);
             Audit::log('menu.update', 'menu', $id, ['label' => $label, 'active' => $active]);
             Session::setFlash('admin', $this->t('admin.menu_saved'));
         }
@@ -95,7 +95,7 @@ final class MenuController extends Controller
     public function menuDelete(int $id): void
     {
 
-        MenuItem::delete($id);
+        $this->container->menuItem()->delete($id);
         Audit::log('menu.delete', 'menu', $id);
         Session::setFlash('admin', $this->t('admin.menu_deleted'));
 
@@ -113,7 +113,7 @@ final class MenuController extends Controller
     {
 
         $direction = trim((string) $this->request()->post('direction')->asString()) === 'up' ? -1 : 1;
-        MenuItem::move($id, $direction);
+        $this->container->menuItem()->move($id, $direction);
 
         Redirect::to(route('admin.menu.index'));
     }

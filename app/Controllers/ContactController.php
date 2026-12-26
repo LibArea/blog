@@ -56,7 +56,7 @@ use Hleb\Static\Session;
     /** Страница с формой. */
     public function show(): string
     {
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         return $this->container->viewFinder()->render('blog/contact', [
@@ -85,7 +85,7 @@ use Hleb\Static\Session;
         $text = trim((string) $request->post('message')->asString());
         $honeypot = trim((string) $request->post('website')->asString());
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         // Ловушка для ботов: скрытое поле заполнено — «успешно» и ничего не сохраняем.
@@ -126,7 +126,7 @@ use Hleb\Static\Session;
             Redirect::to(content_route('contact') . '?sent=1');
         }
 
-        $id = ContactMessage::create([
+        $id = $this->container->contactMessage()->create([
             'user_id' => $user['id'] ?? null,
             'name' => $name,
             'email' => $email,
@@ -136,7 +136,7 @@ use Hleb\Static\Session;
             'user_agent' => (string) ($this->request()->server('HTTP_USER_AGENT') ?? ''),
         ]);
 
-        $message = ContactMessage::find($id);
+        $message = $this->container->contactMessage()->find($id);
         if ($message !== null) {
             (new Notify())->contactMessage($message);
         }

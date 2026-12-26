@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Pagination\PageRows;
 use App\Services\Pagination\Paginator;
 
@@ -15,6 +16,10 @@ final class PostQuery
     public const PUBLIC_SELECT = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER
         . ' ' . PostSelect::JOINS_AUTHOR_COVER;
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Опубликованная запись типа по slug.
      *
@@ -22,9 +27,9 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function findPublishedByType(string $type, string $slug): ?array
+    public function findPublishedByType(string $type, string $slug): ?array
     {
-        return self::findPublishedLocalized($type, $slug, false);
+        return $this->findPublishedLocalized($type, $slug, false);
     }
 
     /**
@@ -87,7 +92,7 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    private static function findPublishedLocalized(string $type, string $slug, bool $anyVisibility): ?array
+    private function findPublishedLocalized(string $type, string $slug, bool $anyVisibility): ?array
     {
         $translatable = \App\Services\I18n\ContentI18n::isTranslatableType($type);
         $default = \App\Services\I18n\ContentI18n::defaultLocale();
@@ -115,7 +120,7 @@ final class PostQuery
             }
             $sql .= ' LIMIT 1';
 
-            $row = Db::run($sql, $params)->fetch();
+            $row = $this->db->run($sql, $params)->fetch();
             if ($row !== false) {
                 return $row;
             }
@@ -133,9 +138,9 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function findPublishedAnyVisibility(string $type, string $slug): ?array
+    public function findPublishedAnyVisibility(string $type, string $slug): ?array
     {
-        return self::findPublishedLocalized($type, $slug, true);
+        return $this->findPublishedLocalized($type, $slug, true);
     }
 
     /**
@@ -151,7 +156,7 @@ final class PostQuery
      * @param list<string> $types
      * @return array<string, mixed>|null
      */
-    public static function findPublishedAnyVisibilityAmong(array $types, string $slug): ?array
+    public function findPublishedAnyVisibilityAmong(array $types, string $slug): ?array
     {
         if ($types === []) {
             return null;
@@ -203,7 +208,7 @@ final class PostQuery
              ORDER BY " . $typeOrder . ", CASE WHEN p.`locale` = ? THEN 0 ELSE 1 END, p.`id` ASC
              LIMIT 1";
 
-        $row = Db::run($sql, [...[$slug], ...$whereParams, ...$orderParams, $current])->fetch();
+        $row = $this->db->run($sql, [...[$slug], ...$whereParams, ...$orderParams, $current])->fetch();
 
         return $row !== false ? $row : null;
     }
@@ -214,7 +219,7 @@ final class PostQuery
      * @param array<string, mixed> $post
      * @return array<int, array<string, mixed>>
      */
-    public static function translationsForPost(array $post): array
+    public function translationsForPost(array $post): array
     {
         $group = trim((string) ($post['translation_group'] ?? ''));
         $type = (string) ($post['type'] ?? '');
@@ -224,7 +229,7 @@ final class PostQuery
         }
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `locale`, `slug`, `type`, `title`, `status`, `published_at`
              FROM `posts`
              WHERE `translation_group` = ? AND `type` = ?
@@ -262,14 +267,14 @@ final class PostQuery
      *        null — только публичные записи
      * @return array<int, array<string, mixed>>
      */
-    public static function publishedByTypePage(string $type, int $limit, int $offset = 0, ?array $condition = null): array
+    public function publishedByTypePage(string $type, int $limit, int $offset = 0, ?array $condition = null): array
     {
         [$localeSql, $localeParams] = \App\Services\I18n\ContentI18n::isTranslatableType($type)
             ? self::localeCondition()
             : ['', []];
 
         if ($condition !== null) {
-            $rows = Db::run(
+            $rows = $this->db->run(
                 self::PUBLIC_SELECT . "
                  WHERE p.`type` = ? AND " . $condition['sql'] . $localeSql . "
                  ORDER BY p.`published_at` DESC, p.`id` DESC
@@ -280,7 +285,7 @@ final class PostQuery
             return (array) $rows;
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE p.`type` = ?
                AND " . PublishedScope::where('p', null) . $localeSql . "
@@ -296,28 +301,28 @@ final class PostQuery
      *
      * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      */
-    public static function countPublishedByType(string $type, ?array $condition = null): int
+    public function countPublishedByType(string $type, ?array $condition = null): int
     {
         [$localeSql, $localeParams] = \App\Services\I18n\ContentI18n::isTranslatableType($type)
             ? self::localeCondition()
             : ['', []];
 
         if ($condition !== null) {
-            return (int) Db::run(
+            return (int) $this->db->run(
                 "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = ? AND " . $condition['sql'] . $localeSql,
                 [$type, ...$condition['params'], ...$localeParams]
             )->fetchColumn();
         }
 
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts` p
              WHERE p.`type` = ? AND " . PublishedScope::where('p', null) . $localeSql,
             [$type, ...$localeParams]
         )->fetchColumn();
     }
-    public static function countPublished(): int
+    public function countPublished(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts`
              WHERE " . PublishedScope::where('')
         )->fetchColumn();
@@ -331,9 +336,9 @@ final class PostQuery
      *
      * @param array<int, int|string> $params
      */
-    public static function countPage(string $where, array $params = []): int
+    public function countPage(string $where, array $params = []): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts` p WHERE " . $where,
             $params
         )->fetchColumn();
@@ -344,11 +349,11 @@ final class PostQuery
      *
      * @param array{sql: string, params: array<int, mixed>} $condition
      */
-    public static function countVisible(array $condition): int
+    public function countVisible(array $condition): int
     {
         [$localeSql, $localeParams] = self::localeCondition();
 
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `posts` p WHERE p.`type` = 'post' AND " . $condition['sql'] . $localeSql,
             [...$condition['params'], ...$localeParams]
         )->fetchColumn();
@@ -362,10 +367,10 @@ final class PostQuery
      *
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function latestPublishedPage(int $limit, int $offset = 0): array
+    public function latestPublishedPage(int $limit, int $offset = 0): array
     {
         [$localeSql, $localeParams] = self::localeCondition();
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
@@ -378,7 +383,7 @@ final class PostQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage(PublishedScope::where() . $localeSql, $localeParams);
+            $total = $this->countPage(PublishedScope::where() . $localeSql, $localeParams);
         }
 
         return [$posts, $total];
@@ -393,13 +398,13 @@ final class PostQuery
      * @param array{sql: string, params: array<int, mixed>} $condition
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function visibleFeedPage(array $condition, int $limit, int $offset = 0): array
+    public function visibleFeedPage(array $condition, int $limit, int $offset = 0): array
     {
         $where = "p.`type` = 'post' AND " . $condition['sql'];
         [$localeSql, $localeParams] = self::localeCondition();
         $where .= $localeSql;
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
@@ -412,7 +417,7 @@ final class PostQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage($where, [...$condition['params'], ...$localeParams]);
+            $total = $this->countPage($where, [...$condition['params'], ...$localeParams]);
         }
 
         return [$posts, $total];
@@ -425,7 +430,7 @@ final class PostQuery
      *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function latestByAuthorPage(int $authorId, int $limit, int $offset = 0, ?array $condition = null): array
+    public function latestByAuthorPage(int $authorId, int $limit, int $offset = 0, ?array $condition = null): array
     {
         $where = $condition !== null
             ? "p.`type` = 'post' AND " . $condition['sql']
@@ -435,7 +440,7 @@ final class PostQuery
         $where .= $localeSql;
         $conditionParams = [...$conditionParams, ...$localeParams];
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
              . PostSelect::JOINS_AUTHOR_COVER . "
@@ -448,7 +453,7 @@ final class PostQuery
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = self::countPage(
+            $total = $this->countPage(
                 $where . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?))",
                 [...$conditionParams, $authorId, $authorId]
             );
@@ -462,10 +467,10 @@ final class PostQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function latestPublished(int $limit, int $offset = 0): array
+    public function latestPublished(int $limit, int $offset = 0): array
     {
         [$localeSql, $localeParams] = self::localeCondition();
-        $rows = Db::run(
+        $rows = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE " . PublishedScope::where() . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
@@ -477,9 +482,9 @@ final class PostQuery
     }
 
     /** @return array<string, mixed>|null */
-    public static function findBySlug(string $slug): ?array
+    public function findBySlug(string $slug): ?array
     {
-        return self::findPublishedLocalized('post', $slug, false);
+        return $this->findPublishedLocalized('post', $slug, false);
     }
 
     /**
@@ -490,7 +495,7 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function findPublishedPostForLink(string $slug, ?string $locale = null): ?array
+    public function findPublishedPostForLink(string $slug, ?string $locale = null): ?array
     {
         $slug = trim($slug);
         if ($slug === '' || strlen($slug) > 191) {
@@ -508,16 +513,16 @@ final class PostQuery
         }
 
         $sql .= ' ORDER BY p.`published_at` DESC, p.`id` DESC LIMIT 1';
-        $row = Db::run($sql, $params)->fetch();
+        $row = $this->db->run($sql, $params)->fetch();
 
         return $row === false ? null : $row;
     }
 
     /** Опубликованная запись по id (для реакций и подобных действий).
      * @return array<string, mixed>|null */
-    public static function findPublishedById(int $id): ?array
+    public function findPublishedById(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE p.`id` = ? AND " . PublishedScope::where() . "
              LIMIT 1",
@@ -535,9 +540,9 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function findPublishedByIdAnyVisibility(int $id): ?array
+    public function findPublishedByIdAnyVisibility(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE p.`id` = ? AND " . PublishedScope::where('p', 'post', false) . "
              LIMIT 1",
@@ -556,7 +561,7 @@ final class PostQuery
      * @param array<int, int> $ids
      * @return array<int, array<string, mixed>>
      */
-    public static function publishedByIds(array $ids): array
+    public function publishedByIds(array $ids): array
     {
         $ids = array_values(array_unique(array_filter(
             array_map('intval', $ids),
@@ -569,7 +574,7 @@ final class PostQuery
 
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE p.`id` IN (" . $placeholders . ") AND " . PublishedScope::where() . "
              ORDER BY p.`published_at` ASC, p.`id` ASC",
@@ -584,9 +589,9 @@ final class PostQuery
      *
      * @return array<int, array{id:int, title:string, slug:string}>
      */
-    public static function publishedPages(): array
+    public function publishedPages(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE " . PublishedScope::where('', 'page') . "
              ORDER BY `title` ASC, `id` ASC"
@@ -605,13 +610,13 @@ final class PostQuery
     }
 
     /** @return array{id:int, title:string, slug:string}|null */
-    public static function publishedPage(int $id): ?array
+    public function publishedPage(int $id): ?array
     {
         if ($id < 1) {
             return null;
         }
 
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE `id` = ? AND " . PublishedScope::where('', 'page') . "
              LIMIT 1",
@@ -630,9 +635,9 @@ final class PostQuery
     }
 
     /** @return array<string, mixed>|null */
-    public static function firstPage(): ?array
+    public function firstPage(): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id`, `title`, `slug` FROM `posts`
              WHERE " . PublishedScope::where('', 'page') . "
              ORDER BY `created_at` ASC, `id` ASC
@@ -649,25 +654,25 @@ final class PostQuery
      *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function searchPage(string $query, int $limit, int $offset = 0, ?array $condition = null): array
+    public function searchPage(string $query, int $limit, int $offset = 0, ?array $condition = null): array
     {
-        return PostSearch::page($query, $limit, $offset, $condition);
+        return (new PostSearch(Db::adapter()))->page($query, $limit, $offset, $condition);
     }
 
     /** Список годов и месяцев публикаций для архива.
      * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function archiveMonths(?array $condition = null): array
+    public function archiveMonths(?array $condition = null): array
     {
-        return PostArchive::months($condition);
+        return (new PostArchive(Db::adapter()))->months($condition);
     }
 
     /** Посты за конкретный месяц.
      * @param array{sql: string, params: array<int, mixed>}|null $condition условие видимости
      * @return array<int, array<string, mixed>> */
-    public static function byYearMonth(int $year, int $month, ?array $condition = null): array
+    public function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
-        return PostArchive::byYearMonth($year, $month, $condition);
+        return (new PostArchive(Db::adapter()))->byYearMonth($year, $month, $condition);
     }
 
     /**
@@ -677,12 +682,12 @@ final class PostQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function related(int $postId, int $limit = 3): array
+    public function related(int $postId, int $limit = 3): array
     {
         $limit = Paginator::clampLimit($limit, 3, 10);
         [$localeSql, $localeParams] = self::localeCondition();
 
-        $related = Db::run(
+        $related = $this->db->run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`,
                     SUM(IF(t.`taxonomy` = 'category', 2, 1)) AS `shared`
@@ -708,7 +713,7 @@ final class PostQuery
         $exclude[] = $postId;
         $placeholders = implode(',', array_fill(0, count($exclude), '?'));
 
-        $extra = Db::run(
+        $extra = $this->db->run(
             "SELECT p.`id`, p.`slug`, p.`title`, p.`excerpt`, p.`content_json`, p.`price`, p.`published_at`, p.`reading_minutes`,
                     m.`path` AS `cover_path`
              FROM `posts` p
@@ -728,9 +733,9 @@ final class PostQuery
      *
      * @return array<string, mixed>|null
      */
-    public static function findPublishedAnyVisibilityById(int $id, string $type = 'post'): ?array
+    public function findPublishedAnyVisibilityById(int $id, string $type = 'post'): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             self::PUBLIC_SELECT . "
              WHERE p.`id` = ? AND p.`type` = ?
                AND " . PublishedScope::where('p', null, false) . "
@@ -744,24 +749,24 @@ final class PostQuery
     /**
      * Время последнего изменения среди опубликованных записей — для lastmod главной.
      */
-    public static function lastPublishedUpdate(): ?string
+    public function lastPublishedUpdate(): ?string
     {
-        return PostArchive::lastUpdate();
+        return (new PostArchive(Db::adapter()))->lastUpdate();
     }
 
     /** Записи для карты сайта: только типы, у которых включён sitemap.
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function sitemapEntries(): array
+    public function sitemapEntries(): array
     {
-        return PostArchive::sitemapEntries();
+        return (new PostArchive(Db::adapter()))->sitemapEntries();
     }
 
     /** Увеличить счётчик просмотров записи без сдвига даты последней правки. */
-    public static function incrementViews(int $postId): void
+    public function incrementViews(int $postId): void
     {
-        Db::run(
+        $this->db->run(
             'UPDATE `posts` SET `views` = `views` + 1, `updated_at` = `updated_at` WHERE `id` = ?',
             [$postId]
         );
@@ -771,10 +776,10 @@ final class PostQuery
      *
      * @return array<string, true>
      */
-    public static function publishedSlugs(): array
+    public function publishedSlugs(): array
     {
         $slugs = [];
-        foreach (Db::run(
+        foreach ($this->db->run(
             "SELECT `slug` FROM `posts` WHERE `type` = 'post' AND `status` = 'published'
                AND `deleted_at` IS NULL"
         )->fetchAll() as $row) {

@@ -6,8 +6,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\MediaAdminHelpers;
-use App\Models\Media;
-use App\Models\PostAdminQuery;
 use App\Services\Hooks\Hooks;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
@@ -28,7 +26,7 @@ final class MediaActionsController extends Controller
     public function deleteMedia(): void
     {
         $id = $this->request()->post('id')->asPositiveInt();
-        $item = $id > 0 ? Media::find($id) : null;
+        $item = $id > 0 ? $this->container->media()->find($id) : null;
 
         if ($item !== null) {
             if (!$this->canManageMedia($item)) {
@@ -38,14 +36,14 @@ final class MediaActionsController extends Controller
                 return;
             }
 
-            if (Media::usedAsAvatar($id) > 0) {
+            if ($this->container->media()->usedAsAvatar($id) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
                 Redirect::to(route('admin.media.index'));
 
                 return;
             }
 
-            if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
+            if ($this->container->media()->usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_in_use'));
                 Redirect::to(route('admin.media.index'));
 
@@ -53,7 +51,7 @@ final class MediaActionsController extends Controller
             }
 
             ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
-            Media::delete($id);
+            $this->container->media()->delete($id);
             Audit::log('media.delete', 'media', $id);
             $this->container->hooks()->doAction(Hooks::MEDIA_DELETED, $id, (string) ($item['path'] ?? ''));
             Session::setFlash('admin', $this->t('admin.file_deleted'));
@@ -67,7 +65,7 @@ final class MediaActionsController extends Controller
     {
         $id = $this->request()->post('id')->asPositiveInt();
         $alt = (string) $this->request()->post('alt')->asString();
-        $item = $id > 0 ? Media::find($id) : null;
+        $item = $id > 0 ? $this->container->media()->find($id) : null;
 
         if ($item === null) {
             Redirect::to(route('admin.media.index'));
@@ -82,7 +80,7 @@ final class MediaActionsController extends Controller
             return;
         }
 
-        if (Media::updateAlt($id, $alt)) {
+        if ($this->container->media()->updateAlt($id, $alt)) {
             Audit::log('media.alt', 'media', $id);
             Session::setFlash('admin', $this->t('admin.media_alt_saved'));
         }
@@ -101,7 +99,7 @@ final class MediaActionsController extends Controller
         $skipped = 0;
 
         foreach (array_slice($ids, 0, 200) as $id) {
-            $item = Media::find($id);
+            $item = $this->container->media()->find($id);
             if ($item === null) {
                 continue;
             }
@@ -109,17 +107,17 @@ final class MediaActionsController extends Controller
                 $skipped++;
                 continue;
             }
-            if (Media::usedAsAvatar($id) > 0) {
+            if ($this->container->media()->usedAsAvatar($id) > 0) {
                 Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
                 Redirect::to(route('admin.media.index'));
             }
 
-            if (Media::usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
+            if ($this->container->media()->usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
                 $skipped++;
                 continue;
             }
             ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
-            Media::delete($id);
+            $this->container->media()->delete($id);
             $deleted++;
         }
 
@@ -141,8 +139,8 @@ final class MediaActionsController extends Controller
         $mediaId = $this->request()->post('media_id')->asPositiveInt();
         $postId = $this->request()->post('post_id')->asPositiveInt();
 
-        $media = $mediaId > 0 ? Media::find($mediaId) : null;
-        $post = $postId > 0 ? PostAdminQuery::findById($postId) : null;
+        $media = $mediaId > 0 ? $this->container->media()->find($mediaId) : null;
+        $post = $postId > 0 ? $this->container->postAdminQuery()->findById($postId) : null;
 
         if ($media === null || $post === null) {
             Session::setFlash('admin_error', $this->t('error.404.title'));
@@ -158,7 +156,7 @@ final class MediaActionsController extends Controller
             return;
         }
 
-        PostAdminQuery::setCover($postId, $mediaId);
+        $this->container->postAdminQuery()->setCover($postId, $mediaId);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));

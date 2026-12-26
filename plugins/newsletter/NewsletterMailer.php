@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Newsletter;
 
-use App\Models\PostAdminQuery;
 use App\Repositories\SettingsLocator;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
@@ -61,7 +60,7 @@ final class NewsletterMailer
         }
 
         $postId = (int) ($campaign['post_id'] ?? 0);
-        $post = $postId > 0 ? PostAdminQuery::findById($postId) : null;
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
         if ($post === null) {
             return false;
         }

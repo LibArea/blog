@@ -6,9 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\HlebRequestAdapter;
-use App\Models\PostAdminQuery;
 use App\Models\Reaction;
-use App\Models\Taxonomy;
 use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
@@ -108,8 +106,8 @@ final class SettingsController extends Controller
      */
     private function contentLocaleCounts(): array
     {
-        $posts = PostAdminQuery::activeCountsByLocale();
-        $terms = Taxonomy::activeCountsByLocale();
+        $posts = $this->container->postAdminQuery()->activeCountsByLocale();
+        $terms = $this->container->taxonomy()->activeCountsByLocale();
         $locales = array_unique(array_merge(array_keys($posts), array_keys($terms), ContentI18n::contentLocales()));
         $result = [];
         foreach ($locales as $locale) {

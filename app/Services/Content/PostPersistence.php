@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
-use App\Models\PostRevision;
-use App\Models\PostSlug;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 
@@ -43,7 +40,7 @@ final class PostPersistence
         $fields['author_id'] = $authorId;
 
         $id = (int) Db::transaction(function () use ($fields, $authorId, $categoryId, $tags, $coAuthorIds, $taxonomyLocale, $afterCreate): int {
-            $id = Post::createPost($fields);
+            $id = BaseContainer::instance()->post()->createPost($fields);
 
             PostTaxonomies::sync($id, $categoryId, $tags, $taxonomyLocale);
 
@@ -51,7 +48,7 @@ final class PostPersistence
                 $afterCreate($id);
             }
 
-            PostAuthor::sync($id, $coAuthorIds, $authorId);
+            BaseContainer::instance()->postAuthor()->sync($id, $coAuthorIds, $authorId);
             self::snapshot($id, $authorId, 'create');
 
             return $id;
@@ -85,11 +82,11 @@ final class PostPersistence
         ?\Closure $beforeSnapshot = null
     ): bool {
         $updated = (bool) Db::transaction(function () use ($id, $fields, $expectedVersion, $oldSlug, $locale, $categoryId, $tags, $coAuthorIds, $ownerId, $userId, $taxonomyLocale, $beforeSnapshot): bool {
-            if (!Post::updatePost($id, $fields, $expectedVersion)) {
+            if (!BaseContainer::instance()->post()->updatePost($id, $fields, $expectedVersion)) {
                 return false;
             }
 
-            PostSlug::remember($id, $oldSlug, (string) ($fields['slug'] ?? ''), $locale);
+            BaseContainer::instance()->postSlug()->remember($id, $oldSlug, (string) ($fields['slug'] ?? ''), $locale);
             PostTaxonomies::sync($id, $categoryId, $tags, $taxonomyLocale);
 
             if ($beforeSnapshot !== null) {
@@ -97,7 +94,7 @@ final class PostPersistence
             }
 
             if ($coAuthorIds !== null) {
-                PostAuthor::sync($id, $coAuthorIds, $ownerId);
+                BaseContainer::instance()->postAuthor()->sync($id, $coAuthorIds, $ownerId);
             }
 
             self::snapshot($id, $userId, 'save');
@@ -114,18 +111,18 @@ final class PostPersistence
     /** Сбросить страничный кэш всех переводов этой записи. */
     private static function invalidate(int $postId): void
     {
-        $row = PostAdminQuery::findForEdit($postId);
+        $row = BaseContainer::instance()->postAdminQuery()->findForEdit($postId);
         if ($row === null) {
             return;
         }
-        PageCache::forgetTags(CacheInvalidator::forPostGroup(PostAdminQuery::translationGroupIds($row)));
+        PageCache::forgetTags(CacheInvalidator::forPostGroup(BaseContainer::instance()->postAdminQuery()->translationGroupIds($row)));
     }
 
     private static function snapshot(int $postId, int $userId, string $reason): void
     {
-        $row = PostAdminQuery::findForEdit($postId);
+        $row = BaseContainer::instance()->postAdminQuery()->findForEdit($postId);
         if ($row !== null) {
-            PostRevision::snapshot($postId, $row, $userId, $reason);
+            BaseContainer::instance()->postRevision()->snapshot($postId, $row, $userId, $reason);
         }
     }
 }

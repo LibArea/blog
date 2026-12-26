@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\EditorJs;
 
 use App\Models\PostContent;
-use App\Models\PostQuery;
 use App\Services\Content\PostAccess;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
@@ -30,7 +29,7 @@ final class PostLinkResolver
             return null;
         }
 
-        $post = PostQuery::findPublishedPostForLink($parsed['slug'], $parsed['locale']);
+        $post = \App\Bootstrap\BaseContainer::instance()->postQuery()->findPublishedPostForLink($parsed['slug'], $parsed['locale']);
         if ($post === null) {
             return null;
         }

@@ -18,7 +18,6 @@ use Twig\Extension\AbstractExtension;
 use Twig\Extension\GlobalsInterface;
 use Twig\TwigFilter;
 use Twig\TwigFunction;
-use App\Models\UserQuery;
 
 /**
  * Регистрирует глобальные функции Twig-тем:
@@ -38,9 +37,6 @@ use App\Models\UserQuery;
  */
 final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInterface
 {
-    /** @var AuthService|null */
-    private static ?AuthService $auth = null;
-
     /** @var TranslatorService|null */
     private static ?TranslatorService $translator = null;
 
@@ -83,7 +79,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
     public static function authService(): AuthService
     {
-        return self::$auth ??= new AuthService();
+        return BaseContainer::instance()->auth();
     }
 
     public function getFilters(): array
@@ -228,14 +224,14 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('categories_list', static function (): array {
                 static $cache = null;
 
-                return $cache ??= \App\Models\Taxonomy::all(\App\Models\Taxonomy::CATEGORY);
+                return $cache ??= BaseContainer::instance()->taxonomy()->all(\App\Models\Taxonomy::CATEGORY);
             }),
             new TwigFunction('first_page', static function (): ?array {
                 static $cache = null;
                 static $loaded = false;
                 if (!$loaded) {
                     $loaded = true;
-                    $cache = \App\Models\PostQuery::firstPage();
+                    $cache = BaseContainer::instance()->postQuery()->firstPage();
                 }
 
                 return $cache;
@@ -243,7 +239,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('archive_months', static function (): array {
                 static $cache = null;
 
-                return $cache ??= \App\Models\PostQuery::archiveMonths(
+                return $cache ??= BaseContainer::instance()->postQuery()->archiveMonths(
                     \App\Services\Feed\FeedVisibility::condition(
                         \App\Services\Feed\FeedVisibility::viewer(),
                         \App\Services\Feed\FeedVisibility::SCOPE_ARCHIVE
@@ -253,7 +249,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('latest_comments', static function (int $limit = 10): array {
                 static $cache = null;
 
-                return $cache ??= \App\Models\Comment::latestApproved($limit);
+                return $cache ??= BaseContainer::instance()->comment()->latestApproved($limit);
             }),
             // Статика плагина: plugin_asset('frontend-posts', 'js/modules/app.js')
             // поддерживает вложенные подпапки внутри assets и добавляет ?v=filemtime.
@@ -280,7 +276,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                     return $default;
                 }
 
-                return \App\Models\PostMeta::get($postId, $key, $default);
+                return BaseContainer::instance()->postMeta()->get($postId, $key, $default);
             }),
             new TwigFunction('asset_version', static function (string $path): int {
                 $file = dirname(__DIR__, 3) . '/public/assets/' . ltrim($path, '/');
@@ -294,7 +290,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 static $path = null;
                 if (!$loaded) {
                     $loaded = true;
-                    $path = UserQuery::ownerAvatarPath();
+                    $path = BaseContainer::instance()->userQuery()->ownerAvatarPath();
                 }
 
                 return $path;
@@ -311,7 +307,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                             'label' => (string) $row['label'],
                             'url' => \App\Models\MenuItem::safeUrl((string) $row['url']),
                             'target' => (string) ($row['target'] ?? '_self'),
-                        ], \App\Models\MenuItem::visible());
+                        ], BaseContainer::instance()->menuItem()->visible());
                     } catch (\Throwable) {
                         $raw = [];
                     }
@@ -409,28 +405,28 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('pending_comments_count', static function (): int {
                 try {
-                    return \App\Models\Comment::countPending();
+                    return BaseContainer::instance()->comment()->countPending();
                 } catch (\Throwable) {
                     return 0;
                 }
             }),
             new TwigFunction('pending_questions_count', static function (): int {
                 try {
-                    return \App\Models\PostAdminQuery::countPendingQuestions();
+                    return BaseContainer::instance()->postAdminQuery()->countPendingQuestions();
                 } catch (\Throwable) {
                     return 0;
                 }
             }),
             new TwigFunction('pending_webmentions_count', static function (): int {
                 try {
-                    return \App\Models\Webmention::countPending();
+                    return BaseContainer::instance()->webmention()->countPending();
                 } catch (\Throwable) {
                     return 0;
                 }
             }),
             new TwigFunction('unread_contact_count', static function (): int {
                 try {
-                    return \App\Models\ContactMessage::countUnread();
+                    return BaseContainer::instance()->contactMessage()->countUnread();
                 } catch (\Throwable) {
                     return 0;
                 }
@@ -448,7 +444,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
                     return $cache[$limit] = $userId === null
                         ? []
-                        : \App\Models\Notification::latest($userId, $limit);
+                        : BaseContainer::instance()->notification()->latest($userId, $limit);
                 } catch (\Throwable) {
                     return $cache[$limit] = [];
                 }
@@ -462,14 +458,14 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 try {
                     $userId = self::authService()->id();
 
-                    return $count = $userId === null ? 0 : \App\Models\Notification::unreadCount($userId);
+                    return $count = $userId === null ? 0 : BaseContainer::instance()->notification()->unreadCount($userId);
                 } catch (\Throwable) {
                     return $count = 0;
                 }
             }),
             new TwigFunction('banned_users_count', static function (): int {
                 try {
-                    return \App\Models\UserQuery::countBanned();
+                    return BaseContainer::instance()->userQuery()->countBanned();
                 } catch (\Throwable) {
                     return 0;
                 }

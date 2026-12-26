@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Feed;
 
-use App\Models\PostFeedQuery;
+use App\Bootstrap\BaseContainer;
 
 /**
  * Общая выборка страницы пользовательской ленты.
@@ -29,6 +29,6 @@ final class FeedQuery
         array $extraParams = [],
         string $orderBy = 'p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC'
     ): array {
-        return PostFeedQuery::page($condition, $limit, $offset, $extraJoins, $extraParams, $orderBy);
+        return BaseContainer::instance()->postFeedQuery()->page($condition, $limit, $offset, $extraJoins, $extraParams, $orderBy);
     }
 }

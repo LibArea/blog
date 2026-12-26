@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Pagination\Paginator;
 
 /**
@@ -29,14 +30,18 @@ final class Comment
     /** Предельная длина текста комментария. */
     public const MAX_LENGTH = 5000;
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Одобренные комментарии поста (плоский список, по времени).
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function approvedForPost(int $postId): array
+    public function approvedForPost(int $postId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", u.username AS user_name, av.`path` AS avatar_path
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
@@ -61,11 +66,11 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function latestApproved(int $limit = 10): array
+    public function latestApproved(int $limit = 10): array
     {
         $limit = Paginator::clampLimit($limit, 10, 50);
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT c.`id`, c.`content`, c.`created_at`,
                     u.`username` AS user_name,
                     p.`slug` AS post_slug, p.`title` AS post_title
@@ -85,7 +90,7 @@ final class Comment
         // Короткое превью по границе слова: убираем разметку и лишние пробелы,
         // берём N слов и добавляем многоточие, если текст обрезан.
         foreach ($rows as &$row) {
-            $row['preview'] = self::previewWords((string) ($row['content'] ?? ''), 8);
+            $row['preview'] = $this->previewWords((string) ($row['content'] ?? ''), 8);
         }
         unset($row);
 
@@ -93,7 +98,7 @@ final class Comment
     }
 
     /** Короткий текст без разметки: первые N слов, с многоточием при обрезке. */
-    private static function previewWords(string $text, int $words): string
+    private function previewWords(string $text, int $words): string
     {
         $clean = trim(preg_replace('/\s+/u', ' ', strip_tags($text)) ?? '');
 
@@ -119,7 +124,7 @@ final class Comment
      * @param array<int, array<string, mixed>> $rows
      * @return array<int, array<string, mixed>> корневые узлы с вложенным ключом children
      */
-    public static function tree(array $rows): array
+    public function tree(array $rows): array
     {
         if ($rows === []) {
             return [];
@@ -155,7 +160,7 @@ final class Comment
     }
 
     /** Корневой комментарий ветки, к которой относится комментарий. */
-    public static function rootId(int $id): int
+    public function rootId(int $id): int
     {
         if ($id < 1) {
             return 0;
@@ -167,7 +172,7 @@ final class Comment
 
         while (!isset($seen[$current])) {
             $seen[$current] = true;
-            $row = Db::run(
+            $row = $this->db->run(
                 "SELECT `id`, `parent_id`, `deleted_at` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
                 [$current]
             )->fetch();
@@ -193,7 +198,7 @@ final class Comment
      * @param array<int, array<string, mixed>> $comments
      * @return array<int, int>
      */
-    public static function rootIdsFor(array $comments): array
+    public function rootIdsFor(array $comments): array
     {
         $parents = [];
         foreach ($comments as $comment) {
@@ -226,9 +231,9 @@ final class Comment
      *
      * @return array<string, mixed>|null
      */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
@@ -241,9 +246,9 @@ final class Comment
      *
      * Один рекурсивный запрос вместо запроса на каждый уровень.
      */
-    public static function depth(int $id): int
+    public function depth(int $id): int
     {
-        $depth = (int) Db::run(
+        $depth = (int) $this->db->run(
             "WITH RECURSIVE `chain` AS (
                 SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
                 UNION ALL
@@ -262,13 +267,13 @@ final class Comment
     /**
      * Предок комментария на нужной глубине (или null, если такой нет).
      */
-    public static function ancestorAtDepth(int $id, int $targetDepth): ?int
+    public function ancestorAtDepth(int $id, int $targetDepth): ?int
     {
         if ($targetDepth < 1) {
             return null;
         }
 
-        $found = Db::run(
+        $found = $this->db->run(
             "WITH RECURSIVE `chain` AS (
                 SELECT `id`, `parent_id`, 1 AS `depth` FROM `" . self::TABLE . "` WHERE `id` = ?
                 UNION ALL
@@ -289,9 +294,9 @@ final class Comment
      *
      * @param array<string, mixed> $data
      */
-    public static function create(array $data): int
+    public function create(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
               `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`)
@@ -311,7 +316,7 @@ final class Comment
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -319,7 +324,7 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
+    public function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
     {
         $limit = Paginator::clampLimit($limit, 50);
 
@@ -341,7 +346,7 @@ final class Comment
         $params[] = $limit;
         $params[] = $offset;
 
-        $rows = Db::run($sql, $params)->fetchAll();
+        $rows = $this->db->run($sql, $params)->fetchAll();
 
         return (array) $rows;
     }
@@ -351,9 +356,9 @@ final class Comment
      *
      * @return array<string, int>
      */
-    public static function counts(): array
+    public function counts(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `status`, COUNT(*) AS cnt FROM `" . self::TABLE . "` WHERE `deleted_at` IS NULL GROUP BY `status`"
         )->fetchAll();
 
@@ -365,9 +370,9 @@ final class Comment
         return $out;
     }
 
-    public static function countPending(): int
+    public function countPending(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `status` = ? AND `deleted_at` IS NULL",
             [self::STATUS_PENDING]
         )->fetchColumn();
@@ -378,9 +383,9 @@ final class Comment
      *
      * @return array<string, int> дата (Y-m-d) => число комментариев
      */
-    public static function countsByDay(string $from): array
+    public function countsByDay(string $from): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT DATE(`created_at`) AS `d`, COUNT(*) AS `c`
              FROM `' . self::TABLE . '`
              WHERE `deleted_at` IS NULL AND `created_at` >= ?
@@ -397,13 +402,13 @@ final class Comment
     }
 
     /** Сменить статус комментария. */
-    public static function setStatus(int $id, string $status): bool
+    public function setStatus(int $id, string $status): bool
     {
         if (!in_array($status, self::STATUSES, true)) {
             return false;
         }
 
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `status` = ?, `updated_at` = NOW() WHERE `id` = ? AND `status` <> ?",
             [$status, $id, $status]
         );
@@ -415,11 +420,11 @@ final class Comment
      * Удалить комментарий — мягко: строка остаётся с отметкой `deleted_at`.
      * Ответы других авторов не трогаем: они становятся корневыми в дереве.
      */
-    public static function delete(int $id): void
+    public function delete(int $id): void
     {
-        Reaction::clearFor('comment', $id);
+        \App\Bootstrap\BaseContainer::instance()->reaction()->clearFor('comment', $id);
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `deleted_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NULL",
             [$id]
@@ -427,7 +432,7 @@ final class Comment
     }
 
     /** Изменить текст комментария. */
-    public static function update(int $id, string $content): bool
+    public function update(int $id, string $content): bool
     {
         $content = mb_substr(trim($content), 0, self::MAX_LENGTH);
 
@@ -435,7 +440,7 @@ final class Comment
             return false;
         }
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `content` = ?, `edited_at` = NOW(), `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NULL",
@@ -450,12 +455,12 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function forUser(int $userId, int $limit = 20, int $offset = 0): array
+    public function forUser(int $userId, int $limit = 20, int $offset = 0): array
     {
         $limit = Paginator::clampLimit($limit, 20);
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
@@ -471,9 +476,9 @@ final class Comment
     }
 
     /** Сколько комментариев написал пользователь. */
-    public static function countForUser(int $userId): int
+    public function countForUser(int $userId): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ? AND `deleted_at` IS NULL",
             [$userId]
         )->fetchColumn();
@@ -485,12 +490,12 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function approvedForUser(int $userId, int $limit = 20, int $offset = 0): array
+    public function approvedForUser(int $userId, int $limit = 20, int $offset = 0): array
     {
         $limit = Paginator::clampLimit($limit, 20);
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
@@ -507,9 +512,9 @@ final class Comment
     }
 
     /** Сколько одобренных комментариев написал пользователь. */
-    public static function countApprovedForUser(int $userId): int
+    public function countApprovedForUser(int $userId): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
@@ -524,7 +529,7 @@ final class Comment
      * @param array<int> $postIds
      * @return array<int, int> post_id => count
      */
-    public static function countApprovedForPosts(array $postIds): array
+    public function countApprovedForPosts(array $postIds): array
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
         if ($ids === []) {
@@ -532,7 +537,7 @@ final class Comment
         }
 
         $in = implode(',', $ids);
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `post_id`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
              WHERE `post_id` IN ($in) AND `status` = ? AND `deleted_at` IS NULL
@@ -553,11 +558,11 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function forAdminDeleted(int $limit = 50, int $offset = 0): array
+    public function forAdminDeleted(int $limit = 50, int $offset = 0): array
     {
         $limit = Paginator::clampLimit($limit, 50);
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     u.`username` AS user_name
              FROM `" . self::TABLE . "` c
@@ -573,17 +578,17 @@ final class Comment
     }
 
     /** Сколько комментариев в корзине. */
-    public static function countDeleted(): int
+    public function countDeleted(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `deleted_at` IS NOT NULL"
         )->fetchColumn();
     }
 
     /** Вернуть удалённый комментарий. */
-    public static function restore(int $id): bool
+    public function restore(int $id): bool
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `deleted_at` = NULL, `updated_at` = NOW()
              WHERE `id` = ? AND `deleted_at` IS NOT NULL",
             [$id]
@@ -593,9 +598,9 @@ final class Comment
     }
 
     /** Есть ли ответы на комментарий. */
-    public static function hasReplies(int $id): bool
+    public function hasReplies(int $id): bool
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "` WHERE `parent_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id]
         )->fetch();
@@ -604,9 +609,9 @@ final class Comment
     }
 
     /** @return array<string, mixed>|null Свой комментарий по id. */
-    public static function findOwned(int $id, int $userId): ?array
+    public function findOwned(int $id, int $userId): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? AND `user_id` = ? AND `deleted_at` IS NULL LIMIT 1",
             [$id, $userId]
         )->fetch();
@@ -615,18 +620,18 @@ final class Comment
     }
 
     /** Количество комментариев поста (одобренных). */
-    public static function countApproved(int $postId): int
+    public function countApproved(int $postId): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();
     }
 
     /** Привязать комментарий к родителю (для импорта, когда id уже известны). */
-    public static function setParent(int $id, int $parentId): void
+    public function setParent(int $id, int $parentId): void
     {
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `parent_id` = ? WHERE `id` = ?",
             [$parentId, $id]
         );
@@ -637,9 +642,9 @@ final class Comment
      *
      * @param array<string, mixed> $data
      */
-    public static function importCreate(array $data): int
+    public function importCreate(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "` (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
                 `content`, `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`)
              VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -657,7 +662,7 @@ final class Comment
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -665,10 +670,10 @@ final class Comment
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function allForExport(): array
+    public function allForExport(): array
     {
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`,
                     `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`
              FROM `" . self::TABLE . "` ORDER BY `id` ASC"

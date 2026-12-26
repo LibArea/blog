@@ -6,11 +6,6 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\TypeRecordHelpers;
-use App\Models\Media;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAutosave;
-use App\Models\PostRevision;
 use App\Models\Taxonomy;
 use App\Services\Admin\PostAdminService;
 use App\Services\Admin\TypeFields;
@@ -48,9 +43,9 @@ final class TypeRecordsController extends Controller
         $sectionIds = $params['sectionIds'];
 
         if ($status === 'deleted') {
-            [$posts, $total] = PostAdminQuery::trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
+            [$posts, $total] = $this->container->postAdminQuery()->trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
         } else {
-            [$posts, $total] = PostAdminQuery::adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
+            [$posts, $total] = $this->container->postAdminQuery()->adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
         }
 
         return $this->adminRender('admin/type/index', [
@@ -61,7 +56,7 @@ final class TypeRecordsController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => PostAdminQuery::adminCounts($type, $authorId, $sectionIds),
+            'counts' => $this->container->postAdminQuery()->adminCounts($type, $authorId, $sectionIds),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, self::LIMIT),
@@ -82,10 +77,10 @@ final class TypeRecordsController extends Controller
             'post' => null,
             'fieldDefs' => PostTypes::fields($type),
             'fieldValues' => [],
-            'categories' => Taxonomy::all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
+            'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
             'currentCategory' => null,
             'postTags' => [],
-            'mediaList' => Media::all(200),
+            'mediaList' => $this->container->media()->all(200),
             'currentCover' => 0,
             ...$this->contentFormContext(),
         ]);
@@ -104,7 +99,7 @@ final class TypeRecordsController extends Controller
         $data = $forms->validateTypedData($type);
         $data = $this->applyModeration($type, $data);
 
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
 
         $id = (new PostAdminService($forms))->create($data, $userId, static function (int $id) use ($type, $postData): void {
@@ -123,7 +118,7 @@ final class TypeRecordsController extends Controller
         $post = $this->find($type, $id);
         $this->authorizePost($post);
 
-        $allCategories = Taxonomy::all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
+        $allCategories = $this->container->taxonomy()->all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
         $postTaxIds = $this->forms()->postTaxonomyIds($id);
         $currentCategory = null;
         foreach ($allCategories as $cat) {
@@ -144,11 +139,11 @@ final class TypeRecordsController extends Controller
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
-            'mediaList' => Media::all(200),
+            'mediaList' => $this->container->media()->all(200),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
-            'revisions' => PostRevision::forPost($id, 10),
-            'autosave' => PostAutosave::get($id, (int) (new AuthService())->id()),
-            'preview_url' => Post::previewUrl($id),
+            'revisions' => $this->container->postRevision()->forPost($id, 10),
+            'autosave' => $this->container->postAutosave()->get($id, (int) ($this->container->auth())->id()),
+            'preview_url' => $this->container->post()->previewUrl($id),
             ...$this->contentFormContext($id),
         ]);
     }
@@ -171,7 +166,7 @@ final class TypeRecordsController extends Controller
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
         $service = new PostAdminService($forms);
 
@@ -200,7 +195,7 @@ final class TypeRecordsController extends Controller
         }
 
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
-        PostAutosave::clear($id, $userId);
+        $this->container->postAutosave()->clear($id, $userId);
 
         PostSaveEvents::dispatch($id, $data, false);
         $savedMessage = $this->t('admin.type_saved');
@@ -218,7 +213,7 @@ final class TypeRecordsController extends Controller
         $this->type($type);
         $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
 
-        $row = PostAdminQuery::accessRow($id);
+        $row = $this->container->postAdminQuery()->accessRow($id);
         if ($row === null || $row['type'] !== $type) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.404.title')]);
         }
@@ -226,7 +221,7 @@ final class TypeRecordsController extends Controller
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.403.title')]);
         }
 
-        return (string) json_encode($this->forms()->autosave($id, (int) (new AuthService())->id()));
+        return (string) json_encode($this->forms()->autosave($id, (int) ($this->container->auth())->id()));
     }
 
     /**
@@ -243,7 +238,7 @@ final class TypeRecordsController extends Controller
         }
 
         $categoryId = is_int($data['category_id'] ?? null) ? $data['category_id'] : null;
-        if (!ContentPolicy::canPublishType($type, $categoryId, (int) (new AuthService())->id())) {
+        if (!ContentPolicy::canPublishType($type, $categoryId, (int) ($this->container->auth())->id())) {
             // Будущая дата остаётся в очереди: при одобрении запись выйдет
             // в назначенный час, а не в момент решения модератора.
             $data['status'] = 'pending';
@@ -254,7 +249,7 @@ final class TypeRecordsController extends Controller
 
     private function authorizeTypeAccess(string $type): void
     {
-        if (!ContentPolicy::canAccessTypeSection($type, (int) (new AuthService())->id())) {
+        if (!ContentPolicy::canAccessTypeSection($type, (int) ($this->container->auth())->id())) {
             throw new \Hleb\Http403ForbiddenException($this->t('error.403.title'));
         }
     }

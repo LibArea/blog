@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Применённые миграции базы.
  *
@@ -15,16 +17,20 @@ final class Migration
 {
     private const TABLE = 'migrations';
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Последняя применённая миграция или null, если таблицы ещё нет.
      *
      * Метка миграции выглядит как 20261210200000 (YmdHis). Файла миграций
      * может не быть в старой сборке — тогда честно возвращаем null.
      */
-    public static function latest(): ?string
+    public function latest(): ?string
     {
         try {
-            $label = Db::run('SELECT MAX(`label`) FROM `' . self::TABLE . '`')->fetchColumn();
+            $label = $this->db->run('SELECT MAX(`label`) FROM `' . self::TABLE . '`')->fetchColumn();
         } catch (\Throwable) {
             return null;
         }

@@ -6,7 +6,6 @@ namespace App\Services\Health;
 
 use App\Bootstrap\Env;
 use App\Models\Db;
-use App\Models\UserQuery;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use Throwable;
@@ -187,7 +186,7 @@ final class Readiness
     private function demoUsersCount(): int
     {
         try {
-            return UserQuery::countDemo();
+            return \App\Bootstrap\BaseContainer::instance()->userQuery()->countDemo();
         } catch (Throwable) {
             return 0;
         }
@@ -244,7 +243,7 @@ final class Readiness
     private function outboxStuckCount(): int
     {
         try {
-            return \App\Models\Webmention::outboxStuckCount();
+            return \App\Bootstrap\BaseContainer::instance()->webmention()->outboxStuckCount();
         } catch (Throwable) {
             return 0;
         }

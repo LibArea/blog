@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\Comment;
-use App\Models\PostQuery;
 use App\Models\Reaction;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
@@ -42,7 +41,7 @@ final class ReactionController extends Controller
             $this->fail('reaction.disabled', 403, $headers);
         }
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $userId = $auth->check() ? $auth->id() : null;
         $viewer = $auth->check() ? $auth->user() : null;
 
@@ -71,7 +70,7 @@ final class ReactionController extends Controller
 
         $actorKey = ActorKey::forVisitor($userId);
 
-        $result = Reaction::toggle($type, $targetId, $actorKey, $userId, $kind);
+        $result = $this->container->reaction()->toggle($type, $targetId, $actorKey, $userId, $kind);
 
         $this->container->hooks()->doAction(
             Hooks::REACTION_TOGGLED,
@@ -123,7 +122,7 @@ final class ReactionController extends Controller
         $postId = $targetId;
 
         if ($type === 'comment') {
-            $comment = Comment::find($targetId);
+            $comment = $this->container->comment()->find($targetId);
             $postId = (int) ($comment['post_id'] ?? 0);
         }
 
@@ -134,12 +133,12 @@ final class ReactionController extends Controller
     private function targetExists(string $type, int $targetId, ?array $viewer): bool
     {
         if ($type === 'post') {
-            $post = PostQuery::findPublishedAnyVisibilityById($targetId);
+            $post = $this->container->postQuery()->findPublishedAnyVisibilityById($targetId);
 
             return $post !== null && PostAccess::canView($post, $viewer);
         }
 
-        $comment = Comment::find($targetId);
+        $comment = $this->container->comment()->find($targetId);
         if ($comment === null
             || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
             || !empty($comment['deleted_at'])
@@ -147,7 +146,7 @@ final class ReactionController extends Controller
             return false;
         }
 
-        $post = PostQuery::findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
+        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
 
         return $post !== null && PostAccess::canView($post, $viewer);
     }

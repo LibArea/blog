@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Feed;
 
-use App\Models\PostQuery;
 
 /**
  * Встроенная лента главной: опубликованные записи по дате публикации.
@@ -25,7 +24,7 @@ final class LatestFeed implements FeedProvider
     {
         $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
 
-        return PostQuery::visibleFeedPage($condition, $limit, $offset);
+        return \App\Bootstrap\BaseContainer::instance()->postQuery()->visibleFeedPage($condition, $limit, $offset);
     }
 
     public function priority(): int

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\PostQuery;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -36,7 +35,7 @@ final class PostTranslations
             return [];
         }
 
-        return PostQuery::translationsForPost($post);
+        return \App\Bootstrap\BaseContainer::instance()->postQuery()->translationsForPost($post);
     }
 
     /**

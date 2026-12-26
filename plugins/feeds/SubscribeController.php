@@ -114,7 +114,7 @@ final class SubscribeController extends PluginController
             return route('account.index');
         }
 
-        $author = \App\Models\UserQuery::findById($authorId);
+        $author = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($authorId);
 
         return $author !== null ? Url::author((string) $author['username']) : Url::content('/');
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Сообщения с формы обратной связи.
  *
@@ -22,14 +24,18 @@ final class ContactMessage
     /** Минимальная длина сообщения. */
     public const MIN_LENGTH = 10;
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Сохранить сообщение, возвращает id.
      *
      * @param array<string, mixed> $data
      */
-    public static function create(array $data): int
+    public function create(array $data): int
     {
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
              (`user_id`, `name`, `email`, `subject`, `message`, `ip_address`, `user_agent`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
@@ -44,7 +50,7 @@ final class ContactMessage
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
     /**
@@ -52,9 +58,9 @@ final class ContactMessage
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function latest(int $limit = 50, int $offset = 0): array
+    public function latest(int $limit = 50, int $offset = 0): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
         )->fetchAll();
@@ -63,9 +69,9 @@ final class ContactMessage
     }
 
     /** @return array<string, mixed>|null */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run(
+        $row = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
             [$id]
         )->fetch();
@@ -73,21 +79,21 @@ final class ContactMessage
         return is_array($row) && $row !== [] ? $row : null;
     }
 
-    public static function countAll(): int
+    public function countAll(): int
     {
-        return (int) Db::run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
+        return (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
     }
 
-    public static function countUnread(): int
+    public function countUnread(): int
     {
-        return (int) Db::run(
+        return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `is_read` = 0"
         )->fetchColumn();
     }
 
-    public static function markRead(int $id): bool
+    public function markRead(int $id): bool
     {
-        $statement = Db::run(
+        $statement = $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `is_read` = 1 WHERE `id` = ? AND `is_read` = 0",
             [$id]
         );
@@ -95,20 +101,20 @@ final class ContactMessage
         return $statement->rowCount() > 0;
     }
 
-    public static function markAllRead(): int
+    public function markAllRead(): int
     {
-        return Db::run("UPDATE `" . self::TABLE . "` SET `is_read` = 1 WHERE `is_read` = 0")->rowCount();
+        return $this->db->run("UPDATE `" . self::TABLE . "` SET `is_read` = 1 WHERE `is_read` = 0")->rowCount();
     }
 
-    public static function delete(int $id): void
+    public function delete(int $id): void
     {
-        Db::run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
+        $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [$id]);
     }
 
     /** Удалить старые сообщения — вызывается из обслуживания. */
-    public static function purge(int $days = 365): int
+    public function purge(int $days = 365): int
     {
-        return Db::run(
+        return $this->db->run(
             "DELETE FROM `" . self::TABLE . "` WHERE `created_at` < DATE_SUB(NOW(), INTERVAL ? DAY)",
             [$days]
         )->rowCount();

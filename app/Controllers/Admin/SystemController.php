@@ -198,7 +198,7 @@ final class SystemController extends Controller
     /** Отчёт по качеству контента (GET). */
     public function content(): string
     {
-        $report = (new ContentAudit())->report();
+        $report = (new ContentAudit($this->container->postStats()))->report();
 
         return $this->adminRender('admin/content/index', [
             'title' => $this->t('admin.content_title'),

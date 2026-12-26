@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\AccessGrant;
-use App\Models\Payment;
-use App\Models\PaymentEvent;
 use App\Models\PaymentOrder;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
@@ -36,7 +33,7 @@ final class PaymentController extends Controller
             $status = '';
         }
 
-        [$orders, $total] = PaymentOrder::adminPage($search, $status, $limit, $offset);
+        [$orders, $total] = $this->container->paymentOrder()->adminPage($search, $status, $limit, $offset);
 
         return $this->adminRender('admin/payments/index', [
             'title' => $this->t('admin.payments_title'),
@@ -47,13 +44,13 @@ final class PaymentController extends Controller
             'total' => $total,
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, $limit),
-            'summary' => PaymentOrder::summary(),
+            'summary' => $this->container->paymentOrder()->summary(),
         ]);
     }
 
     public function show(int $id): string
     {
-        $order = PaymentOrder::find($id);
+        $order = $this->container->paymentOrder()->find($id);
         if ($order === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -62,9 +59,9 @@ final class PaymentController extends Controller
             'title' => $this->t('admin.payments_order_title', ['id' => $id]),
             'active' => 'payments',
             'order' => $order,
-            'payments' => Payment::forOrder($id),
-            'events' => PaymentEvent::forOrder($id),
-            'grants' => AccessGrant::forOrder($id),
+            'payments' => $this->container->payment()->forOrder($id),
+            'events' => $this->container->paymentEvent()->forOrder($id),
+            'grants' => $this->container->accessGrant()->forOrder($id),
         ]);
     }
 }

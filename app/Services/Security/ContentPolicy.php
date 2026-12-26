@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Models\PostAuthor;
-use App\Models\Taxonomy;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\PostTypes;
 
@@ -99,7 +97,7 @@ final class ContentPolicy
             return false;
         }
 
-        foreach (Taxonomy::categoryIdsForPost($postId) as $categoryId) {
+        foreach (\App\Bootstrap\BaseContainer::instance()->taxonomy()->categoryIdsForPost($postId) as $categoryId) {
             if (Gate::allows($userId, PostTypes::capability($type), $user, ['type' => $type, 'category' => $categoryId])) {
                 return true;
             }
@@ -144,7 +142,7 @@ final class ContentPolicy
         $isCoAuthor = $canCreate
             && !$managesAll
             && (int) ($post['author_id'] ?? 0) !== $userId
-            && PostAuthor::isCoAuthor((int) ($post['id'] ?? 0), $userId);
+            && \App\Bootstrap\BaseContainer::instance()->postAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId);
 
         return ContentAccess::canManage($post, $userId, $managesAll, $canCreate, $isCoAuthor);
     }

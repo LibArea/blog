@@ -29,15 +29,15 @@ final class NotificationsController extends Controller
 
         $perPage = 30;
         $page = $this->pageNumber();
-        $pager = Paginator::forTotal($page, $perPage, Notification::countForUser($userId));
+        $pager = Paginator::forTotal($page, $perPage, $this->container->notification()->countForUser($userId));
         $page = $pager->page();
 
         return $this->container->viewFinder()->render('auth/notifications', [
             'hide_sidebar' => true,
             'wide_content' => true,
             'title' => $this->t('notify.page_title'),
-            'items' => Notification::latest($userId, $perPage, ($page - 1) * $perPage),
-            'unread' => Notification::unreadCount($userId),
+            'items' => $this->container->notification()->latest($userId, $perPage, ($page - 1) * $perPage),
+            'unread' => $this->container->notification()->unreadCount($userId),
             'csrf' => Csrf::token(),
             'pager' => $pager->toArray(),
         ]);
@@ -51,7 +51,7 @@ final class NotificationsController extends Controller
 
         $id = $this->request()->post('id')->asPositiveInt();
         if ($id > 0) {
-            Notification::markRead((int) $user['id'], $id);
+            $this->container->notification()->markRead((int) $user['id'], $id);
         }
 
         Redirect::to(route('notifications.index'));
@@ -65,17 +65,17 @@ final class NotificationsController extends Controller
         $user = $this->requireUser();
         $userId = (int) $user['id'];
 
-        $notification = Notification::findForUser($userId, $id);
+        $notification = $this->container->notification()->findForUser($userId, $id);
 
         if ($notification === null) {
             Redirect::to(route('notifications.index'));
         }
 
-        Notification::markRead($userId, $id);
+        $this->container->notification()->markRead($userId, $id);
 
         if (($notification['target_type'] ?? '') === 'post') {
             $targetId = (int) ($notification['target_id'] ?? 0);
-            $post = $targetId > 0 ? \App\Models\PostAdminQuery::findById($targetId) : null;
+            $post = $targetId > 0 ? $this->container->postAdminQuery()->findById($targetId) : null;
             $publishedAt = $post !== null ? strtotime((string) ($post['published_at'] ?? '')) : false;
             $available = $post !== null
                 && ($post['status'] ?? '') === 'published'
@@ -98,7 +98,7 @@ final class NotificationsController extends Controller
         $user = $this->requireUser();
 
 
-        Notification::markAllRead((int) $user['id']);
+        $this->container->notification()->markAllRead((int) $user['id']);
         Session::setFlash('account_success', $this->t('notify.marked_read'));
         Redirect::to(route('notifications.index'));
     }
@@ -108,7 +108,7 @@ final class NotificationsController extends Controller
      */
     private function requireUser(): array
     {
-        $user = (new AuthService())->user();
+        $user = ($this->container->auth())->user();
 
         if ($user === null) {
             Redirect::to(route('login'));

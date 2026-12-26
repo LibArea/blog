@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Models\UserQuery;
 use App\Services\Export\ContentImport;
 use Hleb\Base\Task;
 
@@ -58,7 +57,7 @@ class Import extends Task
     private function adminId(): int
     {
         try {
-            return UserQuery::firstAdminId();
+            return \App\Bootstrap\BaseContainer::instance()->userQuery()->firstAdminId();
         } catch (\Throwable) {
             return 0;
         }

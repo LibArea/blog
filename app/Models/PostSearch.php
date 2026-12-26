@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
 use App\Services\Content\PostTypes;
 use App\Services\Pagination\PageRows;
 
@@ -12,6 +13,10 @@ use App\Services\Pagination\PageRows;
  */
 final class PostSearch
 {
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Поиск записей вместе с общим числом совпадений — одним запросом.
      *
@@ -22,7 +27,7 @@ final class PostSearch
      *        null — только публичные записи
      * @return array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function page(string $query, int $limit, int $offset = 0, ?array $condition = null): array
+    public function page(string $query, int $limit, int $offset = 0, ?array $condition = null): array
     {
         $select = 'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total` "
@@ -63,7 +68,7 @@ final class PostSearch
             $params[] = $like;
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             $select . "
              WHERE " . $where . "
              ORDER BY p.`published_at` DESC, p.`id` DESC
@@ -74,7 +79,7 @@ final class PostSearch
         [$posts, $total] = PageRows::split((array) $rows);
 
         if ($posts === [] && $offset > 0) {
-            $total = PostQuery::countPage($where, $params);
+            $total = (new PostQuery($this->db))->countPage($where, $params);
         }
 
         return [$posts, $total];

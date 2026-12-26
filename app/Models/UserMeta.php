@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Дополнительные поля профиля: пары «ключ — значение» для пользователя.
  *
@@ -17,13 +19,17 @@ final class UserMeta
     /** Ключ должен подходить для имён полей формы и настроек. */
     public const KEY_PATTERN = '/^[a-z][a-z0-9_]{1,31}$/';
 
-    public static function get(int $userId, string $key, mixed $default = null): mixed
+    public function __construct(private readonly Database $db)
+    {
+    }
+
+    public function get(int $userId, string $key, mixed $default = null): mixed
     {
         if (!self::isValidKey($key)) {
             return $default;
         }
 
-        $value = Db::run(
+        $value = $this->db->run(
             'SELECT `meta_value` FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `meta_key` = ? LIMIT 1',
             [$userId, $key]
         )->fetchColumn();
@@ -31,19 +37,19 @@ final class UserMeta
         return $value === false || $value === null ? $default : (string) $value;
     }
 
-    public static function set(int $userId, string $key, ?string $value): void
+    public function set(int $userId, string $key, ?string $value): void
     {
         if (!self::isValidKey($key)) {
             throw new \InvalidArgumentException('Недопустимый ключ поля профиля: ' . $key);
         }
 
         if ($value === null || $value === '') {
-            self::delete($userId, $key);
+            $this->delete($userId, $key);
 
             return;
         }
 
-        Db::run(
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '` (`user_id`, `meta_key`, `meta_value`)
              VALUES (?, ?, ?)
              ON DUPLICATE KEY UPDATE `meta_value` = VALUES(`meta_value`)',
@@ -54,9 +60,9 @@ final class UserMeta
     /**
      * @return array<string, string> ключ => значение
      */
-    public static function all(int $userId): array
+    public function all(int $userId): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT `meta_key`, `meta_value` FROM `' . self::TABLE . '` WHERE `user_id` = ?',
             [$userId]
         )->fetchAll();
@@ -75,10 +81,10 @@ final class UserMeta
         return $result;
     }
 
-    public static function delete(int $userId, ?string $key = null): void
+    public function delete(int $userId, ?string $key = null): void
     {
         if ($key === null) {
-            Db::run('DELETE FROM `' . self::TABLE . '` WHERE `user_id` = ?', [$userId]);
+            $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `user_id` = ?', [$userId]);
 
             return;
         }
@@ -87,17 +93,17 @@ final class UserMeta
             return;
         }
 
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `meta_key` = ?', [$userId, $key]);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `user_id` = ? AND `meta_key` = ?', [$userId, $key]);
     }
 
     /** Удалить значение ключа у всех пользователей (поле убрали из схемы). */
-    public static function deleteWhereKey(string $key): void
+    public function deleteWhereKey(string $key): void
     {
         if (!self::isValidKey($key)) {
             return;
         }
 
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `meta_key` = ?', [$key]);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `meta_key` = ?', [$key]);
     }
 
     public static function isValidKey(string $key): bool

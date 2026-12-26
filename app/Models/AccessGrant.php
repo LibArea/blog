@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Выданные доступы к платному контенту.
  *
@@ -22,7 +24,11 @@ final class AccessGrant
 
     public const TYPE_MANUAL = 'manual';
 
-    public static function grant(
+    public function __construct(private readonly Database $db)
+    {
+    }
+
+    public function grant(
         int $userId,
         string $resourceType,
         int $resourceId,
@@ -34,7 +40,7 @@ final class AccessGrant
             return 0;
         }
 
-        Db::run(
+        $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
                 (`user_id`, `resource_type`, `resource_id`, `grant_type`, `order_id`, `expires_at`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, NOW())",
@@ -48,16 +54,16 @@ final class AccessGrant
             ]
         );
 
-        return Db::lastId();
+        return $this->db->lastId();
     }
 
-    public static function hasActive(int $userId, string $resourceType, int $resourceId): bool
+    public function hasActive(int $userId, string $resourceType, int $resourceId): bool
     {
         if ($userId < 1 || $resourceId < 1 || $resourceType === '') {
             return false;
         }
 
-        $found = Db::run(
+        $found = $this->db->run(
             "SELECT 1 FROM `" . self::TABLE . "`
              WHERE `user_id` = ? AND `resource_type` = ? AND `resource_id` = ?
                AND `revoked_at` IS NULL
@@ -72,13 +78,13 @@ final class AccessGrant
     /**
      * @return list<array<string, mixed>>
      */
-    public static function forOrder(int $orderId): array
+    public function forOrder(int $orderId): array
     {
         if ($orderId < 1) {
             return [];
         }
 
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT `id`, `user_id`, `resource_type`, `resource_id`, `grant_type`,
                     `order_id`, `expires_at`, `revoked_at`, `created_at`
              FROM `" . self::TABLE . "`
@@ -90,13 +96,13 @@ final class AccessGrant
         return array_values((array) $rows);
     }
 
-    public static function revokeByOrder(int $orderId): void
+    public function revokeByOrder(int $orderId): void
     {
         if ($orderId < 1) {
             return;
         }
 
-        Db::run(
+        $this->db->run(
             "UPDATE `" . self::TABLE . "`
              SET `revoked_at` = NOW()
              WHERE `order_id` = ? AND `revoked_at` IS NULL",

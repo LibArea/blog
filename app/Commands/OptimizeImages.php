@@ -11,8 +11,6 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Models\Media;
-use App\Models\User;
 use App\Services\Filesystem\PublicPath;
 use App\Services\Images\ImageProcessor;
 use Hleb\Base\Task;
@@ -23,7 +21,7 @@ class OptimizeImages extends Task
 
     protected function run(): int
     {
-        $rows = Media::allPaths();
+        $rows = \App\Bootstrap\BaseContainer::instance()->media()->allPaths();
         $processor = new ImageProcessor();
         $publicDir = PublicPath::dir();
 
@@ -43,7 +41,7 @@ class OptimizeImages extends Task
 
             $abs = $publicDir . '/' . $path;
 
-            $avatarUserId = User::findByAvatarId((int) $row['id']);
+            $avatarUserId = \App\Bootstrap\BaseContainer::instance()->user()->findByAvatarId((int) $row['id']);
             $dir = $avatarUserId > 0 ? 'uploads/users/avatars/' . $avatarUserId : null;
 
             try {
@@ -54,7 +52,7 @@ class OptimizeImages extends Task
                 continue;
             }
 
-            Media::updateOptimized((int) $row['id'], $image);
+            \App\Bootstrap\BaseContainer::instance()->media()->updateOptimized((int) $row['id'], $image);
 
             if (is_file($abs)) {
                 @unlink($abs);

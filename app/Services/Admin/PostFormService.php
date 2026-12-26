@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\MenuItem;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostAutosave;
-use App\Models\Taxonomy;
+use App\Bootstrap\BaseContainer;
 use App\Contracts\Request;
 use App\Models\Redirect;
 use App\Models\Session;
-use App\Services\Auth\AuthService;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Content\PostAccess;
 use App\Services\Content\PostTaxonomies;
@@ -85,7 +80,7 @@ final class PostFormService
         $locale = $this->localeValue($id);
 
         // Slug из заголовка, если не задан; системные пути и уникальность в языке.
-        $slug = Post::uniqueSlug($slug !== '' ? $slug : $title, $id, $locale);
+        $slug = BaseContainer::instance()->post()->uniqueSlug($slug !== '' ? $slug : $title, $id, $locale);
 
         $status = in_array($status, ['draft', 'published'], true) ? $status : 'draft';
         $publishedAt = $this->publishedAt($status);
@@ -143,7 +138,7 @@ final class PostFormService
         $allowed = ContentI18n::contentLocales();
 
         if ($id !== null) {
-            $existing = Locales::canonical((string) (PostAdminQuery::findForEdit($id)['locale'] ?? ''));
+            $existing = Locales::canonical((string) (BaseContainer::instance()->postAdminQuery()->findForEdit($id)['locale'] ?? ''));
             if ($existing !== null && in_array($existing, $allowed, true)) {
                 return $existing;
             }
@@ -175,7 +170,7 @@ final class PostFormService
         $existing = '';
         if ($id !== null && $id > 0) {
             try {
-                $existing = PostAdminQuery::passwordHash($id);
+                $existing = BaseContainer::instance()->postAdminQuery()->passwordHash($id);
             } catch (\Throwable) {
                 $existing = '';
             }
@@ -209,7 +204,7 @@ final class PostFormService
         $cats = [];
         $tags = [];
 
-        $rows = Taxonomy::forPostAllTypes($postId);
+        $rows = BaseContainer::instance()->taxonomy()->forPostAllTypes($postId);
         foreach ($rows as $row) {
             if ($row['taxonomy'] === 'category') {
                 $cats[] = (int) $row['id'];
@@ -251,7 +246,7 @@ final class PostFormService
 
         $locale = $this->localeValue($id);
         $slugText = trim($this->rawPost('slug'));
-        $slug = Post::uniqueSlug($slugText !== '' ? $slugText : $title, $id, $locale);
+        $slug = BaseContainer::instance()->post()->uniqueSlug($slugText !== '' ? $slugText : $title, $id, $locale);
 
         $status = $this->rawPost('status');
         $status = in_array($status, ['published', 'draft'], true) ? $status : 'draft';
@@ -339,7 +334,7 @@ final class PostFormService
             'type' => $type,
             'status' => $status,
             'title' => $title,
-            'slug' => Post::uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
+            'slug' => BaseContainer::instance()->post()->uniqueSlug($slugInput !== '' ? $slugInput : $title, $id),
             'excerpt' => trim($this->rawPost('excerpt')) ?: null,
             'content_json' => $contentJson,
             'published_at' => $this->publishedAt($status),
@@ -368,25 +363,25 @@ final class PostFormService
         $wantsMenu = $this->request->post('in_menu')->asString() === '1';
 
         // Если адрес сменился, старый пункт меню надо либо переименовать, либо убрать.
-        $existing = MenuItem::findByUrl($url);
+        $existing = BaseContainer::instance()->menuItem()->findByUrl($url);
         if ($existing === null && $oldSlug !== null) {
-            $existing = MenuItem::findByUrl('/' . $oldSlug);
+            $existing = BaseContainer::instance()->menuItem()->findByUrl('/' . $oldSlug);
         }
 
         if ($wantsMenu) {
             $label = mb_substr((string) ($data['title'] ?? ''), 0, 100) ?: $slug;
 
             if ($existing !== null) {
-                MenuItem::update((int) $existing['id'], $label, $url, (bool) $existing['is_active']);
+                BaseContainer::instance()->menuItem()->update((int) $existing['id'], $label, $url, (bool) $existing['is_active']);
             } else {
-                MenuItem::create($label, $url);
+                BaseContainer::instance()->menuItem()->create($label, $url);
             }
 
             return;
         }
 
         if ($existing !== null) {
-            MenuItem::delete((int) $existing['id']);
+            BaseContainer::instance()->menuItem()->delete((int) $existing['id']);
         }
     }
 
@@ -529,7 +524,7 @@ final class PostFormService
             return ['ok' => 0, 'message' => ($this->t)($errorKey)];
         }
 
-        PostAutosave::save($postId, [
+        BaseContainer::instance()->postAutosave()->save($postId, [
             'title' => (string) $this->request->post('title')->asString(),
             'excerpt' => trim((string) $this->request->post('excerpt')->asString()) ?: null,
             'content_json' => $contentJson,
@@ -549,11 +544,11 @@ final class PostFormService
         $excerpt = trim($this->rawPost('excerpt')) ?: null;
 
         if ($postId !== null && $postId > 0 && $raw !== '') {
-            PostAutosave::save($postId, [
+            BaseContainer::instance()->postAutosave()->save($postId, [
                 'title' => $title,
                 'excerpt' => $excerpt,
                 'content_json' => $raw,
-            ], (int) (new AuthService())->id());
+            ], (int) BaseContainer::instance()->auth()->id());
         }
 
         $key = match ($this->contentError) {

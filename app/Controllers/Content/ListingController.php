@@ -4,15 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Content;
 
-use App\Models\Comment;
-use App\Models\Post;
 use App\Models\Taxonomy;
-use App\Models\User;
-use App\Models\UserQuery;
-use App\Models\Reaction;
-use App\Models\PostQuery;
-use App\Models\Webmention;
-use App\Models\PostAdminQuery;
 use App\Models\PostContent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
@@ -56,7 +48,7 @@ final class ListingController extends Controller
      */
     public function categories(): string
     {
-        $categories = Taxonomy::all(Taxonomy::CATEGORY);
+        $categories = $this->container->taxonomy()->all(Taxonomy::CATEGORY);
         $seo = ListingSeo::categories(count($categories));
 
         return $this->container->viewFinder()->render('blog/categories', [
@@ -89,7 +81,7 @@ final class ListingController extends Controller
      */
     private function termListing(string $taxonomy, string $slug): string
     {
-        $term = Taxonomy::findBySlug($taxonomy, $slug);
+        $term = $this->container->taxonomy()->findBySlug($taxonomy, $slug);
 
         if ($term === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -111,8 +103,8 @@ final class ListingController extends Controller
         [$pager, $posts] = Paginator::load(
             $page,
             $perPage,
-            static fn (int $limit, int $offset): array
-                => Taxonomy::postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
+            fn (int $limit, int $offset): array
+                => $this->container->taxonomy()->postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
         );
 
         $posts = PostContent::decorate($posts, $viewer);
@@ -150,12 +142,12 @@ final class ListingController extends Controller
          */
     public function author(string $username): string
     {
-        $author = UserQuery::findByUsername($username);
+        $author = $this->container->userQuery()->findByUsername($username);
         if ($author === null && ctype_digit($username)) {
-            $author = UserQuery::findById((int) $username);
+            $author = $this->container->userQuery()->findById((int) $username);
         }
 
-        if ($author === null || !User::showAuthorPage($author)) {
+        if ($author === null || !$this->container->user()->showAuthorPage($author)) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
@@ -174,7 +166,7 @@ final class ListingController extends Controller
 
         // Число постов и комментариев — для вкладок на странице автора.
         $postsCount = AuthorPosts::count($this->container->hooks(), $author);
-        $commentsCount = Comment::countApprovedForUser($authorId);
+        $commentsCount = $this->container->comment()->countApprovedForUser($authorId);
 
         // Вкладки в шаблоне показываются только непустые, поэтому и открывать
         // пустую незачем: переход на неё означает соседнюю. Если пусто везде,
@@ -196,8 +188,8 @@ final class ListingController extends Controller
             [$pager, $comments] = Paginator::load(
                 $page,
                 $perPage,
-                static fn (int $limit, int $offset): array
-                    => [Comment::approvedForUser($authorId, $limit, $offset), $commentsCount]
+                fn (int $limit, int $offset): array
+                    => [$this->container->comment()->approvedForUser($authorId, $limit, $offset), $commentsCount]
             );
             $posts = [];
             $total = $commentsCount;
@@ -219,7 +211,7 @@ final class ListingController extends Controller
         $total = $pager->total();
         $this->protectListing($posts, $viewer);
 
-        $avatarPath = UserQuery::avatarPath($authorId);
+        $avatarPath = $this->container->userQuery()->avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
         PageCache::addTag(CacheTags::author($authorId));
 
@@ -275,8 +267,8 @@ final class ListingController extends Controller
             [$pager, $results] = Paginator::load(
                 $page,
                 $perPage,
-                static fn (int $limit, int $offset): array
-                    => PostQuery::searchPage($query, $limit, $offset, $condition)
+                fn (int $limit, int $offset): array
+                    => $this->container->postQuery()->searchPage($query, $limit, $offset, $condition)
             );
             $results = PostContent::decorate($results, $viewer);
             $this->protectListing($results, $viewer);
@@ -299,7 +291,7 @@ final class ListingController extends Controller
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
 
         if ($year !== null && $month !== null) {
-            $posts = PostContent::decorate(PostQuery::byYearMonth($year, $month, $condition), $viewer);
+            $posts = PostContent::decorate($this->container->postQuery()->byYearMonth($year, $month, $condition), $viewer);
             $this->protectListing($posts, $viewer);
             $seo = ListingSeo::archiveMonth($year, $month, count($posts));
 
@@ -313,11 +305,11 @@ final class ListingController extends Controller
                 'posts' => $posts,
                 'year' => $year,
                 'month' => $month,
-                'months' => PostQuery::archiveMonths($condition),
+                'months' => $this->container->postQuery()->archiveMonths($condition),
             ]);
         }
 
-        $seo = ListingSeo::archive(PostQuery::countVisible($condition));
+        $seo = ListingSeo::archive($this->container->postQuery()->countVisible($condition));
 
         return $this->container->viewFinder()->render('blog/archive', [
             'title' => $this->t('archive.title'),
@@ -326,7 +318,7 @@ final class ListingController extends Controller
             'posts' => [],
             'year' => null,
             'month' => null,
-            'months' => PostQuery::archiveMonths($condition),
+            'months' => $this->container->postQuery()->archiveMonths($condition),
         ]);
     }
 }

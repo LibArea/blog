@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * История изменений поста: снимок заголовка, описания, контента и SEO-полей.
  */
@@ -16,6 +18,10 @@ final class PostRevision
     /** Сколько версий хранить на пост. */
     public const KEEP = 20;
 
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Сохранить снимок текущего состояния поста.
      *
@@ -24,9 +30,9 @@ final class PostRevision
      *
      * @param array<string, mixed> $post
      */
-    public static function snapshot(int $postId, array $post, ?int $userId, string $reason = 'save'): void
+    public function snapshot(int $postId, array $post, ?int $userId, string $reason = 'save'): void
     {
-        $last = Db::run(
+        $last = $this->db->run(
             'SELECT `title`, `excerpt`, `content_json`, `seo_title`, `seo_description`
              FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1',
             [$postId]
@@ -48,7 +54,7 @@ final class PostRevision
 
         $reason = in_array($reason, ['save', 'restore', 'autosave', 'create'], true) ? $reason : 'save';
 
-        Db::run(
+        $this->db->run(
             'INSERT INTO `' . self::TABLE . '`
                 (`post_id`, `title`, `excerpt`, `content_json`,
                  `seo_title`, `seo_description`, `created_by`, `reason`, `created_at`)
@@ -65,13 +71,13 @@ final class PostRevision
             ]
         );
 
-        self::prune($postId);
+        $this->prune($postId);
     }
 
     /** @return array<int, array<string, mixed>> */
-    public static function forPost(int $postId, int $limit = self::KEEP): array
+    public function forPost(int $postId, int $limit = self::KEEP): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             'SELECT r.`id`, r.`title`, r.`content_json`, r.`reason`, r.`created_at`, u.`username`
              FROM `' . self::TABLE . '` r
              LEFT JOIN `users` u ON u.`id` = r.`created_by`
@@ -99,17 +105,17 @@ final class PostRevision
     }
 
     /** @return array<string, mixed>|null */
-    public static function find(int $id): ?array
+    public function find(int $id): ?array
     {
-        $row = Db::run('SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
+        $row = $this->db->run('SELECT ' . self::COLUMNS . ' FROM `' . self::TABLE . '` WHERE `id` = ? LIMIT 1', [$id])->fetch();
 
         return is_array($row) && $row !== [] ? $row : null;
     }
 
     /** Оставить только последние KEEP версий. */
-    public static function prune(int $postId, int $keep = self::KEEP): void
+    public function prune(int $postId, int $keep = self::KEEP): void
     {
-        $ids = Db::run(
+        $ids = $this->db->run(
             'SELECT `id` FROM `' . self::TABLE . '` WHERE `post_id` = ? ORDER BY `id` DESC LIMIT 1000 OFFSET ' . max(1, $keep),
             [$postId]
         )->fetchAll();
@@ -121,12 +127,12 @@ final class PostRevision
         $old = array_map(static fn (array $row): int => (int) $row['id'], $ids);
         $placeholders = implode(',', array_fill(0, count($old), '?'));
 
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `id` IN (' . $placeholders . ')', $old);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `id` IN (' . $placeholders . ')', $old);
     }
 
     /** Удалить все версии поста (например, при удалении самого поста). */
-    public static function deleteForPost(int $postId): void
+    public function deleteForPost(int $postId): void
     {
-        Db::run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
+        $this->db->run('DELETE FROM `' . self::TABLE . '` WHERE `post_id` = ?', [$postId]);
     }
 }

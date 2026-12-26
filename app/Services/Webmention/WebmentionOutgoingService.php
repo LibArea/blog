@@ -6,7 +6,6 @@ namespace App\Services\Webmention;
 
 use App\Models\Webmention;
 use App\Models\PostContent;
-use App\Models\PostQuery;
 use App\Services\Http\Url;
 
 /**
@@ -31,7 +30,7 @@ final class WebmentionOutgoingService
         $errors = 0;
         $started = microtime(true);
 
-        foreach (Webmention::outgoingPending($limit) as $row) {
+        foreach (\App\Bootstrap\BaseContainer::instance()->webmention()->outgoingPending($limit) as $row) {
             if ($timeBudgetSeconds > 0 && (microtime(true) - $started) >= $timeBudgetSeconds) {
                 break;
             }
@@ -39,7 +38,7 @@ final class WebmentionOutgoingService
             $id = (int) $row['id'];
 
             // Аренда: если задачу уже забрал другой обработчик, пропускаем.
-            if (!Webmention::lockOutgoing($id)) {
+            if (!\App\Bootstrap\BaseContainer::instance()->webmention()->lockOutgoing($id)) {
                 continue;
             }
 
@@ -49,7 +48,7 @@ final class WebmentionOutgoingService
             // Запись могли снять с публикации или перенести дату — такую
             // задачу не отправляем.
             if (!$this->sourceIsPublished($source)) {
-                Webmention::cancelOutgoing($id);
+                \App\Bootstrap\BaseContainer::instance()->webmention()->cancelOutgoing($id);
                 continue;
             }
             $endpoint = (string) ($row['endpoint'] ?? '');
@@ -57,11 +56,11 @@ final class WebmentionOutgoingService
             if ($endpoint === '') {
                 $endpoint = (string) ($this->discoverEndpoint($target) ?? '');
                 if ($endpoint === '') {
-                    Webmention::markOutgoingSent($id, false, 'webmention endpoint not found');
+                    \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, 'webmention endpoint not found');
                     $errors++;
                     continue;
                 }
-                Webmention::setOutgoingEndpoint($id, $endpoint);
+                \App\Bootstrap\BaseContainer::instance()->webmention()->setOutgoingEndpoint($id, $endpoint);
             }
 
             $ok = $this->send($id, $endpoint, $source, $target);
@@ -101,7 +100,7 @@ final class WebmentionOutgoingService
         $targets = $this->externalLinks($html, $source);
 
         foreach ($targets as $target) {
-            Webmention::enqueueOutgoing($source, $target, null);
+            \App\Bootstrap\BaseContainer::instance()->webmention()->enqueueOutgoing($source, $target, null);
         }
 
         return count($targets);
@@ -117,7 +116,7 @@ final class WebmentionOutgoingService
             return false;
         }
 
-        return PostQuery::findBySlug($path) !== null;
+        return \App\Bootstrap\BaseContainer::instance()->postQuery()->findBySlug($path) !== null;
     }
 
     /** Внешние ссылки из HTML (не наш хост, http/https).
@@ -206,7 +205,7 @@ final class WebmentionOutgoingService
     private function send(int $id, string $endpoint, string $source, string $target): bool
     {
         if (!WebmentionService::isFetchableUrl($endpoint)) {
-            Webmention::markOutgoingSent($id, false, 'endpoint is not a public http(s) url');
+            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, 'endpoint is not a public http(s) url');
 
             return false;
         }
@@ -223,11 +222,11 @@ final class WebmentionOutgoingService
 
             $status = $response['status'];
             $ok = in_array($status, [200, 201, 202], true);
-            Webmention::markOutgoingSent($id, $ok, $ok ? '' : ($status === 0 ? 'connection failed' : 'HTTP ' . $status));
+            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, $ok, $ok ? '' : ($status === 0 ? 'connection failed' : 'HTTP ' . $status));
 
             return $ok;
         } catch (\Throwable $e) {
-            Webmention::markOutgoingSent($id, false, $e->getMessage());
+            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, $e->getMessage());
 
             return false;
         }

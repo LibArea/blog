@@ -7,9 +7,6 @@ namespace App\Controllers\Admin\Concerns;
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
-use App\Models\PostAdminQuery;
-use App\Models\PostAuthor;
-use App\Models\UserQuery;
 use App\Services\Admin\PostFormService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\PostTypes;
@@ -55,7 +52,7 @@ trait AdminHelpers
      */
     protected function authorizeType(string $type): void
     {
-        if (!ContentPolicy::canManageType($type, (int) (new AuthService())->id())) {
+        if (!ContentPolicy::canManageType($type, (int) ($this->container->auth())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -63,7 +60,7 @@ trait AdminHelpers
     /** Можно ли создать запись типа: право типа или право на создание своего. */
     protected function canCreateType(string $type): bool
     {
-        return ContentPolicy::canCreateType($type, (int) (new AuthService())->id());
+        return ContentPolicy::canCreateType($type, (int) ($this->container->auth())->id());
     }
 
     /** Проверка права на создание записи типа. */
@@ -80,7 +77,7 @@ trait AdminHelpers
      */
     protected function allowCreateRate(string $type, string $back): bool
     {
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
 
         if ($userId < 1 || Throttle::attempt('content.create.' . $type . ':' . $userId, 20, 600)) {
             return true;
@@ -102,7 +99,7 @@ trait AdminHelpers
      */
     protected function canManagePost(array $post): bool
     {
-        return ContentPolicy::canManagePost($post, (int) (new AuthService())->id());
+        return ContentPolicy::canManagePost($post, (int) ($this->container->auth())->id());
     }
 
     /** @param array<string, mixed> $post */
@@ -122,7 +119,7 @@ trait AdminHelpers
      */
     protected function authorizeModeration(array $post): void
     {
-        if (!ContentPolicy::canModeratePost($post, (int) (new AuthService())->id())) {
+        if (!ContentPolicy::canModeratePost($post, (int) ($this->container->auth())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -130,7 +127,7 @@ trait AdminHelpers
     /** Право на управление записью по её id, включая записи в корзине. */
     protected function authorizeRecord(int $id): void
     {
-        $row = PostAdminQuery::accessRow($id);
+        $row = $this->container->postAdminQuery()->accessRow($id);
         if ($row === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -150,7 +147,7 @@ trait AdminHelpers
      */
     protected function authorizeRecordOfType(int $id, string $type): array
     {
-        $row = PostAdminQuery::accessRow($id);
+        $row = $this->container->postAdminQuery()->accessRow($id);
         if ($row === null || $row['type'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -182,7 +179,7 @@ trait AdminHelpers
             $status = 'all';
         }
 
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $managesAll = ContentPolicy::canManageType($type, $userId);
 
         return [
@@ -207,11 +204,11 @@ trait AdminHelpers
     {
         $coAuthorIds = $id === null
             ? []
-            : array_map(static fn (array $a): int => (int) $a['id'], PostAuthor::forPost($id));
+            : array_map(static fn (array $a): int => (int) $a['id'], $this->container->postAuthor()->forPost($id));
 
         return [
             'csrf' => Csrf::token(),
-            'coAuthorUsers' => UserQuery::forCoauthorPicker($coAuthorIds),
+            'coAuthorUsers' => $this->container->userQuery()->forCoauthorPicker($coAuthorIds),
             'coAuthorIds' => $coAuthorIds,
         ];
     }
@@ -286,7 +283,7 @@ trait AdminHelpers
         $type = (string) ($item['type'] ?? '');
 
         $translations = $enabled && $group !== '' && $type !== ''
-            ? PostAdminQuery::translationsForGroup($group, $type)
+            ? $this->container->postAdminQuery()->translationsForGroup($group, $type)
             : [];
         $byLocale = [];
         foreach ($translations as $translation) {

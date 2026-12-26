@@ -5,8 +5,16 @@ declare(strict_types=1);
 use App\Models\Comment;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
+
 final class CommentTreeTest extends TestCase
 {
+    private function comment(): Comment
+    {
+        return new Comment(new MockDatabase());
+    }
+
     public function testOrphanedRepliesBecomeRoots(): void
     {
         $rows = [
@@ -14,7 +22,7 @@ final class CommentTreeTest extends TestCase
             ['id' => 3, 'parent_id' => 1, 'content' => 'ещё ответ'],
         ];
 
-        $tree = Comment::tree($rows);
+        $tree = $this->comment()->tree($rows);
 
         $this->assertCount(2, $tree);
         $this->assertSame('ответ', $tree[0]['content']);
@@ -28,7 +36,7 @@ final class CommentTreeTest extends TestCase
             ['id' => 2, 'parent_id' => 1, 'content' => 'ответ'],
         ];
 
-        $tree = Comment::tree($rows);
+        $tree = $this->comment()->tree($rows);
 
         $this->assertCount(1, $tree);
         $this->assertCount(1, $tree[0]['children']);
@@ -44,6 +52,6 @@ final class CommentTreeTest extends TestCase
             ['id' => 4, 'parent_id' => null],
         ];
 
-        $this->assertSame([1 => 1, 2 => 1, 3 => 1, 4 => 4], Comment::rootIdsFor($rows));
+        $this->assertSame([1 => 1, 2 => 1, 3 => 1, 4 => 4], $this->comment()->rootIdsFor($rows));
     }
 }

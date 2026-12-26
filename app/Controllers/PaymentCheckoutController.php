@@ -8,7 +8,6 @@ use App\Controllers\Concerns\Translates;
 use App\Models\AccessGrant;
 use App\Models\Payment;
 use App\Models\PaymentOrder;
-use App\Models\PostQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Content\PostAccess;
@@ -46,7 +45,7 @@ final class PaymentCheckoutController extends Controller
             ContentLocale::set($locale);
         }
 
-        $post = PostQuery::findPublishedByIdAnyVisibility($id);
+        $post = $this->container->postQuery()->findPublishedByIdAnyVisibility($id);
         if ($post === null
             || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -54,7 +53,7 @@ final class PaymentCheckoutController extends Controller
 
         $back = Url::post((string) ($post['slug'] ?? ''));
 
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         if ($userId < 1) {
             Session::setFlash('payment_error', $this->errorMessage('auth_required'));
             Redirect::to(route('login'));
@@ -78,7 +77,7 @@ final class PaymentCheckoutController extends Controller
         }
 
         $orderId = (int) ($result['order_id'] ?? 0);
-        $order = PaymentOrder::find($orderId);
+        $order = $this->container->paymentOrder()->find($orderId);
         if ($order === null) {
             $this->failAndBack('generic', $back);
         }
@@ -91,7 +90,7 @@ final class PaymentCheckoutController extends Controller
             );
         } catch (\Throwable $e) {
             $this->logFailure('createPayment order=' . $orderId . ': ' . $e->getMessage());
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack('gateway_failed', $back);
         }
 
@@ -103,7 +102,7 @@ final class PaymentCheckoutController extends Controller
         );
         if (!$attach['ok']) {
             $this->logFailure('attachPayment order=' . $orderId . ': ' . (string) ($attach['error'] ?? 'unknown'));
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack((string) ($attach['error'] ?? 'generic'), $back);
         }
 
@@ -111,7 +110,7 @@ final class PaymentCheckoutController extends Controller
         $scheme = strtolower((string) parse_url($confirmationUrl, PHP_URL_SCHEME));
         if (!in_array($scheme, ['http', 'https'], true) || filter_var($confirmationUrl, FILTER_VALIDATE_URL) === false) {
             $this->logFailure('createPayment order=' . $orderId . ': bad confirmation_url');
-            PaymentOrder::markCancelled($orderId);
+            $this->container->paymentOrder()->markCancelled($orderId);
             $this->failAndBack('gateway_failed', $back);
         }
 
@@ -150,24 +149,24 @@ final class PaymentCheckoutController extends Controller
         FrontSession::start();
         PageCache::disable();
 
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         if ($userId < 1) {
             Session::setFlash('payment_error', $this->errorMessage('auth_required'));
             Redirect::to(route('login'));
         }
 
-        $order = PaymentOrder::find($id);
+        $order = $this->container->paymentOrder()->find($id);
         if ($order === null || (int) ($order['user_id'] ?? 0) !== $userId) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
         $this->refreshPendingOrder($order);
-        $order = PaymentOrder::find($id) ?? $order;
+        $order = $this->container->paymentOrder()->find($id) ?? $order;
 
         $postUrl = null;
         if ((string) $order['resource_type'] === AccessGrant::RESOURCE_POST
             && (int) ($order['resource_id'] ?? 0) > 0) {
-            $post = PostQuery::findPublishedByIdAnyVisibility((int) $order['resource_id']);
+            $post = $this->container->postQuery()->findPublishedByIdAnyVisibility((int) $order['resource_id']);
             if ($post !== null) {
                 $locale = trim((string) ($post['locale'] ?? ''));
                 $postUrl = Url::post((string) $post['slug'], $locale !== '' ? $locale : null);
@@ -215,7 +214,7 @@ final class PaymentCheckoutController extends Controller
         }
 
         $payment = null;
-        foreach (Payment::forOrder((int) $order['id']) as $row) {
+        foreach ($this->container->payment()->forOrder((int) $order['id']) as $row) {
             if ((string) ($row['status'] ?? '') === Payment::STATUS_PENDING) {
                 $payment = $row;
                 break;

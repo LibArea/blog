@@ -4,23 +4,29 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Database;
+
 /**
  * Аналитические выборки записей для админки и отчётов: просмотры, вопросы,
  * активность публикаций и данные аудита контента.
  *
- * Вынесены из PostQuery, чтобы публичные выборки не смешивались со сводками
- * дашборда.
+ * Получает Database через конструктор (пилот DI-миграции моделей), поэтому
+ * не зависит от статического фасада Db и подменяется в тестах.
  */
 final class PostStats
 {
+    public function __construct(private readonly Database $db)
+    {
+    }
+
     /**
      * Опубликованные записи с полями для аудита контента, новые сверху.
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function publishedForAudit(): array
+    public function publishedForAudit(): array
     {
-        $rows = Db::run(
+        $rows = $this->db->run(
             "SELECT p.`id`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
              FROM `posts` p
              WHERE p.`type` = 'post' AND p.`status` = 'published'
@@ -32,7 +38,7 @@ final class PostStats
     }
 
     /** Сумма просмотров всех не удалённых записей (вариант — только автора). */
-    public static function totalViews(?int $authorId = null): int
+    public function totalViews(?int $authorId = null): int
     {
         $sql = 'SELECT COALESCE(SUM(`views`), 0) FROM `posts` WHERE `deleted_at` IS NULL';
         $params = [];
@@ -41,7 +47,7 @@ final class PostStats
             $params[] = $authorId;
         }
 
-        return (int) Db::run($sql, $params)->fetchColumn();
+        return (int) $this->db->run($sql, $params)->fetchColumn();
     }
 
     /**
@@ -49,7 +55,7 @@ final class PostStats
      *
      * @return array{total:int,pending:int,published:int}
      */
-    public static function questionCounts(?int $authorId = null): array
+    public function questionCounts(?int $authorId = null): array
     {
         $sql = "SELECT
                 COALESCE(SUM(`deleted_at` IS NULL), 0) AS `total`,
@@ -62,7 +68,7 @@ final class PostStats
             $params[] = $authorId;
         }
 
-        $row = Db::run($sql, $params)->fetch();
+        $row = $this->db->run($sql, $params)->fetch();
 
         return [
             'total' => (int) ($row['total'] ?? 0),
@@ -76,7 +82,7 @@ final class PostStats
      *
      * @return array<string, int> дата (Y-m-d) => число записей
      */
-    public static function publishedByDay(string $from, ?int $authorId = null): array
+    public function publishedByDay(string $from, ?int $authorId = null): array
     {
         $sql = 'SELECT DATE(`published_at`) AS `d`, COUNT(*) AS `c`
              FROM `posts`
@@ -88,7 +94,7 @@ final class PostStats
         }
         $sql .= ' GROUP BY DATE(`published_at`)';
 
-        return self::daysMap(Db::run($sql, $params)->fetchAll());
+        return self::daysMap($this->db->run($sql, $params)->fetchAll());
     }
 
     /**
@@ -96,7 +102,7 @@ final class PostStats
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function recentForAdmin(int $limit, ?int $authorId = null): array
+    public function recentForAdmin(int $limit, ?int $authorId = null): array
     {
         $sql = 'SELECT `id`, `title`, `slug`, `status`, `published_at`, `created_at`, `type`
              FROM `posts`
@@ -110,7 +116,7 @@ final class PostStats
         $params[] = $limit;
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = Db::run($sql, $params)->fetchAll();
+        $rows = $this->db->run($sql, $params)->fetchAll();
 
         return $rows;
     }

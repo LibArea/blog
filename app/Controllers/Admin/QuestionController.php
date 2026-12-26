@@ -6,13 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
-use App\Models\PostAdminQuery;
-use App\Models\Post;
 use App\Models\PostContent;
-use App\Models\PostMeta;
-use App\Models\PostAuthor;
-use App\Models\PostRevision;
-use App\Models\UserQuery;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Security\Gate;
@@ -53,7 +47,7 @@ final class QuestionController extends Controller
         $statusFilter = $deleted ? 'deleted' : ($status !== '' ? $status : 'all');
 
         // Список контента общий для всех типов: фильтры и пагинация — в модели.
-        $userId = (int) (new AuthService())->id();
+        $userId = (int) ($this->container->auth())->id();
         $managesAll = ContentPolicy::canManageType('question', $userId);
         $authorId = $managesAll ? null : $userId;
         $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
@@ -61,7 +55,7 @@ final class QuestionController extends Controller
         [$pager, $rows] = Paginator::load(
             $page,
             self::PER_PAGE,
-            static fn (int $limit, int $offset): array => PostAdminQuery::adminPage(
+            fn (int $limit, int $offset): array => $this->container->postAdminQuery()->adminPage(
                 'question',
                 $query,
                 $statusFilter,
@@ -72,7 +66,7 @@ final class QuestionController extends Controller
             )
         );
 
-        $counts = PostAdminQuery::adminCounts('question', $authorId, $sectionIds);
+        $counts = $this->container->postAdminQuery()->adminCounts('question', $authorId, $sectionIds);
 
         $questions = [];
         foreach ($rows as $row) {
@@ -82,7 +76,7 @@ final class QuestionController extends Controller
             $id = (int) ($row['id'] ?? 0);
             $fields = TypeFields::values('question', $id);
             $registeredName = trim((string) ($row['author_name'] ?? ''));
-            $guestName = trim((string) PostMeta::get($id, 'question_name', ''));
+            $guestName = trim((string) $this->container->postMeta()->get($id, 'question_name', ''));
             $row['author_name'] = $registeredName !== '' ? $registeredName : $guestName;
 
             $questions[] = array_merge($row, [
@@ -91,13 +85,13 @@ final class QuestionController extends Controller
                 // Текст вопроса виден модератору сразу: публичная страница для
                 // pending/закрытого режима недоступна.
                 'question_html' => PostContent::contentHtml($row),
-                'preview_url' => Post::previewUrl($id),
+                'preview_url' => $this->container->post()->previewUrl($id),
             ]);
         }
 
         $coAuthorIds = [];
         $allCoAuthorIds = [];
-        foreach (PostAuthor::forPosts(array_map(static fn (array $q): int => (int) $q['id'], $questions)) as $postId => $authors) {
+        foreach ($this->container->postAuthor()->forPosts(array_map(static fn (array $q): int => (int) $q['id'], $questions)) as $postId => $authors) {
             $coAuthorIds[(int) $postId] = array_map(static fn (array $a): int => (int) $a['id'], $authors);
             foreach ($coAuthorIds[(int) $postId] as $authorId) {
                 $allCoAuthorIds[$authorId] = $authorId;
@@ -113,7 +107,7 @@ final class QuestionController extends Controller
             'query' => $query,
             'counts' => $counts,
             'fieldDefs' => PostTypes::fields('question'),
-            'coAuthorUsers' => UserQuery::forCoauthorPicker(array_values($allCoAuthorIds)),
+            'coAuthorUsers' => $this->container->userQuery()->forCoauthorPicker(array_values($allCoAuthorIds)),
             'coAuthorIds' => $coAuthorIds,
             'pager' => $pager->toArray(),
             'csrf' => Csrf::token(),
@@ -126,7 +120,7 @@ final class QuestionController extends Controller
         $this->authorizeType('question');
         $this->guard($id);
 
-        Post::setStatusMany([$id], 'published');
+        $this->container->post()->setStatusMany([$id], 'published');
         Audit::log('question.approve', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_approved'));
 
@@ -139,7 +133,7 @@ final class QuestionController extends Controller
         $this->authorizeType('question');
         $this->guard($id);
 
-        PostAdminQuery::setQuestionStatusDraft($id);
+        $this->container->postAdminQuery()->setQuestionStatusDraft($id);
         Audit::log('question.reject', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_rejected'));
 
@@ -163,11 +157,11 @@ final class QuestionController extends Controller
 
         $saved = TypeFields::save('question', $id, $input);
 
-        $ownerId = PostAdminQuery::authorIdOf($id);
-        PostAuthor::sync($id, (array) $this->request()->post('co_authors')->value(), $ownerId);
+        $ownerId = $this->container->postAdminQuery()->authorIdOf($id);
+        $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), $ownerId);
 
         if ((string) ($saved['question_answer'] ?? '') !== '') {
-            Post::setStatusMany([$id], 'published');
+            $this->container->post()->setStatusMany([$id], 'published');
         }
 
         Audit::log('question.answer', 'post', $id);
@@ -182,7 +176,7 @@ final class QuestionController extends Controller
         $this->authorizeType('question');
         $this->guard($id);
 
-        Post::softDelete($id);
+        $this->container->post()->softDelete($id);
         Audit::log('question.delete', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_deleted'));
 
@@ -195,7 +189,7 @@ final class QuestionController extends Controller
         $this->authorizeType('question');
         $this->guard($id, true);
 
-        Post::restore($id);
+        $this->container->post()->restore($id);
         Audit::log('question.restore', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_restored'));
 
@@ -215,14 +209,14 @@ final class QuestionController extends Controller
         // Блокируем строку и проверяем состояние корзины заново в транзакции:
         // устаревшая форма не должна удалить метаданные уже восстановленного вопроса.
         $deleted = Db::transaction(function () use ($id): bool {
-            $row = PostAdminQuery::lockRow($id);
+            $row = $this->container->postAdminQuery()->lockRow($id);
             if (!is_array($row) || (string) ($row['type'] ?? '') !== 'question' || ($row['deleted_at'] ?? null) === null) {
                 return false;
             }
 
-            PostMeta::delete($id);
-            PostRevision::deleteForPost($id);
-            PostAdminQuery::deleteQuestionTrashed($id);
+            $this->container->postMeta()->delete($id);
+            $this->container->postRevision()->deleteForPost($id);
+            $this->container->postAdminQuery()->deleteQuestionTrashed($id);
 
             return true;
         });
@@ -244,8 +238,8 @@ final class QuestionController extends Controller
     private function guard(int $id, bool $allowDeleted = false): void
     {
         $type = $allowDeleted
-            ? PostAdminQuery::typeOf($id)
-            : PostAdminQuery::typeOfActive($id);
+            ? $this->container->postAdminQuery()->typeOf($id)
+            : $this->container->postAdminQuery()->typeOfActive($id);
 
         if ($type !== 'question') {
             throw new Http404NotFoundException($this->t('error.404.title'));

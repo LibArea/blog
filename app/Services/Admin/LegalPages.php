@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\PostQuery;
 use App\Services\Security\Captcha;
 
 /**
@@ -20,7 +19,7 @@ final class LegalPages
     {
         $id = (int) \App\Repositories\SettingsLocator::get()->get('legal.privacy_page', 0);
 
-        return $id > 0 ? PostQuery::publishedPage($id) : null;
+        return $id > 0 ? \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPage($id) : null;
     }
 
     public static function analyticsEnabled(): bool
@@ -57,6 +56,6 @@ final class LegalPages
     /** @return array<int, array{id:int, title:string, slug:string}> */
     public static function publishedPages(): array
     {
-        return PostQuery::publishedPages();
+        return \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPages();
     }
 }

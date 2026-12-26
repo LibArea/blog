@@ -6,7 +6,6 @@ namespace App\Services\Comments;
 
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
-use App\Models\Comment;
 use App\Services\Security\Audit;
 
 /**
@@ -42,7 +41,7 @@ final class CommentActions
             return ['status' => 'error', 'error' => 'comment.too_short'];
         }
 
-        if (!Comment::update((int) $comment['id'], $content)) {
+        if (!BaseContainer::instance()->comment()->update((int) $comment['id'], $content)) {
             return ['status' => 'error', 'error' => 'comment.edit_denied'];
         }
 
@@ -67,11 +66,11 @@ final class CommentActions
 
         $id = (int) $comment['id'];
 
-        if (!$this->policy->canModerate() && Comment::hasReplies($id)) {
+        if (!$this->policy->canModerate() && BaseContainer::instance()->comment()->hasReplies($id)) {
             return ['status' => 'error', 'error' => 'comment.delete_has_replies'];
         }
 
-        Comment::delete($id);
+        BaseContainer::instance()->comment()->delete($id);
 
         Audit::log('comment.delete', 'comment', $id, [
             'by' => $this->policy->canModerate() ? 'moderator' : 'author',

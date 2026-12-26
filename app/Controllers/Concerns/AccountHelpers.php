@@ -18,7 +18,7 @@ trait AccountHelpers
      */
     private function service(): AuthService
     {
-        return new AuthService();
+        return $this->container->auth();
     }
 
     /**

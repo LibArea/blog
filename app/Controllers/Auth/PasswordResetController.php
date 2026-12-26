@@ -6,8 +6,6 @@ namespace App\Controllers\Auth;
 
 use App\Controllers\Concerns\AccountHelpers;
 use App\Controllers\Concerns\Translates;
-use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Auth\Requests\RawValue;
 use App\Services\Http\Url;
 use App\Services\Mail\Mailer;
@@ -64,7 +62,7 @@ final class PasswordResetController extends Controller
             $this->backWithError('form', $this->t('auth.mail_not_configured'), route('forgot'));
         }
 
-        $token = User::createPasswordReset($email);
+        $token = $this->container->user()->createPasswordReset($email);
 
         // Ответ одинаковый: наличие аккаунта не раскрываем.
         if ($token !== null) {
@@ -93,7 +91,7 @@ final class PasswordResetController extends Controller
     {
         FrontSession::start();
 
-        $email = User::checkPasswordReset($token);
+        $email = $this->container->user()->checkPasswordReset($token);
 
         if ($email === null) {
             return $this->container->viewFinder()->render('auth/reset', [
@@ -122,7 +120,7 @@ final class PasswordResetController extends Controller
     public function reset(string $token): void
     {
 
-        $email = User::checkPasswordReset($token);
+        $email = $this->container->user()->checkPasswordReset($token);
         if ($email === null) {
             $this->backWithError('form', $this->t('auth.reset_invalid_link'), route('forgot'));
         }
@@ -139,14 +137,14 @@ final class PasswordResetController extends Controller
             $this->backWithError('form', $this->t('auth.password_mismatch'), route('reset', ['token' => $token]));
         }
 
-        $user = UserQuery::findByEmail((string) $email);
+        $user = $this->container->userQuery()->findByEmail((string) $email);
         if ($user === null) {
             $this->backWithError('form', $this->t('auth.user_not_found'), route('forgot'));
         }
 
-        User::setPassword((int) $user['id'], $password);
-        User::clearPasswordResets((string) $email);
-        User::setActive((int) $user['id'], true);
+        $this->container->user()->setPassword((int) $user['id'], $password);
+        $this->container->user()->clearPasswordResets((string) $email);
+        $this->container->user()->setActive((int) $user['id'], true);
 
         Session::setFlash('form_success', $this->t('auth.password_updated'));
         Redirect::to(route('login'));

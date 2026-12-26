@@ -6,9 +6,7 @@ namespace App\Controllers;
 
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
-use App\Models\Post;
 use App\Models\PostContent;
-use App\Models\PostMeta;
 use App\Models\PostQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheTags;
@@ -65,9 +63,9 @@ final class QuestionsController extends Controller
         [$pager, $posts] = Paginator::load(
             $page,
             self::PER_PAGE,
-            static fn (int $limit, int $offset): array => [
-                PostQuery::publishedByTypePage('question', $limit, $offset),
-                PostQuery::countPublishedByType('question'),
+            fn (int $limit, int $offset): array => [
+                $this->container->postQuery()->publishedByTypePage('question', $limit, $offset),
+                $this->container->postQuery()->countPublishedByType('question'),
             ]
         );
 
@@ -90,7 +88,7 @@ final class QuestionsController extends Controller
     {
         $this->requirePublic();
 
-        $question = PostQuery::findPublishedByType('question', $slug);
+        $question = $this->container->postQuery()->findPublishedByType('question', $slug);
         if ($question === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -110,7 +108,7 @@ final class QuestionsController extends Controller
             ],
             'question' => $question,
             'content_html' => PostContent::contentHtml($question),
-            'answer' => (string) PostMeta::get((int) $question['id'], 'question_answer', ''),
+            'answer' => (string) $this->container->postMeta()->get((int) $question['id'], 'question_answer', ''),
         ]);
     }
 
@@ -121,7 +119,7 @@ final class QuestionsController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         return $this->container->viewFinder()->render('questions/ask', [
@@ -160,7 +158,7 @@ final class QuestionsController extends Controller
             return;
         }
 
-        $auth = new AuthService();
+        $auth = $this->container->auth();
         $user = $auth->check() ? $auth->user() : null;
 
         $name = trim((string) $request->post('name')->asString());
@@ -209,19 +207,19 @@ final class QuestionsController extends Controller
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $id = Post::createPost([
+        $id = $this->container->post()->createPost([
             'type' => 'question',
             'status' => 'pending',
             'title' => $title,
-            'slug' => Post::uniqueSlug($title),
+            'slug' => $this->container->post()->uniqueSlug($title),
             'content_json' => $contentJson,
             'author_id' => (int) ($user['id'] ?? 0) ?: null,
             'published_at' => null,
         ]);
 
-        PostMeta::set($id, 'question_name', $user['username'] ?? $name);
+        $this->container->postMeta()->set($id, 'question_name', $user['username'] ?? $name);
         if ($email !== '') {
-            PostMeta::set($id, 'question_email', $email);
+            $this->container->postMeta()->set($id, 'question_email', $email);
         }
 
         (new Notify())->questionPending($id, $title);

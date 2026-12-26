@@ -28,7 +28,7 @@ final class RoleController extends Controller
     {
         $roles = ['user', 'moderator', 'editor'];
 
-        $me = (int) (new AuthService())->id();
+        $me = (int) ($this->container->auth())->id();
         $actorCaps = RoleRegistry::userRole($me) === 'admin'
             ? Gate::known()
             : RoleRegistry::userCapabilities($me);
@@ -65,7 +65,7 @@ final class RoleController extends Controller
         $caps = array_values(array_intersect($caps, Gate::known()));
 
         // Не-администратор не может объявлять права, которых нет у него самого.
-        $me = (int) (new AuthService())->id();
+        $me = (int) ($this->container->auth())->id();
         if (RoleRegistry::userRole($me) !== 'admin') {
             $caps = array_values(array_intersect($caps, RoleRegistry::userCapabilities($me)));
         }

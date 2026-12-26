@@ -7,7 +7,6 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Taxonomy;
 use App\Models\User;
-use App\Models\UserQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Http\BinaryResponse;
 use App\Services\Pagination\Paginator;
@@ -41,7 +40,7 @@ final class UserController extends Controller
         $offset = ($page - 1) * $limit;
         $search = trim((string) $this->request()->get('q')?->asString());
 
-        [$users, $total] = UserQuery::forAdminPage($search, $limit, $offset);
+        [$users, $total] = $this->container->userQuery()->forAdminPage($search, $limit, $offset);
 
         $roleCaps = [];
         foreach (['user', 'moderator', 'editor'] as $role) {
@@ -60,7 +59,7 @@ final class UserController extends Controller
             $capLabels[$cap] = $label === $key ? $cap : $label;
         }
 
-        $me = (int) (new AuthService())->id();
+        $me = (int) ($this->container->auth())->id();
 
         return $this->adminRender('admin/users/index', [
             'title' => $this->t('admin.users_title'),
@@ -88,7 +87,7 @@ final class UserController extends Controller
         $query = trim((string) $this->request()->get('q')?->asString());
 
         $items = [];
-        foreach (UserQuery::suggestCoauthors($query, 20) as $row) {
+        foreach ($this->container->userQuery()->suggestCoauthors($query, 20) as $row) {
             $items[] = [
                 'id' => $row['id'],
                 'username' => $row['username'],
@@ -106,7 +105,7 @@ final class UserController extends Controller
     /** Форма редактирования пользователя: имя, email, роль, «О себе». */
     public function userEdit(int $id): string
     {
-        $user = UserQuery::findById($id);
+        $user = $this->container->userQuery()->findById($id);
         if ($user === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -115,10 +114,10 @@ final class UserController extends Controller
             'title' => $this->t('admin.user_edit_title'),
             'active' => 'users',
             'user' => $user,
-            'roleOptions' => RoleRegistry::assignableRoles((int) (new AuthService())->id()),
-            'about' => User::about($user),
+            'roleOptions' => RoleRegistry::assignableRoles((int) ($this->container->auth())->id()),
+            'about' => $this->container->user()->about($user),
             'profile_fields' => ProfileFields::formFields($id),
-            'categories' => Taxonomy::allForAdmin(Taxonomy::CATEGORY),
+            'categories' => $this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY),
             'userCategories' => SectionModerators::categoriesOf($id),
             'csrf' => Csrf::token(),
         ]);
@@ -127,7 +126,7 @@ final class UserController extends Controller
     /** Сохранить изменения пользователя из админки. */
     public function userUpdate(int $id): void
     {
-        $user = UserQuery::findById($id);
+        $user = $this->container->userQuery()->findById($id);
         if ($user === null) {
             Session::setFlash('admin_error', $this->t('admin.user_not_found'));
             Redirect::to(route('admin.users.index'));
@@ -163,13 +162,13 @@ final class UserController extends Controller
 
             return;
         }
-        if (UserQuery::emailExists($email, $id)) {
+        if ($this->container->userQuery()->emailExists($email, $id)) {
             Session::setFlash('admin_error', $this->t('auth.email_exists'));
             Redirect::to($back);
 
             return;
         }
-        $otherWithUsername = UserQuery::findByUsername($username);
+        $otherWithUsername = $this->container->userQuery()->findByUsername($username);
         if ($otherWithUsername !== null && (int) $otherWithUsername['id'] !== $id) {
             Session::setFlash('admin_error', $this->t('admin.username_taken'));
             Redirect::to($back);
@@ -183,8 +182,8 @@ final class UserController extends Controller
             return;
         }
 
-        $me = (int) (new AuthService())->id();
-        $currentRole = User::role($user);
+        $me = (int) ($this->container->auth())->id();
+        $currentRole = $this->container->user()->role($user);
 
         if (!RoleRegistry::canUserAssignRole($me, $currentRole, $role)) {
             Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
@@ -193,7 +192,7 @@ final class UserController extends Controller
             return;
         }
 
-        if (User::role($user) === 'admin' && $role !== 'admin' && UserQuery::countAdmins() <= 1) {
+        if ($this->container->user()->role($user) === 'admin' && $role !== 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
             Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
             Redirect::to($back);
 
@@ -206,17 +205,17 @@ final class UserController extends Controller
             return;
         }
 
-        User::updateProfile($id, $username, $email);
+        $this->container->user()->updateProfile($id, $username, $email);
         if ($role !== $currentRole) {
-            User::setRole($id, $role);
+            $this->container->user()->setRole($id, $role);
         }
-        User::setAbout($id, $about);
+        $this->container->user()->setAbout($id, $about);
         ProfileFields::save($id, $profileInput);
 
         // Разделы (категории), которые пользователь модерирует.
         $rawSections = $this->request()->post('section_categories')->value();
         $selectedSections = is_array($rawSections) ? array_map('intval', $rawSections) : [];
-        $knownSections = array_map(static fn (array $category): int => (int) $category['id'], Taxonomy::allForAdmin(Taxonomy::CATEGORY));
+        $knownSections = array_map(static fn (array $category): int => (int) $category['id'], $this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY));
         $selectedSections = array_values(array_intersect($selectedSections, $knownSections));
         SectionModerators::setForUser($id, $selectedSections);
         Gate::clearCache();
@@ -233,8 +232,8 @@ final class UserController extends Controller
     public function userRole(int $id): void
     {
         $role = trim((string) $this->request()->post('role')->asString());
-        $me = (int) (new AuthService())->id();
-        $user = UserQuery::findById($id);
+        $me = (int) ($this->container->auth())->id();
+        $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
             Session::setFlash('admin_error', $this->t('admin.user_not_found'));
@@ -242,11 +241,11 @@ final class UserController extends Controller
             Session::setFlash('admin_error', $this->t('admin.user_role_self'));
         } elseif (!in_array($role, User::ROLES, true)) {
             Session::setFlash('admin_error', $this->t('admin.unknown_role'));
-        } elseif (!RoleRegistry::canUserAssignRole($me, User::role($user), $role)) {
+        } elseif (!RoleRegistry::canUserAssignRole($me, $this->container->user()->role($user), $role)) {
             Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
-        } elseif (User::role($user) === 'admin' && $role !== 'admin' && UserQuery::countAdmins() <= 1) {
+        } elseif ($this->container->user()->role($user) === 'admin' && $role !== 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
             Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
-        } elseif (User::setRole($id, $role)) {
+        } elseif ($this->container->user()->setRole($id, $role)) {
             Audit::log('user.role', 'user', $id, ['role' => $role]);
             Session::setFlash('admin', $this->t('admin.role_updated'));
         }
@@ -265,18 +264,18 @@ final class UserController extends Controller
 
         $days = (int) $rawDays;
         $reason = trim((string) $this->request()->post('reason')->asString());
-        $me = (int) (new AuthService())->id();
-        $user = UserQuery::findById($id);
+        $me = (int) ($this->container->auth())->id();
+        $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
             Session::setFlash('admin_error', $this->t('admin.user_not_found'));
         } elseif ($id === $me) {
             Session::setFlash('admin_error', $this->t('admin.cannot_ban_self'));
-        } elseif (User::role($user) === 'admin') {
+        } elseif ($this->container->user()->role($user) === 'admin') {
             Session::setFlash('admin_error', $this->t('admin.cannot_ban_admin'));
         } else {
             $until = $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null;
-            User::ban($id, $reason !== '' ? $reason : null, $until, $me);
+            $this->container->user()->ban($id, $reason !== '' ? $reason : null, $until, $me);
             Audit::log('user.ban', 'user', $id, ['days' => $days, 'reason' => $reason]);
             Session::setFlash('admin', $this->t('admin.user_banned'));
         }
@@ -287,7 +286,7 @@ final class UserController extends Controller
     /** Снять бан. */
     public function userUnban(int $id): void
     {
-        User::unban($id, (int) (new AuthService())->id());
+        $this->container->user()->unban($id, (int) ($this->container->auth())->id());
         Audit::log('user.unban', 'user', $id);
         Session::setFlash('admin', $this->t('admin.ban_lifted'));
 
@@ -297,17 +296,17 @@ final class UserController extends Controller
     /** Удалить (скрыть) пользователя. */
     public function userDelete(int $id): void
     {
-        $me = (int) (new AuthService())->id();
-        $user = UserQuery::findById($id);
+        $me = (int) ($this->container->auth())->id();
+        $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
             Session::setFlash('admin_error', $this->t('admin.user_not_found'));
         } elseif ($id === $me) {
             Session::setFlash('admin_error', $this->t('admin.cannot_delete_self'));
-        } elseif (User::role($user) === 'admin' && UserQuery::countAdmins() <= 1) {
+        } elseif ($this->container->user()->role($user) === 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
             Session::setFlash('admin_error', $this->t('admin.cannot_delete_last_admin'));
         } else {
-            User::delete($id, $me);
+            $this->container->user()->delete($id, $me);
             Audit::log('user.delete', 'user', $id);
             Session::setFlash('admin', $this->t('admin.user_deleted'));
         }
