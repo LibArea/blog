@@ -60,148 +60,6 @@ hr {
     border-top: 1px dotted #8c8b8b;
 }
 
-/* ── Шапка ─────────────────────────────────────────────────────────────── */
-
-.site-header {
-    max-width: var(--m-width);
-    margin: 0 auto 3rem;
-    padding: 1rem 20px 0;
-    display: grid;
-    grid-template-columns: 60px min-content 1fr;
-    gap: 1rem;
-    align-items: center;
-}
-
-.site-header.no-logo {
-    grid-template-columns: min-content 1fr;
-}
-
-.site-header .logo img {
-    display: block;
-    width: auto;
-    height: 60px;
-    max-width: 180px;
-    object-fit: contain;
-}
-
-/* Аватар владельца — круглый; логотип сайта — как есть, без обрезки. */
-.site-header .logo.is-avatar img {
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.site-header .site-title {
-    font-size: 1.3rem;
-    font-weight: 700;
-    line-height: 1.2;
-    white-space: nowrap;
-    margin-right: 2rem;
-}
-
-.site-header .site-title a {
-    color: var(--m-text);
-}
-
-.site-header .site-title a:hover {
-    color: var(--m-text);
-}
-
-.site-nav {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 1.5rem;
-    font-size: 0.9rem;
-    flex-wrap: wrap;
-}
-
-.site-nav a {
-    color: var(--m-accent);
-}
-
-.site-nav a[aria-current="page"] {
-    color: var(--m-text);
-}
-
-/* ── Основной контейнер ────────────────────────────────────────────────── */
-
-.site-main {
-    max-width: var(--m-width);
-    margin: 0 auto;
-    padding: 0 20px;
-    min-height: 40vh;
-}
-
-/* ── Лента записей ─────────────────────────────────────────────────────── */
-
-.postlist {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.postlist .year-divider {
-    margin: 0 0 0.5rem;
-    padding: 0;
-    font-size: 2rem;
-    font-weight: 400;
-    line-height: 1.3;
-    list-style: none;
-}
-
-.postlist .year-divider:not(:first-child) {
-    margin-top: 3rem;
-}
-
-.postlist-item {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin: 0 0 0.5rem;
-}
-
-.postlist-date {
-    flex: none;
-    min-width: 3.2em;
-    color: var(--m-muted);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.postlist-body {
-    flex: 1;
-    min-width: 0;
-}
-
-.postlist-link {
-    color: var(--m-accent);
-    white-space: normal;
-}
-
-.postlist-link:hover {
-    text-decoration: underline;
-}
-
-.postlist .post-tag {
-    display: inline-block;
-    margin-left: 0.5rem;
-    position: relative;
-    top: -0.1rem;
-    padding: 0;
-    font-size: 0.8rem;
-    color: var(--m-muted);
-    background: transparent;
-    border-radius: 1rem;
-}
-
-.postlist .post-tag:hover {
-    color: var(--m-accent);
-}
-
 /* ── Пагинация ─────────────────────────────────────────────────────────── */
 
 .pagination {
@@ -219,25 +77,6 @@ hr {
 
 .pagination .next {
     margin-left: auto;
-}
-
-/* ── Заголовки страниц ─────────────────────────────────────────────────── */
-
-.page-header {
-    margin-bottom: 2rem;
-}
-
-.page-header h1 {
-    margin: 0 0 0.5rem;
-    font-size: 2.5rem;
-    font-weight: 400;
-    line-height: 1.3;
-}
-
-.page-header .page-meta,
-.page-header time {
-    font-size: 0.8rem;
-    color: var(--m-muted);
 }
 
 .back-link {
@@ -437,17 +276,6 @@ hr {
 
 /* ── Архив ─────────────────────────────────────────────────────────────── */
 
-.archive-group {
-    margin-bottom: 2rem;
-}
-
-.archive-year {
-    margin: 0 0 0.75rem;
-    font-size: 2rem;
-    font-weight: 400;
-    line-height: 1.3;
-}
-
 .archive-months {
     display: flex;
     flex-wrap: wrap;
@@ -627,90 +455,17 @@ hr {
     text-align: right;
 }
 
-/* ── Подвал ────────────────────────────────────────────────────────────── */
-
-.site-footer {
-    margin-top: 4rem;
-    padding: 4rem 0;
-    border-top: 1px dotted #000;
-    font-size: 0.9rem;
-}
-
-.site-footer .wrap {
-    max-width: var(--m-width);
-    margin: 0 auto;
-    padding: 0 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.site-footer .footer-links {
-    display: flex;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.site-footer a {
-    color: var(--m-accent);
-}
-
 /* ── Адаптив ───────────────────────────────────────────────────────────── */
 
 @media screen and (max-width: 992px) {
     .article-header h1 {
         font-size: 2rem;
     }
-
-    .page-header h1 {
-        font-size: 2rem;
-    }
 }
 
 @media screen and (max-width: 720px) {
-    .site-header {
-        grid-template-columns: min-content 1fr;
-        grid-template-areas:
-            "logo title"
-            "nav nav";
-        padding-left: 10px;
-        padding-right: 10px;
-    }
-
-    .site-header.no-logo {
-        grid-template-columns: 1fr;
-        grid-template-areas:
-            "title"
-            "nav";
-    }
-
-    .site-header .logo {
-        grid-area: logo;
-    }
-
-    .site-header .site-title {
-        grid-area: title;
-        white-space: normal;
-        margin-right: 0;
-    }
-
-    .site-header .site-nav {
-        grid-area: nav;
-        gap: 1rem;
-    }
-
-    .site-main {
-        padding: 0 10px;
-    }
-
     .article-content p:first-of-type {
         font-size: 1.1rem;
-    }
-
-    .postlist-item {
-        gap: 0.4rem;
     }
 }
 }

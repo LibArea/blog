@@ -25,14 +25,11 @@
     --hbox-bg: #f0f0e7;
     --hrow-hover: #f1f1e8;
     --hcomment-hover: #f7f7f4;
-    --hcomment-user: #2f4f6b;
     --hcode-bg: #f2f2f2;
     --hpre-bg: #f4f4f4;
     --hhighlight: #fff8dc;
     --hflash: #ffea8a;
     --hdanger: #c00;
-    --hbutton-border: #274e83;
-    --hbutton-hover: #274e83;
     --htextshadow: #dce9f2;
     --hok-bg: #eaf6ea;
     --hok-border: #bfe0bf;
@@ -66,13 +63,6 @@
     --m-link: var(--hlink);
     --m-link-hover: var(--hlink-hover);
     --m-cat: var(--hcat);
-    --m-danger: var(--hdanger);
-    --m-danger-bg: var(--herr-bg);
-    --m-danger-border: var(--herr-border);
-    --m-danger-fg: var(--herr-fg);
-    --m-active: var(--hactive);
-    --m-button-border: var(--hbutton-border);
-    --m-button-hover: var(--hbutton-hover);
     --m-radius: 0;
 
     /* Кнопки в «Хабре» квадратные. */
@@ -103,7 +93,6 @@
     --hrow-hover: #1f2831;
     --hactive: #1c2a3a;
     --hcomment-hover: #1a222a;
-    --hcomment-user: #a9c7e6;
     --hlink: #82b4e8;
     --hlink-hover: #ff9d96;
     --hcat: #8dc3dc;
@@ -140,13 +129,6 @@
     --m-link: var(--hlink);
     --m-link-hover: var(--hlink-hover);
     --m-cat: var(--hcat);
-    --m-danger: var(--hdanger);
-    --m-danger-bg: var(--herr-bg);
-    --m-danger-border: var(--herr-border);
-    --m-danger-fg: var(--herr-fg);
-    --m-active: var(--hactive);
-    --m-button-border: var(--hbutton-border);
-    --m-button-hover: var(--hbutton-hover);
     --m-radius: 0;
 }
 
@@ -200,13 +182,6 @@ a:hover { color: var(--hlink-hover); text-decoration: underline; }
 a.h-user { color: #800000; }
 a.h-user { text-decoration: none; text-transform: none; }
 a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
-.h-admin-link { color: var(--hdanger); font-weight: bold; }
-.h-inline-form { display: inline; margin: 0; }
-.h-text-btn {
-    background: none; border: none; padding: 0; cursor: pointer;
-    color: var(--hlink); font: inherit;
-}
-.h-text-btn:hover { color: var(--hlink-hover); text-decoration: underline; }
 
 
 .h-site-logo {
@@ -351,12 +326,6 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
     flex-shrink: 0;
     text-align: right;
 }
-.h-author-posts-title {
-    font-size: 15px;
-    color: var(--hmuted);
-    margin: 12px 4px 8px;
-}
-
 .h-author-avatar.h-avatar-fallback {
 font-size: 35px; }
 
@@ -385,19 +354,6 @@ font-size: 35px; }
 }
 .h-post-link { color: var(--hmuted); }
 .h-post-link:hover { color: var(--hlink); text-decoration: underline; }
-
-/* Метка «Закреплено» у записи. */
-.j-pinned {
-    display: inline-block;
-    margin-left: 8px;
-    font-size: .58em;
-    line-height: 1;
-    vertical-align: super;
-    color: var(--hdanger);
-}
-
-.j-pinned .icon { vertical-align: 0; }
-
 
 /* Фото под заголовком: большие вписываются в ленту, маленькие не растягиваются */
 .h-post-photo {
@@ -586,7 +542,11 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .h-arch-months a { display: inline-block; margin: 0 8px 6px 0; }
 
 /* ===== Статья: категория → заголовок ===== */
-.h-article { max-width: 100%; }
+.h-article {
+  max-width: 100%;
+  font-size: 19px;
+  line-height: 1.75;
+}
 
 .h-post-meta {
   font-size: 12px;
@@ -600,7 +560,7 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .h-meta-cat { color: var(--h-cat-color, inherit); }
 .h-meta-cat:hover { color: var(--h-cat-color, var(--hlink)); }
 .h-title {
-    font-size: 24px;
+    font-size: 26px;
     line-height: 1.25;
     margin: 8px 0 10px;
     color: var(--hheading);
@@ -822,7 +782,7 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 .h-comment-body { font-size: 13px; color: var(--hfg); white-space: pre-line; }
 .h-comment-children {
     list-style: none;
-    margin: 6px 0 0;
+    margin: 15px 0 0;
     padding-left: 10px;
     border-left: 1px dotted var(--hborder);
 }
@@ -913,7 +873,7 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 /* Реакции к записи — крупные; в комментариях компактнее. */
 .m-reactions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .m-reaction { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
-              border: 1px solid var(--m-border); border-radius: 999px; background: transparent;
+              border: 0; border-radius: 999px; background: #f2f2f2;
               color: var(--m-text); font-size: 15px; line-height: 1.3; cursor: pointer;
               transition: border-color .15s ease, background-color .15s ease, transform .1s ease; }
 .m-reaction:hover { border-color: var(--m-accent); background: color-mix(in srgb, var(--m-accent) 6%, transparent); }
@@ -1007,28 +967,6 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
 }
 
 .m-visibility .icon { width: 1em; height: 1em; vertical-align: -0.1em; }
-
-/* Настройки изображения из редактора: растянуть, рамка, фон. */
-.h-content figure.image-stretched {
-    width: min(960px, calc(100vw - 32px));
-    max-width: none;
-    /* Центрируем отступами, а не transform: немасштабированная рамка блока
-       иначе выходит за экран и появляется горизонтальная прокрутка. */
-    margin-left: calc((100% - min(960px, 100vw - 32px)) / 2);
-    transform: none;
-}
-.h-content figure.image-stretched img { width: 100%; }
-.h-content figure.image-bordered img { border: 1px solid var(--hborder); }
-.h-content figure.image-background {
-    background: var(--hpanel);
-    padding: 16px;
-}
-@media (max-width: 860px) {
-    .h-content figure.image-stretched {
-        width: calc(100vw - 24px);
-        margin-left: calc((100% - (100vw - 24px)) / 2);
-    }
-}
 
 /* Разделы в правой колонке. */
 .h-nav { padding-bottom: 8px; }
@@ -1335,8 +1273,6 @@ a.m-lang-item:hover { color: var(--m-text); border-color: var(--m-text); }
     line-height: 16px;
     text-align: center;
 }
-
-.min-w-0 { min-width: 0; }
 
 /* ── Выпадающий список уведомлений ── */
 .notify-menu { position: relative; display: inline-flex; }

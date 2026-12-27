@@ -74,17 +74,6 @@
     max-width: 920px;
 }
 
-/* ── Заголовки страниц ── */
-.j-page-title {
-    font-family: var(--j-serif);
-    font-size: clamp(1.5rem, 3vw, 1.9rem);
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    margin: 0 0 24px;
-    padding-bottom: 14px;
-    border-bottom: var(--j-rule);
-}
-
 /* ── Шапка блога ── */
 .j-masthead {
     margin-bottom: 32px;
@@ -299,15 +288,6 @@
     margin: 0 0 24px;
 }
 
-.j-post-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-    margin-top: 8px;
-}
-
-.j-post-grid-with-toc { grid-template-columns: minmax(0, 1fr) 220px; }
-
 .j-content { font-size: 17.5px; }
 
 /* Код и поля ввода остаются моноширинными и системными. */
@@ -362,16 +342,6 @@
 
 @media (max-width: 640px) {
     .j-toc-top ol { columns: 1; }
-}
-
-/* «Растянутая» картинка центрируется по колонке статьи. */
-.j-content figure.image-stretched {
-    width: min(1000px, calc(100vw - 40px));
-    max-width: none;
-    /* Базовое правило центрирует через 50% + translate; здесь считаем иначе. */
-    transform: none;
-    margin-left: calc((100% - min(1000px, calc(100vw - 40px))) / 2);
-    border-radius: 3px;
 }
 
 .j-toc-l3 { padding-left: 12px; }
@@ -473,8 +443,6 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 24px;
     }
-
-    .j-post-grid-with-toc { grid-template-columns: minmax(0, 1fr); }
 
     .j-toc {
         position: static;

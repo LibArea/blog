@@ -1,5 +1,11 @@
 # История изменений
 
+## v0.9.8 — в работе
+
+- CSS: стили настроек изображения редактора («Растянуть», «С рамкой», «С фоном») перенесены в общий `public/assets/css/public-base.css` (слой `components`) и больше не привязаны к обёртке контента темы (`.m-content`, `.h-content`, `.j-content`, `.article-content`): селекторы `.image-block.image-stretched`, `.image-block.image-bordered img`, `.image-block.image-background` работают во всех темах; из `themes/default/assets/theme.css`, `themes/medium/assets/theme.css`, `themes/habra/assets/theme.css` и `themes/journal/assets/journal.css` удалены тематические дубли, в `themes/medium/assets/medium.css` правило `.article-content figure` переведено на `margin-block`, чтобы не перебивать центрирование растянутой картинки; добавлен регресс-тест `tests/ImageBlockCssTest.php`;
+- чистка мёртвого CSS и шаблонов тем: `themes/medium/assets/minimal.css` удалён как неиспользуемая копия `base.css`; удалены неиспользуемые классы, переменные и правила из `themes/default/assets/theme.css`, `themes/medium/assets/theme.css`, `themes/medium/assets/base.css`, `themes/habra/assets/theme.css`, `themes/journal/assets/journal.css`, `themes/minimal/assets/minimal.css`, `themes/notebook/assets/notebook.css`; убраны мёртвые `set`-переменные (`brand`, `accent`, `avatarSize`, `emojis` с параметром макроса комментариев, `header_image`) и правила-остатки чужих тем (`.j-pinned` в `habra`); сторонний `themes/notebook/assets/vendor/twentyeleven/base.css` не редактировался;
+- документация: в `docs/themes.md` добавлено описание общих стилей блока изображения и запрета дублировать их в темах.
+
 ## v0.9.7 — 26 декабря 2026
 
 - DI-моделей: из `PostQuery`, `Post` и `User` убраны вызовы `Db::adapter()` — модели берут `App\Contracts\Database` через конструктор; в `app/Models` фасад `Db::` больше не используется;

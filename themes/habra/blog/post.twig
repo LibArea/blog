@@ -1,7 +1,7 @@
 {% extends 'blog/record.twig' %}
 
 {% set record = post %}
-{% set emojis = {'like': '👍', 'heart': '❤️', 'fire': '🔥', 'laugh': '😂', 'wow': '😮', 'sad': '😢'} %}
+
 
 {% block record_meta %}
     <div class="h-post-meta">
@@ -38,7 +38,7 @@
     {% endif %}
 {% endblock %}
 
-{% block record_after_article %}{% macro comment(c, can_reply, reactions, emojis, level) %}
+{% block record_after_article %}{% macro comment(c, can_reply, reactions, level) %}
 {% set level = level|default(1) %}
 {% set children = c.children|default([]) %}
 <li class="h-comment" id="comment-{{ c.id }}">
@@ -100,7 +100,7 @@
     {% include 'blog/parts/comment-edit.twig' with {'c': c} only %}
     {% if children is not empty %}
         <ul id="comment-children-{{ c.id }}" class="{{ level >= 3 ? 'h-comment-children h-comment-children-flat' : 'h-comment-children' }}">
-            {% for child in children %}{{ _self.comment(child, can_reply, reactions, emojis, level + 1) }}{% endfor %}
+            {% for child in children %}{{ _self.comment(child, can_reply, reactions, level + 1) }}{% endfor %}
         </ul>
     {% endif %}
 </li>
@@ -131,11 +131,11 @@
         <ul class="h-comment-list">
             {% if comments_flat %}
                 {% for c in comments %}
-                    {{ _self.comment(c, false, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}, emojis) }}
+                    {{ _self.comment(c, false, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}) }}
                 {% endfor %}
             {% else %}
                 {% for c in comments %}
-                    {{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}, emojis) }}
+                    {{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}) }}
                 {% endfor %}
             {% endif %}
         </ul>

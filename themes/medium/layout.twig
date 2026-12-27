@@ -1,9 +1,5 @@
 {% set site_name = setting('site.name', config('app.name', 'Мой блог')) %}
 {% set site_logo = setting('site.logo', '') %}
-{% set owner_avatar_path = owner_avatar() %}
-{% set header_image = site_logo ?: owner_avatar_path %}
-
-{% set site_description = setting('seo.description_default', setting('site.description', '')) %}
 {% set privacy_link = privacy_page() %}
 {% set accent = setting('design.accent', '#2563eb') %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}

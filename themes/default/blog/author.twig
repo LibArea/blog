@@ -5,7 +5,7 @@
         {{ do_action('author.profile.before', author) }}
         <div class="m-author-card">
             {% if avatar_path %}
-                {% set avatarSize = image_size(avatar_path, 96) %}<img class="m-author-avatar"
+                <img class="m-author-avatar"
                      src="{{ image_path(avatar_path, 96) }}" alt="" width="72" height="72" loading="lazy" decoding="async">
             {% else %}
                 <span class="m-author-avatar m-author-avatar-fallback" aria-hidden="true">{{ author.username|slice(0, 1)|upper }}</span>

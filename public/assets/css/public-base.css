@@ -1171,3 +1171,42 @@ a.author-comment-post:hover {
         overflow-wrap: anywhere;
     }
 }
+
+/* Настройки изображения из редактора: «Растянуть», «С рамкой», «С фоном».
+   Правила общие для всех тем и не привязаны к обёртке контента темы
+   (.m-content, .h-content, .article-content, .entry-content и т.п.):
+   блок «image» может выводиться в любой теме. Слой components выше theme,
+   поэтому ширина перекрывает ограничения колонки темы. */
+@layer components {
+    .image-block.image-stretched {
+        width: min(960px, calc(100vw - 32px));
+        max-width: none;
+        /* Центрируем отступами, а не transform: немасштабированная рамка блока
+           иначе выходит за экран и появляется горизонтальная прокрутка. */
+        margin-left: calc((100% - min(960px, 100vw - 32px)) / 2);
+        margin-right: 0;
+        transform: none;
+    }
+
+    .image-block.image-stretched img {
+        width: 100%;
+    }
+
+    .image-block.image-bordered img {
+        border: 1px solid var(--m-border, #d9d9d9);
+        border-radius: 4px;
+    }
+
+    .image-block.image-background {
+        padding: 16px;
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--m-text, currentColor) 5%, transparent);
+    }
+
+    @media (max-width: 860px) {
+        .image-block.image-stretched {
+            width: calc(100vw - 24px);
+            margin-left: calc((100% - (100vw - 24px)) / 2);
+        }
+    }
+}

@@ -4,7 +4,6 @@
 {% set privacy_link = privacy_page() %}
 {% set page_title = seo.title is defined and seo.title is not empty ? seo.title : (title ?? site_name) %}
 {% set title_template = setting('seo.title_template', '{title} — {site}') %}
-{% set accent = setting('design.accent', '#4f46e5') %}
 {% set seo_title_block = page_title == site_name
     ? site_name
     : title_template|replace({'{title}': page_title, '{site}': site_name}) %}

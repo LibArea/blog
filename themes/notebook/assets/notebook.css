@@ -474,12 +474,6 @@ html.t11-dark .t11-moon {
     margin: 0;
 }
 
-.t11-category-head {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
 .t11-count {
     color: #999999;
     font-size: 12px;
@@ -756,12 +750,6 @@ html.t11-dark .t11-category-logo {
     max-width: 96px;
     max-height: 96px;
     margin: 0;
-}
-
-.t11-category-head {
-    display: flex;
-    align-items: center;
-    gap: 14px;
 }
 
 .t11-count {

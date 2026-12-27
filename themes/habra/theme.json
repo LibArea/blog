@@ -22,7 +22,7 @@
         "muted": "#888888",
         "border": "#d8d8d8",
         "radius": "0px",
-        "font": "Verdana, Arial, Helvetica, sans-serif",
+        "font": "Helvetica, sans-serif",
         "width": "1134px"
     },
     "supports": {
