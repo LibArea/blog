@@ -992,18 +992,15 @@ html.t11-dark select {
 .t11-body .m-reaction {
     padding: 4px 10px;
     border-radius: 0;
-    border-color: #d8d8d8;
     background: #ffffff;
     font-size: 13px;
 }
 
 .t11-body .m-reaction:hover {
-    border-color: #1b8be0;
     background: #f3f8fd;
 }
 
 .t11-body .m-reaction.is-active {
-    border-color: #1b8be0;
     background: #eaf4fd;
     color: #12679f;
 }
@@ -1062,14 +1059,12 @@ html.t11-dark .t11-body .m-avatar-fallback {
 
 html.t11-dark .t11-body .m-reaction {
     background: #2c2d30;
-    border-color: #4a4b4f;
     color: #e4e2dd;
 }
 
 html.t11-dark .t11-body .m-reaction:hover,
 html.t11-dark .t11-body .m-reaction.is-active {
     background: #23384a;
-    border-color: #1b8be0;
     color: #9fd0f5;
 }
 

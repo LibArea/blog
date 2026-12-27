@@ -371,6 +371,15 @@ Bootstrap не подключают — только `css/public-base.css` с п
 установленных тем. Общие скрипты (`theme.js`, `confirm.js`, `reactions.js`, `comments.js`)
 подключаются через `asset()`.
 
+### Общие стили блока изображения
+
+Настройки блока `image` из редактора — «Растянуть», «С рамкой», «С фоном» — оформляются один
+раз в `public/assets/css/public-base.css` (слой `components`): `.image-block.image-stretched`,
+`.image-block.image-bordered img`, `.image-block.image-background`. Селекторы не привязаны к
+обёртке контента темы (`.m-content`, `.h-content`, `.article-content`, `.entry-content` и
+т.п.), поэтому работают в любой теме. Темы не должны дублировать эти правила у себя; ширина
+растяжения задаётся формулой `min(960px, calc(100vw - 32px))`, центрирование — `margin-left`.
+
 ## Готовые компоненты
 
 ### Реакции
@@ -387,6 +396,11 @@ Bootstrap не подключают — только `css/public-base.css` с п
     'reactions_enabled': true
 } only %}
 ```
+
+Базовые стили кнопок реакций (`.m-reactions`, `.m-reaction`, `:hover`, `.is-active`,
+`.m-reaction-emoji`, `.m-reaction-count` и компактные `.m-comment .m-reaction`) лежат в
+`public/assets/css/public-base.css` в слое `base`; тема может переопределить их в своём CSS
+(слой `theme`), как это делает `notebook`.
 
 ### Кнопка «Наверх»
 
