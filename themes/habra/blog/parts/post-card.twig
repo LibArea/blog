@@ -5,7 +5,7 @@
             <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug|e('html')))|e('html') }}">{{ post.category_name|e('html') }}</a>
             <span class="h-arw">→</span>
         {% endif %}
-        <a href="{{ post.url|e('html') }}" class="h-post-link">{{ post.title|e('html') }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
+        <a href="{{ post.url|e('html') }}" class="h-post-link">{{ post.title|e('html') }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}
         {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
     </h2>
 

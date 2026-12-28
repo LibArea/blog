@@ -157,7 +157,11 @@ final class SeoController extends Controller
         $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
 
         foreach ($posts as $post) {
-            $url = Url::absolute(Url::post((string) $post['slug']));
+            $url = Url::absolute(\App\Services\Content\PostTypes::url(
+                (string) ($post['type'] ?? 'post'),
+                (string) $post['slug'],
+                isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
+            ));
 
             $item = [
                 'id' => $url,
@@ -237,7 +241,11 @@ final class SeoController extends Controller
      */
     private function rssItem(array $post): string
     {
-        $link = Url::absolute(Url::post((string) $post['slug']));
+        $link = Url::absolute(\App\Services\Content\PostTypes::url(
+            (string) ($post['type'] ?? 'post'),
+            (string) $post['slug'],
+            isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
+        ));
 
         $published = strtotime((string) ($post['published_at'] ?? 'now'));
         $pubDate = date('c', $published === false ? time() : $published);

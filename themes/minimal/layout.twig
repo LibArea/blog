@@ -105,17 +105,14 @@
     {{ block('content') }}
 </main>
 
-{% set months = archive_months() %}
-{% set oldest_year = months is not empty ? months|last.year : null %}
 {{ do_action('footer.before') }}
 <footer class="site-footer">
     <div class="wrap">
-        <span>{{ site_name|e('html') }}{% if oldest_year %} · С {{ oldest_year }} года{% endif %}</span>
+        <span>{{ site_name|e('html') }} · © {{ 'now'|date('Y') }}</span>
         <span class="footer-links">
             <a href="{{ content_url('/subscribe')|e('html') }}">{{ __('nav.subscribe') }}</a>
             {% if privacy_link %}<a href="{{ content_url('/' ~ (privacy_link.slug|e('html')))|e('html') }}">{{ __('legal.privacy_link') }}</a>{% endif %}
             {% if consent_needed() %}<a href="{{ privacy_link ? content_url('/' ~ privacy_link.slug)|e('html') : '#' }}" data-consent-open>{{ __('legal.cookie_settings') }}</a>{% endif %}
-            <span>© {{ 'now'|date('Y') }}</span>
             {{ do_action('footer.links') }}
             <a href="{{ content_url('/feed')|e('html') }}">RSS</a>
         </span>

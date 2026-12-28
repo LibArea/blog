@@ -12,8 +12,9 @@ final class SettingsTabsTest extends TestCase
     {
         $all = SettingsTabs::all();
 
-        self::assertCount(17, $all);
+        self::assertCount(18, $all);
         self::assertSame($all, array_unique($all));
+        self::assertTrue(SettingsTabs::has('types'));
         self::assertTrue(SettingsTabs::has('languages'));
         self::assertTrue(SettingsTabs::has('analytics'));
         self::assertTrue(SettingsTabs::has('plugins'));

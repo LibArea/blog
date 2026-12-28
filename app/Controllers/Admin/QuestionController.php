@@ -7,11 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
 use App\Models\PostContent;
-use App\Services\Admin\TypeFields;
-use App\Services\Auth\AuthService;
-use App\Services\Security\Gate;
 use App\Services\Security\ContentPolicy;
-use App\Services\Content\PostTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
@@ -21,11 +17,11 @@ use Hleb\Static\Redirect;
 use Hleb\Static\Session;
 
 /**
- * Админка вопросов: очередь на проверку, ответ автора, публикация.
+ * Админка вопросов: очередь на проверку и публикация.
  *
- * Вопросы — тип записей `question`, поэтому живут в `posts`, а их поля —
- * в `post_meta`. Отдельного хранилища нет: иначе лента, поиск и карта сайта
- * не увидели бы их без дублирования кода.
+ * Вопросы — тип записей `question`, поэтому живут в `posts`, а имя
+ * и почта гостя — в `post_meta`. Ответы на вопросы — обычные комментарии
+ * к записи этого типа, поэтому отдельного поля ответа и формы здесь нет.
  */
 final class QuestionController extends Controller
 {
@@ -74,28 +70,16 @@ final class QuestionController extends Controller
                 continue;
             }
             $id = (int) ($row['id'] ?? 0);
-            $fields = TypeFields::values('question', $id);
             $registeredName = trim((string) ($row['author_name'] ?? ''));
             $guestName = trim((string) $this->container->postMeta()->get($id, 'question_name', ''));
             $row['author_name'] = $registeredName !== '' ? $registeredName : $guestName;
 
             $questions[] = array_merge($row, [
-                'fields' => $fields,
-                'has_answer' => (string) ($fields['question_answer'] ?? '') !== '',
                 // Текст вопроса виден модератору сразу: публичная страница для
                 // pending/закрытого режима недоступна.
                 'question_html' => PostContent::contentHtml($row),
                 'preview_url' => $this->container->post()->previewUrl($id),
             ]);
-        }
-
-        $coAuthorIds = [];
-        $allCoAuthorIds = [];
-        foreach ($this->container->postAuthor()->forPosts(array_map(static fn (array $q): int => (int) $q['id'], $questions)) as $postId => $authors) {
-            $coAuthorIds[(int) $postId] = array_map(static fn (array $a): int => (int) $a['id'], $authors);
-            foreach ($coAuthorIds[(int) $postId] as $authorId) {
-                $allCoAuthorIds[$authorId] = $authorId;
-            }
         }
 
         return $this->container->viewFinder()->render('admin/questions/index', [
@@ -106,9 +90,6 @@ final class QuestionController extends Controller
             'deleted' => $deleted,
             'query' => $query,
             'counts' => $counts,
-            'fieldDefs' => PostTypes::fields('question'),
-            'coAuthorUsers' => $this->container->userQuery()->forCoauthorPicker(array_values($allCoAuthorIds)),
-            'coAuthorIds' => $coAuthorIds,
             'pager' => $pager->toArray(),
             'csrf' => Csrf::token(),
         ]);
@@ -136,36 +117,6 @@ final class QuestionController extends Controller
         $this->container->postAdminQuery()->setQuestionStatusDraft($id);
         Audit::log('question.reject', 'post', $id);
         Session::setFlash('admin', $this->t('admin.question_rejected'));
-
-        Redirect::to(route('admin.questions.index'));
-    }
-
-    /**
-     * Сохранить поля типа (описаны в config/post_types.php).
-     *
-     * Заполненный ответ публикует вопрос: пока ответа нет, он остаётся в очереди.
-     */
-    public function saveFields(int $id): void
-    {
-        $this->authorizeType('question');
-        $this->guard($id);
-
-        $input = [];
-        foreach (array_keys(PostTypes::fields('question')) as $name) {
-            $input[$name] = (string) $this->request()->post($name)->asString();
-        }
-
-        $saved = TypeFields::save('question', $id, $input);
-
-        $ownerId = $this->container->postAdminQuery()->authorIdOf($id);
-        $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), $ownerId);
-
-        if ((string) ($saved['question_answer'] ?? '') !== '') {
-            $this->container->post()->setStatusMany([$id], 'published');
-        }
-
-        Audit::log('question.answer', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_answered'));
 
         Redirect::to(route('admin.questions.index'));
     }

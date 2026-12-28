@@ -36,8 +36,8 @@
                     <tr>
                         <td class="stats-table__post">
                             <div class="u-pre-line">{{ c.content|e('html') }}</div>
-                            {% if c.post_slug %}
-                                <a class="stats-edit" href="{{ content_url('/' ~ c.post_slug)|e('html') }}#comment-{{ c.id }}">
+                            {% if c.post_url %}
+                                <a class="stats-edit" href="{{ c.post_url|e('html') }}#comment-{{ c.id }}">
                                     {{ c.post_title ?: c.post_slug }}
                                 </a>
                             {% endif %}

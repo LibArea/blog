@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Services\Comments\CommentOrder;
+
 /**
  * Реестр типов записей: единственная точка, где ядро спрашивает
  * «что это за тип и как он себя ведёт».
@@ -16,6 +18,9 @@ final class PostTypes
 {
     /** Типы полей типа записи. */
     public const FIELD_TYPES = ['string', 'text', 'int', 'bool', 'select'];
+
+    /** Возможности типа, которые можно переключать в настройках. */
+    public const CAPABILITIES = ['public', 'feed', 'comments', 'search', 'sitemap', 'best_answer'];
 
     /** @var array<string, array<string, mixed>>|null */
     private static ?array $types = null;
@@ -81,22 +86,37 @@ final class PostTypes
             'author_create' => true,
             'admin_url' => null,
             'priority' => 100,
+            // Поведение комментариев типа (раньше было зашито под question).
+            'best_answer' => false,
+            'notify_first_comment' => false,
+            'author_email_meta' => null,
+            'notify_mail_prefix' => 'comment',
+            'notify_mail_subject' => null,
+            'notify_mail_intro' => null,
+            'notify_mail_button' => null,
+            'comments_title' => null,
+            'comments_empty' => null,
+            'comments_reply' => null,
+            'comments_submit' => null,
+            'comments_sort' => 'new',
         ];
 
         $type['label'] = trim((string) $type['label']) !== '' ? (string) $type['label'] : $key;
         $type['priority'] = (int) $type['priority'];
 
-        foreach (['public', 'feed', 'search', 'sitemap', 'comments', 'moderation', 'author_create'] as $flag) {
+        foreach (['public', 'feed', 'search', 'sitemap', 'comments', 'moderation', 'author_create', 'best_answer', 'notify_first_comment'] as $flag) {
             $type[$flag] = is_bool($type[$flag])
                 ? $type[$flag]
                 : filter_var($type[$flag], FILTER_VALIDATE_BOOL);
         }
 
-        foreach (['route', 'list_route', 'template', 'list_template', 'admin_url', 'settings_flag', 'capability'] as $name) {
+        foreach (['route', 'list_route', 'template', 'list_template', 'admin_url', 'settings_flag', 'capability', 'author_email_meta', 'notify_mail_prefix', 'notify_mail_subject', 'notify_mail_intro', 'notify_mail_button', 'comments_title', 'comments_empty', 'comments_reply', 'comments_submit'] as $name) {
             if ($type[$name] !== null) {
                 $type[$name] = (string) $type[$name];
             }
         }
+
+        $type['comments_sort'] = CommentOrder::normalize($type['comments_sort']);
 
         return $type;
     }
@@ -104,14 +124,16 @@ final class PostTypes
     /**
      * Типы, которые обслуживает универсальная админка.
      *
-     * Встроенные post/page/question остаются на своих контроллерах;
-     * всё остальное (конфиг и плагины) получает раздел /admin/type/{type}.
+     * post и page остаются на своих контроллерах; question использует
+     * универсальный редактор `/admin/type/question/{id}/edit`, а его список
+     * и модерация живут в `/admin/questions`; всё остальное (конфиг и
+     * плагины) получает раздел `/admin/type/{type}`.
      *
      * @return array<string, array<string, mixed>>
      */
     public static function adminTypes(): array
     {
-        $builtin = ['post', 'page', 'question'];
+        $builtin = ['post', 'page'];
         $types = [];
 
         foreach (self::all() as $key => $config) {
@@ -134,7 +156,40 @@ final class PostTypes
     }
 
     /**
-     * Виден ли тип читателям: конфиг плюс переключатель в настройках.
+     * Значение возможности типа с учётом переключателя в админке.
+     *
+     * Ключ настройки `types.{type}.{capability}`; если он не задан,
+     * действует значение по умолчанию из `config/post_types.php`.
+     */
+    private static function capabilityFlag(string $type, string $capability): bool
+    {
+        $override = self::settingOverride($type, $capability);
+        if ($override !== null) {
+            return $override;
+        }
+
+        return (bool) (self::get($type)[$capability] ?? false);
+    }
+
+    /** Сохранённое в админке переопределение возможности типа или null. */
+    private static function settingOverride(string $type, string $capability): ?bool
+    {
+        try {
+            $value = \App\Repositories\SettingsLocator::get()->get('types.' . $type . '.' . $capability, null);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Виден ли тип читателям: настройка `types.{type}.public`, прежний
+     * settings_flag (например, `questions.public`) или значение из конфига.
      *
      * Тип без переключателя публичен всегда, как раньше `post` и `page`.
      */
@@ -145,9 +200,18 @@ final class PostTypes
             return false;
         }
 
+        $override = self::settingOverride($type, 'public');
+        if ($override !== null) {
+            return $override;
+        }
+
         $flag = $config['settings_flag'] ?? null;
         if (is_string($flag) && $flag !== '') {
-            return \App\Repositories\SettingsLocator::get()->flag($flag);
+            try {
+                return \App\Repositories\SettingsLocator::get()->flag($flag);
+            } catch (\Throwable) {
+                return (bool) $config['public'];
+            }
         }
 
         return (bool) $config['public'];
@@ -294,25 +358,197 @@ final class PostTypes
     /** Участвует ли тип в ленте. */
     public static function inFeed(string $type): bool
     {
-        return (bool) (self::get($type)['feed'] ?? false);
+        return self::capabilityFlag($type, 'feed');
     }
 
     /** Участвует ли тип в поиске. */
     public static function inSearch(string $type): bool
     {
-        return (bool) (self::get($type)['search'] ?? false);
+        return self::capabilityFlag($type, 'search');
     }
 
     /** Участвует ли тип в карте сайта. */
     public static function inSitemap(string $type): bool
     {
-        return (bool) (self::get($type)['sitemap'] ?? false);
+        return self::capabilityFlag($type, 'sitemap');
     }
 
     /** Есть ли у типа комментарии. */
     public static function hasComments(string $type): bool
     {
-        return (bool) (self::get($type)['comments'] ?? false);
+        return self::capabilityFlag($type, 'comments');
+    }
+
+    /** Можно ли у типа выбрать лучший комментарий (ответ). */
+    public static function hasBestAnswer(string $type): bool
+    {
+        return self::capabilityFlag($type, 'best_answer');
+    }
+
+    /** Уведомлять автора о первом одобренном комментарии к записи типа. */
+    public static function notifyFirstComment(string $type): bool
+    {
+        return (bool) (self::get($type)['notify_first_comment'] ?? false);
+    }
+
+    /** Ключ post_meta с почтой внешнего автора записи (если тип её хранит). */
+    public static function authorEmailMeta(string $type): string
+    {
+        $meta = self::get($type)['author_email_meta'] ?? null;
+
+        return is_string($meta) && $meta !== '' ? $meta : '';
+    }
+
+    /** Префикс ключей перевода письма о первом комментарии. */
+    public static function notifyMailPrefix(string $type): string
+    {
+        $prefix = self::get($type)['notify_mail_prefix'] ?? null;
+
+        return is_string($prefix) && $prefix !== '' ? $prefix : 'comment';
+    }
+
+    /** Ключ перевода заголовка блока комментариев типа. */
+    public static function commentsTitleKey(string $type): string
+    {
+        $key = self::get($type)['comments_title'] ?? null;
+
+        return is_string($key) && $key !== '' ? $key : 'comment.title';
+    }
+
+    /** Ключ перевода пустого списка комментариев типа. */
+    public static function commentsEmptyKey(string $type): string
+    {
+        $key = self::get($type)['comments_empty'] ?? null;
+
+        return is_string($key) && $key !== '' ? $key : 'comment.empty_min';
+    }
+
+    /** Ключ перевода кнопки «Ответить» у комментария типа. */
+    public static function commentsReplyKey(string $type): string
+    {
+        $key = self::get($type)['comments_reply'] ?? null;
+
+        return is_string($key) && $key !== '' ? $key : 'comment.reply';
+    }
+
+    /** Ключ перевода кнопки отправки формы комментария типа. */
+    public static function commentsSubmitKey(string $type): string
+    {
+        $key = self::get($type)['comments_submit'] ?? null;
+
+        return is_string($key) && $key !== '' ? $key : 'comment.leave';
+    }
+
+    /**
+     * Порядок комментариев по умолчанию для типа: new | best.
+     *
+     * Переопределяется в «Настройках → Типы записей» ключом
+     * `types.{type}.comments_sort`, затем берётся из конфига типа.
+     */
+    public static function commentsSort(string $type): string
+    {
+        try {
+            $override = \App\Repositories\SettingsLocator::get()->get('types.' . $type . '.comments_sort', null);
+            if (is_string($override) && trim($override) !== '') {
+                return CommentOrder::normalize($override);
+            }
+        } catch (\Throwable) {
+        }
+
+        return CommentOrder::normalize(self::get($type)['comments_sort'] ?? '');
+    }
+
+    /** Ключ перевода темы письма о первом комментарии типа. */
+    public static function notifyMailSubjectKey(string $type): string
+    {
+        return self::notifyMailKey($type, 'notify_mail_subject', 'answer_mail_subject');
+    }
+
+    /** Ключ перевода вступления письма о первом комментарии типа. */
+    public static function notifyMailIntroKey(string $type): string
+    {
+        return self::notifyMailKey($type, 'notify_mail_intro', 'answer_mail_intro');
+    }
+
+    /** Ключ перевода кнопки письма о первом комментарии типа. */
+    public static function notifyMailButtonKey(string $type): string
+    {
+        return self::notifyMailKey($type, 'notify_mail_button', 'answer_mail_button');
+    }
+
+    /** Явный ключ типа или ключ по префиксу `notify_mail_prefix`. */
+    private static function notifyMailKey(string $type, string $field, string $suffix): string
+    {
+        $key = self::get($type)[$field] ?? null;
+        if (is_string($key) && $key !== '') {
+            return $key;
+        }
+
+        return self::notifyMailPrefix($type) . '.' . $suffix;
+    }
+
+    /**
+     * Типы, попадающие в общую ленту и RSS (флаг `feed`).
+     *
+     * @return list<string>
+     */
+    public static function feedTypes(): array
+    {
+        $types = [];
+        foreach (self::all() as $type => $config) {
+            $type = (string) $type;
+            if (self::isPublic($type) && self::inFeed($type)) {
+                $types[] = $type;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * Типы, у которых включены комментарии.
+     *
+     * @return list<string>
+     */
+    public static function commentableTypes(): array
+    {
+        $types = [];
+        foreach (self::all() as $type => $config) {
+            if (self::hasComments((string) $type)) {
+                $types[] = (string) $type;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * SQL-условие «поле типа входит в список» с плейсхолдерами.
+     *
+     * @param list<string> $types
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function sqlIn(array $types, string $column = 'p.`type`'): array
+    {
+        $types = array_values($types);
+        if ($types === []) {
+            return ['1 = 0', []];
+        }
+
+        return [
+            $column . ' IN (' . implode(', ', array_fill(0, count($types), '?')) . ')',
+            $types,
+        ];
+    }
+
+    /**
+     * SQL-условие «тип участвует в ленте» (флаг feed).
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function feedSql(string $alias = 'p'): array
+    {
+        return self::sqlIn(self::feedTypes(), $alias . '.`type`');
     }
 
     /** Нужна ли предварительная модерация записей типа. */

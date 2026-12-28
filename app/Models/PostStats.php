@@ -26,12 +26,14 @@ final class PostStats
      */
     public function publishedForAudit(): array
     {
+        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
         $rows = $this->db->run(
-            "SELECT p.`id`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
+            "SELECT p.`id`, p.`type`, p.`title`, p.`slug`, p.`excerpt`, p.`cover_id`, p.`content_json`
              FROM `posts` p
-             WHERE p.`type` = 'post' AND p.`status` = 'published'
+             WHERE " . $typeSql . " AND p.`status` = 'published'
                AND p.`deleted_at` IS NULL
-             ORDER BY p.`id` DESC"
+             ORDER BY p.`id` DESC",
+            $typeParams
         )->fetchAll();
 
         return (array) $rows;

@@ -239,12 +239,13 @@ final class Plugin extends AbstractPlugin
     private function suggestedAuthors(int $userId, int $limit = 5): array
     {
         try {
+            [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql('p');
             $rows = Db::run(
                 "SELECT u.`id`, u.`username`, av.`path` AS `avatar_path`, COUNT(p.`id`) AS `posts_count`
                  FROM `users` u
                  JOIN `posts` p ON p.`author_id` = u.`id`
                  LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
-                 WHERE p.`type` = 'post' AND p.`status` = 'published'
+                 WHERE " . $typeSql . " AND p.`status` = 'published'
                    AND p.`visibility` = 'public'
                    AND p.`deleted_at` IS NULL
                    AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())
@@ -256,7 +257,7 @@ final class Plugin extends AbstractPlugin
                  GROUP BY u.`id`, u.`username`, av.`path`
                  ORDER BY MAX(p.`published_at`) DESC, u.`id` DESC
                  LIMIT ?",
-                [$userId, $userId, max(1, min(10, $limit))]
+                [...$typeParams, $userId, $userId, max(1, min(10, $limit))]
             )->fetchAll();
         } catch (\Throwable) {
             return [];

@@ -115,6 +115,7 @@ Route::post('/comment', null)->controller(PublicCommentController::class, 'store
 Route::post('/comment/{id}/edit', null)->controller(PublicCommentController::class, 'updateComment')->where(['id' => '[0-9]+'])->name('comment.edit');
 Route::post('/comment/{id}/delete', null)->controller(PublicCommentController::class, 'deleteComment')->where(['id' => '[0-9]+'])->name('comment.delete');
 Route::post('/comment/{id}/subscribe', null)->controller(PublicCommentController::class, 'toggleSubscription')->where(['id' => '[0-9]+'])->name('comment.subscribe');
+Route::post('/comment/{id}/best', null)->controller(PublicCommentController::class, 'bestComment')->where(['id' => '[0-9]+'])->name('comment.best');
 Route::post('/reactions/toggle', null)->controller(ReactionController::class, 'toggle')->name('reactions.toggle');
 
 // Загрузка изображений для редакторов плагинов (право проверяется в контроллере).
@@ -278,7 +279,6 @@ Route::post('/themes/delete', null)->controller(ThemeController::class, 'delete'
 Route::get('/questions', null)->controller(QuestionController::class, 'index')->name('admin.questions.index');
 Route::post('/questions/{id}/approve', null)->controller(QuestionController::class, 'approve')->where(['id' => '[0-9]+'])->name('admin.questions.approve');
 Route::post('/questions/{id}/reject', null)->controller(QuestionController::class, 'reject')->where(['id' => '[0-9]+'])->name('admin.questions.reject');
-Route::post('/questions/{id}/fields', null)->controller(QuestionController::class, 'saveFields')->where(['id' => '[0-9]+'])->name('admin.questions.fields');
 Route::post('/questions/{id}/delete', null)->controller(QuestionController::class, 'destroy')->where(['id' => '[0-9]+'])->name('admin.questions.delete');
 Route::post('/questions/{id}/restore', null)->controller(QuestionController::class, 'restore')->where(['id' => '[0-9]+'])->name('admin.questions.restore');
 Route::post('/questions/{id}/purge', null)->controller(QuestionController::class, 'purge')->where(['id' => '[0-9]+'])->name('admin.questions.purge');

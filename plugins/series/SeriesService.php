@@ -34,6 +34,7 @@ final class SeriesService
             return [];
         }
 
+        // Серии — инструмент для статей блога: другие типы записей сюда не входят.
         $sql = "SELECT s.`id`, s.`slug`, s.`title`, s.`owner_id`, COUNT(p.`id`) AS `posts_count`
                 FROM `" . self::TABLE . "` s
                 LEFT JOIN `" . self::LINK_TABLE . "` ps ON ps.`series_id` = s.`id`
@@ -282,6 +283,7 @@ final class SeriesService
             return [];
         }
 
+        // Серии собираются только из записей типа post.
         $rows = Db::run(
             "SELECT ps.`post_id`, ps.`position`
              FROM `" . self::LINK_TABLE . "` ps

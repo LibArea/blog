@@ -11,7 +11,6 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
-use App\Services\Comments\CommentOrder;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
 use App\Services\Content\PostTypes;
@@ -357,7 +356,7 @@ final class PostController extends Controller
                 'preview_mode' => true,
                 'comments' => [],
                 'comments_flat' => false,
-                'comments_sort' => CommentOrder::NEWEST,
+                'comments_sort' => PostTypes::commentsSort('post'),
                 'comments_can_reply' => false,
                 'comments_max_depth' => 1,
                 'comments_count' => 0,
@@ -391,7 +390,6 @@ final class PostController extends Controller
             'record' => $post,
             'record_title' => (string) $post['title'],
             'question' => $post,
-            'answer' => (string) $this->container->postMeta()->get((int) $post['id'], 'question_answer', ''),
             'fields' => $this->container->postMeta()->all((int) $post['id']),
             'content_html' => $renderer->render($rawContent),
             'toc' => $renderer->headings($rawContent),
@@ -400,7 +398,7 @@ final class PostController extends Controller
             'mentions' => [],
             'comments' => [],
             'comments_flat' => false,
-            'comments_sort' => CommentOrder::NEWEST,
+            'comments_sort' => PostTypes::commentsSort($type),
             'comments_can_reply' => false,
             'comments_max_depth' => 1,
             'comments_count' => 0,

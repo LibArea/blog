@@ -1,0 +1,7 @@
+{% if posts %}
+    {% for post in posts %}
+        {% include 'blog/parts/entry.twig' with {post: post, full_content: true, show_type_badge: false, show_best_marker: true} only %}
+    {% endfor %}
+{% else %}
+    <p class="empty">{{ empty_text|default(__('questions.empty')) }}</p>
+{% endif %}

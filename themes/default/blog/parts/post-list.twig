@@ -1,0 +1,7 @@
+{% if posts %}
+    {% for post in posts %}
+        {% include 'blog/parts/post-card.twig' with {post: post, show_type_badge: false, show_best_marker: true} only %}
+    {% endfor %}
+{% else %}
+    <p class="m-empty">{{ empty_text|default(__('questions.empty')) }}</p>
+{% endif %}

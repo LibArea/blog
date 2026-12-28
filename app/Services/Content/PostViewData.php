@@ -34,6 +34,7 @@ final class PostViewData
         $hooks = $container->hooks();
         $settings = $container->typedSettings();
         $postId = (int) $post['id'];
+        $postType = (string) ($post['type'] ?? 'post');
 
         $content = (new Shortcodes($hooks))->expand(
             (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, PostContent::contentHtml($post), $post),
@@ -46,9 +47,12 @@ final class PostViewData
 
         $approved = $container->comment()->approvedForPost($postId);
         $commentsMode = $settings->value('comments.mode') === 'flat' ? 'flat' : 'threaded';
-        $commentsSort = CommentOrder::normalize($commentsSortParam);
+        $commentsSort = trim($commentsSortParam) !== ''
+            ? CommentOrder::normalize($commentsSortParam)
+            : PostTypes::commentsSort($postType);
         $authService = $container->auth();
-        $commentsEnabled = $settings->flag('comments.enabled');
+        $commentsEnabled = $settings->flag('comments.enabled')
+            && PostTypes::hasComments($postType);
         $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
         $commentsGuests = $settings->flag('comments.guests_allowed');
         $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
@@ -82,6 +86,15 @@ final class PostViewData
         // Права считает сервер: тема только показывает кнопки.
         $viewer = $authService->check() ? $authService->user() : null;
         $policy = new CommentPolicy($viewer);
+        $bestEnabled = PostTypes::hasBestAnswer($postType);
+        $authorEmail = '';
+        if ($bestEnabled) {
+            $emailMeta = PostTypes::authorEmailMeta($postType);
+            if ($emailMeta !== '') {
+                $authorEmail = (string) $container->postMeta()->get($postId, $emailMeta, '');
+            }
+        }
+        $canMarkBest = $bestEnabled && $policy->canMarkBest($post, $authorEmail);
         foreach ($approved as &$commentRow) {
             $commentId = (int) $commentRow['id'];
             $rootId = $rootIds[$commentId] ?? $commentId;
@@ -94,6 +107,10 @@ final class PostViewData
             $commentRow['thread_root_id'] = $rootId;
             $commentRow['can_subscribe'] = $commentsMode !== 'flat' && $viewerId !== null;
             $commentRow['viewer_subscribed'] = isset($subscribedRoots[$rootId]);
+            $commentRow['is_best'] = (int) ($commentRow['is_best'] ?? 0) === 1;
+            $commentRow['can_mark_best'] = $canMarkBest
+                && empty($commentRow['deleted_at'])
+                && (string) ($commentRow['status'] ?? '') === \App\Models\Comment::STATUS_APPROVED;
         }
         unset($commentRow);
 
@@ -117,6 +134,9 @@ final class PostViewData
 
         $commentTree = $commentsMode === 'flat' ? $approved : $container->comment()->tree($approved);
         $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
+        if ($bestEnabled) {
+            $orderedComments = self::pinBest($orderedComments);
+        }
         $translations = PostTranslations::translationsFor($post);
 
         $seoTitle = (string) (($post['seo_title'] ?? '') !== '' ? $post['seo_title'] : $postTitle);
@@ -157,6 +177,11 @@ final class PostViewData
             'comments_closed' => $commentsClosed,
             'comments_guests' => $commentsGuests,
             'comments_moderation' => $settings->flag('comments.moderation'),
+            'comments_title_key' => PostTypes::commentsTitleKey($postType),
+            'comments_empty_key' => PostTypes::commentsEmptyKey($postType),
+            'comments_reply_key' => PostTypes::commentsReplyKey($postType),
+            'comments_submit_key' => PostTypes::commentsSubmitKey($postType),
+            'best_answer_enabled' => $bestEnabled,
             'reactions_enabled' => $reactionsEnabled,
             'reaction_mode' => $reactionMode,
             'reaction_kinds' => $reactionKinds,
@@ -165,5 +190,46 @@ final class PostViewData
             'reaction_actor' => $reactionActor,
             'comments_reactions' => $commentsReactions,
         ];
+    }
+
+    /**
+     * Поднять выше ветки, содержащие лучший ответ (на каждом уровне).
+     *
+     * @param array<int, array<string, mixed>> $comments
+     * @return array<int, array<string, mixed>>
+     */
+    private static function pinBest(array $comments): array
+    {
+        $best = [];
+        $rest = [];
+        foreach ($comments as $comment) {
+            if (!empty($comment['children']) && is_array($comment['children'])) {
+                $comment['children'] = self::pinBest($comment['children']);
+            }
+            if (self::branchHasBest($comment)) {
+                $best[] = $comment;
+            } else {
+                $rest[] = $comment;
+            }
+        }
+
+        return array_merge($best, $rest);
+    }
+
+    /**
+     * @param array<string, mixed> $comment
+     */
+    private static function branchHasBest(array $comment): bool
+    {
+        if (!empty($comment['is_best'])) {
+            return true;
+        }
+        foreach ((array) ($comment['children'] ?? []) as $child) {
+            if (is_array($child) && self::branchHasBest($child)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

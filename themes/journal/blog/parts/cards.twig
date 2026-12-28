@@ -1,34 +1,7 @@
 {% if posts %}
     <ul class="j-list">
         {% for post in posts %}
-            <li class="j-card{{ post.cover_image ? '' : ' j-card-no-thumb' }}">
-                {{ do_action('post.card.before', post) }}
-                {% if post.cover_image %}
-                    <a class="j-card-thumb" href="{{ post.url|e('html') }}" tabindex="-1" aria-hidden="true">
-                        {% set thumbSize = image_size(post.cover_image, 640) %}<img src="{{ image_path(post.cover_image, 640) }}"
-                             {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 900px) 260px, 40vw"{% endif %}
-                             {%- if thumbSize %} width="{{ thumbSize.width }}" height="{{ thumbSize.height }}"{% endif %}
-                             alt="" loading="lazy" decoding="async">
-                    </a>
-                {% endif %}
-                <div class="j-card-body">
-                    <div class="j-card-meta">
-                        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at, true) }}</time>{% endif %}
-                        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug))|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
-                        {% if post.reading %} · {{ __('post.reading', {count: post.reading}) }}{% endif %}{% if post.comments_count %} · <span class="j-comments-count">{% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ post.comments_count }}</span>{% endif %}
-                    </div>
-                    <h2 class="j-card-title">
-                        <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}{% if post.is_pinned == 1 %}<span class="j-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
-                    </h2>
-                    {% if post.card_excerpt_html %}
-                        <p class="j-card-excerpt">{{ post.card_excerpt_html|raw }}</p>
-                    {% endif %}
-                </div>
-                {% set card_actions = do_action('post.card.after', post) %}
-                {% if card_actions %}
-                    <div class="j-card-actions">{{ card_actions|raw }}</div>
-                {% endif %}
-            </li>
+            {% include 'blog/parts/post-card.twig' with {post: post, highlight_query: highlight_query|default('')} only %}
         {% endfor %}
     </ul>
 {% else %}

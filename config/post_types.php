@@ -59,29 +59,35 @@ return [
     'question' => [
         'label' => 'type.question',
         // Вопросы приходят с публичной формы; админка вопросов — для модерации (content.edit).
+        // Публичность и остальные возможности включаются в «Настройках → Типы записей».
         'public' => false,
-        'settings_flag' => 'questions.public',
+        'settings_flag' => null,
         'route' => '/questions/{slug}',
         'list_route' => '/questions',
         'template' => 'questions/post',
         'list_template' => 'questions/index',
-        'feed' => false,
+        'feed' => true,
         'search' => true,
         'sitemap' => true,
-        'comments' => false,
+        // Ответы — обычные комментарии к вопросу (механика комментариев).
+        'comments' => true,
+        'best_answer' => true,
+        // Почта автора вопроса — в question_email; после первого ответа автор
+        // получает уведомление (письмо берёт тексты из questions.*).
+        'author_email_meta' => 'question_email',
+        'notify_first_comment' => true,
+        'notify_mail_prefix' => 'questions',
+        'notify_mail_subject' => 'questions.answer_mail_subject',
+        'notify_mail_intro' => 'questions.answer_mail_intro',
+        'notify_mail_button' => 'questions.answer_mail_button',
+        'comments_title' => 'questions.answers_title',
+        'comments_empty' => 'questions.answers_empty',
+        'comments_reply' => 'questions.reply',
+        'comments_submit' => 'questions.answer_submit',
+        'comments_sort' => 'new',
         'capability' => 'content.edit',
         'author_create' => false,
         'admin_url' => '/admin/questions',
         'priority' => 30,
-
-        // Поля типа: хранятся в post_meta под этими же ключами, форма
-        // в админке строится по этому описанию, а не по коду шаблона.
-        'fields' => [
-            'question_answer' => [
-                'type' => 'text',
-                'label' => 'admin.question_answer',
-                'help' => 'admin.question_answer_hint',
-            ],
-        ],
     ],
 ];

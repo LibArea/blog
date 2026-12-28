@@ -4,11 +4,11 @@
 {% include 'blog/parts/page-head.twig' with {title: title} only %}
 
 {% if sent %}
-    <p class="m-alert m-alert-ok">{{ __('questions.thanks') }}</p>
+    <p class="question-alert question-alert--ok">{{ __('questions.thanks') }}</p>
 {% endif %}
 
 {% if error %}
-    <p class="m-alert m-alert-error">
+    <p class="question-alert question-alert--error">
         {% if error == 'session' %}{{ __('error.session_expired') }}
         {% elseif error == 'too_many' %}{{ __('questions.error_too_many') }}
         {% elseif error == 'contacts' %}{{ __('questions.error_contacts') }}
@@ -19,27 +19,27 @@
 {% endif %}
 
 {% if not sent %}
-<form method="post" action="{{ content_route('questions.ask.submit', {}, 'post') }}" class="m-form">
+<form method="post" action="{{ content_route('questions.ask.submit', {}, 'post') }}" class="question-form">
     <input type="hidden" name="csrf" value="" data-csrf="cookie">
     <input type="hidden" name="question_started" value="{{ 'now'|date('U') }}">
 
     {% if not user %}
-        <label class="form-label" for="q-name">{{ __('questions.name') }}</label>
-        <input type="text" id="q-name" name="name" required maxlength="60">
+        <label class="question-form__label" for="q-name">{{ __('questions.name') }}</label>
+        <input class="question-form__input" type="text" id="q-name" name="name" required maxlength="60">
 
-        <label class="form-label" for="q-email">{{ __('questions.email') }}</label>
-        <input type="email" id="q-email" name="email" required maxlength="190">
-        <div class="note">{{ __('questions.email_hint') }}</div>
+        <label class="question-form__label" for="q-email">{{ __('questions.email') }}</label>
+        <input class="question-form__input" type="email" id="q-email" name="email" required maxlength="190">
+        <div class="question-form__note">{{ __('questions.email_hint') }}</div>
     {% endif %}
 
-    <label class="form-label" for="q-title">{{ __('questions.subject') }}</label>
-    <input type="text" id="q-title" name="title" required minlength="5" maxlength="180">
+    <label class="question-form__label" for="q-title">{{ __('questions.subject') }}</label>
+    <input class="question-form__input" type="text" id="q-title" name="title" required minlength="5" maxlength="180">
 
-    <label class="form-label" for="q-body">{{ __('questions.body') }}</label>
-    <textarea id="q-body" name="body" rows="8" required minlength="20" maxlength="5000"></textarea>
+    <label class="question-form__label" for="q-body">{{ __('questions.body') }}</label>
+    <textarea class="question-form__textarea" id="q-body" name="body" rows="8" required minlength="20" maxlength="5000"></textarea>
 
     {% if captcha is defined and captcha %}
-        <div class="mb-3">{{ captcha|raw }}</div>
+        <div class="question-form__captcha">{{ captcha|raw }}</div>
     {% endif %}
 
     {# Ловушка для ботов: человек это поле не видит и не заполняет. #}
@@ -48,8 +48,8 @@
         <input type="text" id="q-website" name="website" tabindex="-1" autocomplete="off">
     </div>
 
-    <button class="btn btn--primary" type="submit">{{ __('questions.submit') }}</button>
-    <div class="note">{{ __('questions.moderation_hint') }}</div>
+    <button class="btn btn--primary question-form__submit" type="submit">{{ __('questions.submit') }}</button>
+    <div class="question-form__note">{{ __('questions.moderation_hint') }}</div>
 </form>
 {% endif %}
 {% endblock %}

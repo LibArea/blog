@@ -359,6 +359,7 @@ final class Taxonomy
             $termParams = [$taxonomy, $slug];
         }
 
+        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
         $rows = $this->db->run(
             "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . "
              FROM `posts` p
@@ -367,10 +368,10 @@ final class Taxonomy
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
              WHERE " . $termSql . "
-               AND " . PublishedScope::where() . $localeSql . "
+               AND " . $typeSql . " AND " . PublishedScope::where('p', null) . $localeSql . "
              ORDER BY p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC
              LIMIT ? OFFSET ?",
-            [...$termParams, ...$localeParams, $limit, $offset]
+            [...$termParams, ...$typeParams, ...$localeParams, $limit, $offset]
         )->fetchAll();
 
         return $rows;
@@ -389,12 +390,13 @@ final class Taxonomy
      */
     public function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null, ?int $termId = null): array
     {
+        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
         if ($condition !== null) {
-            $visibilityWhere = "p.`type` = 'post' AND " . $condition['sql'];
-            $conditionParams = $condition['params'];
+            $visibilityWhere = $typeSql . ' AND ' . $condition['sql'];
+            $conditionParams = [...$typeParams, ...$condition['params']];
         } else {
-            $visibilityWhere = PublishedScope::where();
-            $conditionParams = [];
+            $visibilityWhere = $typeSql . ' AND ' . PublishedScope::where('p', null);
+            $conditionParams = $typeParams;
         }
 
         [$localeSql, $localeParams] = PostQuery::localeCondition('p');

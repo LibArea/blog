@@ -27,11 +27,11 @@ final class ContentAudit
     /**
      * @return array{
      *     total:int,
-     *     without_cover:array<int,array{id:int,title:string,slug:string}>,
-     *     without_excerpt:array<int,array{id:int,title:string,slug:string}>,
-     *     without_category:array<int,array{id:int,title:string,slug:string}>,
-     *     images_without_alt:array<int,array{id:int,title:string,slug:string,count:int}>,
-     *     broken:array<int,array{id:int,title:string,slug:string,url:string,reason:string}>,
+     *     without_cover:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
+     *     without_excerpt:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
+     *     without_category:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
+     *     images_without_alt:array<int,array{id:int,title:string,slug:string,admin_url:string,count:int}>,
+     *     broken:array<int,array{id:int,title:string,slug:string,admin_url:string,url:string,reason:string}>,
      *     external:int
      * }
      */
@@ -59,7 +59,14 @@ final class ContentAudit
         ];
 
         foreach ($rows as $row) {
-            $item = ['id' => (int) $row['id'], 'title' => (string) $row['title'], 'slug' => (string) $row['slug']];
+            $type = (string) ($row['type'] ?? 'post');
+            $id = (int) $row['id'];
+            $item = [
+                'id' => $id,
+                'title' => (string) $row['title'],
+                'slug' => (string) $row['slug'],
+                'admin_url' => $this->editorUrl($type, $id),
+            ];
 
             $hasCover = !empty($row['cover_id']) || PostContent::firstContentImage($row['content_json'] ?? null) !== null;
             if (!$hasCover) {
@@ -94,6 +101,16 @@ final class ContentAudit
         }
 
         return $report;
+    }
+
+    /** Адрес редактора записи по её типу. */
+    private function editorUrl(string $type, int $id): string
+    {
+        return match ($type) {
+            'post' => '/admin/posts/' . $id . '/edit',
+            'page' => '/admin/pages/' . $id . '/edit',
+            default => '/admin/type/' . rawurlencode($type) . '/' . $id . '/edit',
+        };
     }
 
     /** Сколько картинок в тексте без alt (или с пустым alt). */
@@ -188,7 +205,17 @@ final class ContentAudit
                 : null;
         }
 
-        if (isset($slugs[$first]) && count($parts) === 1) {
+        // Списки публичных типов (например, /questions) существуют всегда.
+        foreach (\App\Services\Content\PostTypes::publicTypes() as $config) {
+            $listRoute = trim((string) ($config['list_route'] ?? ''), '/');
+            if ($listRoute !== '' && trim($path, '/') === $listRoute) {
+                return null;
+            }
+        }
+
+        // Маршрут записи разбираем через типы: {slug}, /questions/{slug} и др.
+        $parsed = \App\Services\EditorJs\PostLinkResolver::parse($url);
+        if ($parsed !== null && isset($slugs[$parsed['slug']])) {
             return null;
         }
 

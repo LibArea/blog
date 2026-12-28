@@ -21,8 +21,8 @@ final class TypeFieldsRenderTest extends TestCase
         $twig = new Environment($loader, ['strict_variables' => true]);
         $twig->addFunction(new TwigFunction('__', static function (string $key): string {
             return [
-                'admin.question_answer' => 'Ответ автора',
-                'admin.question_answer_hint' => 'Виден на странице вопроса.',
+                'admin.review_summary' => 'Кратко о статье',
+                'admin.review_summary_hint' => 'Виден в карточке.',
             ][$key] ?? $key;
         }));
 
@@ -35,15 +35,15 @@ final class TypeFieldsRenderTest extends TestCase
     public function testTextFieldUsesValueAndTranslatedLabel(): void
     {
         $html = $this->render(
-            ['question_answer' => ['type' => 'text', 'label' => 'admin.question_answer', 'help' => 'admin.question_answer_hint']],
-            ['question_answer' => 'Ответ автора.']
+            ['review_summary' => ['type' => 'text', 'label' => 'admin.review_summary', 'help' => 'admin.review_summary_hint']],
+            ['review_summary' => 'Коротко о статье.']
         );
 
-        $this->assertStringContainsString('id="p1-question_answer"', $html);
-        $this->assertStringContainsString('name="question_answer"', $html);
-        $this->assertStringContainsString('Ответ автора.', $html);
-        $this->assertMatchesRegularExpression('/Ответ автора\\s*<\/label>/', $html);
-        $this->assertStringContainsString('Виден на странице вопроса.', $html);
+        $this->assertStringContainsString('id="p1-review_summary"', $html);
+        $this->assertStringContainsString('name="review_summary"', $html);
+        $this->assertStringContainsString('Коротко о статье.', $html);
+        $this->assertMatchesRegularExpression('/Кратко о статье\\s*<\/label>/', $html);
+        $this->assertStringContainsString('Виден в карточке.', $html);
         $this->assertStringContainsString('<textarea', $html);
     }
 

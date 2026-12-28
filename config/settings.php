@@ -623,9 +623,4 @@ return array(
     'type' => 'bool',
     'default' => '0',
   ),
-  'questions.public' =>
-  array(
-    'type' => 'bool',
-    'default' => '0',
-  ),
 );

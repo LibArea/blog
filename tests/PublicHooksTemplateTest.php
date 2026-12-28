@@ -85,10 +85,11 @@ final class PublicHooksTemplateTest extends TestCase
         $root = dirname(__DIR__) . '/themes';
 
         $cards = [
-            'default' => ['index.twig', 'blog/parts/list.twig'],
+            'default' => ['blog/parts/post-card.twig', 'blog/parts/list.twig'],
             'habra' => ['blog/parts/post-card.twig', 'blog/parts/list.twig'],
-            'journal' => ['index.twig', 'blog/parts/cards.twig'],
-            'minimal' => ['blog/parts/postlist.twig'],
+            'journal' => ['index.twig', 'blog/parts/post-card.twig'],
+            'medium' => ['blog/parts/post-card.twig'],
+            'minimal' => ['blog/parts/post-card.twig'],
             'notebook' => ['blog/parts/entry.twig'],
         ];
         foreach ($cards as $theme => $files) {

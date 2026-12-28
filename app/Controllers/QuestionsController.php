@@ -12,6 +12,7 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Content\PostTypes;
+use App\Services\Content\PostViewData;
 use App\Services\Notifications\Notify;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Captcha;
@@ -25,11 +26,11 @@ use Hleb\Static\Request;
 use Hleb\Static\Session;
 
 /**
- * Вопросы автору: публичный тип записей `question`.
+ * Вопросы: публичный тип записей `question`.
  *
  * Отдельный контроллер, потому что у вопросов другой жизненный цикл:
  * приходят от гостя, ждут модерации, а показываются только если владелец
- * включил публичность (`questions.public`).
+ * включил публичность (`types.question.public`).
  */
 final class QuestionsController extends Controller
 {
@@ -70,6 +71,16 @@ final class QuestionsController extends Controller
         );
 
         $posts = PostContent::decorate($posts);
+        $bestPosts = $this->container->comment()->bestForPosts(array_map(
+            static fn (array $p): int => (int) ($p['id'] ?? 0),
+            $posts
+        ));
+        // Темы с полными записями в ленте (notebook) ждут готовый HTML.
+        foreach ($posts as &$post) {
+            $post['has_best_answer'] = isset($bestPosts[(int) ($post['id'] ?? 0)]);
+            $post['content_html'] = empty($post['is_locked']) ? PostContent::contentHtml($post) : '';
+        }
+        unset($post);
         PageCache::addTag(CacheTags::QUESTIONS);
 
         return $this->container->viewFinder()->render('questions/index', [
@@ -100,16 +111,19 @@ final class QuestionsController extends Controller
         $question = PostContent::decorate([$question])[0];
         PageCache::addTag(CacheTags::post((int) $question['id']));
 
-        return $this->container->viewFinder()->render('questions/post', [
+        // Ответы — обычные комментарии к вопросу: страница собирается общим
+        // способом, как у записи любого типа с включёнными комментариями.
+        $commentsSort = (string) ($this->request()->get('comments')?->asString() ?? '');
+        $vars = PostViewData::build($question, $commentsSort);
+
+        return $this->container->viewFinder()->render('questions/post', array_merge($vars, [
             'title' => (string) $question['title'],
             'seo' => [
                 'title' => (string) $question['title'],
                 'description' => (string) PostContent::cardExcerpt($question),
             ],
             'question' => $question,
-            'content_html' => PostContent::contentHtml($question),
-            'answer' => (string) $this->container->postMeta()->get((int) $question['id'], 'question_answer', ''),
-        ]);
+        ]));
     }
 
     /** Форма «задать вопрос». */
@@ -218,8 +232,9 @@ final class QuestionsController extends Controller
         ]);
 
         $this->container->postMeta()->set($id, 'question_name', $user['username'] ?? $name);
+        $emailMeta = PostTypes::authorEmailMeta('question') ?: 'question_email';
         if ($email !== '') {
-            $this->container->postMeta()->set($id, 'question_email', $email);
+            $this->container->postMeta()->set($id, $emailMeta, $email);
         }
 
         (new Notify())->questionPending($id, $title);

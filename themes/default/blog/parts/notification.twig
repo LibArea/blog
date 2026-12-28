@@ -9,6 +9,8 @@
         {{ __('notify.post_comment', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
     {%- elseif n.type == 'comment.approved' -%}
         {{ __('notify.approved', {title: d.title|default('')}) }}
+    {%- elseif n.type == 'comment.best' -%}
+        {{ __('notify.comment_best', {title: d.title|default('')}) }}
     {%- elseif n.type == 'comment.pending' -%}
         {{ __('notify.pending_comments', {count: d.count|default(1)}) }}
     {%- elseif n.type == 'webmention.pending' -%}
@@ -17,6 +19,8 @@
         {{ __('notify.webmention', {author: d.author|default(__('notify.someone')), title: d.title|default('')}) }}
     {%- elseif n.type == 'question.pending' -%}
         {{ __('notify.question_pending', {count: d.count|default(1)}) }}
+    {%- elseif n.type == 'question.answered' -%}
+        {{ __('notify.question_answered', {title: d.title|default('')}) }}
     {%- elseif n.type == 'contact.message' -%}
         {{ __('notify.contact_message', {name: d.name|default(__('notify.someone'))}) }}
     {%- elseif n.type == 'system.backup_failed' -%}

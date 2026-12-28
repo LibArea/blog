@@ -18,6 +18,7 @@ use App\Services\Security\Throttle;
 use App\Contracts\Request;
 use App\Services\Content\ContentNotFoundException;
 use App\Services\Content\PostAccess;
+use App\Services\Content\PostTypes;
 
 /**
  * Приём комментариев: проверки, анти-спам, выбор родителя, сохранение
@@ -42,16 +43,25 @@ final class CommentService
     /**
      * Обработать отправку формы.
      *
-     * @return array{status: 'ok'|'error'|'silent', error: ?string, slug: string, moderation: bool}
+     * @return array{status: 'ok'|'error'|'silent', error: ?string, slug: string, moderation: bool, type: string, post_id: int}
      */
     public function submit(): array
     {
         $slug = trim((string) $this->request->post('slug')->asString());
 
+        // Комментировать можно любой тип записи, у которого в реестре включены
+        // комментарии. Запись ищем сразу: даже при ошибке формы возврат должен
+        // вести на страницу того типа, где была форма (у вопроса свой маршрут).
+        $post = $slug !== ''
+            ? BaseContainer::instance()->postQuery()->findPublishedAnyVisibilityAmong(PostTypes::commentableTypes(), $slug)
+            : null;
+        $type = (string) ($post['type'] ?? 'post');
+        $postId = (int) ($post['id'] ?? 0);
+
         if (!\App\Repositories\SettingsLocator::get()->flag('comments.enabled')) {
-            return ['status' => 'error', 'error' => ($this->t)('comment.disabled'), 'slug' => $slug, 'moderation' => false];
+            return ['status' => 'error', 'error' => ($this->t)('comment.disabled'), 'slug' => $slug, 'moderation' => false, 'type' => $type, 'post_id' => $postId];
         }
-        $result = ['status' => 'silent', 'error' => null, 'slug' => $slug, 'moderation' => false];
+        $result = ['status' => 'silent', 'error' => null, 'slug' => $slug, 'moderation' => false, 'type' => $type, 'post_id' => $postId];
 
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
             return ['status' => 'error', 'error' => ($this->t)('error.session_expired')] + $result;
@@ -85,13 +95,12 @@ final class CommentService
         }
         $content = mb_substr($content, 0, Comment::MAX_LENGTH);
 
-        $post = BaseContainer::instance()->postQuery()->findPublishedAnyVisibility('post', $slug);
-        if ($post === null || !PostAccess::canView($post, $user)) {
+        if ($post === null || !PostTypes::isPublic($type) || !PostAccess::canView($post, $user)) {
             throw new ContentNotFoundException(($this->t)('error.404.title'));
         }
 
         if ((int) ($post['comments_closed'] ?? 0) === 1) {
-            return ['status' => 'error', 'error' => ($this->t)('comment.closed'), 'slug' => $slug, 'moderation' => false];
+            return ['status' => 'error', 'error' => ($this->t)('comment.closed'), 'slug' => $slug, 'moderation' => false, 'type' => $type, 'post_id' => $postId];
         }
 
 
@@ -184,6 +193,7 @@ final class CommentService
                 'user_id' => $user['id'] ?? null,
                 'user_name' => $user['username'] ?? null,
                 'author_name' => $authorName,
+                'author_email' => $authorEmail,
                 'content' => $content,
                 'status' => $status,
             ];
@@ -191,6 +201,9 @@ final class CommentService
             $notify = new \App\Services\Notifications\Notify();
             if ($status === Comment::STATUS_APPROVED) {
                 $notify->publishedComment($newComment, $post);
+                if (PostTypes::notifyFirstComment($type)) {
+                    $notify->firstComment((int) $post['id'], $newComment);
+                }
             } elseif ($status === Comment::STATUS_PENDING) {
                 $notify->commentPending($newComment);
             }
@@ -201,11 +214,16 @@ final class CommentService
             'error' => null,
             'slug' => $slug,
             'moderation' => $moderation,
+            'type' => $type,
+            'post_id' => (int) $post['id'],
         ];
     }
 
     /**
-     * Письмо автору родителя после одобрения ранее ожидавшего комментария.
+     * Уведомления после одобрения ранее ожидавшего комментария.
+     *
+     * Письмо уходит автору родителя (если это ответ), а для вопроса —
+     * уведомление автору вопроса о первом ответе.
      */
     public function notifyApproved(int $commentId): void
     {
@@ -213,24 +231,30 @@ final class CommentService
         if ($comment === null
             || !empty($comment['deleted_at'])
             || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
-            || (int) ($comment['parent_id'] ?? 0) <= 0
         ) {
             return;
         }
 
-        $post = BaseContainer::instance()->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
+        $post = BaseContainer::instance()->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0), null);
         if ($post === null) {
             return;
         }
 
-        $this->notifyReply(
-            $commentId,
-            $post,
-            (int) $comment['parent_id'],
-            trim((string) ($comment['author_name'] ?? '')),
-            (string) ($comment['content'] ?? ''),
-            (int) ($comment['user_id'] ?? 0) > 0 ? (int) $comment['user_id'] : null
-        );
+        if ((int) ($comment['parent_id'] ?? 0) > 0) {
+            $this->notifyReply(
+                $commentId,
+                $post,
+                (int) $comment['parent_id'],
+                trim((string) ($comment['author_name'] ?? '')),
+                (string) ($comment['content'] ?? ''),
+                (int) ($comment['user_id'] ?? 0) > 0 ? (int) $comment['user_id'] : null
+            );
+        }
+
+        $type = (string) ($post['type'] ?? '');
+        if (PostTypes::notifyFirstComment($type)) {
+            (new \App\Services\Notifications\Notify())->firstComment((int) $post['id'], $comment);
+        }
     }
 
     /**
@@ -312,7 +336,10 @@ final class CommentService
         }
 
         try {
-            $link = Url::absoluteFromApp(Url::post((string) $post['slug']) . '#comment-' . $commentId);
+            $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
+            $link = Url::absoluteFromApp(
+                PostTypes::url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale) . '#comment-' . $commentId
+            );
             $title = htmlspecialchars((string) $post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $authorName = htmlspecialchars($author, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bodyText = nl2br(htmlspecialchars(mb_substr($content, 0, 1000), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));

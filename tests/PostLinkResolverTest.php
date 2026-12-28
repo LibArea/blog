@@ -2,12 +2,21 @@
 
 declare(strict_types=1);
 
+use App\Models\Db;
+use App\Repositories\SettingsLocator;
+use App\Services\Content\PostTypes;
 use App\Services\EditorJs\PostLinkResolver;
 use App\Services\I18n\ContentLocale;
 use PHPUnit\Framework\TestCase;
 
 final class PostLinkResolverTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        Db::setAdapter(null);
+        SettingsLocator::reset();
+        PostTypes::forget();
+    }
     public function testParsesRelativePathWithQuery(): void
     {
         $parsed = PostLinkResolver::parse('/interesting-post?utm_source=test#comments');
@@ -29,6 +38,21 @@ final class PostLinkResolverTest extends TestCase
         $parsed = PostLinkResolver::parse('interesting-post');
 
         self::assertSame('interesting-post', $parsed['slug'] ?? null);
+    }
+
+    public function testParsesRouteOfPublicType(): void
+    {
+        Db::setAdapter(new MockDatabase([
+            'SELECT `setting_key`' => [
+                ['setting_key' => 'types.question.public', 'setting_value' => '1'],
+            ],
+        ]));
+        SettingsLocator::reset();
+        PostTypes::forget();
+
+        $parsed = PostLinkResolver::parse('/questions/primer-voprosa');
+
+        self::assertSame('primer-voprosa', $parsed['slug'] ?? null);
     }
 
     public function testRejectsForeignAndDangerousLinks(): void

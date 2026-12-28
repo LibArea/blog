@@ -15,6 +15,7 @@ final class AdminQuestionsTemplateTest extends TestCase
 
         $this->assertStringContainsString("{% set canManageQuestions = auth.can('content.edit') %}", $template);
         $this->assertStringContainsString("{% if canManageQuestions %}", $template);
-        $this->assertSame(3, substr_count($template, '{% if canManageQuestions %}'));
+        $this->assertSame(2, substr_count($template, '{% if canManageQuestions %}'));
+        $this->assertStringContainsString("route('admin.type.edit', {type: 'question', id: q.id})", $template);
     }
 }

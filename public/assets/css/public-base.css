@@ -495,6 +495,13 @@ a.author-comment-post:hover {
     margin-bottom: 18px;
     border-bottom: 1px solid var(--m-border, #d9d9d9);
 }
+/* С логотипом (page-head.twig ставит data-with-logo) текст идёт сразу за
+   картинкой, а не уезжает вправо из-за space-between. Правило общее для всех тем. */
+.head[data-with-logo] {
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+}
 .head__text { min-width: 0; }
 .head .title { margin: 0; font-size: 24px; font-weight: normal; }
 .head .intro {
@@ -1209,4 +1216,203 @@ a.author-comment-post:hover {
             margin-left: calc((100% - (100vw - 24px)) / 2);
         }
     }
+}
+
+/* Кнопки реакций: общий компонент для всех тем. Слой base, чтобы
+   тематические переопределения в слое theme (компактные реакции
+   комментариев в habra, квадратные в notebook и т.п.) оставались сильнее. */
+@layer base {
+    .m-reactions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+
+    .m-reaction {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border: 0;
+        border-radius: 999px;
+        background: #f2f2f2;
+        color: var(--m-text);
+        font-size: 15px;
+        line-height: 1.3;
+        cursor: pointer;
+        transition: background-color .15s ease, transform .1s ease;
+    }
+
+    .m-reaction:hover { background: color-mix(in srgb, var(--m-accent) 6%, transparent); }
+    .m-reaction:active { transform: scale(.97); }
+    .m-reaction.is-active { color: var(--m-accent); }
+    .m-reaction-emoji { font-size: 19px; line-height: 1; }
+    .m-reaction-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    /* В комментариях — компактная плашка. */
+    .m-comment .m-reactions { margin-top: 0; gap: 8px; }
+    .m-comment .m-reaction { padding: 3px 9px; font-size: 12.5px; gap: 5px; }
+    .m-comment .m-reaction-emoji { font-size: 14px; }
+}
+
+/* Страницы вопросов и общие пометки типов записей. */
+@layer components {
+    .post-type-label {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, currentColor 8%, transparent);
+        color: inherit;
+        font-size: 0.68em;
+        font-weight: 600;
+        line-height: 1.45;
+        letter-spacing: 0.02em;
+        text-transform: lowercase;
+        vertical-align: middle;
+        white-space: nowrap;
+        opacity: 0.75;
+    }
+
+    .question-best-marker {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, #16a34a 12%, transparent);
+        color: #15803d;
+        font-size: 0.68em;
+        font-weight: 600;
+        line-height: 1.45;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .comment-best-badge {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: color-mix(in srgb, #16a34a 14%, transparent);
+        color: #15803d;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.5;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .comment-best-toggle.is-active {
+        color: #15803d;
+        font-weight: 600;
+    }
+
+    .question-alert {
+        max-width: 720px;
+        margin: 0 0 16px;
+        padding: 10px 14px;
+        border: 1px solid transparent;
+        border-radius: var(--m-radius, 4px);
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--m-text, #111827);
+    }
+
+    .question-alert--ok {
+        border-color: color-mix(in srgb, #16a34a 35%, transparent);
+        background: color-mix(in srgb, #16a34a 10%, transparent);
+    }
+
+    .question-alert--error {
+        border-color: color-mix(in srgb, #dc2626 35%, transparent);
+        background: color-mix(in srgb, #dc2626 10%, transparent);
+    }
+
+    .question-form {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 720px;
+        margin: 24px 0 0;
+    }
+
+    .question-form__label {
+        margin-top: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--m-text, #111827);
+    }
+
+    .question-form__input,
+    .question-form__textarea {
+        width: 100%;
+        padding: 10px 12px;
+        font: inherit;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--m-text, #111827);
+        background: var(--m-bg, #ffffff);
+        border: 1px solid var(--m-border, #d1d5db);
+        border-radius: var(--m-radius, 4px);
+        box-sizing: border-box;
+    }
+
+    .question-form__textarea {
+        min-height: 160px;
+        resize: vertical;
+    }
+
+    .question-form__input:focus,
+    .question-form__textarea:focus {
+        outline: 2px solid color-mix(in srgb, var(--m-accent, #4f46e5) 30%, transparent);
+        outline-offset: 1px;
+        border-color: var(--m-accent, #4f46e5);
+    }
+
+    .question-form__note {
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--m-muted, #6b7280);
+    }
+
+    .question-form__captcha { margin: 10px 0; }
+    .question-form__submit { align-self: flex-start; margin-top: 14px; }
+
+    .question-form .hp-field {
+        position: absolute;
+        left: -9999px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+
+    .question-actions { margin: 18px 0 0; }
+
+    .question-pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        margin: 22px 0 0;
+        font-size: 14px;
+        color: var(--m-muted, #6b7280);
+    }
+
+    .question-pager a {
+        color: var(--m-accent, #4f46e5);
+        text-decoration: none;
+    }
+
+    .question-pager a:hover { text-decoration: underline; }
+
+    .question-meta {
+        margin: 8px 0 18px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--m-muted, #6b7280);
+    }
+
+    .question-meta__author {
+        font-weight: 600;
+        color: var(--m-text, #111827);
+    }
+
+    .question-meta a { color: var(--m-accent, #4f46e5); }
 }

@@ -18,6 +18,7 @@ use App\Services\Content\ContentNotFoundException;
 use App\Services\Content\PostTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
+use App\Services\Notifications\Notify;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -25,6 +26,7 @@ use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
+use App\Services\Security\Audit;
 use App\Services\Seo\ListingSchema;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
@@ -59,7 +61,7 @@ final class CommentController extends Controller
             throw new Http404NotFoundException($e->getMessage());
         }
 
-        $back = Url::post((string) $result['slug']) . '#comments';
+        $back = PostTypes::url((string) ($result['type'] ?? 'post'), (string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
             Session::setFlash('comment_error', (string) $result['error']);
@@ -72,7 +74,7 @@ final class CommentController extends Controller
                 $this->t($result['moderation'] ? 'comment.done_pending' : 'comment.done_published')
             );
 
-            $this->invalidateAfterComment((string) $result['slug']);
+            $this->invalidateAfterComment((int) ($result['post_id'] ?? 0));
         }
 
         Redirect::to($back);
@@ -82,15 +84,12 @@ final class CommentController extends Controller
      * Комментарий меняет страницу поста, счётчики на главной, в архиве
      * и на страницах его категорий и тегов — пересчитывать их будем заново.
      */
-    private function invalidateAfterComment(string $slug): void
+    private function invalidateAfterComment(int $postId): void
     {
-        $slug = ltrim($slug, '/');
-        $post = $slug !== '' ? $this->container->postQuery()->findBySlug($slug) : null;
+        $id = $postId > 0 ? $postId : null;
+        $terms = $id !== null ? $this->container->taxonomy()->forPostAllTypes($id) : [];
 
-        $postId = $post !== null ? (int) $post['id'] : null;
-        $terms = $postId !== null ? $this->container->taxonomy()->forPostAllTypes($postId) : [];
-
-        PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms));
+        PageCache::forgetTags(CacheInvalidator::forComment($id, $terms));
     }
 
     /** Изменить комментарий автором или модератором (POST). */
@@ -148,6 +147,75 @@ final class CommentController extends Controller
     }
 
     /**
+     * Отметить комментарий лучшим ответом или снять отметку (POST).
+     *
+     * Доступно только у типа записи со свойством `best_answer`; лучшим может
+     * быть один одобренный комментарий на запись.
+     */
+    public function bestComment(int $id): void
+    {
+        $this->applyPostedContentLocale();
+
+        $auth = $this->container->auth();
+        $viewer = $auth->check() ? $auth->user() : null;
+
+        if ($viewer === null) {
+            Redirect::to(route('login'));
+
+            return;
+        }
+
+        $comment = $this->container->comment()->find($id);
+        if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
+            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
+            Redirect::to(content_route('homepage'));
+
+            return;
+        }
+
+        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0), null);
+        if (!is_array($post)) {
+            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
+            Redirect::to(content_route('homepage'));
+
+            return;
+        }
+
+        $back = $this->commentBackUrl($comment);
+        $type = (string) ($post['type'] ?? 'post');
+        if (!PostTypes::hasBestAnswer($type)) {
+            Session::setFlash('comment_error', $this->t('comment.best_denied'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $emailMeta = PostTypes::authorEmailMeta($type);
+        $authorEmail = $emailMeta !== '' ? (string) $this->container->postMeta()->get((int) $post['id'], $emailMeta, '') : '';
+        $policy = new CommentPolicy($viewer);
+        if (!$policy->canMarkBest($post, $authorEmail)) {
+            Session::setFlash('comment_error', $this->t('comment.best_denied'));
+            Redirect::to($back);
+
+            return;
+        }
+
+        $postId = (int) $post['id'];
+        if (!empty($comment['is_best'])) {
+            $this->container->comment()->clearBest($postId);
+            Audit::log('comment.best.clear', 'comment', $id);
+        } elseif ($this->container->comment()->setBest($postId, $id)) {
+            Audit::log('comment.best.set', 'comment', $id);
+            (new Notify())->commentBest($comment, $post, (int) ($viewer['id'] ?? 0) ?: null);
+        }
+
+        $terms = $this->container->taxonomy()->forPostAllTypes($postId);
+        PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms));
+
+        Redirect::to($back);
+    }
+
+    /**
      * Общая обработка правки и удаления: проверка CSRF, прав из CommentPolicy,
      * затем возврат к комментарию на странице записи.
      */
@@ -198,9 +266,9 @@ final class CommentController extends Controller
         );
 
         // Страница поста в кэше ещё содержит прежний текст комментария.
-        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0));
+        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0), null);
         if (is_array($post)) {
-            $this->invalidateAfterComment((string) ($post['slug'] ?? ''));
+            $this->invalidateAfterComment((int) ($post['id'] ?? 0));
         }
 
         Redirect::to($back);
@@ -213,10 +281,15 @@ final class CommentController extends Controller
      */
     private function commentBackUrl(array $comment): string
     {
-        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0));
-        $slug = is_array($post) ? (string) ($post['slug'] ?? '') : '';
+        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0), null);
+        if (is_array($post) && (string) ($post['slug'] ?? '') !== '') {
+            $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
+            $page = PostTypes::url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale);
+        } else {
+            $page = content_route('homepage');
+        }
 
-        return ($slug !== '' ? Url::post($slug) : content_route('homepage')) . '#comment-' . (int) ($comment['id'] ?? 0);
+        return $page . '#comment-' . (int) ($comment['id'] ?? 0);
     }
 
     private function applyPostedContentLocale(): void

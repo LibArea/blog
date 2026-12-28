@@ -41,7 +41,7 @@
                 <a class="nav-link {{ active is defined and active == 'pages' ? 'active' : '' }}" href="{{ route('admin.pages.index') }}"><i class="bi bi-file-earmark-richtext me-2"></i>{{ __('admin.pages') }}</a>
                 {% endif %}
                 {% for extraType, extraConfig in admin_types() %}
-                    {% if can_create_type(extraType) %}
+                    {% if extraType != 'question' and can_create_type(extraType) %}
                         <a class="nav-link {{ active is defined and active == 'type-' ~ extraType ? 'active' : '' }}" href="{{ route('admin.type.index', {type: extraType}) }}"><i class="bi bi-collection me-2"></i>{% if extraConfig.label matches '/^[a-z0-9._-]+$/i' %}{{ __(extraConfig.label) }}{% else %}{{ extraConfig.label|e('html') }}{% endif %}</a>
                     {% endif %}
                 {% endfor %}

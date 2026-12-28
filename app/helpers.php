@@ -172,7 +172,12 @@ if (!function_exists('post_edit_url')) {
                     $user = $auth->user();
                     $userId = (int) ($user['id'] ?? 0);
                     if ($user !== null && $userId > 0 && ContentPolicy::canManagePost($post, $userId, $user)) {
-                        $url = '/admin/posts/' . $postId . '/edit';
+                        $type = (string) ($post['type'] ?? 'post');
+                        $url = match ($type) {
+                            'post' => '/admin/posts/' . $postId . '/edit',
+                            'page' => '/admin/pages/' . $postId . '/edit',
+                            default => '/admin/type/' . rawurlencode($type) . '/' . $postId . '/edit',
+                        };
                     }
                 } catch (\Throwable) {
                     $url = '';

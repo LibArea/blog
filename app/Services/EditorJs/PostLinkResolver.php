@@ -83,13 +83,25 @@ final class PostLinkResolver
         $parsed = ContentLocale::parsePath($path);
         $locale = $parsed['locale'] ?? ContentLocale::current();
         $pathOnly = (string) (parse_url((string) $parsed['path'], PHP_URL_PATH) ?? '');
-        $slug = trim(rawurldecode($pathOnly), '/');
+        $pathOnly = '/' . trim($pathOnly, '/');
 
-        if ($slug === '' || str_contains($slug, '/')) {
-            return null;
+        // Адрес сверяем с маршрутами публичных типов в порядке приоритета:
+        // /{slug}, /questions/{slug} и т.п. Языковой префикс уже снят выше.
+        foreach (\App\Services\Content\PostTypes::routable() as $type => $config) {
+            $route = trim((string) ($config['route'] ?? ''));
+            if ($route === '' || !str_contains($route, '{slug}')) {
+                continue;
+            }
+            $pattern = '#^' . str_replace('\{slug\}', '([^/]+)', preg_quote(rtrim($route, '/'), '#')) . '/?$#u';
+            if (preg_match($pattern, $pathOnly, $matches) === 1) {
+                $slug = trim(rawurldecode($matches[1]), '/');
+                if ($slug !== '') {
+                    return ['slug' => $slug, 'locale' => $locale !== '' ? $locale : null];
+                }
+            }
         }
 
-        return ['slug' => $slug, 'locale' => $locale !== '' ? $locale : null];
+        return null;
     }
 
     /**
@@ -114,7 +126,11 @@ final class PostLinkResolver
 
         return [
             'post_id' => $id,
-            'url' => Url::post($slug, $locale !== '' ? $locale : null),
+            'url' => \App\Services\Content\PostTypes::url(
+                (string) ($post['type'] ?? 'post'),
+                $slug,
+                $locale !== '' ? $locale : null
+            ),
             'title' => $title,
             'excerpt' => PostContent::cardExcerpt($post),
             'image' => $image !== '' ? ImageProcessor::variantPath($image, 640) : '',

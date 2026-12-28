@@ -146,7 +146,7 @@ final class ReactionController extends Controller
             return false;
         }
 
-        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0));
+        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0), null);
 
         return $post !== null && PostAccess::canView($post, $viewer);
     }

@@ -20,13 +20,14 @@ final class PostArchive
      * @return array<int, array<string, mixed>> */
     public function months(?array $condition = null): array
     {
+        $typeSql = \App\Services\Content\PostTypes::feedSql();
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $where = PublishedScope::where() . $localeSql;
-            $params = $localeParams;
+            $where = $typeSql[0] . ' AND ' . PublishedScope::where('p', null) . $localeSql;
+            $params = [...$typeSql[1], ...$localeParams];
         } else {
-            $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
-            $params = [...$condition['params'], ...$localeParams];
+            $where = $typeSql[0] . ' AND ' . $condition['sql'] . $localeSql;
+            $params = [...$typeSql[1], ...$condition['params'], ...$localeParams];
         }
 
         $rows = $this->db->run(
@@ -46,13 +47,14 @@ final class PostArchive
      * @return array<int, array<string, mixed>> */
     public function byYearMonth(int $year, int $month, ?array $condition = null): array
     {
+        $typeSql = \App\Services\Content\PostTypes::feedSql();
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         if ($condition === null) {
-            $where = PublishedScope::where() . $localeSql;
-            $params = $localeParams;
+            $where = $typeSql[0] . ' AND ' . PublishedScope::where('p', null) . $localeSql;
+            $params = [...$typeSql[1], ...$localeParams];
         } else {
-            $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
-            $params = [...$condition['params'], ...$localeParams];
+            $where = $typeSql[0] . ' AND ' . $condition['sql'] . $localeSql;
+            $params = [...$typeSql[1], ...$condition['params'], ...$localeParams];
         }
 
         $rows = $this->db->run(
@@ -71,9 +73,11 @@ final class PostArchive
      */
     public function lastUpdate(): ?string
     {
+        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
         $value = $this->db->run(
-            "SELECT MAX(COALESCE(`updated_at`, `published_at`))
-             FROM `posts` WHERE " . PublishedScope::where('')
+            "SELECT MAX(COALESCE(p.`updated_at`, p.`published_at`))
+             FROM `posts` p WHERE " . $typeSql . ' AND ' . PublishedScope::where('p', null),
+            $typeParams
         )->fetchColumn();
 
         return is_string($value) && $value !== '' ? $value : null;

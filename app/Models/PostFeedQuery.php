@@ -37,8 +37,9 @@ final class PostFeedQuery
         [$localeSql, $localeParams] = PostQuery::localeCondition();
         $joins = PostSelect::JOINS_AUTHOR_COVER
             . ($extraJoins !== '' ? "\n" . trim($extraJoins) : '');
-        $where = "p.`type` = 'post' AND " . $condition['sql'] . $localeSql;
-        $params = [...$extraParams, ...$condition['params'], ...$localeParams];
+        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
+        $where = $typeSql . ' AND ' . $condition['sql'] . $localeSql;
+        $params = [...$extraParams, ...$typeParams, ...$condition['params'], ...$localeParams];
 
         $rows = $this->db->run(
             'SELECT ' . PostSelect::COLUMNS_AUTHOR_COVER . ",

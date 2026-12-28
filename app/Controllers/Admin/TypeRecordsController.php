@@ -50,7 +50,7 @@ final class TypeRecordsController extends Controller
 
         return $this->adminRender('admin/type/index', [
             'title' => $this->typeLabel($config),
-            'active' => 'type-' . $type,
+            'active' => $this->adminActive($type),
             'type' => $type,
             'typeConfig' => $config,
             'posts' => $posts,
@@ -71,7 +71,8 @@ final class TypeRecordsController extends Controller
 
         return $this->adminRender('admin/type/edit', [
             'title' => $this->typeLabel($config) . ' — ' . $this->t('post.new'),
-            'active' => 'type-' . $type,
+            'active' => $this->adminActive($type),
+            'backUrl' => $this->adminBackUrl($type),
             'type' => $type,
             'typeConfig' => $config,
             'post' => null,
@@ -130,7 +131,8 @@ final class TypeRecordsController extends Controller
 
         return $this->adminRender('admin/type/edit', [
             'title' => $this->typeLabel($config) . ' — ' . $this->t('post.edit'),
-            'active' => 'type-' . $type,
+            'active' => $this->adminActive($type),
+            'backUrl' => $this->adminBackUrl($type),
             'type' => $type,
             'typeConfig' => $config,
             'post' => $post,
@@ -252,6 +254,20 @@ final class TypeRecordsController extends Controller
         if (!ContentPolicy::canAccessTypeSection($type, (int) ($this->container->auth())->id())) {
             throw new \Hleb\Http403ForbiddenException($this->t('error.403.title'));
         }
+    }
+
+    /** Активный пункт меню для формы типа. */
+    private function adminActive(string $type): string
+    {
+        return $type === 'question' ? 'questions' : 'type-' . $type;
+    }
+
+    /** Возврат из формы: у вопросов свой список. */
+    private function adminBackUrl(string $type): string
+    {
+        return $type === 'question'
+            ? route('admin.questions.index')
+            : route('admin.type.index', ['type' => $type]);
     }
 
     /** @param array<string, mixed> $config */

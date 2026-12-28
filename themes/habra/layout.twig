@@ -124,7 +124,7 @@
                                 <span class="h-user">{{ __('comment.guest') }}</span>
                             {% endif %}
                             <span class="h-arrow">→</span>
-                            <a class="h-comment-preview" href="/{{ c.post_slug }}#comment-{{ c.id }}">{{ c.preview|default('')|e('html') }}</a>
+                            <a class="h-comment-preview" href="{{ (c.post_url|default('/' ~ c.post_slug))|e('html') }}#comment-{{ c.id }}">{{ c.preview|default('')|e('html') }}</a>
                         </div>
                     {% endfor %}
                 {% else %}
@@ -141,6 +141,9 @@
             {% endif %}
             <a class="h-nav-link" href="{{ content_url('/categories')|e('html') }}">{{ __('nav.categories') }}</a>
             <a class="h-nav-link" href="{{ content_url('/archive')|e('html') }}">{{ __('nav.archive') }}</a>
+            {% if setting('questions.enabled', '0') == '1' %}
+                <a class="h-nav-link" href="{{ content_url('/questions/ask')|e('html') }}">{{ __('questions.ask_button') }}</a>
+            {% endif %}
         </div>
     </aside>
     {% endif %}

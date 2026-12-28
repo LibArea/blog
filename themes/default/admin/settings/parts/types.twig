@@ -1,0 +1,37 @@
+<p class="text-body-secondary">{{ __('settings.types_hint') }}</p>
+
+{% set typeCapabilities = {
+    'public': 'settings.types_public',
+    'feed': 'settings.types_feed',
+    'comments': 'settings.types_comments',
+    'search': 'settings.types_search',
+    'sitemap': 'settings.types_sitemap',
+    'best_answer': 'settings.types_best_answer',
+} %}
+
+{% for item in typeSettings %}
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-3">{{ item.label|e('html') }}</h2>
+            <div class="d-flex flex-column gap-2">
+                {% for capability, labelKey in typeCapabilities %}
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox"
+                               id="type-{{ item.key|e('html') }}-{{ capability|e('html') }}"
+                               name="type_flags[{{ item.key|e('html') }}][{{ capability|e('html') }}]"
+                               value="1" {{ item.flags[capability] ? 'checked' : '' }}>
+                        <label class="form-check-label" for="type-{{ item.key|e('html') }}-{{ capability|e('html') }}">{{ __(labelKey) }}</label>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="mt-3">
+                <label class="form-label" for="type-{{ item.key|e('html') }}-comments-sort">{{ __('settings.types_comments_sort') }}</label>
+                <select class="form-select" id="type-{{ item.key|e('html') }}-comments-sort"
+                        name="type_flags[{{ item.key|e('html') }}][comments_sort]">
+                    <option value="new" {{ item.commentsSort == 'new' ? 'selected' : '' }}>{{ __('settings.types_comments_sort_new') }}</option>
+                    <option value="best" {{ item.commentsSort == 'best' ? 'selected' : '' }}>{{ __('settings.types_comments_sort_best') }}</option>
+                </select>
+            </div>
+        </div>
+    </div>
+{% endfor %}

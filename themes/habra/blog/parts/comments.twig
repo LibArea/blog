@@ -1,0 +1,161 @@
+{#- Блок комментариев темы habra: макрос, список, форма. Подключается из
+    карточки записи и страницы вопроса. -#}
+{% macro comment(c, can_reply, reactions, level) %}
+{% set level = level|default(1) %}
+{% set children = c.children|default([]) %}
+<li class="h-comment" id="comment-{{ c.id }}">
+    <div class="h-comment-head">
+        {% set author_name = c.user_name is not empty ? c.user_name : (c.author_name is not empty ? c.author_name : __('comment.guest')) %}
+        {% if c.avatar_path %}
+            <img class="h-comment-avatar" src="{{ image_path(c.avatar_path, 96) }}" alt="" width="24" height="24" loading="lazy">
+        {% else %}
+            <span class="h-comment-avatar h-avatar-fallback" aria-hidden="true">{{ author_name|slice(0, 1)|upper }}</span>
+        {% endif %}
+        {% if c.user_name is not empty %}
+            <a class="h-user" href="{{ author_url(c.user_name)|e('html') }}">{{ author_name|e('html') }}</a>
+        {% else %}
+            <span class="h-user">{{ author_name|e('html') }}</span>
+        {% endif %}
+        {% if c.is_best|default(false) %}<span class="comment-best-badge">{{ __('comment.best_badge') }}</span>{% endif %}
+        <a class="h-comment-permalink" href="#comment-{{ c.id }}" title="{{ __('comment.permalink') }}">#{{ c.id }}</a>
+        <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date_locale('short_time') }}</time>
+        {% if c.edited_at %}<span class="h-comment-edited" title="{{ c.edited_at|date_locale('short_time')|e('html') }}">{{ __('comment.edited') }}</span>{% endif %}
+        {% if can_reply %}
+            <button type="button" class="h-reply"
+                    data-reply-to="{{ c.id }}"
+                    data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __(comments_reply_key|default('comment.reply')) }}</button>
+        {% endif %}
+        {% if c.can_subscribe|default(false) %}
+            <form method="post" action="{{ route('comment.subscribe', {id: c.id}, 'post') }}" class="comment-follow-form">
+                <input type="hidden" name="csrf" value="" data-csrf="cookie">
+                <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
+                <button type="submit" class="comment-follow{{ c.viewer_subscribed|default(false) ? ' is-active' : '' }}"
+                        aria-pressed="{{ c.viewer_subscribed|default(false) ? 'true' : 'false' }}"
+                        title="{{ __('comment.follow_title') }}">{{ c.viewer_subscribed|default(false) ? __('comment.unfollow') : __('comment.follow') }}</button>
+            </form>
+        {% endif %}
+        {% if children is not empty %}
+            <button type="button" class="comment-collapse" data-comment-collapse="{{ c.id }}"
+                    aria-expanded="true" aria-controls="comment-children-{{ c.id }}"
+                    data-label-collapse="{{ __('comment.collapse') }}"
+                    data-label-expand="{{ __('comment.expand') }}">
+                <span class="comment-collapse__icon" aria-hidden="true">▾</span>
+                <span data-comment-collapse-label>{{ __('comment.collapse') }}</span>
+            </button>
+        {% endif %}
+    </div>
+    <div class="h-comment-body">{{ c.content|e('html') }}</div>
+    {% if reactions.enabled or c.can_edit|default(false) or c.can_delete|default(false) or c.can_mark_best|default(false) %}
+        <div class="h-comment-foot">
+            {% if reactions.enabled and c.status == 'approved' %}
+                {% include 'blog/parts/reactions.twig' with {
+                    'reactions_type': 'comment',
+                    'reactions_id': c.id,
+                    'reactions_counts': c.reaction_counts|default({}),
+                    'reactions_actor': c.reaction_actor|default(null),
+                    'reactions_kinds': reactions.kinds,
+                    'reactions_enabled': true
+                } only %}
+            {% endif %}
+            {% include 'blog/parts/comment-actions.twig' with {'c': c} only %}
+        </div>
+    {% endif %}
+    {% include 'blog/parts/comment-edit.twig' with {'c': c} only %}
+    {% if children is not empty %}
+        <ul id="comment-children-{{ c.id }}" class="{{ level >= 3 ? 'h-comment-children h-comment-children-flat' : 'h-comment-children' }}">
+            {% for child in children %}{{ _self.comment(child, can_reply, reactions, level + 1) }}{% endfor %}
+        </ul>
+    {% endif %}
+</li>
+{% endmacro %}
+
+{% if not (preview_mode is defined and preview_mode) %}
+<section id="comments" class="h-comments">
+    <div class="comments-head">
+        <h2 class="h-comments-title">{{ __(comments_title_key|default('comment.title')) }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
+        {% if comments_count > 1 %}
+            <nav class="comments-sort" aria-label="{{ __('comment.sort_label') }}">
+                <a class="comments-sort__link{{ comments_sort|default('new') == 'new' ? ' is-active' : '' }}"
+                   href="?comments=new#comments"{% if comments_sort|default('new') == 'new' %} aria-current="page"{% endif %}>{{ __('comment.sort_new') }}</a>
+                <a class="comments-sort__link{{ comments_sort|default('new') == 'best' ? ' is-active' : '' }}"
+                   href="?comments=best#comments"{% if comments_sort|default('new') == 'best' %} aria-current="page"{% endif %}>{{ __('comment.sort_best') }}</a>
+            </nav>
+        {% endif %}
+    </div>
+
+    {% if get_flash('comment_success') %}
+        <div class="h-alert h-alert-ok">{{ get_flash('comment_success')|e('html') }}</div>
+    {% endif %}
+    {% if get_flash('comment_error') %}
+        <div class="h-alert h-alert-error">{{ get_flash('comment_error')|e('html') }}</div>
+    {% endif %}
+
+    {% if comments is not empty %}
+        <ul class="h-comment-list">
+            {% if comments_flat %}
+                {% for c in comments %}
+                    {{ _self.comment(c, false, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}) }}
+                {% endfor %}
+            {% else %}
+                {% for c in comments %}
+                    {{ _self.comment(c, comments_can_reply, {'enabled': comments_reactions|default(false), 'kinds': comment_reaction_kinds|default(['like'])}) }}
+                {% endfor %}
+            {% endif %}
+        </ul>
+    {% else %}
+        <p class="h-empty">{{ __(comments_empty_key|default('comment.empty_min')) }}</p>
+    {% endif %}
+
+    {% if comments_closed is defined and comments_closed %}
+        <p class="note">{{ __('comment.closed') }}</p>
+    {% elseif comments_enabled is defined and not comments_enabled %}
+        <p class="note">{{ __('comment.disabled') }}</p>
+    {% elseif comments_guests is defined and not comments_guests and not auth.check() %}
+        <p class="note">{{ __('comment.login_required_min') }}
+                <a href="{{ route('login') }}">{{ __('nav.login') }}</a> {{ __('common.or') }} <a href="{{ route('register') }}">{{ __('nav.register') }}</a>.</p>
+    {% else %}
+        <form method="post" action="{{ route('comment.store', {}, 'post') }}" class="h-form">
+            <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="content_locale" value="{{ content_locale|e('html') }}">
+            <input type="hidden" name="slug" value="{{ post.slug|e('html') }}">
+            <input type="hidden" name="parent_id" id="comment-parent" value="">
+            <input type="hidden" name="comment_started" value="{{ 'now'|date('U') }}">
+
+            <div id="comment-reply-note" class="h-reply-note d-none">
+                <span class="h-reply-note-text">{{ __('comment.reply_to') }} <b id="comment-reply-author"></b></span>
+                <button type="button" class="h-reply" id="comment-reply-cancel">{{ __('comment.cancel') }}</button>
+            </div>
+
+            {% if not auth.check() %}
+                <div class="h-form-row">
+                    <label>{{ __('comment.name') }}
+                        <input type="text" name="author_name" required maxlength="100">
+                    </label>
+                    <label>{{ __('comment.email') }}
+                        <input type="email" name="author_email" required>
+                    </label>
+                </div>
+            {% else %}
+                <p class="note">{{ __('comment.logged_in_as', {user: auth.user().username|default(__('nav.user'))}) }}</p>
+            {% endif %}
+
+            <label>{{ __('comment.message') }}
+                <textarea name="content" rows="4" required maxlength="5000"></textarea>
+            </label>
+
+            {% if setting('antispam.honeypot', '1') == '1' %}
+            <div class="hp-field" aria-hidden="true">
+                <label for="website">Website</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            {% endif %}
+
+            {% if not auth.check() %}
+                {{ captcha_widget('comment') }}
+            {% endif %}
+
+            <button type="submit" class="btn btn--primary">{{ __(comments_submit_key|default('comment.leave')) }}</button>
+        </form>
+    {% endif %}
+</section>
+{% endif %}

@@ -290,6 +290,13 @@
 
 .j-content { font-size: 17.5px; }
 
+/* Картинки и подписи в статье — по центру колонки. */
+.j-content figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
 /* Код и поля ввода остаются моноширинными и системными. */
 .j-content code,
 .j-content pre,

@@ -17,9 +17,9 @@ final class Comment
 {
     private const TABLE = 'comments';
 
-    private const COLUMNS = '`id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `deleted_at`, `edited_at`';
+    private const COLUMNS = '`id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`, `status`, `is_best`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `deleted_at`, `edited_at`';
 
-    private const COLUMNS_C = 'c.`id`, c.`post_id`, c.`parent_id`, c.`user_id`, c.`author_name`, c.`author_email`, c.`content`, c.`status`, c.`ip_address`, c.`user_agent`, c.`created_at`, c.`updated_at`, c.`deleted_at`, c.`edited_at`';
+    private const COLUMNS_C = 'c.`id`, c.`post_id`, c.`parent_id`, c.`user_id`, c.`author_name`, c.`author_email`, c.`content`, c.`status`, c.`is_best`, c.`ip_address`, c.`user_agent`, c.`created_at`, c.`updated_at`, c.`deleted_at`, c.`edited_at`';
 
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
@@ -54,12 +54,57 @@ final class Comment
         return (array) $rows;
     }
 
-    /** Условия публичной опубликованной статьи для списков комментариев. */
-    private const APPROVED_POST_SQL = "p.`deleted_at` IS NULL
-               AND p.`type` = 'post'
+    /**
+     * Условия публичной опубликованной записи для списков комментариев.
+     *
+     * Типы берутся из реестра (комментарии включены, тип сейчас публичен),
+     * а не только `post`: комментарии к вопросам видны наравне со статьями.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private static function approvedPostSql(): array
+    {
+        $types = array_values(array_intersect(
+            \App\Services\Content\PostTypes::commentableTypes(),
+            array_keys(\App\Services\Content\PostTypes::publicTypes())
+        ));
+
+        if ($types === []) {
+            return ['1 = 0', []];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($types), '?'));
+
+        return [
+            "p.`deleted_at` IS NULL
+               AND p.`type` IN ({$placeholders})
                AND p.`status` = 'published'
                AND p.`visibility` = '" . \App\Services\Content\PostAccess::PUBLIC . "'
-               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()";
+               AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()",
+            $types,
+        ];
+    }
+
+    /**
+     * Добавить к строкам комментариев готовый адрес записи с учётом её типа.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function withPostLinks(array $rows): array
+    {
+        foreach ($rows as &$row) {
+            $slug = trim((string) ($row['post_slug'] ?? ''));
+            $type = (string) ($row['post_type'] ?? 'post');
+            $locale = isset($row['post_locale']) && (string) $row['post_locale'] !== '' ? (string) $row['post_locale'] : null;
+            $row['post_url'] = $slug !== ''
+                ? \App\Services\Content\PostTypes::url($type, $slug, $locale)
+                : '';
+        }
+        unset($row);
+
+        return $rows;
+    }
 
     /**
      * Последние одобренные комментарии с данными поста и автора — для сайдбара.
@@ -69,23 +114,25 @@ final class Comment
     public function latestApproved(int $limit = 10): array
     {
         $limit = Paginator::clampLimit($limit, 10, 50);
+        [$postSql, $typeParams] = self::approvedPostSql();
 
         $rows = $this->db->run(
             "SELECT c.`id`, c.`content`, c.`created_at`,
                     u.`username` AS user_name,
-                    p.`slug` AS post_slug, p.`title` AS post_title
+                    p.`slug` AS post_slug, p.`title` AS post_title,
+                    p.`type` AS post_type, p.`locale` AS post_locale
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`status` = ?
                AND c.`deleted_at` IS NULL
-               AND " . self::APPROVED_POST_SQL . "
+               AND " . $postSql . "
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ?",
-            [self::STATUS_APPROVED, $limit]
+            [self::STATUS_APPROVED, ...$typeParams, $limit]
         )->fetchAll();
 
-
+        $rows = $this->withPostLinks((array) $rows);
 
         // Короткое превью по границе слова: убираем разметку и лишние пробелы,
         // берём N слов и добавляем многоточие, если текст обрезан.
@@ -329,6 +376,7 @@ final class Comment
         $limit = Paginator::clampLimit($limit, 50);
 
         $sql = "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
+                       p.`type` AS post_type, p.`locale` AS post_locale,
                        u.`username` AS user_name
                 FROM `" . self::TABLE . "` c
                 LEFT JOIN `posts` p ON p.`id` = c.`post_id`
@@ -348,7 +396,7 @@ final class Comment
 
         $rows = $this->db->run($sql, $params)->fetchAll();
 
-        return (array) $rows;
+        return $this->withPostLinks((array) $rows);
     }
 
     /**
@@ -462,6 +510,7 @@ final class Comment
         /** @var array<int, array<string, mixed>> $rows */
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
+                    p.`type` AS post_type, p.`locale` AS post_locale,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
@@ -472,7 +521,7 @@ final class Comment
             [$userId, $limit, $offset]
         )->fetchAll();
 
-        return $rows;
+        return $this->withPostLinks($rows);
     }
 
     /** Сколько комментариев написал пользователь. */
@@ -495,31 +544,35 @@ final class Comment
         $limit = Paginator::clampLimit($limit, 20);
 
         /** @var array<int, array<string, mixed>> $rows */
+        [$postSql, $typeParams] = self::approvedPostSql();
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
+                    p.`type` AS post_type, p.`locale` AS post_locale,
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
-               AND " . self::APPROVED_POST_SQL . "
+               AND " . $postSql . "
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ? OFFSET ?",
-            [$userId, self::STATUS_APPROVED, $limit, $offset]
+            [$userId, self::STATUS_APPROVED, ...$typeParams, $limit, $offset]
         )->fetchAll();
 
-        return $rows;
+        return $this->withPostLinks($rows);
     }
 
     /** Сколько одобренных комментариев написал пользователь. */
     public function countApprovedForUser(int $userId): int
     {
+        [$postSql, $typeParams] = self::approvedPostSql();
+
         return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
-               AND " . self::APPROVED_POST_SQL,
-            [$userId, self::STATUS_APPROVED]
+               AND " . $postSql,
+            [$userId, self::STATUS_APPROVED, ...$typeParams]
         )->fetchColumn();
     }
 
@@ -554,6 +607,34 @@ final class Comment
     }
 
     /**
+     * Записи, у которых есть одобренный лучший ответ.
+     *
+     * @param array<int> $postIds
+     * @return array<int, true> post_id => true
+     */
+    public function bestForPosts(array $postIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $postIds))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $in = implode(',', $ids);
+        $rows = $this->db->run(
+            "SELECT DISTINCT `post_id` FROM `" . self::TABLE . "`
+             WHERE `post_id` IN ($in) AND `is_best` = 1 AND `status` = ? AND `deleted_at` IS NULL",
+            [self::STATUS_APPROVED]
+        )->fetchAll();
+
+        $map = [];
+        foreach ((array) $rows as $row) {
+            $map[(int) $row['post_id']] = true;
+        }
+
+        return $map;
+    }
+
+    /**
      * Удалённые комментарии (мягко) для отдельной вкладки админки.
      *
      * @return array<int, array<string, mixed>>
@@ -564,6 +645,7 @@ final class Comment
 
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
+                    p.`type` AS post_type, p.`locale` AS post_locale,
                     u.`username` AS user_name
              FROM `" . self::TABLE . "` c
              LEFT JOIN `posts` p ON p.`id` = c.`post_id`
@@ -574,7 +656,7 @@ final class Comment
             [$limit, $offset]
         )->fetchAll();
 
-        return (array) $rows;
+        return $this->withPostLinks((array) $rows);
     }
 
     /** Сколько комментариев в корзине. */
@@ -626,6 +708,57 @@ final class Comment
             "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();
+    }
+
+    /**
+     * Отметить комментарий лучшим ответом записи.
+     *
+     * Прежняя отметка у этой записи снимается в той же транзакции.
+     */
+    public function setBest(int $postId, int $commentId): bool
+    {
+        if ($postId <= 0 || $commentId <= 0) {
+            return false;
+        }
+
+        return (bool) $this->db->transaction(function () use ($postId, $commentId): bool {
+            $row = $this->db->run(
+                "SELECT `id` FROM `" . self::TABLE . "`
+                 WHERE `id` = ? AND `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL LIMIT 1",
+                [$commentId, $postId, self::STATUS_APPROVED]
+            )->fetch();
+
+            if (!is_array($row) || $row === []) {
+                return false;
+            }
+
+            $this->db->run(
+                "UPDATE `" . self::TABLE . "` SET `is_best` = 0, `updated_at` = NOW()
+                 WHERE `post_id` = ? AND `is_best` <> 0",
+                [$postId]
+            );
+            $this->db->run(
+                "UPDATE `" . self::TABLE . "` SET `is_best` = 1, `updated_at` = NOW()
+                 WHERE `id` = ? AND `post_id` = ?",
+                [$commentId, $postId]
+            );
+
+            return true;
+        });
+    }
+
+    /** Снять отметку лучшего ответа у записи. */
+    public function clearBest(int $postId): void
+    {
+        if ($postId <= 0) {
+            return;
+        }
+
+        $this->db->run(
+            "UPDATE `" . self::TABLE . "` SET `is_best` = 0, `updated_at` = NOW()
+             WHERE `post_id` = ? AND `is_best` <> 0",
+            [$postId]
+        );
     }
 
     /** Привязать комментарий к родителю (для импорта, когда id уже известны). */

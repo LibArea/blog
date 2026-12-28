@@ -7,6 +7,7 @@ namespace App\Services\Notifications;
 use App\Models\Comment;
 use App\Models\Notification;
 use App\Models\Subscription;
+use App\Services\Content\PostTypes;
 use App\Services\Http\Url;
 use App\Services\Security\Gate;
 
@@ -19,6 +20,62 @@ use App\Services\Security\Gate;
  */
 final class Notify
 {
+    /**
+     * Комментарий отмечен лучшим ответом — уведомляем его автора.
+     *
+     * Зарегистрированный автор получает уведомление на сайте; гостю с почтой
+     * отправляется письмо. Собственную отметку не уведомляем.
+     *
+     * @param array<string, mixed> $comment
+     * @param array<string, mixed> $post
+     */
+    public function commentBest(array $comment, array $post, ?int $actorId = null): void
+    {
+        $this->safe(function () use ($comment, $post, $actorId): void {
+            $commentId = (int) ($comment['id'] ?? 0);
+            $postId = (int) ($post['id'] ?? 0);
+            if ($commentId <= 0 || $postId <= 0) {
+                return;
+            }
+
+            $title = (string) ($post['title'] ?? '');
+            $url = $this->commentUrl($post, $commentId);
+
+            $authorId = (int) ($comment['user_id'] ?? 0);
+            if ($authorId > 0) {
+                if ($actorId !== null && $authorId === $actorId) {
+                    return;
+                }
+                \App\Bootstrap\BaseContainer::instance()->notification()->add(
+                    $authorId,
+                    Notification::COMMENT_BEST,
+                    $url,
+                    ['title' => mb_substr($title, 0, 200)],
+                    $actorId,
+                    'comment',
+                    $commentId
+                );
+
+                return;
+            }
+
+            $email = trim((string) ($comment['author_email'] ?? ''));
+            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !\App\Services\Mail\Mailer::configured()) {
+                return;
+            }
+
+            $translator = \App\Services\I18n\TranslatorService::instance();
+            $safeTitle = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $safeLink = htmlspecialchars(\App\Services\Http\Url::absoluteFromApp($url), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $button = htmlspecialchars($translator->t('comment.best_mail_button'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $subject = $translator->t('comment.best_mail_subject', ['title' => $title]);
+            $body = $translator->t('comment.best_mail_intro', ['title' => $safeTitle])
+                . '<p><a href="' . $safeLink . '">' . $button . '</a></p>';
+
+            \App\Services\Mail\Mailer::send($email, $subject, $body);
+        });
+    }
+
     /**
      * Уведомления для уже опубликованного (одобренного) комментария.
      *
@@ -36,7 +93,7 @@ final class Notify
             }
 
             $actorId = (int) ($comment['user_id'] ?? 0);
-            $url = Url::post($slug) . '#comment-' . $commentId;
+            $url = $this->commentUrl($post, $commentId);
             $title = (string) ($post['title'] ?? '');
             $data = [
                 'title' => $title,
@@ -142,7 +199,7 @@ final class Notify
                 \App\Bootstrap\BaseContainer::instance()->notification()->add(
                     $authorId,
                     Notification::APPROVED,
-                    Url::post((string) ($post['slug'] ?? '')) . '#comment-' . $commentId,
+                    $this->commentUrl($post, $commentId),
                     ['title' => (string) ($post['title'] ?? '')],
                     null,
                     'comment',
@@ -254,6 +311,113 @@ final class Notify
                 \App\Bootstrap\BaseContainer::instance()->notification()->bumpAggregate($userId, Notification::QUESTION_PENDING, route('admin.questions.index') . '?status=pending', $data);
             }
         });
+    }
+
+    /**
+     * На запись ответили (одобрен первый комментарий): уведомление
+     * в кабинет зарегистрированному автору или письмо внешнему автору.
+     *
+     * Включается свойством типа `notify_first_comment`; почта внешнего автора
+     * берётся из post_meta, имя ключа задаёт `author_email_meta`.
+     * Отправляется один раз — метка question_notified_at в post_meta;
+     * собственный комментарий автора записи уведомлением не считается.
+     *
+     * @param array<string, mixed> $comment одобренный комментарий к записи
+     */
+    public function firstComment(int $postId, array $comment = []): void
+    {
+        $this->safe(function () use ($postId, $comment): void {
+            if ($postId <= 0) {
+                return;
+            }
+
+            $container = \App\Bootstrap\BaseContainer::instance();
+            $meta = $container->postMeta();
+            if ((string) $meta->get($postId, 'question_notified_at', '') !== '') {
+                return;
+            }
+
+            $post = $container->postAdminQuery()->findById($postId);
+            $type = (string) ($post['type'] ?? '');
+            if ($post === null || !PostTypes::notifyFirstComment($type)) {
+                return;
+            }
+
+            $slug = trim((string) ($post['slug'] ?? ''));
+            if ($slug === '') {
+                return;
+            }
+
+            $emailMeta = PostTypes::authorEmailMeta($type);
+            $authorEmail = $emailMeta !== '' ? trim((string) $meta->get($postId, $emailMeta, '')) : '';
+
+            $actorId = (int) ($comment['user_id'] ?? 0);
+            $actorEmail = trim((string) ($comment['author_email'] ?? ''));
+            $postAuthorId = (int) ($post['author_id'] ?? 0);
+
+            // Автор записи сам ответил — не уведомляем его о собственном ответе.
+            if ($actorId > 0 && $actorId === $postAuthorId) {
+                return;
+            }
+            if ($actorId <= 0 && $actorEmail !== '' && $authorEmail !== '' && strcasecmp($actorEmail, $authorEmail) === 0) {
+                return;
+            }
+
+            $commentId = (int) ($comment['id'] ?? 0);
+            $title = (string) ($post['title'] ?? '');
+            $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
+            $url = PostTypes::url($type, $slug, $locale) . ($commentId > 0 ? '#comment-' . $commentId : '');
+
+            $notified = false;
+
+            if ($postAuthorId > 0) {
+                $container->notification()->add(
+                    $postAuthorId,
+                    Notification::QUESTION_ANSWERED,
+                    $url,
+                    ['title' => mb_substr($title, 0, 200)],
+                    $actorId > 0 ? $actorId : null,
+                    'post',
+                    $postId
+                );
+                $notified = true;
+            } elseif ($authorEmail !== '' && filter_var($authorEmail, FILTER_VALIDATE_EMAIL) && \App\Services\Mail\Mailer::configured()) {
+                $notified = $this->sendAnswerMail($authorEmail, $title, $url, $type);
+            }
+
+            if ($notified) {
+                $meta->set($postId, 'question_notified_at', date('Y-m-d H:i:s'));
+            }
+        });
+    }
+
+    /**
+     * Ссылка на комментарий с учётом типа записи: у вопросов свой маршрут.
+     *
+     * @param array<string, mixed> $post
+     */
+    private function commentUrl(array $post, int $commentId): string
+    {
+        $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
+        $url = PostTypes::url((string) ($post['type'] ?? 'post'), (string) ($post['slug'] ?? ''), $locale);
+
+        return $url . '#comment-' . $commentId;
+    }
+
+    /** Письмо внешнему автору: запись получила первый ответ. */
+    private function sendAnswerMail(string $email, string $title, string $url, string $type = 'post'): bool
+    {
+        $translator = \App\Services\I18n\TranslatorService::instance();
+        $link = \App\Services\Http\Url::absoluteFromApp($url);
+        $safeTitle = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeLink = htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $button = htmlspecialchars($translator->t(PostTypes::notifyMailButtonKey($type)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $subject = $translator->t(PostTypes::notifyMailSubjectKey($type), ['title' => $title]);
+        $body = $translator->t(PostTypes::notifyMailIntroKey($type), ['title' => $safeTitle])
+            . '<p><a href="' . $safeLink . '">' . $button . '</a></p>';
+
+        return \App\Services\Mail\Mailer::send($email, $subject, $body);
     }
 
     /**

@@ -26,6 +26,7 @@ final class AdminTypePathCapabilityTest extends TestCase
         $this->assertSame(PostTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts/26/edit'));
         $this->assertSame(PostTypes::capability('page'), AdminMiddleware::capabilityForPath('/pages/create'));
         $this->assertSame(PostTypes::capability('question'), AdminMiddleware::capabilityForPath('/questions'));
+        $this->assertSame(PostTypes::capability('question'), AdminMiddleware::capabilityForPath('/type/question/27/edit'));
     }
 
     public function testOtherSectionsKeepStaticCapability(): void

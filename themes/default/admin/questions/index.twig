@@ -1,5 +1,4 @@
 {% extends 'admin/layout.twig' %}
-{% import 'admin/parts/type-fields.twig' as typeFields %}
 
 {% block content %}
 {% set canManageQuestions = auth.can('content.edit') %}
@@ -46,9 +45,6 @@
                         <tr>
                             <td>
                                 <div class="fw-semibold">{{ q.title|e('html') }}</div>
-                                {% if q.has_answer %}
-                                    <span class="badge text-bg-info">{{ __('admin.question_has_answer') }}</span>
-                                {% endif %}
                             </td>
                             <td class="text-secondary small">{{ q.author_name|default('—')|e('html') }}</td>
                             <td>
@@ -83,6 +79,7 @@
                                     <a href="{{ q.preview_url|default('/questions/' ~ q.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-sm btn-link p-0 me-3" title="{{ __('admin.open') }}"><i class="bi bi-box-arrow-up-right"></i></a>
 
                                     {% if canManageQuestions %}
+                                        <a href="{{ route('admin.type.edit', {type: 'question', id: q.id}) }}" class="btn btn-sm btn-link p-0 me-3">{{ __('admin.edit') }}</a>
                                         {% if q.status != 'published' %}
                                             <form method="post" action="{{ route('admin.questions.approve', {id: q.id}, 'post') }}" class="d-inline">
                                                 <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
@@ -103,23 +100,10 @@
                                 {% endif %}
                             </td>
                         </tr>
-                        {% if not deleted %}
+                        {% if not deleted and q.question_html|default('') %}
                         <tr>
                             <td colspan="5" class="bg-body-tertiary">
-                                {% if q.question_html|default('') %}
-                                    <div class="small mb-2 question-body border-start ps-3">{{ q.question_html|raw }}</div>
-                                {% endif %}
-                                {% if canManageQuestions %}
-                                    {# Поля типа описаны в config/post_types.php — форма строится по описанию. #}
-                                    <form method="post" action="{{ route('admin.questions.fields', {id: q.id}, 'post') }}" class="d-flex flex-column gap-2">
-                                        <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-                                        {{ typeFields.render(fieldDefs, q.fields|default({}), 'field-' ~ q.id) }}
-                                        {% include 'admin/parts/coauthors.twig' with {coAuthorUsers: coAuthorUsers, coAuthorIds: coAuthorIds[q.id]|default([])} only %}
-                                        <div>
-                                            <button class="btn btn-sm btn-outline-primary">{{ __('admin.question_answer_save') }}</button>
-                                        </div>
-                                    </form>
-                                {% endif %}
+                                <div class="small mb-2 question-body border-start ps-3">{{ q.question_html|raw }}</div>
                             </td>
                         </tr>
                         {% endif %}

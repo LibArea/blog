@@ -44,6 +44,48 @@ final class CommentPolicy
     }
 
     /**
+     * Может ли зритель отметить комментарий лучшим ответом записи.
+     *
+     * Право есть у модераторов, автора и соавторов записи, а для записи
+     * с внешним автором по почте (например, вопроса гостя) — у пользователя
+     * с совпадающим адресом почты.
+     *
+     * @param array<string, mixed> $post
+     */
+    public function canMarkBest(array $post, string $authorEmail = ''): bool
+    {
+        if ($this->viewer === null) {
+            return false;
+        }
+        if ($this->canModerate()) {
+            return true;
+        }
+
+        $viewerId = (int) ($this->viewer['id'] ?? 0);
+        if ($viewerId <= 0) {
+            return false;
+        }
+
+        if ((int) ($post['author_id'] ?? 0) === $viewerId) {
+            return true;
+        }
+
+        $postId = (int) ($post['id'] ?? 0);
+        if ($postId > 0) {
+            $coAuthors = \App\Bootstrap\BaseContainer::instance()->postAuthor()->forPost($postId);
+            foreach ($coAuthors as $author) {
+                if ((int) ($author['id'] ?? 0) === $viewerId) {
+                    return true;
+                }
+            }
+        }
+
+        $viewerEmail = trim((string) ($this->viewer['email'] ?? ''));
+
+        return $authorEmail !== '' && $viewerEmail !== '' && strcasecmp($viewerEmail, $authorEmail) === 0;
+    }
+
+    /**
      * Автор комментария.
      *
      * @param array<string, mixed> $comment

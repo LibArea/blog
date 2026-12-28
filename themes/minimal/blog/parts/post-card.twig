@@ -1,0 +1,15 @@
+<li class="postlist-item">
+    {{ do_action('post.card.before', post) }}
+    {% if post.published_at %}
+        <time class="postlist-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m') }}</time>
+    {% else %}
+        <span class="postlist-date">—</span>
+    {% endif %}
+    <span class="postlist-body">
+        <a class="postlist-link" href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}
+        {% if post.tags is defined and post.tags is not empty %}
+            <a class="post-tag" href="{{ content_url('/tag/' ~ (post.tags|first.slug|e('html')))|e('html') }}">{{ post.tags|first.name|e('html') }}</a>
+        {% endif %}
+    </span>
+    {{ do_action('post.card.after', post) }}
+</li>

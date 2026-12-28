@@ -7,21 +7,7 @@
             {% if loop.first or year != prev_year %}
                 <li class="year-divider">{{ year }}</li>
             {% endif %}
-            <li class="postlist-item">
-                {{ do_action('post.card.before', post) }}
-                {% if post.published_at %}
-                    <time class="postlist-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m') }}</time>
-                {% else %}
-                    <span class="postlist-date">—</span>
-                {% endif %}
-                <span class="postlist-body">
-                    <a class="postlist-link" href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
-                    {% if post.tags is defined and post.tags is not empty %}
-                        <a class="post-tag" href="{{ content_url('/tag/' ~ (post.tags|first.slug|e('html')))|e('html') }}">{{ post.tags|first.name|e('html') }}</a>
-                    {% endif %}
-                </span>
-                {{ do_action('post.card.after', post) }}
-            </li>
+            {% include 'blog/parts/post-card.twig' with {post: post, highlight_query: highlight_query, show_type_badge: show_type_badge|default(true), show_best_marker: show_best_marker|default(false)} only %}
             {% set prev_year = year %}
         {% endfor %}
     </ul>

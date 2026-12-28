@@ -261,7 +261,7 @@
 - Админ-списки: `PostAdminQuery::adminPage($type)` и `adminCounts($type)`.
 
 Встроенные типы: `post` (`/{slug}`), `page` (`/{slug}`, приоритет ниже),
-`question` (`/questions/{slug}`, видимость по `questions.public`).
+`question` (`/questions/{slug}`, видимость по `types.question.public`).
 
 ## Плагины
 

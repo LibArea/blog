@@ -1,0 +1,9 @@
+{% if posts %}
+    <ul class="j-list">
+        {% for post in posts %}
+            {% include 'blog/parts/post-card.twig' with {post: post, highlight_query: highlight_query|default(''), show_type_badge: false, show_best_marker: true} only %}
+        {% endfor %}
+    </ul>
+{% else %}
+    <p class="m-empty">{{ empty_text|default(__('questions.empty')) }}</p>
+{% endif %}

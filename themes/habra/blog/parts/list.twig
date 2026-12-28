@@ -3,7 +3,7 @@
         {% for post in posts %}
             <li>
                 {{ do_action('post.card.before', post) }}
-                <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/visibility.twig' with {post: post} only %}
+                <a href="{{ post.url|e('html') }}">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}
                 {% if post.is_pinned == 1 %}<span class="h-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
                 <span class="h-list-meta">
                     {% if post.category_name %} · <a class="h-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug|e('html')))|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}

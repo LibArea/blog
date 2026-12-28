@@ -1,0 +1,4 @@
+{#- Отметка в списке вопросов: у записи уже есть лучший ответ. -#}
+{% if show_best_marker|default(false) and post.has_best_answer|default(false) %}
+    <span class="question-best-marker">{{ __('questions.has_best_answer') }}</span>
+{% endif %}

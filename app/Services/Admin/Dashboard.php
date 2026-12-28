@@ -186,8 +186,13 @@ final class Dashboard
     private function withAdminUrl(array $rows): array
     {
         foreach ($rows as &$row) {
-            $base = \App\Services\Content\PostTypes::adminUrl((string) ($row['type'] ?? 'post')) ?? route('admin.posts.index');
-            $row['admin_url'] = rtrim($base, '/') . '/' . (int) ($row['id'] ?? 0) . '/edit';
+            $type = (string) ($row['type'] ?? 'post');
+            $id = (int) ($row['id'] ?? 0);
+            $row['admin_url'] = match ($type) {
+                'post' => route('admin.posts.edit', ['id' => $id]),
+                'page' => route('admin.pages.edit', ['id' => $id]),
+                default => route('admin.type.edit', ['type' => $type, 'id' => $id]),
+            };
         }
         unset($row);
 

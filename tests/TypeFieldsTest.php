@@ -16,13 +16,10 @@ final class TypeFieldsTest extends TestCase
         PostTypes::forget();
     }
 
-    public function testQuestionDeclaresAnswerField(): void
+    public function testQuestionHasNoTypeFields(): void
     {
-        $fields = PostTypes::fields('question');
-
-        $this->assertArrayHasKey('question_answer', $fields);
-        $this->assertSame('text', $fields['question_answer']['type']);
-        $this->assertSame('admin.question_answer', $fields['question_answer']['label']);
+        // Ответы на вопросы — комментарии, отдельного поля в post_meta нет.
+        $this->assertSame([], PostTypes::fields('question'));
     }
 
     public function testTypeWithoutFieldsReturnsEmptyList(): void

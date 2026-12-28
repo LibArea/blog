@@ -30,6 +30,9 @@ final class Notification
     /** Ваш комментарий одобрен. */
     public const APPROVED = 'comment.approved';
 
+    /** Ваш комментарий отмечен лучшим ответом. */
+    public const COMMENT_BEST = 'comment.best';
+
     /** Комментарии ждут модерации (ролевое, агрегируется). */
     public const PENDING_COMMENTS = 'comment.pending';
 
@@ -41,6 +44,9 @@ final class Notification
 
     /** Новый вопрос читателя ждёт проверки (ролевое, агрегируется). */
     public const QUESTION_PENDING = 'question.pending';
+
+    /** Автор ответил на вопрос читателя (адресное). */
+    public const QUESTION_ANSWERED = 'question.answered';
 
     /** Сообщение с формы обратной связи (ролевое). */
     public const CONTACT_MESSAGE = 'contact.message';

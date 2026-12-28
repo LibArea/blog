@@ -1,0 +1,6 @@
+{#- Пометка типа записи около заголовка в ленте: у вопросов и других типов,
+    кроме обычной записи. На списке /questions её скрывают через show_type_badge. -#}
+{% set badge_visible = show_type_badge is defined ? show_type_badge : true %}
+{% if badge_visible and post.type|default('post') != 'post' %}
+    <span class="post-type-label">{{ __('type.' ~ post.type)|lower }}</span>
+{% endif %}

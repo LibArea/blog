@@ -97,7 +97,7 @@
 
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
-                        <a href="{{ route('admin.type.index', {type: type}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
+                        <a href="{{ backUrl|default(route('admin.type.index', {type: type})) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2">{{ __('admin.back_to_list') }}</a>
                         {% if preview_url is defined and preview_url %}
                             <a href="{{ preview_url|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-file-earmark-lock me-1"></i> {{ __('admin.preview_link') }}</a>
                             <div class="form-text">{{ __('admin.preview_hint') }}</div>

@@ -11,6 +11,7 @@ use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
 use App\Services\Cache\PageCache;
+use App\Services\Content\PostTypes;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
@@ -70,11 +71,30 @@ final class SettingsController extends Controller
             ];
         }
 
+        $typeSettings = [];
+        foreach (PostTypes::all() as $type => $config) {
+            $type = (string) $type;
+            $typeSettings[] = [
+                'key' => $type,
+                'label' => $this->t((string) ($config['label'] ?? ('type.' . $type))),
+                'flags' => [
+                    'public' => PostTypes::isPublic($type),
+                    'feed' => PostTypes::inFeed($type),
+                    'comments' => PostTypes::hasComments($type),
+                    'search' => PostTypes::inSearch($type),
+                    'sitemap' => PostTypes::inSitemap($type),
+                    'best_answer' => PostTypes::hasBestAnswer($type),
+                ],
+                'commentsSort' => PostTypes::commentsSort($type),
+            ];
+        }
+
         return $this->adminRender('admin/settings/index', [
             'title' => $this->t('settings.title'),
             'active' => 'settings',
             'csrf' => Csrf::token(),
             'values' => $values,
+            'typeSettings' => $typeSettings,
             'indexnowKeyUrl' => $indexnowKeyUrl,
             'languages' => Locales::options(),
             'contentLocales' => ContentI18n::contentLocales(),
@@ -180,7 +200,7 @@ final class SettingsController extends Controller
 
         // Счётчики аналитики меняют HTML и CSP — старые страницы не должны
         // отдаваться до истечения TTL.
-        if (in_array($result['section'], ['analytics', 'access', 'languages', 'seo'], true)) {
+        if (in_array($result['section'], ['analytics', 'access', 'languages', 'seo', 'types', 'questions'], true)) {
             PageCache::flush();
         }
 

@@ -11,6 +11,7 @@ use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\AnalyticsRegistry;
+use App\Services\Content\PostTypes;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\Seo\IndexNow;
 use App\Services\Security\Captcha;
@@ -154,6 +155,7 @@ final class SettingsService
 
         $values = match ($section) {
             'site' => $this->siteValues(),
+            'types' => $this->typesValues(),
             'languages' => $this->languagesValues(),
             'comments' => $this->commentsValues(),
             'questions' => $this->questionsValues(),
@@ -266,12 +268,40 @@ final class SettingsService
         ];
     }
 
+    /**
+     * Возможности типов записей из вкладки «Типы записей».
+     *
+     * Единственное место хранения — `types.{type}.{capability}`.
+     *
+     * @return array<string, string>
+     */
+    private function typesValues(): array
+    {
+        $raw = $this->request->post('type_flags')->value();
+        $input = is_array($raw) ? $raw : [];
+        $values = [];
+
+        foreach (PostTypes::all() as $type => $config) {
+            $type = (string) $type;
+            $submitted = $input[$type] ?? [];
+            $submitted = is_array($submitted) ? $submitted : [];
+
+            foreach (PostTypes::CAPABILITIES as $capability) {
+                $values['types.' . $type . '.' . $capability] = (string) ($submitted[$capability] ?? '') === '1' ? '1' : '0';
+            }
+
+            $sort = trim((string) ($submitted['comments_sort'] ?? ''));
+            $values['types.' . $type . '.comments_sort'] = $sort === 'best' ? 'best' : 'new';
+        }
+
+        return $values;
+    }
+
     /** @return array<string, string> */
     private function questionsValues(): array
     {
         return [
             'questions.enabled' => $this->flag('questions_enabled'),
-            'questions.public' => $this->flag('questions_public'),
         ];
     }
 

@@ -123,8 +123,19 @@ final class PostController extends Controller
     {
         $post = $this->container->postAdminQuery()->findForEdit($id);
 
-        if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
+        if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $type = (string) ($post['type'] ?? '');
+        if ($type !== 'post') {
+            $this->authorizePost($post);
+            Redirect::to(match ($type) {
+                'page' => route('admin.pages.edit', ['id' => $id]),
+                default => route('admin.type.edit', ['type' => $type, 'id' => $id]),
+            });
+
+            return '';
         }
 
         $this->authorizePost($post);

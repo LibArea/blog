@@ -130,7 +130,6 @@ final class Settings
         'oauth.vk_client_id' => '',
         'oauth.vk_service_token' => '',
         'questions.enabled' => '0',
-        'questions.public' => '0',
     ];
 
     private static function service(): TypedSettings

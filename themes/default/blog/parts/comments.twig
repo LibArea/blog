@@ -16,12 +16,13 @@
         {% else %}
             <span class="m-user">{{ author_name|e('html') }}</span>
         {% endif %}
+        {% if c.is_best|default(false) %}<span class="comment-best-badge">{{ __('comment.best_badge') }}</span>{% endif %}
         <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date_locale('short_time') }}</time>
         {% if c.edited_at %}<span class="m-comment-edited" title="{{ c.edited_at|date_locale('short_time')|e('html') }}">{{ __('comment.edited') }}</span>{% endif %}
         {% if can_reply %}
             <button type="button" class="m-reply"
                     data-reply-to="{{ c.id }}"
-                    data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __('comment.reply') }}</button>
+                    data-reply-author="{{ (c.user_name is not empty ? c.user_name : c.author_name)|e('html') }}">{{ __(comments_reply_key|default('comment.reply')) }}</button>
         {% endif %}
         {% if c.can_subscribe|default(false) %}
             <form method="post" action="{{ route('comment.subscribe', {id: c.id}, 'post') }}" class="comment-follow-form">
@@ -43,7 +44,7 @@
         {% endif %}
     </div>
     <div class="m-comment-body">{{ c.content|e('html') }}</div>
-    {% if reactions.enabled or c.can_edit|default(false) or c.can_delete|default(false) %}
+    {% if reactions.enabled or c.can_edit|default(false) or c.can_delete|default(false) or c.can_mark_best|default(false) %}
         <div class="m-comment-foot">
             {% if reactions.enabled and c.status == 'approved' %}
                 {% include 'blog/parts/reactions.twig' with {
@@ -70,7 +71,7 @@
 {% if not (preview_mode is defined and preview_mode) %}
 <section id="comments" class="m-comments">
     <div class="comments-head">
-        <h2 class="m-comments-title">{{ __('comment.title') }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
+        <h2 class="m-comments-title">{{ __(comments_title_key|default('comment.title')) }}{% if comments_count %} ({{ comments_count }}){% endif %}</h2>
         {% if comments_count > 1 %}
             <nav class="comments-sort" aria-label="{{ __('comment.sort_label') }}">
                 <a class="comments-sort__link{{ comments_sort|default('new') == 'new' ? ' is-active' : '' }}"
@@ -105,11 +106,12 @@
                             {% else %}
                                 <span class="m-user">{{ author_name|e('html') }}</span>
                             {% endif %}
+                            {% if c.is_best|default(false) %}<span class="comment-best-badge">{{ __('comment.best_badge') }}</span>{% endif %}
                             <time datetime="{{ c.created_at|date('c') }}">{{ c.created_at|date_locale('short_time') }}</time>
                             {% if c.edited_at %}<span class="m-comment-edited" title="{{ c.edited_at|date_locale('short_time')|e('html') }}">{{ __('comment.edited') }}</span>{% endif %}
                         </div>
                         <div class="m-comment-body">{{ c.content|e('html') }}</div>
-                        {% if comments_reactions|default(false) or c.can_edit|default(false) or c.can_delete|default(false) %}
+                        {% if comments_reactions|default(false) or c.can_edit|default(false) or c.can_delete|default(false) or c.can_mark_best|default(false) %}
                             <div class="m-comment-foot">
                                 {% if comments_reactions|default(false) and c.status == 'approved' %}
                                     {% include 'blog/parts/reactions.twig' with {
@@ -132,7 +134,7 @@
             {% endif %}
         </ul>
     {% else %}
-        <p class="m-empty">{{ __('comment.empty_min') }}</p>
+        <p class="m-empty">{{ __(comments_empty_key|default('comment.empty_min')) }}</p>
     {% endif %}
 
     {% if comments_closed is defined and comments_closed %}
@@ -183,7 +185,7 @@
                 {{ captcha_widget('comment') }}
             {% endif %}
 
-            <button type="submit" class="btn btn--primary">{{ __('comment.submit') }}</button>
+            <button type="submit" class="btn btn--primary">{{ __(comments_submit_key|default('comment.leave')) }}</button>
         </form>
     {% endif %}
 </section>

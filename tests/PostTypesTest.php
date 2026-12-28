@@ -32,10 +32,17 @@ final class PostTypesTest extends TestCase
     public function testFeedAndSearchFlags(): void
     {
         $this->assertTrue(PostTypes::inFeed('post'));
-        $this->assertFalse(PostTypes::inFeed('question'));
+        $this->assertTrue(PostTypes::inFeed('question'));
+        // В ленту попадают только публичные типы: вопрос по умолчанию скрыт.
+        $this->assertNotContains('question', PostTypes::feedTypes());
 
         $this->assertTrue(PostTypes::inSearch('post'));
         $this->assertTrue(PostTypes::inSearch('question'));
+
+        PostTypes::useTypes([
+            'news' => PostTypes::normalizeType('news', ['public' => true, 'feed' => true]),
+        ]);
+        $this->assertSame(['news'], PostTypes::feedTypes());
     }
 
     public function testSitemapFlags(): void
@@ -45,11 +52,12 @@ final class PostTypesTest extends TestCase
         $this->assertTrue(PostTypes::inSitemap('question'));
     }
 
-    public function testCommentsOnlyForPosts(): void
+    public function testCommentsForPostsAndQuestions(): void
     {
         $this->assertTrue(PostTypes::hasComments('post'));
         $this->assertFalse(PostTypes::hasComments('page'));
-        $this->assertFalse(PostTypes::hasComments('question'));
+        $this->assertTrue(PostTypes::hasComments('question'));
+        $this->assertSame(['post', 'question'], PostTypes::commentableTypes());
     }
 
     public function testCapabilityPerType(): void
@@ -80,7 +88,7 @@ final class PostTypesTest extends TestCase
     public function testQuestionIsPrivateByDefault(): void
     {
         $this->assertFalse((bool) PostTypes::get('question')['public']);
-        $this->assertSame('questions.public', PostTypes::get('question')['settings_flag']);
+        $this->assertNull(PostTypes::get('question')['settings_flag']);
     }
 
     public function testModerationFlagIsOffByDefaultAndCanBeDeclared(): void

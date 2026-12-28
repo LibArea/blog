@@ -1,0 +1,30 @@
+<article class="m-post-item">
+    {{ do_action('post.card.before', post) }}
+    <h2 class="m-post-item-title">
+        <a href="{{ post.url|e('html') }}">{{ post.title|e('html') }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
+    </h2>
+    <div class="m-meta">
+        {% if post.published_at %}<time datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date_locale('short') }}</time>{% endif %}
+        {% if post.category_name %} · <a class="m-cat{% if post.category_color %} m-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ post.category_slug)|e('html') }}">{{ post.category_name|e('html') }}</a>{% endif %}
+        <span> · {{ __('post.reading', {count: post.reading}) }}</span>
+        {% if post.comments_count %}<a class="m-post-item-comments" href="{{ post.url|e('html') }}#comments"> · {% include 'blog/parts/icon.twig' with {name: 'comment'} only %} {{ post.comments_count }}</a>{% endif %}
+    </div>
+    {% if post.cover_image %}
+        <a class="m-post-item-cover" href="{{ post.url|e('html') }}">
+            {% set coverSize = image_size(post.cover_image, 1200) %}<img src="{{ image_path(post.cover_image, 1200) }}"
+                 {%- if image_srcset(post.cover_image) %} srcset="{{ image_srcset(post.cover_image) }}" sizes="(min-width: 1200px) 1200px, 100vw"{% endif %}
+                 {%- if coverSize %} width="{{ coverSize.width }}" height="{{ coverSize.height }}"{% endif %}
+                 alt="{{ post.title|e('html') }}" loading="lazy" decoding="async">
+        </a>
+    {% endif %}
+    {% if post.card_excerpt_html %}
+        <p class="m-post-item-excerpt">{{ post.card_excerpt_html|raw }}</p>
+    {% endif %}
+    {% set card_actions = do_action('post.card.after', post) %}
+    <div class="m-post-item-actions">
+        <a class="m-readmore" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
+        {% if card_actions %}
+            <div class="m-post-item-actions__aside">{{ card_actions|raw }}</div>
+        {% endif %}
+    </div>
+</article>
