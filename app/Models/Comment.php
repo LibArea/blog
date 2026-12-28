@@ -543,8 +543,8 @@ final class Comment
     {
         $limit = Paginator::clampLimit($limit, 20);
 
-        /** @var array<int, array<string, mixed>> $rows */
         [$postSql, $typeParams] = self::approvedPostSql();
+        /** @var array<int, array<string, mixed>> $rows */
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS_C . ", p.`title` AS post_title, p.`slug` AS post_slug,
                     p.`type` AS post_type, p.`locale` AS post_locale,

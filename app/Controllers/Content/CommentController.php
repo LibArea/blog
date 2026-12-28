@@ -61,7 +61,7 @@ final class CommentController extends Controller
             throw new Http404NotFoundException($e->getMessage());
         }
 
-        $back = PostTypes::url((string) ($result['type'] ?? 'post'), (string) $result['slug']) . '#comments';
+        $back = PostTypes::url((string) $result['type'], (string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
             Session::setFlash('comment_error', (string) $result['error']);
@@ -74,7 +74,7 @@ final class CommentController extends Controller
                 $this->t($result['moderation'] ? 'comment.done_pending' : 'comment.done_published')
             );
 
-            $this->invalidateAfterComment((int) ($result['post_id'] ?? 0));
+            $this->invalidateAfterComment((int) $result['post_id']);
         }
 
         Redirect::to($back);

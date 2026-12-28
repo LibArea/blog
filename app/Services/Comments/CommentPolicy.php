@@ -74,7 +74,7 @@ final class CommentPolicy
         if ($postId > 0) {
             $coAuthors = \App\Bootstrap\BaseContainer::instance()->postAuthor()->forPost($postId);
             foreach ($coAuthors as $author) {
-                if ((int) ($author['id'] ?? 0) === $viewerId) {
+                if ((int) $author['id'] === $viewerId) {
                     return true;
                 }
             }
