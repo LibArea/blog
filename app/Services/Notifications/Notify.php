@@ -7,7 +7,7 @@ namespace App\Services\Notifications;
 use App\Models\Comment;
 use App\Models\Notification;
 use App\Models\Subscription;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 use App\Services\Security\Gate;
 
@@ -130,13 +130,13 @@ final class Notify
 
             $postAuthor = (int) ($post['author_id'] ?? 0);
             if ($postAuthor > 0 && $postAuthor !== $actorId && !isset($recipients[$postAuthor]) && $this->activityAllowed($postAuthor)) {
-                $recipients[$postAuthor] = ['type' => Notification::POST_COMMENT, 'target_type' => 'post', 'target_id' => $postId];
+                $recipients[$postAuthor] = ['type' => Notification::POST_COMMENT, 'target_type' => 'entry', 'target_id' => $postId];
             }
 
-            foreach (\App\Bootstrap\BaseContainer::instance()->postAuthor()->forPost($postId) as $coauthor) {
+            foreach (\App\Bootstrap\BaseContainer::instance()->entryAuthor()->forPost($postId) as $coauthor) {
                 $recipient = (int) $coauthor['id'];
                 if ($recipient > 0 && $recipient !== $actorId && !isset($recipients[$recipient]) && $this->activityAllowed($recipient)) {
-                    $recipients[$recipient] = ['type' => Notification::POST_COMMENT, 'target_type' => 'post', 'target_id' => $postId];
+                    $recipients[$recipient] = ['type' => Notification::POST_COMMENT, 'target_type' => 'entry', 'target_id' => $postId];
                 }
             }
 
@@ -162,7 +162,7 @@ final class Notify
     public function commentPending(array $comment): void
     {
         $this->safe(function () use ($comment): void {
-            $post = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById((int) ($comment['post_id'] ?? 0));
+            $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById((int) ($comment['entry_id'] ?? 0));
             $title = (string) ($post['title'] ?? '');
 
             foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin', 'moderator']) as $userId) {
@@ -187,7 +187,7 @@ final class Notify
                 return;
             }
 
-            $post = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById((int) ($comment['post_id'] ?? 0));
+            $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById((int) ($comment['entry_id'] ?? 0));
             if ($post === null) {
                 return;
             }
@@ -332,14 +332,14 @@ final class Notify
             }
 
             $container = \App\Bootstrap\BaseContainer::instance();
-            $meta = $container->postMeta();
+            $meta = $container->entryMeta();
             if ((string) $meta->get($postId, 'question_notified_at', '') !== '') {
                 return;
             }
 
-            $post = $container->postAdminQuery()->findById($postId);
+            $post = $container->entryAdminQuery()->findById($postId);
             $type = (string) ($post['type'] ?? '');
-            if ($post === null || !PostTypes::notifyFirstComment($type)) {
+            if ($post === null || !EntryTypes::notifyFirstComment($type)) {
                 return;
             }
 
@@ -348,7 +348,7 @@ final class Notify
                 return;
             }
 
-            $emailMeta = PostTypes::authorEmailMeta($type);
+            $emailMeta = EntryTypes::authorEmailMeta($type);
             $authorEmail = $emailMeta !== '' ? trim((string) $meta->get($postId, $emailMeta, '')) : '';
 
             $actorId = (int) ($comment['user_id'] ?? 0);
@@ -366,7 +366,7 @@ final class Notify
             $commentId = (int) ($comment['id'] ?? 0);
             $title = (string) ($post['title'] ?? '');
             $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
-            $url = PostTypes::url($type, $slug, $locale) . ($commentId > 0 ? '#comment-' . $commentId : '');
+            $url = EntryTypes::url($type, $slug, $locale) . ($commentId > 0 ? '#comment-' . $commentId : '');
 
             $notified = false;
 
@@ -399,7 +399,7 @@ final class Notify
     private function commentUrl(array $post, int $commentId): string
     {
         $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
-        $url = PostTypes::url((string) ($post['type'] ?? 'post'), (string) ($post['slug'] ?? ''), $locale);
+        $url = EntryTypes::url((string) ($post['type'] ?? 'post'), (string) ($post['slug'] ?? ''), $locale);
 
         return $url . '#comment-' . $commentId;
     }
@@ -411,10 +411,10 @@ final class Notify
         $link = \App\Services\Http\Url::absoluteFromApp($url);
         $safeTitle = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $safeLink = htmlspecialchars($link, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $button = htmlspecialchars($translator->t(PostTypes::notifyMailButtonKey($type)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $button = htmlspecialchars($translator->t(EntryTypes::notifyMailButtonKey($type)), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        $subject = $translator->t(PostTypes::notifyMailSubjectKey($type), ['title' => $title]);
-        $body = $translator->t(PostTypes::notifyMailIntroKey($type), ['title' => $safeTitle])
+        $subject = $translator->t(EntryTypes::notifyMailSubjectKey($type), ['title' => $title]);
+        $body = $translator->t(EntryTypes::notifyMailIntroKey($type), ['title' => $safeTitle])
             . '<p><a href="' . $safeLink . '">' . $button . '</a></p>';
 
         return \App\Services\Mail\Mailer::send($email, $subject, $body);

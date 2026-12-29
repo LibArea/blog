@@ -18,19 +18,19 @@ use App\Models\OAuthIdentity;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\PaymentOrder;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostArchive;
-use App\Models\PostAuthor;
-use App\Models\PostAutosave;
-use App\Models\PostFeedQuery;
-use App\Models\PostMeta;
-use App\Models\PostQuery;
-use App\Models\PostRevision;
-use App\Models\PostSearch;
-use App\Models\PostSlug;
-use App\Models\PostStats;
-use App\Models\PostViewDaily;
+use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryArchive;
+use App\Models\EntryAuthor;
+use App\Models\EntryAutosave;
+use App\Models\EntryFeedQuery;
+use App\Models\EntryMeta;
+use App\Models\EntryQuery;
+use App\Models\EntryRevision;
+use App\Models\EntrySearch;
+use App\Models\EntrySlug;
+use App\Models\EntryStats;
+use App\Models\EntryViewDaily;
 use App\Models\RateLimit;
 use App\Models\Reaction;
 use App\Models\SectionModerator;
@@ -178,15 +178,15 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     }
 
     /** Аналитические сводки по записям (модель с внедрённым Database). */
-    final public function postStats(): PostStats
+    final public function entryStats(): EntryStats
     {
-        return $this->get(PostStats::class);
+        return $this->get(EntryStats::class);
     }
 
     /** История прежних адресов записей (модель с внедрённым Database). */
-    final public function postSlug(): PostSlug
+    final public function entrySlug(): EntrySlug
     {
-        return $this->get(PostSlug::class);
+        return $this->get(EntrySlug::class);
     }
 
     /** Применённые миграции базы (модель с внедрённым Database). */
@@ -196,27 +196,27 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     }
 
     /** Выборка страницы пользовательской ленты (модель с внедрённым Database). */
-    final public function postFeedQuery(): PostFeedQuery
+    final public function entryFeedQuery(): EntryFeedQuery
     {
-        return $this->get(PostFeedQuery::class);
+        return $this->get(EntryFeedQuery::class);
     }
 
     /** Поиск по опубликованным записям (модель с внедрённым Database). */
-    final public function postSearch(): PostSearch
+    final public function entrySearch(): EntrySearch
     {
-        return $this->get(PostSearch::class);
+        return $this->get(EntrySearch::class);
     }
 
     /** Дневная статистика просмотров (модель с внедрённым Database). */
-    final public function postViewDaily(): PostViewDaily
+    final public function entryViewDaily(): EntryViewDaily
     {
-        return $this->get(PostViewDaily::class);
+        return $this->get(EntryViewDaily::class);
     }
 
     /** Архив, карта сайта и дата обновления публикаций (модель с внедрённым Database). */
-    final public function postArchive(): PostArchive
+    final public function entryArchive(): EntryArchive
     {
-        return $this->get(PostArchive::class);
+        return $this->get(EntryArchive::class);
     }
 
     /** Счётчик попыток на таблице rate_limits (модель с внедрённым Database). */
@@ -256,15 +256,15 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     }
 
     /** Автосохранения черновиков редакторов (модель с внедрённым Database). */
-    final public function postAutosave(): PostAutosave
+    final public function entryAutosave(): EntryAutosave
     {
-        return $this->get(PostAutosave::class);
+        return $this->get(EntryAutosave::class);
     }
 
     /** История версий записей (модель с внедрённым Database). */
-    final public function postRevision(): PostRevision
+    final public function entryRevision(): EntryRevision
     {
-        return $this->get(PostRevision::class);
+        return $this->get(EntryRevision::class);
     }
 
     /** Модераторы разделов (модель с внедрённым Database). */
@@ -286,15 +286,15 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     }
 
     /** Метаданные записей (модель с внедрённым Database). */
-    final public function postMeta(): PostMeta
+    final public function entryMeta(): EntryMeta
     {
-        return $this->get(PostMeta::class);
+        return $this->get(EntryMeta::class);
     }
 
     /** Соавторы записей (модель с внедрённым Database). */
-    final public function postAuthor(): PostAuthor
+    final public function entryAuthor(): EntryAuthor
     {
-        return $this->get(PostAuthor::class);
+        return $this->get(EntryAuthor::class);
     }
 
     /** Привязки внешних аккаунтов OAuth (модель с внедрённым Database). */
@@ -358,21 +358,21 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     }
 
     /** Записи: создание, изменение, удаление, адреса и токены (модель с внедрённым Database). */
-    final public function post(): Post
+    final public function entry(): Entry
     {
-        return $this->get(Post::class);
+        return $this->get(Entry::class);
     }
 
     /** Админские выборки записей (модель с внедрённым Database). */
-    final public function postAdminQuery(): PostAdminQuery
+    final public function entryAdminQuery(): EntryAdminQuery
     {
-        return $this->get(PostAdminQuery::class);
+        return $this->get(EntryAdminQuery::class);
     }
 
     /** Публичные выборки записей: лента, страницы, поиск, архив, похожие (модель с внедрённым Database). */
-    final public function postQuery(): PostQuery
+    final public function entryQuery(): EntryQuery
     {
-        return $this->get(PostQuery::class);
+        return $this->get(EntryQuery::class);
     }
 
     /** Таксономии: категории и теги (модель с внедрённым Database). */

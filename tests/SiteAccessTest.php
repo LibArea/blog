@@ -23,6 +23,14 @@ final class SiteAccessTest extends TestCase
             self::assertTrue(SiteAccess::pathAllowed($path), $path);
         }
         self::assertTrue(SiteAccess::pathAllowed('/plugin/demo/assets/app.js'));
+        foreach ([
+            '/plugin/robokassa/result',
+            '/plugin/yookassa/webhook',
+            '/newsletter/unsubscribe',
+            '/newsletter/confirm',
+        ] as $path) {
+            self::assertTrue(SiteAccess::pathAllowed($path), $path);
+        }
     }
 
     public function testPublicPathsAreNotAllowed(): void

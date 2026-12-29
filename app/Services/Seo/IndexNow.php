@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 
 /**
@@ -209,7 +209,7 @@ final class IndexNow
     private static function postRow(int $id): ?array
     {
         try {
-            $row = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->indexRow($id);
+            $row = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->indexRow($id);
         } catch (\Throwable) {
             return null;
         }
@@ -224,7 +224,7 @@ final class IndexNow
         if ($slug === '') {
             return null;
         }
-        if (($row['visibility'] ?? \App\Services\Content\PostAccess::PUBLIC) !== \App\Services\Content\PostAccess::PUBLIC) {
+        if (($row['visibility'] ?? \App\Services\Content\EntryAccess::PUBLIC) !== \App\Services\Content\EntryAccess::PUBLIC) {
             return null;
         }
         if ($deleted) {
@@ -244,7 +244,7 @@ final class IndexNow
 
         $type = (string) ($row['type'] ?? 'post');
 
-        return Url::absoluteFromApp(PostTypes::url($type, $slug));
+        return Url::absoluteFromApp(EntryTypes::url($type, $slug));
     }
 
     /**

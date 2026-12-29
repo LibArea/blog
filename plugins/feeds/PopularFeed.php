@@ -12,8 +12,8 @@ use App\Services\Feed\FeedVisibility;
  * Лента «Популярное»: опубликованные записи по просмотрам, реакциям и свежести.
  *
  * Включена через `?sort=popular` на главной. Просмотры ядро копит в
- * `posts.views` (см. docs/architecture.md: Services\Analytics\PostViews),
- * реакции — в `reactions` (`target_type = 'post'`). Итоговый вес:
+ * `posts.views` (см. docs/architecture.md: Services\Analytics\EntryViews),
+ * реакции — в `reactions` (`target_type = 'entry'`, старый `post` поддерживается). Итоговый вес:
  * `(просмотры + реакции × 5) / (часы с публикации + 2) ^ 0.8`, поэтому старые
  * популярные записи постепенно уступают свежим.
  */
@@ -47,7 +47,7 @@ final class PopularFeed implements FeedProvider
             'LEFT JOIN (
                 SELECT `target_id`, COUNT(*) AS `cnt`
                 FROM `reactions`
-                WHERE `target_type` = \'post\'
+                WHERE `target_type` IN (\'entry\', \'post\')
                 GROUP BY `target_id`
              ) r ON r.`target_id` = p.`id`',
             [],

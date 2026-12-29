@@ -10,7 +10,7 @@ use App\Models\Payment;
 use App\Models\PaymentOrder;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -45,9 +45,9 @@ final class PaymentCheckoutController extends Controller
             ContentLocale::set($locale);
         }
 
-        $post = $this->container->postQuery()->findPublishedByIdAnyVisibility($id);
+        $post = $this->container->entryQuery()->findPublishedByIdAnyVisibility($id);
         if ($post === null
-            || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
+            || EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC)) === EntryAccess::PRIVATE) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
@@ -80,6 +80,26 @@ final class PaymentCheckoutController extends Controller
         $order = $this->container->paymentOrder()->find($orderId);
         if ($order === null) {
             $this->failAndBack('generic', $back);
+        }
+
+        // Повторный клик/вторая вкладка: заказ уже мог получить платёжную
+        // попытку у этого же шлюза — ведём пользователя по той же ссылке.
+        foreach ($this->container->payment()->forOrder($orderId) as $paymentRow) {
+            if ((string) ($paymentRow['status'] ?? '') !== Payment::STATUS_PENDING
+                || (string) ($paymentRow['provider'] ?? '') !== $gateway->id()
+            ) {
+                continue;
+            }
+            $existingUrl = trim((string) ($paymentRow['confirmation_url'] ?? ''));
+            $existingScheme = strtolower((string) parse_url($existingUrl, PHP_URL_SCHEME));
+            if ($existingUrl !== ''
+                && in_array($existingScheme, ['http', 'https'], true)
+                && filter_var($existingUrl, FILTER_VALIDATE_URL) !== false
+            ) {
+                Redirect::to($existingUrl);
+
+                return;
+            }
         }
 
         try {
@@ -122,7 +142,9 @@ final class PaymentCheckoutController extends Controller
      *
      * Robokassa (и похожие шлюзы) перенаправляют на SuccessURL/FailURL с
      * параметром InvId — это номер заказа. Сам статус подтверждает только
-     * ResultURL/вебхук, поэтому здесь лишь безопасный редирект на страницу заказа.
+     * ResultURL/вебхук, поэтому здесь лишь безопасный редирект:
+     * донат — на нейтральную страницу поддержки, покупка — на страницу
+     * заказа только для её владельца; гостю — вход.
      */
     public function returnFromPayment(): void
     {
@@ -134,12 +156,40 @@ final class PaymentCheckoutController extends Controller
             $invId = $this->request()->post('InvId')->asPositiveInt();
         }
 
-        if ($invId !== null && $invId > 0) {
+        if ($invId < 1) {
+            Redirect::to(content_route('homepage'));
+
+            return;
+        }
+
+        $order = $this->container->paymentOrder()->find($invId);
+        if ($order === null) {
+            Redirect::to(content_route('homepage'));
+
+            return;
+        }
+
+        $kind = (string) ($order['kind'] ?? '');
+        if ($kind === PaymentOrder::KIND_DONATION) {
+            Redirect::to(route('support.return') . '?order=' . $invId);
+
+            return;
+        }
+
+        $userId = (int) $this->container->auth()->id();
+        if ($userId < 1) {
+            Redirect::to(route('login'));
+
+            return;
+        }
+
+        if ((int) ($order['user_id'] ?? 0) === $userId) {
             Redirect::to(route('pay.order', ['id' => $invId]));
 
             return;
         }
 
+        // Чужой заказ: не раскрываем его существование и данные.
         Redirect::to(content_route('homepage'));
     }
 
@@ -166,7 +216,7 @@ final class PaymentCheckoutController extends Controller
         $postUrl = null;
         if ((string) $order['resource_type'] === AccessGrant::RESOURCE_POST
             && (int) ($order['resource_id'] ?? 0) > 0) {
-            $post = $this->container->postQuery()->findPublishedByIdAnyVisibility((int) $order['resource_id']);
+            $post = $this->container->entryQuery()->findPublishedByIdAnyVisibility((int) $order['resource_id']);
             if ($post !== null) {
                 $locale = trim((string) ($post['locale'] ?? ''));
                 $postUrl = Url::post((string) $post['slug'], $locale !== '' ? $locale : null);
@@ -232,7 +282,26 @@ final class PaymentCheckoutController extends Controller
             return;
         }
 
-        if (!$remote['ok'] || $remote['status'] !== 'succeeded') {
+        if (!$remote['ok']) {
+            // Временная ошибка связи: оставляем попытку в ожидании.
+            return;
+        }
+
+        if ($remote['status'] === 'canceled') {
+            $cancel = (new PaymentService())->cancelPayment(
+                $gateway->id(),
+                (string) $payment['provider_payment_id'],
+                null,
+                (string) json_encode(['source' => 'return_check'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            );
+            if (!$cancel['ok']) {
+                $this->logFailure('cancelPayment order=' . (int) $order['id'] . ': ' . (string) ($cancel['error'] ?? 'unknown'));
+            }
+
+            return;
+        }
+
+        if ($remote['status'] !== 'succeeded') {
             return;
         }
 

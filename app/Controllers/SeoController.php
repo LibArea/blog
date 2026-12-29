@@ -8,8 +8,8 @@ use App\Models\Taxonomy;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use Hleb\Base\Controller;
-use App\Models\PostContent;
-use App\Services\Content\PostAccess;
+use App\Models\EntryContent;
+use App\Services\Content\EntryAccess;
 
 /**
  * Машинно-читаемые адреса: sitemap.xml, RSS и robots.txt.
@@ -23,7 +23,7 @@ final class SeoController extends Controller
     {
         $this->response()->setHeader('Content-Type', 'application/xml; charset=utf-8');
 
-        $lastPostUpdate = $this->container->postQuery()->lastPublishedUpdate();
+        $lastPostUpdate = $this->container->entryQuery()->lastPublishedUpdate();
 
         $urls = [];
         $locales = \App\Services\I18n\ContentI18n::enabled()
@@ -35,17 +35,17 @@ final class SeoController extends Controller
             $urls[] = ['loc' => Url::absolute(Url::content('/categories', $locale)), 'priority' => '0.5', 'changefreq' => 'weekly'];
         }
 
-        foreach ($this->container->postQuery()->sitemapEntries() as $row) {
+        foreach ($this->container->entryQuery()->sitemapEntries() as $row) {
             $locale = (string) ($row['locale'] ?? $locales[0]);
             $urls[] = [
-                'loc' => Url::absolute(\App\Services\Content\PostTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
+                'loc' => Url::absolute(\App\Services\Content\EntryTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
                 'lastmod' => $row['updated_at'] ?? $row['published_at'] ?? null,
                 'priority' => '0.8',
                 'changefreq' => 'monthly',
             ];
         }
 
-        $categoryUpdated = $this->container->taxonomy()->lastPostUpdateBySlug(Taxonomy::CATEGORY);
+        $categoryUpdated = $this->container->taxonomy()->lastPostUpdateById(Taxonomy::CATEGORY);
         foreach ($locales as $locale) {
             foreach ($this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY, $locale) as $category) {
                 // Пустые категории не индексируются — и в карту сайта не попадают.
@@ -56,7 +56,7 @@ final class SeoController extends Controller
                 $slug = (string) $category['slug'];
                 $urls[] = [
                     'loc' => Url::absolute(Url::term('category', $slug, $locale)),
-                    'lastmod' => $categoryUpdated[$slug] ?? null,
+                    'lastmod' => $categoryUpdated[(int) $category['id']] ?? null,
                     'priority' => '0.4',
                     'changefreq' => 'weekly',
                 ];
@@ -64,7 +64,7 @@ final class SeoController extends Controller
         }
 
         $minTagPosts = $this->container->typedSettings()->number('seo.tags_min_posts', 0, 50);
-        $tagUpdated = $this->container->taxonomy()->lastPostUpdateBySlug(Taxonomy::TAG);
+        $tagUpdated = $this->container->taxonomy()->lastPostUpdateById(Taxonomy::TAG);
         foreach ($locales as $locale) {
             foreach ($this->container->taxonomy()->allForAdmin(Taxonomy::TAG, $locale) as $tag) {
                 // Тонкие теги отдаются с noindex — в карте сайта им места нет.
@@ -75,7 +75,7 @@ final class SeoController extends Controller
                 $slug = (string) $tag['slug'];
                 $urls[] = [
                     'loc' => Url::absolute(Url::term('tag', $slug, $locale)),
-                    'lastmod' => $tagUpdated[$slug] ?? null,
+                    'lastmod' => $tagUpdated[(int) $tag['id']] ?? null,
                     'priority' => '0.3',
                     'changefreq' => 'weekly',
                 ];
@@ -103,7 +103,7 @@ final class SeoController extends Controller
         $this->response()->setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
 
         return $this->rssChannel(
-            $this->container->postQuery()->latestPublished(20),
+            $this->container->entryQuery()->latestPublished(20),
             [
                 'title' => (string) $this->container->typedSettings()->value('site.name'),
                 'link' => Url::absolute(Url::content('/')),
@@ -150,14 +150,14 @@ final class SeoController extends Controller
 
         $site = (string) $this->container->typedSettings()->value('site.name');
         $description = (string) $this->container->typedSettings()->value('site.description');
-        $posts = $this->container->postQuery()->latestPublished(20);
+        $posts = $this->container->entryQuery()->latestPublished(20);
 
         $items = [];
         $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
         $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
 
         foreach ($posts as $post) {
-            $url = Url::absolute(\App\Services\Content\PostTypes::url(
+            $url = Url::absolute(\App\Services\Content\EntryTypes::url(
                 (string) ($post['type'] ?? 'post'),
                 (string) $post['slug'],
                 isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
@@ -225,7 +225,7 @@ final class SeoController extends Controller
             . '<link>' . $this->e((string) $meta['link']) . '</link>'
             . '<description>' . $this->e($meta['description']) . '</description>'
             . '<language>' . $this->e(ContentLocale::current()) . '</language>'
-            . '<lastBuildDate>' . date('c') . '</lastBuildDate>'
+            . '<lastBuildDate>' . date(DATE_RSS) . '</lastBuildDate>'
             . '<atom:link href="' . $this->e((string) $meta['self']) . '" rel="self" type="application/rss+xml"/>';
 
         foreach ($posts as $post) {
@@ -241,14 +241,14 @@ final class SeoController extends Controller
      */
     private function rssItem(array $post): string
     {
-        $link = Url::absolute(\App\Services\Content\PostTypes::url(
+        $link = Url::absolute(\App\Services\Content\EntryTypes::url(
             (string) ($post['type'] ?? 'post'),
             (string) $post['slug'],
             isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
         ));
 
         $published = strtotime((string) ($post['published_at'] ?? 'now'));
-        $pubDate = date('c', $published === false ? time() : $published);
+        $pubDate = date(DATE_RSS, $published === false ? time() : $published);
 
         $item = '<item>'
             . '<title>' . $this->e((string) $post['title']) . '</title>'
@@ -259,8 +259,11 @@ final class SeoController extends Controller
         if (!empty($post['cover_path'])) {
             $imageUrl = Url::absolute((string) $post['cover_path']);
             $mime = $this->mimeFromPath((string) $post['cover_path']);
-            $item .= '<enclosure url="' . $this->e($imageUrl) . '" type="' . $mime . '"/>'
-                . '<media:content url="' . $this->e($imageUrl) . '" medium="image">'
+            $size = (int) ($post['cover_bytes'] ?? 0);
+            if ($size > 0) {
+                $item .= '<enclosure url="' . $this->e($imageUrl) . '" type="' . $mime . '" length="' . $size . '"/>';
+            }
+            $item .= '<media:content url="' . $this->e($imageUrl) . '" medium="image">'
                 . '<media:title>' . $this->e((string) $post['title']) . '</media:title>'
                 . '</media:content>';
         }
@@ -274,8 +277,8 @@ final class SeoController extends Controller
      */
     private function contentHtmlOrTeaser(array $post): string
     {
-        if (!PostAccess::requiresPurchase($post)) {
-            $fullHtml = PostContent::contentHtml($post);
+        if (!EntryAccess::requiresPurchase($post)) {
+            $fullHtml = EntryContent::contentHtml($post);
             if ($fullHtml !== '') {
                 return $fullHtml;
             }

@@ -32,20 +32,20 @@ use App\Models\Notification;
 use App\Models\OAuthIdentity;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
-use App\Models\Post;
+use App\Models\Entry;
 use App\Models\PaymentOrder;
-use App\Models\PostAdminQuery;
-use App\Models\PostArchive;
-use App\Models\PostAuthor;
-use App\Models\PostAutosave;
-use App\Models\PostFeedQuery;
-use App\Models\PostMeta;
-use App\Models\PostQuery;
-use App\Models\PostRevision;
-use App\Models\PostSearch;
-use App\Models\PostSlug;
-use App\Models\PostStats;
-use App\Models\PostViewDaily;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryArchive;
+use App\Models\EntryAuthor;
+use App\Models\EntryAutosave;
+use App\Models\EntryFeedQuery;
+use App\Models\EntryMeta;
+use App\Models\EntryQuery;
+use App\Models\EntryRevision;
+use App\Models\EntrySearch;
+use App\Models\EntrySlug;
+use App\Models\EntryStats;
+use App\Models\EntryViewDaily;
 use App\Models\RateLimit;
 use App\Models\Reaction;
 use App\Models\SectionModerator;
@@ -141,26 +141,26 @@ final class ContainerFactory extends BaseContainerFactory
     private static function model(string $id): ?object
     {
         return match ($id) {
-            PostStats::class => new PostStats(Db::adapter()),
-            PostSlug::class => new PostSlug(Db::adapter()),
+            EntryStats::class => new EntryStats(Db::adapter()),
+            EntrySlug::class => new EntrySlug(Db::adapter()),
             Migration::class => new Migration(Db::adapter()),
-            PostFeedQuery::class => new PostFeedQuery(Db::adapter()),
-            PostSearch::class => new PostSearch(Db::adapter()),
-            PostViewDaily::class => new PostViewDaily(Db::adapter()),
-            PostArchive::class => new PostArchive(Db::adapter()),
+            EntryFeedQuery::class => new EntryFeedQuery(Db::adapter()),
+            EntrySearch::class => new EntrySearch(Db::adapter()),
+            EntryViewDaily::class => new EntryViewDaily(Db::adapter()),
+            EntryArchive::class => new EntryArchive(Db::adapter()),
             RateLimit::class => new RateLimit(Db::adapter()),
             AuditLog::class => new AuditLog(Db::adapter()),
             PaymentEvent::class => new PaymentEvent(Db::adapter()),
             Subscription::class => new Subscription(Db::adapter()),
             UserMeta::class => new UserMeta(Db::adapter()),
             AccessGrant::class => new AccessGrant(Db::adapter()),
-            PostAutosave::class => new PostAutosave(Db::adapter()),
-            PostRevision::class => new PostRevision(Db::adapter()),
+            EntryAutosave::class => new EntryAutosave(Db::adapter()),
+            EntryRevision::class => new EntryRevision(Db::adapter()),
             SectionModerator::class => new SectionModerator(Db::adapter()),
             Payment::class => new Payment(Db::adapter()),
             PaymentOrder::class => new PaymentOrder(Db::adapter()),
-            PostMeta::class => new PostMeta(Db::adapter()),
-            PostAuthor::class => new PostAuthor(Db::adapter()),
+            EntryMeta::class => new EntryMeta(Db::adapter()),
+            EntryAuthor::class => new EntryAuthor(Db::adapter()),
             OAuthIdentity::class => new OAuthIdentity(Db::adapter()),
             ContactMessage::class => new ContactMessage(Db::adapter()),
             Notification::class => new Notification(Db::adapter()),
@@ -171,9 +171,9 @@ final class ContainerFactory extends BaseContainerFactory
             Comment::class => new Comment(Db::adapter()),
             UserQuery::class => new UserQuery(Db::adapter()),
             User::class => new User(Db::adapter()),
-            Post::class => new Post(Db::adapter()),
-            PostAdminQuery::class => new PostAdminQuery(Db::adapter()),
-            PostQuery::class => new PostQuery(Db::adapter()),
+            Entry::class => new Entry(Db::adapter()),
+            EntryAdminQuery::class => new EntryAdminQuery(Db::adapter()),
+            EntryQuery::class => new EntryQuery(Db::adapter()),
             Taxonomy::class => new Taxonomy(Db::adapter()),
             default => null,
         };

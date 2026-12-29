@@ -385,7 +385,7 @@ final class OAuthService
             $source = is_string($local) && $local !== '' ? $local : 'user';
         }
 
-        $slug = \App\Models\Post::makeSlug($source);
+        $slug = \App\Models\Entry::makeSlug($source);
         if (mb_strlen($slug) < 3) {
             $slug .= '-user';
         }

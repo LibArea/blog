@@ -93,7 +93,7 @@ final class ApiTest extends TestCase
         $id = $this->createPost(['title' => 'API одиночный', 'slug' => 'api-single-' . bin2hex(random_bytes(2))]);
 
         // Используем реально созданный слаг.
-        $row = self::$app->pdo()->query('SELECT `slug` FROM `posts` WHERE `id` = ' . (int) $id)->fetch(PDO::FETCH_ASSOC);
+        $row = self::$app->pdo()->query('SELECT `slug` FROM `entries` WHERE `id` = ' . (int) $id)->fetch(PDO::FETCH_ASSOC);
         $this->assertNotFalse($row);
         $realSlug = (string) $row['slug'];
 
@@ -183,7 +183,7 @@ final class ApiTest extends TestCase
         $columns = array_keys($data);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $statement = $pdo->prepare(
-            'INSERT INTO posts (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
+            'INSERT INTO entries (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
         );
         $statement->execute(array_values($data));
 

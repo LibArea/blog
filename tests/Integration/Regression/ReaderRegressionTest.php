@@ -24,7 +24,7 @@ final class ReaderRegressionTest extends ReviewTestCase
         $this->admin = $this->app->client();
         $this->admin->login();
         $this->db->exec(
-            "INSERT INTO posts (author_id, slug, title, type, status, published_at, updated_at)
+            "INSERT INTO entries (author_id, slug, title, type, status, published_at, updated_at)
              VALUES (1, 'reader-test', 'Example', 'post', 'published', '2025-01-01', '2025-01-02')"
         );
         $this->postId = (int) $this->db->lastInsertId();
@@ -63,7 +63,7 @@ final class ReaderRegressionTest extends ReviewTestCase
     {
         $parent = $this->comment();
         $this->db->exec(
-            "INSERT INTO comments (post_id, parent_id, author_name, content, status)
+            "INSERT INTO comments (entry_id, parent_id, author_name, content, status)
              VALUES ($this->postId, $parent, 'Reader', 'Visible reply', 'approved')"
         );
         $child = (int) $this->db->lastInsertId();
@@ -112,7 +112,7 @@ final class ReaderRegressionTest extends ReviewTestCase
     public function testViewIsNotAnEditorialChange(): void
     {
         $read = fn () => $this->db->query(
-            "SELECT views, updated_at FROM posts WHERE id = $this->postId"
+            "SELECT views, updated_at FROM entries WHERE id = $this->postId"
         )->fetch(PDO::FETCH_ASSOC);
         $before = $read();
         self::assertSame(200, $this->app->client()->get('/reader-test')['status']);
@@ -154,7 +154,7 @@ final class ReaderRegressionTest extends ReviewTestCase
         );
         $user = (int) $this->db->lastInsertId();
         $this->db->exec(
-            "INSERT INTO comments (post_id, user_id, content, status)
+            "INSERT INTO comments (entry_id, user_id, content, status)
              VALUES ($this->postId, $user, 'Example comment', 'approved')"
         );
         return (int) $this->db->lastInsertId();

@@ -104,7 +104,7 @@ final class AdminFeaturesTest extends TestCase
         $pdo->exec('UPDATE users SET notify_activity = 0 WHERE id = 1');
 
         $postId = $this->createPost(['title' => 'Пост без уведомлений', 'slug' => 'no-notify-' . bin2hex(random_bytes(2))]);
-        $pdo->prepare("INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+        $pdo->prepare("INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
             VALUES (?, NULL, 'Гость', 'Тихий комментарий', 'pending', NOW(), NOW())")
             ->execute([$postId]);
         $commentId = (int) $pdo->lastInsertId();
@@ -169,7 +169,7 @@ final class AdminFeaturesTest extends TestCase
             'slug' => 'notify-post-' . bin2hex(random_bytes(2)),
         ]);
 
-        $pdo->prepare("INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+        $pdo->prepare("INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
             VALUES (?, NULL, 'Гость', 'Комментарий гостя', 'pending', NOW(), NOW())")
             ->execute([$postId]);
         $commentId = (int) $pdo->lastInsertId();
@@ -208,7 +208,7 @@ final class AdminFeaturesTest extends TestCase
         $pdo->exec("DELETE FROM notifications WHERE type = 'comment.pending'");
 
         $postId = $this->createPost(['title' => 'Пост для агрегации']);
-        $slug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $postId)->fetchColumn();
+        $slug = (string) $pdo->query('SELECT slug FROM entries WHERE id = ' . $postId)->fetchColumn();
 
         // Гость без сессии: у него своя cookie-сессия, комментарии уходят на модерацию.
         $guest = new TestClient(self::$app);
@@ -227,7 +227,7 @@ final class AdminFeaturesTest extends TestCase
         }
 
         $pending = (int) $pdo->query(
-            "SELECT COUNT(*) FROM comments WHERE post_id = " . $postId . " AND status = 'pending'"
+            "SELECT COUNT(*) FROM comments WHERE entry_id = " . $postId . " AND status = 'pending'"
         )->fetchColumn();
         $this->assertSame(2, $pending, 'оба комментария должны ждать модерации');
 
@@ -287,7 +287,7 @@ final class AdminFeaturesTest extends TestCase
     }
 
     /**
-     * Публичные страницы, задевающие PostQuery (лента, поиск, архив, автор,
+     * Публичные страницы, задевающие EntryQuery (лента, поиск, архив, автор,
      * ленты). Ловят сломанный SQL в выборках, которые юнит-тесты не трогают.
      */
     public function testPublicPagesRenderWithoutSqlErrors(): void
@@ -411,7 +411,7 @@ final class AdminFeaturesTest extends TestCase
             $this->assertStringContainsString($title, $source['body']);
             $this->assertStringContainsString('Короткий анонс для карточки', $source['body']);
         } finally {
-            $pdo->exec("DELETE FROM posts WHERE slug IN ('" . $slug . "', '" . $draftSlug . "', '" . $sourceSlug . "')");
+            $pdo->exec("DELETE FROM entries WHERE slug IN ('" . $slug . "', '" . $draftSlug . "', '" . $sourceSlug . "')");
         }
     }
 
@@ -435,7 +435,7 @@ final class AdminFeaturesTest extends TestCase
         $tagId = (int) $pdo->lastInsertId();
 
         $postId = $this->createPost(['title' => 'Пост с тегом', 'slug' => 'post-s-tagom']);
-        $pdo->exec("INSERT INTO term_relationships (post_id, taxonomy_id) VALUES ($postId, $tagId)");
+        $pdo->exec("INSERT INTO term_relationships (entry_id, taxonomy_id) VALUES ($postId, $tagId)");
 
         $response = $this->client->get('/admin/tags/suggest?q=' . rawurlencode('интегр'));
         $data = json_decode($response['body'], true);
@@ -529,7 +529,7 @@ final class AdminFeaturesTest extends TestCase
         $taxId = (int) $pdo->lastInsertId();
 
         $postId = $this->createPost(['title' => 'Пост из категории', 'slug' => 'post-iz-kategorii']);
-        $pdo->exec("INSERT INTO term_relationships (post_id, taxonomy_id) VALUES ($postId, $taxId)");
+        $pdo->exec("INSERT INTO term_relationships (entry_id, taxonomy_id) VALUES ($postId, $taxId)");
 
         $globalFeed = $this->client->get('/feed');
         $this->assertSame(200, $globalFeed['status']);
@@ -567,7 +567,7 @@ final class AdminFeaturesTest extends TestCase
         $this->assertSame(202, $result['status'], $result['body']);
 
         // Упоминание появилось на модерации.
-        $row = $pdo->query("SELECT id, post_id, source, status FROM webmentions WHERE source = '$source'")->fetch(PDO::FETCH_ASSOC);
+        $row = $pdo->query("SELECT id, entry_id AS post_id, source, status FROM webmentions WHERE source = '$source'")->fetch(PDO::FETCH_ASSOC);
         $this->assertNotFalse($row);
         $this->assertSame('pending', $row['status']);
         $this->assertSame($postId, (int) $row['post_id']);
@@ -848,7 +848,7 @@ final class Plugin extends AbstractPlugin
         $postId = $this->createPost(['title' => 'Текущий заголовок', 'slug' => 'diff-post']);
 
         $content = json_encode(['time' => 0, 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Старый текст']]]], JSON_UNESCAPED_UNICODE);
-        $pdo->prepare("INSERT INTO post_revisions (post_id, title, content_json, created_by, reason, created_at)
+        $pdo->prepare("INSERT INTO entry_revisions (entry_id, title, content_json, created_by, reason, created_at)
                        VALUES (?, 'Прежний заголовок', ?, 1, 'save', NOW())")
             ->execute([$postId, $content]);
         $revisionId = (int) $pdo->lastInsertId();
@@ -867,7 +867,7 @@ final class Plugin extends AbstractPlugin
         $pdo = self::$app->pdo();
         $postId = $this->createPost(['title' => 'Пост с комментарием', 'slug' => 'comment-post']);
 
-        $pdo->prepare("INSERT INTO comments (post_id, user_id, content, status, created_at, updated_at)
+        $pdo->prepare("INSERT INTO comments (entry_id, user_id, content, status, created_at, updated_at)
                        VALUES (?, 1, 'Исходный текст комментария', 'approved', NOW(), NOW())")
             ->execute([$postId]);
         $commentId = (int) $pdo->lastInsertId();
@@ -907,12 +907,12 @@ final class Plugin extends AbstractPlugin
         $result = $this->client->request('/admin/media/cover', [
             'csrf' => $token,
             'media_id' => (string) $mediaId,
-            'post_id' => (string) $postId,
+            'entry_id' => (string) $postId,
         ], false);
 
         $this->assertSame(302, $result['status']);
 
-        $coverId = $pdo->query('SELECT cover_id FROM posts WHERE id = ' . $postId)->fetchColumn();
+        $coverId = $pdo->query('SELECT cover_id FROM entries WHERE id = ' . $postId)->fetchColumn();
         $this->assertSame($mediaId, (int) $coverId);
     }
 
@@ -1060,13 +1060,13 @@ final class Plugin extends AbstractPlugin
             ->execute(['test-tag-' . $suffix]);
         $tag = (int) $pdo->lastInsertId();
 
-        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)');
+        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (entry_id, taxonomy_id) VALUES (?, ?)');
         $link->execute([$main, $category]);
         $link->execute([$byCategory, $category]);
         $link->execute([$main, $tag]);
         $link->execute([$byTag, $tag]);
 
-        $slug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $main)->fetchColumn();
+        $slug = (string) $pdo->query('SELECT slug FROM entries WHERE id = ' . $main)->fetchColumn();
         $body = $this->client->get('/' . $slug)['body'];
 
         $posCategory = mb_strpos($body, 'Сосед по категории');
@@ -1093,7 +1093,7 @@ final class Plugin extends AbstractPlugin
         $first = $this->createPost(['title' => 'Запись SEO 1', 'slug' => 'seo-one-' . $suffix]);
         $second = $this->createPost(['title' => 'Запись SEO 2', 'slug' => 'seo-two-' . $suffix]);
 
-        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)');
+        $link = $pdo->prepare('INSERT IGNORE INTO term_relationships (entry_id, taxonomy_id) VALUES (?, ?)');
         $link->execute([$first, $categoryId]);
         $link->execute([$first, $tagId]);
         $link->execute([$second, $categoryId]);
@@ -1209,7 +1209,7 @@ final class Plugin extends AbstractPlugin
         $categoryId = (int) $pdo->lastInsertId();
 
         $postId = $this->createPost(['title' => 'Запись в JSON-LD', 'slug' => 'jsonld-post-' . $suffix]);
-        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (entry_id, taxonomy_id) VALUES (?, ?)')
             ->execute([$postId, $categoryId]);
 
         $html = $this->client->get('/category/' . $slug)['body'];
@@ -1265,7 +1265,7 @@ final class Plugin extends AbstractPlugin
         $categoryId = (int) $pdo->lastInsertId();
 
         $postId = $this->createPost(['title' => 'Единственная запись тега', 'slug' => 'thin-post-' . $suffix]);
-        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (entry_id, taxonomy_id) VALUES (?, ?)')
             ->execute([$postId, $tagId]);
 
         $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('seo.tags_min_posts', '3')
@@ -1278,7 +1278,7 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('<meta name="robots" content="noindex, follow">', $categoryPage);
 
         // Обычная категория с записями индексируется.
-        $pdo->prepare('INSERT IGNORE INTO term_relationships (post_id, taxonomy_id) VALUES (?, ?)')
+        $pdo->prepare('INSERT IGNORE INTO term_relationships (entry_id, taxonomy_id) VALUES (?, ?)')
             ->execute([$postId, $categoryId]);
         $filled = $this->client->get('/category/empty-cat-' . $suffix)['body'];
         $this->assertStringNotContainsString('name="robots"', $filled);
@@ -1467,7 +1467,7 @@ final class Plugin extends AbstractPlugin
         ], false);
 
         $pdo = self::$app->pdo();
-        $row = $pdo->query("SELECT id, seo_title, seo_description FROM posts WHERE slug = " . $pdo->quote($slug))->fetchAll();
+        $row = $pdo->query("SELECT id, seo_title, seo_description FROM entries WHERE slug = " . $pdo->quote($slug))->fetchAll();
         $this->assertCount(1, $row, 'страница должна создаться');
         $this->assertSame('О проекте — своё название', $row[0]['seo_title']);
 
@@ -1495,7 +1495,7 @@ final class Plugin extends AbstractPlugin
     public function testCreatePostCommitsAtomically(): void
     {
         $pdo = self::$app->pdo();
-        $pdo->exec("DELETE FROM posts WHERE slug = 'it-transaction-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'it-transaction-post'");
 
         $create = $this->client->get('/admin/posts/create');
         $this->assertSame(200, $create['status']);
@@ -1515,11 +1515,11 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(302, $result['status']);
         $this->assertMatchesRegularExpression('#/admin/posts/\d+/edit$#', $result['location']);
 
-        $row = $pdo->query("SELECT id, title, status FROM posts WHERE slug = 'it-transaction-post'")->fetch();
+        $row = $pdo->query("SELECT id, title, status FROM entries WHERE slug = 'it-transaction-post'")->fetch();
         $this->assertNotFalse($row, 'Пост должен сохраниться после COMMIT');
         $this->assertSame('draft', $row['status']);
 
-        $pdo->exec("DELETE FROM posts WHERE slug = 'it-transaction-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'it-transaction-post'");
     }
 
     /**
@@ -1543,7 +1543,7 @@ final class Plugin extends AbstractPlugin
         $columns = array_keys($data);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $statement = $pdo->prepare(
-            'INSERT INTO posts (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
+            'INSERT INTO entries (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
         );
         $statement->execute(array_values($data));
 
@@ -1638,7 +1638,7 @@ final class Plugin extends AbstractPlugin
     public function testImportKeepsDeletedPostsAndMenu(): void
     {
         $pdo = self::$app->pdo();
-        $pdo->exec("DELETE FROM posts WHERE slug = 'imported-deleted-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'imported-deleted-post'");
         $pdo->exec("DELETE FROM menu_items WHERE url = '/imported-menu-item'");
 
         $export = [
@@ -1682,7 +1682,7 @@ final class Plugin extends AbstractPlugin
 
         $this->assertSame(302, $result['status'], $result['body']);
 
-        $post = $pdo->query("SELECT status, deleted_at FROM posts WHERE slug = 'imported-deleted-post'")->fetch();
+        $post = $pdo->query("SELECT status, deleted_at FROM entries WHERE slug = 'imported-deleted-post'")->fetch();
         $this->assertNotFalse($post);
         $this->assertSame('published', $post['status']);
         $this->assertNotNull($post['deleted_at']);
@@ -1693,7 +1693,7 @@ final class Plugin extends AbstractPlugin
         // Публичная выдача удалённую запись не отдаёт.
         $this->assertSame(404, $this->client->get('/imported-deleted-post')['status']);
 
-        $pdo->exec("DELETE FROM posts WHERE slug = 'imported-deleted-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'imported-deleted-post'");
         $pdo->exec("DELETE FROM menu_items WHERE url = '/imported-menu-item'");
     }
 
@@ -1706,7 +1706,7 @@ final class Plugin extends AbstractPlugin
             'import-vis-password', 'import-vis-unknown', 'import-vis-legacy',
         ];
         $in = implode(', ', array_map(static fn (string $slug): string => "'" . $slug . "'", $slugs));
-        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+        $pdo->exec("DELETE FROM entries WHERE slug IN ($in)");
 
         $base = [
             'type' => 'post',
@@ -1762,7 +1762,7 @@ final class Plugin extends AbstractPlugin
         ];
         foreach ($expected as $slug => [$visibility, $status]) {
             $row = $pdo->query(
-                "SELECT status, visibility, password_hash FROM posts WHERE slug = '" . $slug . "'"
+                "SELECT status, visibility, password_hash FROM entries WHERE slug = '" . $slug . "'"
             )->fetch();
             $this->assertNotFalse($row, $slug);
             $this->assertSame($status, $row['status'], $slug);
@@ -1774,7 +1774,7 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(200, $notice['status']);
         $this->assertStringContainsString('черновиками', $notice['body']);
 
-        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+        $pdo->exec("DELETE FROM entries WHERE slug IN ($in)");
     }
 
     /** Импорт переносит цену, валюту, язык и связывает переводы новой группой. */
@@ -1785,7 +1785,7 @@ final class Plugin extends AbstractPlugin
         $old = 'import-old-' . bin2hex(random_bytes(3));
         $bad = 'import-bad-' . bin2hex(random_bytes(3));
         $in = implode(', ', array_map(static fn (string $slug): string => "'" . $slug . "'", [$base, $old, $bad]));
-        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+        $pdo->exec("DELETE FROM entries WHERE slug IN ($in)");
 
         $common = [
             'type' => 'post',
@@ -1829,7 +1829,7 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(302, $result['status'], $result['body']);
 
         $rows = $pdo->query(
-            "SELECT id, title, locale, translation_group, price, currency, status FROM posts
+            "SELECT id, title, locale, translation_group, price, currency, status FROM entries
              WHERE slug = '" . $base . "' ORDER BY id ASC"
         )->fetchAll(PDO::FETCH_ASSOC);
         $this->assertCount(2, $rows);
@@ -1847,7 +1847,7 @@ final class Plugin extends AbstractPlugin
 
         foreach ([$old, $bad] as $slug) {
             $row = $pdo->query(
-                "SELECT status, price, currency FROM posts WHERE slug = '" . $slug . "'"
+                "SELECT status, price, currency FROM entries WHERE slug = '" . $slug . "'"
             )->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($row, $slug);
             $this->assertSame('draft', $row['status'], $slug);
@@ -1859,7 +1859,7 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(200, $notice['status']);
         $this->assertStringContainsString('черновиками', $notice['body']);
 
-        $pdo->exec("DELETE FROM posts WHERE slug IN ($in)");
+        $pdo->exec("DELETE FROM entries WHERE slug IN ($in)");
     }
 
     /** Смена пароля завершает сессии, открытые под прежним паролем. */
@@ -1903,7 +1903,7 @@ final class Plugin extends AbstractPlugin
         $pdo = self::$app->pdo();
 
         foreach (['content_json', 'search_text'] as $column) {
-            $info = $pdo->query("SHOW COLUMNS FROM posts LIKE '" . $column . "'")->fetch(PDO::FETCH_ASSOC);
+            $info = $pdo->query("SHOW COLUMNS FROM entries LIKE '" . $column . "'")->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($info);
             $this->assertSame('mediumtext', strtolower((string) $info['Type']));
         }
@@ -1972,17 +1972,17 @@ final class Plugin extends AbstractPlugin
     {
         $pdo = self::$app->pdo();
 
-        $version = $pdo->query("SHOW COLUMNS FROM posts LIKE 'version'")->fetch(PDO::FETCH_ASSOC);
+        $version = $pdo->query("SHOW COLUMNS FROM entries LIKE 'version'")->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($version);
 
-        $keys = $pdo->query('SHOW KEYS FROM post_autosaves WHERE Key_name = "PRIMARY"')->fetchAll();
+        $keys = $pdo->query('SHOW KEYS FROM entry_autosaves WHERE Key_name = "PRIMARY"')->fetchAll();
         $columns = array_map(static fn (array $row): string => (string) $row['Column_name'], $keys);
         sort($columns);
-        $this->assertSame(['post_id', 'user_id'], $columns);
+        $this->assertSame(['entry_id', 'user_id'], $columns);
 
         $fk = $pdo->query("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
-                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'post_autosaves'
-                              AND CONSTRAINT_NAME = 'post_autosaves_post_fk'")->fetchColumn();
+                            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'entry_autosaves'
+                              AND CONSTRAINT_NAME = 'entry_autosaves_entry_fk'")->fetchColumn();
         $this->assertNotFalse($fk);
     }
 
@@ -1992,9 +1992,9 @@ final class Plugin extends AbstractPlugin
         $pdo = self::$app->pdo();
         $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = '" . self::$app->email . "'")->fetchColumn();
 
-        $pdo->exec("DELETE FROM posts WHERE slug = 'version-test-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'version-test-post'");
         $pdo->prepare(
-            "INSERT INTO posts (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
+            "INSERT INTO entries (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
              VALUES ('post', 'draft', 'Версия 1', 'version-test-post', ?, ?, NOW(), NOW(), 1)"
         )->execute(['{"blocks":[]}', $adminId]);
         $postId = (int) $pdo->lastInsertId();
@@ -2014,11 +2014,11 @@ final class Plugin extends AbstractPlugin
         ]);
         $this->assertSame(200, $saved['status']);
 
-        $row = $pdo->query('SELECT title, version FROM posts WHERE id = ' . $postId)->fetch();
+        $row = $pdo->query('SELECT title, version FROM entries WHERE id = ' . $postId)->fetch();
         $this->assertSame('Версия 2', $row['title']);
         $this->assertSame(2, (int) $row['version']);
 
-        $revision = $pdo->query('SELECT reason FROM post_revisions WHERE post_id = ' . $postId . ' ORDER BY id DESC LIMIT 1')->fetchColumn();
+        $revision = $pdo->query('SELECT reason FROM entry_revisions WHERE entry_id = ' . $postId . ' ORDER BY id DESC LIMIT 1')->fetchColumn();
         $this->assertSame('save', $revision);
 
         // Вторая вкладка отправила устаревшую версию — сохранение отклонено.
@@ -2033,11 +2033,11 @@ final class Plugin extends AbstractPlugin
         ]);
         $this->assertSame(200, $stale['status']);
 
-        $row = $pdo->query('SELECT title, version FROM posts WHERE id = ' . $postId)->fetch();
+        $row = $pdo->query('SELECT title, version FROM entries WHERE id = ' . $postId)->fetch();
         $this->assertSame('Версия 2', $row['title']);
         $this->assertSame(2, (int) $row['version']);
 
-        $pdo->exec("DELETE FROM posts WHERE slug = 'version-test-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'version-test-post'");
     }
 
     /** Пустое поле редактора не меняет запись, а явная очистка сохраняет пустое тело. */
@@ -2048,7 +2048,7 @@ final class Plugin extends AbstractPlugin
         $slug = 'editor-clear-' . bin2hex(random_bytes(3));
         $original = '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Исходный текст"}}]}';
         $pdo->prepare(
-            "INSERT INTO posts (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
+            "INSERT INTO entries (type, status, title, slug, content_json, author_id, created_at, updated_at, version)
              VALUES ('post', 'draft', 'Исходный заголовок', ?, ?, ?, NOW(), NOW(), 1)"
         )->execute([$slug, $original, $admin]);
         $postId = (int) $pdo->lastInsertId();
@@ -2070,7 +2070,7 @@ final class Plugin extends AbstractPlugin
             ]);
             $this->assertSame(200, $blank['status']);
             $this->assertStringContainsString('Не удалось получить содержимое редактора', $blank['body']);
-            $row = $pdo->query('SELECT title, status, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $row = $pdo->query('SELECT title, status, content_json, version FROM entries WHERE id = ' . $postId)->fetch();
             $this->assertSame('Исходный заголовок', (string) $row['title']);
             $this->assertSame('draft', (string) $row['status']);
             $this->assertSame($original, (string) $row['content_json']);
@@ -2086,7 +2086,7 @@ final class Plugin extends AbstractPlugin
                 'excerpt' => '',
             ]);
             $this->assertSame(200, $absent['status']);
-            $row = $pdo->query('SELECT title, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $row = $pdo->query('SELECT title, content_json, version FROM entries WHERE id = ' . $postId)->fetch();
             $this->assertSame('Заголовок без поля', (string) $row['title']);
             $this->assertSame($original, (string) $row['content_json']);
             $this->assertSame(2, (int) $row['version']);
@@ -2104,12 +2104,12 @@ final class Plugin extends AbstractPlugin
             $this->assertSame(200, $cleared['status']);
             $this->assertStringContainsString('Содержимое очищено', $cleared['body']);
             $this->assertStringNotContainsString('Исходный текст', $cleared['body']);
-            $row = $pdo->query('SELECT title, content_json, version FROM posts WHERE id = ' . $postId)->fetch();
+            $row = $pdo->query('SELECT title, content_json, version FROM entries WHERE id = ' . $postId)->fetch();
             $this->assertSame('Заголовок после очистки', (string) $row['title']);
             $this->assertNull($row['content_json']);
             $this->assertSame(3, (int) $row['version']);
         } finally {
-            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
         }
     }
 
@@ -2117,7 +2117,7 @@ final class Plugin extends AbstractPlugin
     public function testCreatedPostStartsWithRevision(): void
     {
         $pdo = self::$app->pdo();
-        $pdo->exec("DELETE FROM posts WHERE slug = 'created-revision-post'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'created-revision-post'");
 
         $page = $this->client->get('/admin/posts/create');
         $csrf = $this->client->csrf($page['body']);
@@ -2135,10 +2135,10 @@ final class Plugin extends AbstractPlugin
         $this->assertMatchesRegularExpression('#^/admin/posts/(\d+)/edit$#', $created['location']);
 
         $newId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $created['location']);
-        $reason = $pdo->query('SELECT reason FROM post_revisions WHERE post_id = ' . $newId . ' ORDER BY id ASC LIMIT 1')->fetchColumn();
+        $reason = $pdo->query('SELECT reason FROM entry_revisions WHERE entry_id = ' . $newId . ' ORDER BY id ASC LIMIT 1')->fetchColumn();
         $this->assertSame('create', $reason);
 
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $newId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $newId);
     }
 
     /** Канонический адрес автора — по никнейму; ID и формат @ редиректят на него. */
@@ -2350,7 +2350,7 @@ final class Plugin extends AbstractPlugin
         $suffix = bin2hex(random_bytes(3));
         $oldSlug = 'slug-old-' . $suffix;
         $newSlug = 'slug-new-' . $suffix;
-        $pdo->exec("DELETE FROM posts WHERE slug IN ('$oldSlug', '$newSlug')");
+        $pdo->exec("DELETE FROM entries WHERE slug IN ('$oldSlug', '$newSlug')");
 
         $csrf = $this->client->csrf($this->client->get('/admin/posts/create')['body']);
         $created = $this->client->request('/admin/posts', [
@@ -2377,11 +2377,11 @@ final class Plugin extends AbstractPlugin
         ]);
         $this->assertSame(200, $renamed['status']);
 
-        $row = $pdo->query('SELECT slug, version FROM posts WHERE id = ' . $postId)->fetch();
+        $row = $pdo->query('SELECT slug, version FROM entries WHERE id = ' . $postId)->fetch();
         $this->assertSame($newSlug, $row['slug']);
         $this->assertSame(2, (int) $row['version']);
 
-        $stored = $pdo->query('SELECT post_id FROM post_slugs WHERE slug = ' . $pdo->quote($oldSlug))->fetchColumn();
+        $stored = $pdo->query('SELECT entry_id FROM entry_slugs WHERE slug = ' . $pdo->quote($oldSlug))->fetchColumn();
         $this->assertSame($postId, (int) $stored);
 
         $old = $this->client->request('/' . $oldSlug, null, false);
@@ -2400,10 +2400,10 @@ final class Plugin extends AbstractPlugin
         ], false);
         $this->assertSame(302, $create['status']);
         $secondId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $create['location']);
-        $secondSlug = (string) $pdo->query('SELECT slug FROM posts WHERE id = ' . $secondId)->fetchColumn();
+        $secondSlug = (string) $pdo->query('SELECT slug FROM entries WHERE id = ' . $secondId)->fetchColumn();
         $this->assertNotSame($oldSlug, $secondSlug);
 
-        $pdo->exec('DELETE FROM posts WHERE id IN (' . $postId . ', ' . $secondId . ')');
+        $pdo->exec('DELETE FROM entries WHERE id IN (' . $postId . ', ' . $secondId . ')');
     }
 
     /** Комментарий к статье уведомляет и соавторов, а не только владельца. */
@@ -2418,10 +2418,10 @@ final class Plugin extends AbstractPlugin
         $coauthorId = (int) $pdo->lastInsertId();
 
         $postId = $this->createPost(['title' => 'Пост с соавтором', 'slug' => 'coauthor-notify-' . bin2hex(random_bytes(2))]);
-        $pdo->prepare("INSERT INTO post_authors (post_id, user_id, role) VALUES (?, ?, 'coauthor')")
+        $pdo->prepare("INSERT INTO entry_authors (entry_id, user_id, role) VALUES (?, ?, 'coauthor')")
             ->execute([$postId, $coauthorId]);
         $pdo->prepare(
-            "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+            "INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
              VALUES (?, NULL, 'Гость', 'Комментарий соавтору', 'pending', NOW(), NOW())"
         )->execute([$postId]);
         $commentId = (int) $pdo->lastInsertId();
@@ -2450,34 +2450,34 @@ final class Plugin extends AbstractPlugin
             'published_at' => date('Y-m-d H:i:s', time() - 60),
         ]);
 
-        $this->assertSame(0, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(0, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
 
         $guest = self::$app->client();
         $page = $guest->get('/' . $slug);
         $this->assertSame(200, $page['status']);
         $this->assertStringContainsString('Просмотров: 1', $page['body']);
 
-        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
         $daily = $pdo->query(
-            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+            "SELECT views FROM entry_views_daily WHERE entry_id = $postId AND day = '" . date('Y-m-d') . "'"
         )->fetchColumn();
         $this->assertSame(1, (int) $daily);
 
         // Тот же посетитель: страница из кэша, просмотр за сутки уже учтён.
         $guest->get('/' . $slug);
-        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
 
         // Новый посетитель: страница из кэша, но просмотр засчитывается.
         $other = self::$app->client();
         $otherPage = $other->get('/' . $slug);
         $this->assertSame(200, $otherPage['status']);
-        $this->assertSame(2, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(2, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
         $daily = $pdo->query(
-            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+            "SELECT views FROM entry_views_daily WHERE entry_id = $postId AND day = '" . date('Y-m-d') . "'"
         )->fetchColumn();
         $this->assertSame(2, (int) $daily);
 
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
     }
 
     /** Просмотр под авторизованным пользователем тоже учитывается и виден на дашборде. */
@@ -2493,15 +2493,15 @@ final class Plugin extends AbstractPlugin
 
         $page = $this->client->get('/' . $slug);
         $this->assertSame(200, $page['status']);
-        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
         $daily = $pdo->query(
-            "SELECT views FROM post_views_daily WHERE post_id = $postId AND day = '" . date('Y-m-d') . "'"
+            "SELECT views FROM entry_views_daily WHERE entry_id = $postId AND day = '" . date('Y-m-d') . "'"
         )->fetchColumn();
         $this->assertSame(1, (int) $daily);
 
         // Повторно за сутки тем же браузером не накручивается.
         $this->client->get('/' . $slug);
-        $this->assertSame(1, (int) $pdo->query('SELECT views FROM posts WHERE id = ' . $postId)->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT views FROM entries WHERE id = ' . $postId)->fetchColumn());
 
         $dashboard = $this->client->get('/admin');
         $this->assertSame(200, $dashboard['status']);
@@ -2515,10 +2515,10 @@ final class Plugin extends AbstractPlugin
             $dashboard['body'],
             $m
         );
-        $total = (int) $pdo->query('SELECT COALESCE(SUM(views), 0) FROM posts WHERE deleted_at IS NULL')->fetchColumn();
+        $total = (int) $pdo->query('SELECT COALESCE(SUM(views), 0) FROM entries WHERE deleted_at IS NULL')->fetchColumn();
         $this->assertSame($total, (int) ($m[1] ?? -1));
 
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
     }
 
     /** Публичная загрузка изображений: автор с правом медиатеки может, гость — нет. */
@@ -2578,7 +2578,7 @@ final class Plugin extends AbstractPlugin
         $this->assertSame('noindex, nofollow', $preview['headers']['x-robots-tag'] ?? '');
         $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $preview['body']);
 
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
     }
 
     /** В очереди вопросов видно имя гостя из метаданных вопроса. */
@@ -2593,13 +2593,13 @@ final class Plugin extends AbstractPlugin
             'author_id' => null,
             'published_at' => null,
         ]);
-        $pdo->prepare("INSERT INTO post_meta (post_id, meta_key, meta_value) VALUES (?, 'question_name', ?)")
+        $pdo->prepare("INSERT INTO entry_meta (entry_id, meta_key, meta_value) VALUES (?, 'question_name', ?)")
             ->execute([$postId, json_encode('Гость Иван', JSON_UNESCAPED_UNICODE)]);
 
         $page = $this->client->get('/admin/questions?status=pending');
         $this->assertSame(200, $page['status']);
         $this->assertStringContainsString('Гость Иван', $page['body']);
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
     }
 
     /** Профиль автора и счётчик не показывают комментарии к черновикам и корзине. */
@@ -2623,7 +2623,7 @@ final class Plugin extends AbstractPlugin
         $visibleText = 'Видимый комментарий автора ' . bin2hex(random_bytes(2));
         $hiddenText = 'Скрытый комментарий автора ' . bin2hex(random_bytes(2));
         $insert = $pdo->prepare(
-            "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+            "INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
              VALUES (?, 1, 'itadmin', ?, 'approved', NOW(), NOW())"
         );
         $insert->execute([$visiblePost, $visibleText]);
@@ -2635,15 +2635,15 @@ final class Plugin extends AbstractPlugin
             $this->assertStringContainsString($visibleText, $page['body']);
             $this->assertStringNotContainsString($hiddenText, $page['body']);
 
-            $pdo->exec('UPDATE posts SET deleted_at = NOW() WHERE id = ' . $visiblePost);
+            $pdo->exec('UPDATE entries SET deleted_at = NOW() WHERE id = ' . $visiblePost);
             $deleted = $this->client->get('/author/1?tab=comments');
             $this->assertStringNotContainsString($visibleText, $deleted['body']);
 
-            $pdo->exec('UPDATE posts SET deleted_at = NULL WHERE id = ' . $visiblePost);
+            $pdo->exec('UPDATE entries SET deleted_at = NULL WHERE id = ' . $visiblePost);
             $restored = $this->client->get('/author/1?tab=comments');
             $this->assertStringContainsString($visibleText, $restored['body']);
         } finally {
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $visiblePost . ', ' . $hiddenPost . ')');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $visiblePost . ', ' . $hiddenPost . ')');
         }
     }
 
@@ -2687,7 +2687,7 @@ final class Plugin extends AbstractPlugin
                 'csrf' => $guest->csrfCookie(),
             ], false);
             $this->assertSame(1, (int) $pdo->query(
-                "SELECT COUNT(*) FROM comments WHERE post_id = " . $unlisted . " AND content = 'Комментарий к записи по ссылке'"
+                "SELECT COUNT(*) FROM comments WHERE entry_id = " . $unlisted . " AND content = 'Комментарий к записи по ссылке'"
             )->fetchColumn());
 
             $reaction = $guest->request('/reactions/toggle', [
@@ -2734,7 +2734,7 @@ final class Plugin extends AbstractPlugin
                 $pdo->prepare("UPDATE settings SET setting_value = ? WHERE setting_key = 'reactions.posts_mode'")
                     ->execute([$originalReactions]);
             }
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $unlisted . ', ' . $members . ')');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $unlisted . ', ' . $members . ')');
         }
     }
 
@@ -2753,12 +2753,12 @@ final class Plugin extends AbstractPlugin
         try {
             // 1. Автор статьи — автор родительского комментария: одно личное уведомление.
             $pdo->prepare(
-                "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+                "INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
                  VALUES (?, 1, 'itadmin', 'Корневой комментарий автора', 'approved', NOW(), NOW())"
             )->execute([$post1]);
             $root1 = (int) $pdo->lastInsertId();
             $pdo->prepare(
-                "INSERT INTO comments (post_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
+                "INSERT INTO comments (entry_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
                  VALUES (?, ?, ?, 'replyuser', 'Ответ на комментарий автора', 'pending', NOW(), NOW())"
             )->execute([$post1, $root1, $userId]);
             $reply1 = (int) $pdo->lastInsertId();
@@ -2777,7 +2777,7 @@ final class Plugin extends AbstractPlugin
             // 2. Автор отключил общие уведомления и подписался на чужую ветку.
             $pdo->exec('UPDATE users SET notify_activity = 0 WHERE id = 1');
             $pdo->prepare(
-                "INSERT INTO comments (post_id, user_id, author_name, content, status, created_at, updated_at)
+                "INSERT INTO comments (entry_id, user_id, author_name, content, status, created_at, updated_at)
                  VALUES (?, ?, 'replyuser', 'Корневой комментарий участника', 'approved', NOW(), NOW())"
             )->execute([$post2, $userId]);
             $root2 = (int) $pdo->lastInsertId();
@@ -2786,7 +2786,7 @@ final class Plugin extends AbstractPlugin
                  VALUES (1, 'comment_thread', ?, NOW())"
             )->execute([$root2]);
             $pdo->prepare(
-                "INSERT INTO comments (post_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
+                "INSERT INTO comments (entry_id, parent_id, user_id, author_name, content, status, created_at, updated_at)
                  VALUES (?, ?, NULL, 'Гость', 'Ответ гостя в ветке', 'pending', NOW(), NOW())"
             )->execute([$post2, $root2]);
             $reply2 = (int) $pdo->lastInsertId();
@@ -2802,8 +2802,8 @@ final class Plugin extends AbstractPlugin
             $this->assertSame(['comment.thread_reply'], $new2);
         } finally {
             $pdo->exec('UPDATE users SET notify_activity = 1 WHERE id = 1');
-            $pdo->exec('DELETE FROM subscriptions WHERE user_id = 1 AND target_type = \'comment_thread\' AND target_id IN (SELECT id FROM comments WHERE post_id IN (' . $post1 . ', ' . $post2 . '))');
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $post1 . ', ' . $post2 . ')');
+            $pdo->exec('DELETE FROM subscriptions WHERE user_id = 1 AND target_type = \'comment_thread\' AND target_id IN (SELECT id FROM comments WHERE entry_id IN (' . $post1 . ', ' . $post2 . '))');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $post1 . ', ' . $post2 . ')');
             $pdo->exec('DELETE FROM users WHERE id = ' . $userId);
         }
     }
@@ -2840,7 +2840,7 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('/' . $slug . '#mentions', $opened['location']);
 
         // После удаления статьи уведомление возвращает в список с сообщением.
-        $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+        $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
         $pdo->prepare("INSERT INTO notifications (user_id, type, url, target_type, target_id, data_json, created_at)
             VALUES (1, 'webmention.received', ?, 'post', ?, '{}', NOW())")
             ->execute(['/' . $slug . '#mentions', $postId]);
@@ -2886,7 +2886,7 @@ final class Plugin extends AbstractPlugin
         } finally {
             @unlink($control);
             @unlink($controlMeta);
-            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
         }
     }
 
@@ -2949,7 +2949,7 @@ final class Plugin extends AbstractPlugin
             $this->assertStringContainsString('Русская версия заказа', $russian['body']);
         } finally {
             $pdo->exec('DELETE FROM payment_orders WHERE id = ' . $orderId);
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $ruId . ', ' . $enId . ')');
             $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
             @touch(self::$app->dir . '/routes/map.php');
             $this->clearCache();
@@ -2976,7 +2976,7 @@ final class Plugin extends AbstractPlugin
             $this->assertStringContainsString('class="pay-panel"', $page['body']);
             $this->assertStringNotContainsString('class="card border-0', $page['body']);
         } finally {
-            $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+            $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
         }
     }
 
@@ -3016,7 +3016,7 @@ final class Plugin extends AbstractPlugin
             $this->assertStringNotContainsString($enTitle, $home['body']);
             $this->assertSame(404, $this->client->get('/' . $enSlug)['status']);
         } finally {
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $ruId . ', ' . $enId . ')');
             $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
             $this->clearCache();
         }
@@ -3058,14 +3058,14 @@ final class Plugin extends AbstractPlugin
             $this->assertStringContainsString($ruTitle, $before['body']);
             $this->assertStringNotContainsString($enTitle, $before['body']);
 
-            $pdo->exec("UPDATE posts SET published_at = NOW() - INTERVAL 1 MINUTE WHERE id = " . $enId);
+            $pdo->exec("UPDATE entries SET published_at = NOW() - INTERVAL 1 MINUTE WHERE id = " . $enId);
             $this->clearCache();
             $after = $this->client->get('/en?sort=latest');
             $this->assertSame(200, $after['status']);
             $this->assertStringContainsString($enTitle, $after['body']);
             $this->assertStringNotContainsString($ruTitle, $after['body']);
         } finally {
-            $pdo->exec('DELETE FROM posts WHERE id IN (' . $ruId . ', ' . $enId . ')');
+            $pdo->exec('DELETE FROM entries WHERE id IN (' . $ruId . ', ' . $enId . ')');
             $pdo->exec("DELETE FROM settings WHERE setting_key LIKE 'content_i18n.%'");
             @touch(self::$app->dir . '/routes/map.php');
             $this->clearCache();

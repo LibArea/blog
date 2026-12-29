@@ -28,6 +28,9 @@
     document.addEventListener('admin:editor-change', markDirty);
 
     document.addEventListener('submit', function (event) {
+        if (event.defaultPrevented) {
+            return;
+        }
         var form = event.target;
         if (!(form instanceof HTMLFormElement)) {
             return;

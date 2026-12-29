@@ -99,6 +99,42 @@ final class BackupSecretsTest extends TestCase
         self::cleanup($root, $result['path']);
     }
 
+    /** Отклонённый дамп не меняет схему, настройки и не создаёт страховочных копий. */
+    public function testRejectedDumpDoesNotChangeSchemaOrCreateBackups(): void
+    {
+        $root = $this->prepareRoot();
+        $tarPath = $root . '/storage/backups/backup-rejected.tar';
+        $archive = new PharData($tarPath);
+        $archive->addFromString('db.sql', "SET NAMES utf8mb4;\n");
+        $archive->addFromString('installed.lock', 'installed');
+        $archive->compress(Phar::GZ);
+        unset($archive);
+        @unlink($tarPath);
+        $gzPath = $root . '/storage/backups/backup-rejected.tar.gz';
+
+        $pdo = self::$app->pdo();
+        $beforeName = (string) $pdo->query(
+            "SELECT setting_value FROM settings WHERE setting_key = 'site.name'"
+        )->fetchColumn();
+        $beforeTables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+
+        try {
+            $result = (new RestoreService($root))->restore('backup-rejected.tar.gz', false, false, true);
+
+            $this->assertFalse($result['ok']);
+            $this->assertStringContainsString('Дамп отклонён', (string) ($result['error'] ?? ''));
+            $this->assertSame(
+                $beforeName,
+                (string) $pdo->query("SELECT setting_value FROM settings WHERE setting_key = 'site.name'")->fetchColumn()
+            );
+            $this->assertSame($beforeTables, $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
+            $this->assertSame([$gzPath], glob($root . '/storage/backups/backup-*.tar.gz') ?: []);
+            $this->assertSame([], glob($root . '/storage/backups/.restore-*') ?: []);
+        } finally {
+            self::cleanup($root, $gzPath);
+        }
+    }
+
     /** Восстановление после частичного сбоя возвращает таблицы и парсер ngram. */
     public function testBackupAndRestoreKeepTablesAndNgramParser(): void
     {
@@ -126,7 +162,7 @@ final class BackupSecretsTest extends TestCase
         $this->assertNotFalse($exists, 'Таблица menu_items должна вернуться из дампа.');
 
         if (!$isMariaDb) {
-            $create = $pdo->query('SHOW CREATE TABLE posts')->fetch(PDO::FETCH_NUM);
+            $create = $pdo->query('SHOW CREATE TABLE entries')->fetch(PDO::FETCH_NUM);
             $this->assertStringContainsString('WITH PARSER `ngram`', (string) $create[1]);
         }
 

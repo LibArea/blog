@@ -23,13 +23,13 @@ final class RevisionAdminService
      */
     public function find(int $id, int $revisionId, ?string $type = null): ?array
     {
-        $post = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($id);
+        $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
         if ($post === null || ($type !== null && (string) ($post['type'] ?? '') !== $type)) {
             return null;
         }
 
-        $revision = \App\Bootstrap\BaseContainer::instance()->postRevision()->find($revisionId);
-        if ($revision === null || (int) $revision['post_id'] !== $id) {
+        $revision = \App\Bootstrap\BaseContainer::instance()->entryRevision()->find($revisionId);
+        if ($revision === null || (int) $revision['entry_id'] !== $id) {
             return null;
         }
 
@@ -115,7 +115,7 @@ final class RevisionAdminService
         // Снимок текущего состояния и откат — в одной транзакции с проверкой версии:
         // устаревшая вкладка не должна отменить уже сделанное изменение.
         $restored = (bool) Db::transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
-            $current = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findForEdit($id);
+            $current = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
             if ($current === null) {
                 return false;
             }
@@ -123,15 +123,15 @@ final class RevisionAdminService
                 return false;
             }
             if ($expectedVersion !== null) {
-                $locked = \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->lockVersion($id);
+                $locked = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->lockVersion($id);
                 if ($locked !== $expectedVersion) {
                     return false;
                 }
             }
 
-            \App\Bootstrap\BaseContainer::instance()->postRevision()->snapshot($id, $current, $userId, 'restore');
+            \App\Bootstrap\BaseContainer::instance()->entryRevision()->snapshot($id, $current, $userId, 'restore');
 
-            return \App\Bootstrap\BaseContainer::instance()->post()->applyRevision($id, $revision, $expectedVersion);
+            return \App\Bootstrap\BaseContainer::instance()->entry()->applyRevision($id, $revision, $expectedVersion);
         });
 
         if (!$restored) {

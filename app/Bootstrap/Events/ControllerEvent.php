@@ -7,7 +7,7 @@ namespace App\Bootstrap\Events;
 use App\Bootstrap\Env;
 use App\Services\Hooks\Hooks;
 use App\Services\Analytics\Analytics;
-use App\Services\Analytics\PostViews;
+use App\Services\Analytics\EntryViews;
 use App\Services\Consent\Consent;
 use App\Services\Seo\IndexNow;
 use App\Services\Access\SiteAccess;
@@ -94,7 +94,7 @@ final class ControllerEvent extends Event
             if ($cached !== null) {
                 $postId = PageCache::postIdFor($key);
                 if ($postId !== null) {
-                    PostViews::record($postId);
+                    EntryViews::record($postId);
                 }
                 $this->serveCached($cached);
             }

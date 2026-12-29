@@ -517,8 +517,15 @@ final class Installer
 
             // Повторная установка не должна создавать второго администратора,
             // даже если отметка installed.lock пропала.
-            $existing = $pdo->query("SELECT `id` FROM `users` WHERE `role` = 'admin' LIMIT 1");
-            if ($existing !== false && $existing->fetchColumn() !== false) {
+            $existing = $pdo->query("SELECT `id`, `email` FROM `users` WHERE `role` = 'admin' ORDER BY `id` ASC LIMIT 1");
+            $existingAdmin = $existing !== false ? $existing->fetch(\PDO::FETCH_ASSOC) : false;
+            if (is_array($existingAdmin) && $existingAdmin !== []) {
+                // Повтор после сбоя записи installed.lock: администратор уже
+                // создан этим же мастером — разрешаем только завершить lock.
+                if (strcasecmp(trim((string) ($existingAdmin['email'] ?? '')), trim($email)) === 0) {
+                    return ['ok' => true];
+                }
+
                 return ['ok' => false, 'error' => 'Администратор уже существует — установка завершена.'];
             }
 

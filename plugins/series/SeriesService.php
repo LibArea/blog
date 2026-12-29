@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Series;
 
 use App\Models\Db;
-use App\Models\Post;
+use App\Models\Entry;
 use App\Services\Security\Gate;
 
 /**
@@ -19,7 +19,7 @@ final class SeriesService
 {
     public const TABLE = 'series';
 
-    public const LINK_TABLE = 'post_series';
+    public const LINK_TABLE = 'entry_series';
 
     /**
      * Доступные пользователю серии.
@@ -38,7 +38,7 @@ final class SeriesService
         $sql = "SELECT s.`id`, s.`slug`, s.`title`, s.`owner_id`, COUNT(p.`id`) AS `posts_count`
                 FROM `" . self::TABLE . "` s
                 LEFT JOIN `" . self::LINK_TABLE . "` ps ON ps.`series_id` = s.`id`
-                LEFT JOIN `posts` p ON p.`id` = ps.`post_id`
+                LEFT JOIN `entries` p ON p.`id` = ps.`entry_id`
                     AND p.`deleted_at` IS NULL AND p.`type` = 'post'";
 
         $params = [];
@@ -48,8 +48,8 @@ final class SeriesService
                    OR EXISTS (
                        SELECT 1
                        FROM `" . self::LINK_TABLE . "` ps_own
-                       JOIN `posts` p_own ON p_own.`id` = ps_own.`post_id` AND p_own.`deleted_at` IS NULL
-                       LEFT JOIN `post_authors` pa ON pa.`post_id` = p_own.`id`
+                       JOIN `entries` p_own ON p_own.`id` = ps_own.`entry_id` AND p_own.`deleted_at` IS NULL
+                       LEFT JOIN `entry_authors` pa ON pa.`entry_id` = p_own.`id`
                        WHERE ps_own.`series_id` = s.`id`
                          AND (p_own.`author_id` = ? OR pa.`user_id` = ?)
                    )";
@@ -130,7 +130,7 @@ final class SeriesService
             "SELECT s.`id`, s.`slug`, s.`title`, s.`owner_id`, ps.`position`
              FROM `" . self::LINK_TABLE . "` ps
              JOIN `" . self::TABLE . "` s ON s.`id` = ps.`series_id`
-             WHERE ps.`post_id` = ? LIMIT 1",
+             WHERE ps.`entry_id` = ? LIMIT 1",
             [$postId]
         )->fetch();
 
@@ -187,8 +187,8 @@ final class SeriesService
         return (bool) Db::run(
             "SELECT 1
              FROM `" . self::LINK_TABLE . "` ps
-             JOIN `posts` p ON p.`id` = ps.`post_id` AND p.`deleted_at` IS NULL
-             LEFT JOIN `post_authors` pa ON pa.`post_id` = p.`id`
+             JOIN `entries` p ON p.`id` = ps.`entry_id` AND p.`deleted_at` IS NULL
+             LEFT JOIN `entry_authors` pa ON pa.`entry_id` = p.`id`
              WHERE ps.`series_id` = ?
                AND (p.`author_id` = ? OR pa.`user_id` = ?)
              LIMIT 1",
@@ -218,12 +218,12 @@ final class SeriesService
 
         $title = trim($title);
         if ($title === '') {
-            Db::run("DELETE FROM `" . self::LINK_TABLE . "` WHERE `post_id` = ?", [$postId]);
+            Db::run("DELETE FROM `" . self::LINK_TABLE . "` WHERE `entry_id` = ?", [$postId]);
 
             return true;
         }
 
-        $slug = Post::makeSlug(trim($slugInput) !== '' ? $slugInput : $title);
+        $slug = Entry::makeSlug(trim($slugInput) !== '' ? $slugInput : $title);
         if ($slug === '') {
             return false;
         }
@@ -241,7 +241,7 @@ final class SeriesService
             }
             $allowed = $ownerId === $actorId
                 || self::canManageAll($actorId, $actor)
-                || \App\Bootstrap\BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $actorId);
+                || \App\Bootstrap\BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $actorId);
             if (!$allowed) {
                 return false;
             }
@@ -259,7 +259,7 @@ final class SeriesService
         }
 
         Db::run(
-            "INSERT INTO `" . self::LINK_TABLE . "` (`post_id`, `series_id`, `position`, `created_at`, `updated_at`)
+            "INSERT INTO `" . self::LINK_TABLE . "` (`entry_id`, `series_id`, `position`, `created_at`, `updated_at`)
              VALUES (?, ?, ?, NOW(), NOW())
              ON DUPLICATE KEY UPDATE
                  `series_id` = VALUES(`series_id`),
@@ -285,9 +285,9 @@ final class SeriesService
 
         // Серии собираются только из записей типа post.
         $rows = Db::run(
-            "SELECT ps.`post_id`, ps.`position`
+            "SELECT ps.`entry_id` AS `entry_id`, ps.`position`
              FROM `" . self::LINK_TABLE . "` ps
-             JOIN `posts` p ON p.`id` = ps.`post_id`
+             JOIN `entries` p ON p.`id` = ps.`entry_id`
                  AND p.`deleted_at` IS NULL AND p.`type` = 'post'
              WHERE ps.`series_id` = ?",
             [$series['id']]
@@ -299,7 +299,7 @@ final class SeriesService
             if (!is_array($row)) {
                 continue;
             }
-            $postId = (int) ($row['post_id'] ?? 0);
+            $postId = (int) ($row['entry_id'] ?? 0);
             if ($postId < 1) {
                 continue;
             }
@@ -307,7 +307,7 @@ final class SeriesService
             $positions[$postId] = max(1, (int) ($row['position'] ?? 1));
         }
 
-        $posts = \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedByIds($ids);
+        $posts = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedByIds($ids);
         foreach ($posts as &$post) {
             $post['series_order'] = $positions[(int) ($post['id'] ?? 0)] ?? 0;
         }
@@ -356,7 +356,7 @@ final class SeriesService
     private static function postAuthorId(int $postId): int
     {
         $authorId = Db::run(
-            "SELECT `author_id` FROM `posts` WHERE `id` = ? LIMIT 1",
+            "SELECT `author_id` FROM `entries` WHERE `id` = ? LIMIT 1",
             [$postId]
         )->fetchColumn();
 

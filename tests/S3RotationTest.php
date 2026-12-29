@@ -69,4 +69,36 @@ final class S3RotationTest extends TestCase
         $this->assertNotContains($fresh, $excess);
         $this->assertNotContains('prefix/backup-20260101-100000-3.tar.gz', $excess);
     }
+
+    public function testNestedObjectsWithSameBasenameAreNotRotationCandidates(): void
+    {
+        $fresh = 'snap/backup-X.tar.gz';
+        $objects = [
+            ['key' => $fresh, 'lastModified' => 1000, 'size' => 10],
+            ['key' => 'snap/old/backup-X.tar.gz', 'lastModified' => 500, 'size' => 10],
+            ['key' => 'snap/backup-old.tar.gz', 'lastModified' => 2000, 'size' => 10],
+        ];
+
+        $excess = S3Storage::excessKeys($objects, $fresh, 1);
+
+        $this->assertSame(['snap/backup-old.tar.gz'], $excess);
+        $this->assertNotContains($fresh, $excess);
+        $this->assertNotContains('snap/old/backup-X.tar.gz', $excess);
+    }
+
+    public function testRotationOnlyUsesDirectChildrenOfCurrentKeyDirectory(): void
+    {
+        $fresh = 'snap/2026/backup-X.tar.gz';
+        $objects = [
+            ['key' => $fresh, 'lastModified' => 1000, 'size' => 10],
+            ['key' => 'snap/backup-old.tar.gz', 'lastModified' => 500, 'size' => 10],
+            ['key' => 'snap/2026/backup-old.tar.gz', 'lastModified' => 600, 'size' => 10],
+        ];
+
+        $excess = S3Storage::excessKeys($objects, $fresh, 1);
+
+        $this->assertSame(['snap/2026/backup-old.tar.gz'], $excess);
+        $this->assertNotContains($fresh, $excess);
+        $this->assertNotContains('snap/backup-old.tar.gz', $excess);
+    }
 }

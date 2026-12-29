@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Models\Db;
 use App\Models\SectionModerator;
 use App\Models\Settings;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Security\Gate;
 use App\Services\Security\SectionModerators;
 use PHPUnit\Framework\TestCase;
@@ -28,8 +28,8 @@ final class SectionModeratorsTest extends TestCase
 
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
         Db::setAdapter(null);
         Settings::clearCache();
         SectionModerator::clearCache();
@@ -74,8 +74,8 @@ final class SectionModeratorsTest extends TestCase
 
     private function reviewType(): void
     {
-        PostTypes::useTypes([
-            'review' => PostTypes::normalizeType('review', [
+        EntryTypes::useTypes([
+            'review' => EntryTypes::normalizeType('review', [
                 'route' => '/reviews/{slug}',
                 'template' => 'blog/page',
                 'capability' => 'settings.manage',

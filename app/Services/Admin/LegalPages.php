@@ -14,12 +14,12 @@ use App\Services\Security\Captcha;
  */
 final class LegalPages
 {
-    /** @return array{id:int, title:string, slug:string}|null */
+    /** @return array{id:int, title:string, slug:string, locale:string}|null */
     public static function privacyPage(): ?array
     {
         $id = (int) \App\Repositories\SettingsLocator::get()->get('legal.privacy_page', 0);
 
-        return $id > 0 ? \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPage($id) : null;
+        return $id > 0 ? \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPage($id) : null;
     }
 
     public static function analyticsEnabled(): bool
@@ -56,6 +56,6 @@ final class LegalPages
     /** @return array<int, array{id:int, title:string, slug:string}> */
     public static function publishedPages(): array
     {
-        return \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPages();
+        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPages();
     }
 }

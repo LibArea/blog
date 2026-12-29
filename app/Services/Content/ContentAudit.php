@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Models\PostContent;
-use App\Models\PostStats;
+use App\Models\EntryContent;
+use App\Models\EntryStats;
 
 /**
  * Отчёт по качеству контента: чего не хватает записям и куда ведут
@@ -15,7 +15,7 @@ use App\Models\PostStats;
  */
 final class ContentAudit
 {
-    public function __construct(private readonly PostStats $stats)
+    public function __construct(private readonly EntryStats $stats)
     {
     }
 
@@ -27,11 +27,11 @@ final class ContentAudit
     /**
      * @return array{
      *     total:int,
-     *     without_cover:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
-     *     without_excerpt:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
-     *     without_category:array<int,array{id:int,title:string,slug:string,admin_url:string}>,
-     *     images_without_alt:array<int,array{id:int,title:string,slug:string,admin_url:string,count:int}>,
-     *     broken:array<int,array{id:int,title:string,slug:string,admin_url:string,url:string,reason:string}>,
+     *     without_cover:array<int,array{id:int,title:string,slug:string,locale:string,admin_url:string}>,
+     *     without_excerpt:array<int,array{id:int,title:string,slug:string,locale:string,admin_url:string}>,
+     *     without_category:array<int,array{id:int,title:string,slug:string,locale:string,admin_url:string}>,
+     *     images_without_alt:array<int,array{id:int,title:string,slug:string,locale:string,admin_url:string,count:int}>,
+     *     broken:array<int,array{id:int,title:string,slug:string,locale:string,admin_url:string,url:string,reason:string}>,
      *     external:int
      * }
      */
@@ -46,7 +46,7 @@ final class ContentAudit
             $categories = \App\Bootstrap\BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
         }
 
-        $slugs = \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedSlugs();
+        $slugs = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedSlugs();
 
         $report = [
             'total' => count($rows),
@@ -65,10 +65,11 @@ final class ContentAudit
                 'id' => $id,
                 'title' => (string) $row['title'],
                 'slug' => (string) $row['slug'],
+                'locale' => (string) ($row['locale'] ?? ''),
                 'admin_url' => $this->editorUrl($type, $id),
             ];
 
-            $hasCover = !empty($row['cover_id']) || PostContent::firstContentImage($row['content_json'] ?? null) !== null;
+            $hasCover = !empty($row['cover_id']) || EntryContent::firstContentImage($row['content_json'] ?? null) !== null;
             if (!$hasCover) {
                 $report['without_cover'][] = $item;
             }
@@ -106,17 +107,13 @@ final class ContentAudit
     /** Адрес редактора записи по её типу. */
     private function editorUrl(string $type, int $id): string
     {
-        return match ($type) {
-            'post' => '/admin/posts/' . $id . '/edit',
-            'page' => '/admin/pages/' . $id . '/edit',
-            default => '/admin/type/' . rawurlencode($type) . '/' . $id . '/edit',
-        };
+        return EntryTypes::adminRecordUrl($type, $id);
     }
 
     /** Сколько картинок в тексте без alt (или с пустым alt). */
     private function imagesWithoutAlt(string $contentJson): int
     {
-        $html = PostContent::contentHtml(['content_json' => $contentJson]);
+        $html = EntryContent::contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -141,7 +138,7 @@ final class ContentAudit
      */
     private function links(string $contentJson): array
     {
-        $html = PostContent::contentHtml(['content_json' => $contentJson]);
+        $html = EntryContent::contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -206,7 +203,7 @@ final class ContentAudit
         }
 
         // Списки публичных типов (например, /questions) существуют всегда.
-        foreach (\App\Services\Content\PostTypes::publicTypes() as $config) {
+        foreach (\App\Services\Content\EntryTypes::publicTypes() as $config) {
             $listRoute = trim((string) ($config['list_route'] ?? ''), '/');
             if ($listRoute !== '' && trim($path, '/') === $listRoute) {
                 return null;
@@ -214,7 +211,7 @@ final class ContentAudit
         }
 
         // Маршрут записи разбираем через типы: {slug}, /questions/{slug} и др.
-        $parsed = \App\Services\EditorJs\PostLinkResolver::parse($url);
+        $parsed = \App\Services\EditorJs\EntryLinkResolver::parse($url);
         if ($parsed !== null && isset($slugs[$parsed['slug']])) {
             return null;
         }

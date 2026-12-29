@@ -228,7 +228,7 @@ final class Media
         $like = '%' . addcslashes($path, "\\%_") . '%';
 
         return (int) $this->db->run(
-            "SELECT COUNT(*) FROM `posts`
+            "SELECT COUNT(*) FROM `entries`
              WHERE `deleted_at` IS NULL
                AND (`cover_id` = ? OR `content_json` LIKE ? ESCAPE '\\\\')",
             [$id, $like]

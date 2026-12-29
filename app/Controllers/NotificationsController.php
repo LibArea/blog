@@ -73,9 +73,9 @@ final class NotificationsController extends Controller
 
         $this->container->notification()->markRead($userId, $id);
 
-        if (($notification['target_type'] ?? '') === 'post') {
+        if (in_array((string) ($notification['target_type'] ?? ''), ['entry', 'post'], true)) {
             $targetId = (int) ($notification['target_id'] ?? 0);
-            $post = $targetId > 0 ? $this->container->postAdminQuery()->findById($targetId) : null;
+            $post = $targetId > 0 ? $this->container->entryAdminQuery()->findById($targetId) : null;
             $publishedAt = $post !== null ? strtotime((string) ($post['published_at'] ?? '')) : false;
             $available = $post !== null
                 && ($post['status'] ?? '') === 'published'

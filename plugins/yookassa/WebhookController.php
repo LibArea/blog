@@ -37,7 +37,7 @@ final class WebhookController extends PluginController
         $object = is_array($data['object'] ?? null) ? $data['object'] : [];
         $paymentId = trim((string) ($object['id'] ?? ''));
 
-        if ($event !== 'payment.succeeded' || $paymentId === '') {
+        if (!in_array($event, ['payment.succeeded', 'payment.canceled'], true) || $paymentId === '') {
             return $this->respond(200, ['status' => 'ignored']);
         }
 
@@ -54,6 +54,29 @@ final class WebhookController extends PluginController
 
             return $this->respond(502, ['error' => 'verify_failed']);
         }
+
+        // Решение принимаем по фактическому статусу у провайдера, а не по
+        // типу события: устаревшее или переставленное событие не должно
+        // менять локальное состояние неверно.
+        if ($remote['status'] === 'canceled') {
+            $result = (new PaymentService())->cancelPayment(
+                $gateway->id(),
+                $paymentId,
+                hash('sha256', $raw),
+                $raw
+            );
+            if (!$result['ok']) {
+                $this->log('webhook: cancel error for ' . $paymentId . ': ' . (string) ($result['error'] ?? 'unknown'));
+                if (in_array($result['error'], ['payment_not_found', 'order_not_found'], true)) {
+                    return $this->respond(200, ['status' => 'ignored']);
+                }
+
+                return $this->respond(500, ['error' => 'cancel_failed']);
+            }
+
+            return $this->respond(200, ['status' => 'ok']);
+        }
+
         if ($remote['status'] !== 'succeeded') {
             return $this->respond(200, ['status' => 'ignored']);
         }

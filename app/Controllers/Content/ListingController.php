@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Models\Taxonomy;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\CacheTags;
@@ -14,8 +14,8 @@ use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
-use App\Services\Content\AuthorPosts;
-use App\Services\Content\PostTypes;
+use App\Services\Content\AuthorEntries;
+use App\Services\Content\EntryTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Controllers\Concerns\FiltersSeo;
@@ -107,7 +107,7 @@ final class ListingController extends Controller
                 => $this->container->taxonomy()->postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
         );
 
-        $posts = PostContent::decorate($posts, $viewer);
+        $posts = EntryContent::decorate($posts, $viewer);
         $page = $pager->page();
         $total = $pager->total();
         $this->protectListing($posts, $viewer);
@@ -165,7 +165,7 @@ final class ListingController extends Controller
         $authorId = (int) $author['id'];
 
         // Число постов и комментариев — для вкладок на странице автора.
-        $postsCount = AuthorPosts::count($this->container->hooks(), $author);
+        $postsCount = AuthorEntries::count($this->container->hooks(), $author);
         $commentsCount = $this->container->comment()->countApprovedForUser($authorId);
 
         // Вкладки в шаблоне показываются только непустые, поэтому и открывать
@@ -199,14 +199,14 @@ final class ListingController extends Controller
             [$pager, $posts] = Paginator::load(
                 $page,
                 $perPage,
-                AuthorPosts::fetch($this->container->hooks(), $author)
+                AuthorEntries::fetch($this->container->hooks(), $author)
             );
             $comments = [];
             $total = $postsCount;
         }
 
         $viewer = FeedVisibility::viewer();
-        $posts = PostContent::decorate($posts, $viewer);
+        $posts = EntryContent::decorate($posts, $viewer);
         $page = $pager->page();
         $total = $pager->total();
         $this->protectListing($posts, $viewer);
@@ -268,9 +268,9 @@ final class ListingController extends Controller
                 $page,
                 $perPage,
                 fn (int $limit, int $offset): array
-                    => $this->container->postQuery()->searchPage($query, $limit, $offset, $condition)
+                    => $this->container->entryQuery()->searchPage($query, $limit, $offset, $condition)
             );
-            $results = PostContent::decorate($results, $viewer);
+            $results = EntryContent::decorate($results, $viewer);
             $this->protectListing($results, $viewer);
         }
 
@@ -291,7 +291,7 @@ final class ListingController extends Controller
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
 
         if ($year !== null && $month !== null) {
-            $posts = PostContent::decorate($this->container->postQuery()->byYearMonth($year, $month, $condition), $viewer);
+            $posts = EntryContent::decorate($this->container->entryQuery()->byYearMonth($year, $month, $condition), $viewer);
             $this->protectListing($posts, $viewer);
             $seo = ListingSeo::archiveMonth($year, $month, count($posts));
 
@@ -305,11 +305,11 @@ final class ListingController extends Controller
                 'posts' => $posts,
                 'year' => $year,
                 'month' => $month,
-                'months' => $this->container->postQuery()->archiveMonths($condition),
+                'months' => $this->container->entryQuery()->archiveMonths($condition),
             ]);
         }
 
-        $seo = ListingSeo::archive($this->container->postQuery()->countVisible($condition));
+        $seo = ListingSeo::archive($this->container->entryQuery()->countVisible($condition));
 
         return $this->container->viewFinder()->render('blog/archive', [
             'title' => $this->t('archive.title'),
@@ -318,7 +318,7 @@ final class ListingController extends Controller
             'posts' => [],
             'year' => null,
             'month' => null,
-            'months' => $this->container->postQuery()->archiveMonths($condition),
+            'months' => $this->container->entryQuery()->archiveMonths($condition),
         ]);
     }
 }

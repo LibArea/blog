@@ -36,7 +36,7 @@
 
         this.state = { tab: 'recent', page: 1, pages: 1, query: '', items: [] };
         this.selected = {};
-        this.selectedCount = 0;
+        this.selectedOrder = [];
         this.loaded = false;
         this.timer = null;
 
@@ -132,9 +132,9 @@
 
     Picker.prototype.pickedItems = function () {
         var self = this;
-        return this.state.items.filter(function (item) {
-            return !!self.selected[item.id];
-        });
+        return this.selectedOrder
+            .map(function (id) { return self.selected[id]; })
+            .filter(function (item) { return !!item; });
     };
 
     Picker.prototype.finish = function (items) {
@@ -153,18 +153,25 @@
     Picker.prototype.toggle = function (item, tile) {
         if (this.mode === 'single') {
             this.selected = {};
-            this.selected[item.id] = true;
+            this.selectedOrder = [];
+            this.selected[String(item.id)] = item;
+            this.selectedOrder.push(item.id);
             this.finish([item]);
             return;
         }
 
-        if (this.selected[item.id]) {
-            delete this.selected[item.id];
+        var key = String(item.id);
+        if (this.selected[key]) {
+            delete this.selected[key];
+            this.selectedOrder = this.selectedOrder.filter(function (id) {
+                return String(id) !== key;
+            });
         } else {
-            this.selected[item.id] = true;
+            this.selected[key] = item;
+            this.selectedOrder.push(item.id);
         }
 
-        tile.classList.toggle('is-selected', !!this.selected[item.id]);
+        tile.classList.toggle('is-selected', !!this.selected[key]);
         this.updateFooter();
     };
 
@@ -181,10 +188,11 @@
         var one = this.addButton.getAttribute('data-label') || 'Вставить';
         var many = this.addButton.getAttribute('data-label-many') || '{count} · Вставить';
 
+        var count = this.selectedOrder.length;
         this.addButton.classList.remove('d-none');
-        this.addButton.disabled = this.selectedCount === 0;
-        this.addButton.textContent = this.selectedCount > 0
-            ? many.replace('{count}', String(this.selectedCount))
+        this.addButton.disabled = count === 0;
+        this.addButton.textContent = count > 0
+            ? many.replace('{count}', String(count))
             : one;
     };
 
@@ -201,14 +209,11 @@
         img.loading = 'lazy';
         button.appendChild(img);
 
-        if (this.selected[item.id]) {
+        if (this.selected[String(item.id)]) {
             button.classList.add('is-selected');
         }
 
         button.addEventListener('click', function () {
-            if (self.mode === 'multiple') {
-                self.selectedCount += self.selected[item.id] ? -1 : 1;
-            }
             self.toggle(item, button);
         });
 
@@ -323,8 +328,12 @@
             if (self.mode === 'single') {
                 self.finish([uploaded]);
             } else {
-                self.selected[uploaded.id] = true;
-                self.selectedCount += 1;
+                var key = String(uploaded.id);
+                if (!self.selected[key]) {
+                    self.selected[key] = uploaded;
+                    self.selectedOrder.push(uploaded.id);
+                }
+                self.updateFooter();
             }
         }).catch(function () {
             self.setStatus('Ошибка сети');
@@ -338,7 +347,7 @@
         this.onSelect = options.onSelect || null;
         this.allowNone = !!options.allowNone;
         this.selected = {};
-        this.selectedCount = 0;
+        this.selectedOrder = [];
 
         if (this.none) {
             this.none.classList.toggle('d-none', !this.allowNone);

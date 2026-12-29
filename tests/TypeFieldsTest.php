@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Admin\TypeFields;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -13,19 +13,19 @@ final class TypeFieldsTest extends TestCase
 {
     protected function tearDown(): void
     {
-        PostTypes::forget();
+        EntryTypes::forget();
     }
 
     public function testQuestionHasNoTypeFields(): void
     {
         // Ответы на вопросы — комментарии, отдельного поля в post_meta нет.
-        $this->assertSame([], PostTypes::fields('question'));
+        $this->assertSame([], EntryTypes::fields('question'));
     }
 
     public function testTypeWithoutFieldsReturnsEmptyList(): void
     {
-        $this->assertSame([], PostTypes::fields('post'));
-        $this->assertSame([], PostTypes::fields('unknown'));
+        $this->assertSame([], EntryTypes::fields('post'));
+        $this->assertSame([], EntryTypes::fields('unknown'));
     }
 
     public function testCastStringTrimsAndDropsEmpty(): void

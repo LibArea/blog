@@ -65,16 +65,12 @@ final class BackupService
             return ['ok' => false, 'error' => 'Дамп не сделан: ' . $e->getMessage()];
         }
 
-        // Имя уникально в пределах секунды: два запуска подряд не должны
-        // перезаписывать (и тем более удалять) чужой архив.
-        $base = 'backup-' . date('Ymd-His');
-        $suffix = 1;
-        while (is_file($dir . '/' . $base . '.tar.gz')) {
-            $suffix++;
-            $base = 'backup-' . date('Ymd-His') . '-' . $suffix;
-        }
-        $tarPath = $dir . '/' . $base . '.tar';
-        $gzPath = $tarPath . '.gz';
+        // Рабочий путь уникален для каждой операции: даже два запуска в одну
+        // секунду не перезапишут и не удалят чужой архив. Итоговое имя с
+        // отметкой времени выбирается только при публикации под блокировкой.
+        $workBase = '.work-' . bin2hex(random_bytes(8));
+        $tarPath = $dir . '/' . $workBase . '.tar';
+        $workGzPath = $tarPath . '.gz';
 
         try {
             $archive = new PharData($tarPath);
@@ -98,12 +94,12 @@ final class BackupService
             $archive->compress(Phar::GZ);
             unset($archive);
 
-            // Ротация старых копий — только после проверки, что новый архив читается.
-            $this->verifyArchive($gzPath);
+            // Проверка до публикации: в готовые архивы попадает только читаемый файл.
+            $this->verifyArchive($workGzPath);
         } catch (Throwable $e) {
             @unlink($dump);
             @unlink($tarPath);
-            @unlink($gzPath);
+            @unlink($workGzPath);
 
             return ['ok' => false, 'error' => 'Архив не создан: ' . $e->getMessage()];
         }
@@ -111,7 +107,41 @@ final class BackupService
         @unlink($dump);
         @unlink($tarPath);
 
-        $removed = $this->prune($dir, max(1, $keep), $gzPath);
+        // Публикация и ротация — под общей блокировкой: выбор свободного имени,
+        // атомарное переименование готового архива и удаление старых копий не
+        // должны пересекаться с другим запуском (ручным, HTTP-cron, командой).
+        $lock = @fopen($dir . '/.backup.lock', 'c');
+        if ($lock === false) {
+            @unlink($workGzPath);
+
+            return ['ok' => false, 'error' => 'Не удалось открыть блокировку бэкапов.'];
+        }
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            @unlink($workGzPath);
+
+            return ['ok' => false, 'error' => 'Не удалось получить блокировку бэкапов.'];
+        }
+
+        try {
+            $base = 'backup-' . date('Ymd-His');
+            $suffix = 1;
+            while (is_file($dir . '/' . $base . '.tar.gz') || is_file($dir . '/' . $base . '.tar')) {
+                $suffix++;
+                $base = 'backup-' . date('Ymd-His') . '-' . $suffix;
+            }
+            $gzPath = $dir . '/' . $base . '.tar.gz';
+
+            if (!@rename($workGzPath, $gzPath)) {
+                return ['ok' => false, 'error' => 'Не удалось опубликовать архив ' . $gzPath];
+            }
+
+            $removed = $this->prune($dir, max(1, $keep), $gzPath);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            @unlink($workGzPath);
+        }
 
         // Внешняя копия в S3-совместимое хранилище, если оно настроено.
         // Сбой отправки не должен удалять проверенный локальный архив:

@@ -15,7 +15,7 @@ use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Redirect;
 use Hleb\Static\Request;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Feed\ViewerAwareFeed;
@@ -69,12 +69,12 @@ class HomeController extends Controller
             $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
         }
 
-        $posts = PostContent::decorate($posts, $viewer);
+        $posts = EntryContent::decorate($posts, $viewer);
 
         // Темам с полными записями в ленте нужен готовый HTML — считаем его
         // один раз здесь, а не в шаблоне. У закрытых записей текста нет.
         foreach ($posts as &$post) {
-            $post['content_html'] = empty($post['is_locked']) ? PostContent::contentHtml($post) : '';
+            $post['content_html'] = empty($post['is_locked']) ? EntryContent::contentHtml($post) : '';
         }
         unset($post);
 

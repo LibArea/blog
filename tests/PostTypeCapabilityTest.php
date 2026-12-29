@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Db;
 use App\Repositories\SettingsLocator;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,41 +16,41 @@ final class PostTypeCapabilityTest extends TestCase
     {
         Db::setAdapter(null);
         SettingsLocator::reset();
-        PostTypes::forget();
+        EntryTypes::forget();
     }
 
     public function testConfigDefaultsApplyWithoutSettings(): void
     {
         Db::setAdapter(new MockDatabase());
         SettingsLocator::reset();
-        PostTypes::forget();
+        EntryTypes::forget();
 
-        $this->assertTrue(PostTypes::inFeed('post'));
-        $this->assertTrue(PostTypes::hasComments('post'));
-        $this->assertTrue(PostTypes::inFeed('question'));
-        $this->assertTrue(PostTypes::hasComments('question'));
-        $this->assertFalse(PostTypes::hasComments('page'));
-        $this->assertTrue(PostTypes::hasBestAnswer('question'));
-        $this->assertFalse(PostTypes::hasBestAnswer('post'));
-        $this->assertTrue(PostTypes::notifyFirstComment('question'));
-        $this->assertFalse(PostTypes::notifyFirstComment('post'));
-        $this->assertSame('question_email', PostTypes::authorEmailMeta('question'));
-        $this->assertSame('questions.answers_title', PostTypes::commentsTitleKey('question'));
-        $this->assertSame('comment.title', PostTypes::commentsTitleKey('post'));
-        $this->assertSame('questions.answers_empty', PostTypes::commentsEmptyKey('question'));
-        $this->assertSame('comment.empty_min', PostTypes::commentsEmptyKey('post'));
-        $this->assertSame('questions.reply', PostTypes::commentsReplyKey('question'));
-        $this->assertSame('comment.reply', PostTypes::commentsReplyKey('post'));
-        $this->assertSame('questions.answer_submit', PostTypes::commentsSubmitKey('question'));
-        $this->assertSame('comment.leave', PostTypes::commentsSubmitKey('post'));
-        $this->assertSame('new', PostTypes::commentsSort('question'));
-        $this->assertSame('new', PostTypes::commentsSort('post'));
-        $this->assertSame('questions.answer_mail_subject', PostTypes::notifyMailSubjectKey('question'));
-        $this->assertSame('questions.answer_mail_intro', PostTypes::notifyMailIntroKey('question'));
-        $this->assertSame('questions.answer_mail_button', PostTypes::notifyMailButtonKey('question'));
-        $this->assertSame('comment.answer_mail_subject', PostTypes::notifyMailSubjectKey('post'));
-        $this->assertSame('comment.answer_mail_intro', PostTypes::notifyMailIntroKey('post'));
-        $this->assertSame('comment.answer_mail_button', PostTypes::notifyMailButtonKey('post'));
+        $this->assertTrue(EntryTypes::inFeed('post'));
+        $this->assertTrue(EntryTypes::hasComments('post'));
+        $this->assertTrue(EntryTypes::inFeed('question'));
+        $this->assertTrue(EntryTypes::hasComments('question'));
+        $this->assertFalse(EntryTypes::hasComments('page'));
+        $this->assertTrue(EntryTypes::hasBestAnswer('question'));
+        $this->assertFalse(EntryTypes::hasBestAnswer('post'));
+        $this->assertTrue(EntryTypes::notifyFirstComment('question'));
+        $this->assertFalse(EntryTypes::notifyFirstComment('post'));
+        $this->assertSame('question_email', EntryTypes::authorEmailMeta('question'));
+        $this->assertSame('questions.answers_title', EntryTypes::commentsTitleKey('question'));
+        $this->assertSame('comment.title', EntryTypes::commentsTitleKey('post'));
+        $this->assertSame('questions.answers_empty', EntryTypes::commentsEmptyKey('question'));
+        $this->assertSame('comment.empty_min', EntryTypes::commentsEmptyKey('post'));
+        $this->assertSame('questions.reply', EntryTypes::commentsReplyKey('question'));
+        $this->assertSame('comment.reply', EntryTypes::commentsReplyKey('post'));
+        $this->assertSame('questions.answer_submit', EntryTypes::commentsSubmitKey('question'));
+        $this->assertSame('comment.leave', EntryTypes::commentsSubmitKey('post'));
+        $this->assertSame('new', EntryTypes::commentsSort('question'));
+        $this->assertSame('new', EntryTypes::commentsSort('post'));
+        $this->assertSame('questions.answer_mail_subject', EntryTypes::notifyMailSubjectKey('question'));
+        $this->assertSame('questions.answer_mail_intro', EntryTypes::notifyMailIntroKey('question'));
+        $this->assertSame('questions.answer_mail_button', EntryTypes::notifyMailButtonKey('question'));
+        $this->assertSame('comment.answer_mail_subject', EntryTypes::notifyMailSubjectKey('post'));
+        $this->assertSame('comment.answer_mail_intro', EntryTypes::notifyMailIntroKey('post'));
+        $this->assertSame('comment.answer_mail_button', EntryTypes::notifyMailButtonKey('post'));
     }
 
     public function testAdminOverrideChangesCapability(): void
@@ -65,13 +65,13 @@ final class PostTypeCapabilityTest extends TestCase
             ],
         ]));
         SettingsLocator::reset();
-        PostTypes::forget();
+        EntryTypes::forget();
 
-        $this->assertFalse(PostTypes::inFeed('question'));
-        $this->assertNotContains('question', PostTypes::feedTypes());
-        $this->assertFalse(PostTypes::hasComments('post'));
-        $this->assertTrue(PostTypes::hasComments('question'));
-        $this->assertFalse(PostTypes::hasBestAnswer('question'));
+        $this->assertFalse(EntryTypes::inFeed('question'));
+        $this->assertNotContains('question', EntryTypes::feedTypes());
+        $this->assertFalse(EntryTypes::hasComments('post'));
+        $this->assertTrue(EntryTypes::hasComments('question'));
+        $this->assertFalse(EntryTypes::hasBestAnswer('question'));
     }
 
     public function testPublicOverrideFromAdmin(): void
@@ -82,9 +82,9 @@ final class PostTypeCapabilityTest extends TestCase
             ],
         ]));
         SettingsLocator::reset();
-        PostTypes::forget();
+        EntryTypes::forget();
 
-        $this->assertTrue(PostTypes::isPublic('question'));
+        $this->assertTrue(EntryTypes::isPublic('question'));
     }
 
     public function testAdminOverrideChangesCommentsSort(): void
@@ -95,16 +95,16 @@ final class PostTypeCapabilityTest extends TestCase
             ],
         ]));
         SettingsLocator::reset();
-        PostTypes::forget();
+        EntryTypes::forget();
 
-        $this->assertSame('best', PostTypes::commentsSort('question'));
-        $this->assertSame('new', PostTypes::commentsSort('post'));
+        $this->assertSame('best', EntryTypes::commentsSort('question'));
+        $this->assertSame('new', EntryTypes::commentsSort('post'));
     }
 
     public function testTypeCanDeclareCommentLabelsSortAndMailKeys(): void
     {
-        PostTypes::useTypes([
-            'review' => PostTypes::normalizeType('review', [
+        EntryTypes::useTypes([
+            'review' => EntryTypes::normalizeType('review', [
                 'comments_reply' => 'review.reply',
                 'comments_submit' => 'review.submit',
                 'comments_sort' => 'best',
@@ -113,12 +113,12 @@ final class PostTypeCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('review.reply', PostTypes::commentsReplyKey('review'));
-        $this->assertSame('review.submit', PostTypes::commentsSubmitKey('review'));
-        $this->assertSame('best', PostTypes::commentsSort('review'));
-        $this->assertSame('review.mail_intro', PostTypes::notifyMailIntroKey('review'));
+        $this->assertSame('review.reply', EntryTypes::commentsReplyKey('review'));
+        $this->assertSame('review.submit', EntryTypes::commentsSubmitKey('review'));
+        $this->assertSame('best', EntryTypes::commentsSort('review'));
+        $this->assertSame('review.mail_intro', EntryTypes::notifyMailIntroKey('review'));
         // Незаданные ключи письма берутся по префиксу типа.
-        $this->assertSame('review.answer_mail_subject', PostTypes::notifyMailSubjectKey('review'));
-        $this->assertSame('review.answer_mail_button', PostTypes::notifyMailButtonKey('review'));
+        $this->assertSame('review.answer_mail_subject', EntryTypes::notifyMailSubjectKey('review'));
+        $this->assertSame('review.answer_mail_button', EntryTypes::notifyMailButtonKey('review'));
     }
 }

@@ -18,7 +18,7 @@ use App\Services\Security\Gate;
  *
  * Файл возвращает массив вида `['review' => [...]]`, где значение — те же ключи,
  * что и в `config/post_types.php`. Ядро не отличает такой тип от встроенного:
- * он попадает в `PostTypes` и получает адрес, шаблон, поля и флаги выдачи.
+ * он попадает в `EntryTypes` и получает адрес, шаблон, поля и флаги выдачи.
  *
  * Правила проверки: имя типа в нижнем регистре, без дефисов; шаблон обязателен;
  * адрес типа не может повторять адрес уже объявленного типа; право — только из
@@ -116,7 +116,7 @@ final class PluginTypes
                     $routes[$route] = $key;
                 }
 
-                $types[$key] = PostTypes::normalizeType($key, $config);
+                $types[$key] = EntryTypes::normalizeType($key, $config);
             }
         }
 

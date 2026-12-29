@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Security\Gate;
 use PHPUnit\Framework\TestCase;
 
@@ -16,20 +16,20 @@ final class GateTypeContextTest extends TestCase
     {
         Gate::clearCache();
 
-        PostTypes::useTypes([
-            'note' => PostTypes::normalizeType('note', [
+        EntryTypes::useTypes([
+            'note' => EntryTypes::normalizeType('note', [
                 'label' => 'Заметки',
                 'route' => '/notes/{slug}',
                 'template' => 'blog/page',
                 'capability' => 'content.edit',
             ]),
-            'review' => PostTypes::normalizeType('review', [
+            'review' => EntryTypes::normalizeType('review', [
                 'label' => 'Отзывы',
                 'route' => '/reviews/{slug}',
                 'template' => 'blog/page',
                 'capability' => 'settings.manage',
             ]),
-            'comment_feed' => PostTypes::normalizeType('comment_feed', [
+            'comment_feed' => EntryTypes::normalizeType('comment_feed', [
                 'label' => 'Комментарии типа',
                 'route' => '/comment-feed/{slug}',
                 'template' => 'blog/page',
@@ -40,8 +40,8 @@ final class GateTypeContextTest extends TestCase
 
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
         Gate::clearCache();
     }
 

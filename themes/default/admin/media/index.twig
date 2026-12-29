@@ -110,7 +110,7 @@
                     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                     <input type="hidden" name="media_id" id="media-cover-id" value="">
                     <label class="form-label" for="media-cover-post">{{ __('admin.media_cover_choose_post') }}</label>
-                    <select class="form-select" id="media-cover-post" name="post_id" required>
+                    <select class="form-select" id="media-cover-post" name="entry_id" required>
                         {% for p in posts|default([]) %}
                             <option value="{{ p.id }}">{{ p.type == 'page' ? '— ' : '' }}{{ p.title|e('html') }}</option>
                         {% endfor %}

@@ -16,7 +16,15 @@ final class Reaction
 {
     private const TABLE = 'reactions';
 
-    public const TYPES = ['post', 'comment'];
+    public const TYPES = ['post', 'entry', 'comment'];
+
+    /** Канонический тип цели: старый post считается алиасом entry. */
+    public static function normalizeType(string $type): string
+    {
+        $type = strtolower(trim($type));
+
+        return $type === 'post' ? 'entry' : $type;
+    }
 
     public const KINDS = ['like', 'heart', 'fire', 'laugh', 'wow', 'sad'];
 
@@ -41,12 +49,13 @@ final class Reaction
      */
     public function toggle(string $type, int $targetId, string $actorKey, ?int $userId, string $kind): array
     {
+        $type = self::normalizeType($type);
         $db = $this->db;
 
         return $db->transaction(function () use ($type, $targetId, $actorKey, $userId, $kind, $db): array {
             // Сериализуем переключения для одной цели на уровне её строки.
-            if ($type === 'post') {
-                $db->run('SELECT `id` FROM `posts` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
+            if ($type === 'entry') {
+                $db->run('SELECT `id` FROM `entries` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
             } elseif ($type === 'comment') {
                 $db->run('SELECT `id` FROM `comments` WHERE `id` = ? FOR UPDATE', [$targetId])->fetch();
             }
@@ -104,6 +113,7 @@ final class Reaction
      */
     public function countsForTarget(string $type, int $targetId): array
     {
+        $type = self::normalizeType($type);
         $rows = $this->db->run(
             "SELECT `kind`, COUNT(*) AS `cnt` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ?
@@ -130,6 +140,7 @@ final class Reaction
      */
     public function countsForTargets(string $type, array $targetIds): array
     {
+        $type = self::normalizeType($type);
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
             return [];
@@ -158,6 +169,7 @@ final class Reaction
     /** Текущая реакция посетителя на цель (или null). */
     public function actorKind(string $type, int $targetId, string $actorKey): ?string
     {
+        $type = self::normalizeType($type);
         $row = $this->db->run(
             "SELECT `kind` FROM `" . self::TABLE . "`
              WHERE `target_type` = ? AND `target_id` = ? AND `actor_key` = ? LIMIT 1",
@@ -175,6 +187,7 @@ final class Reaction
      */
     public function actorKindsFor(string $type, array $targetIds, string $actorKey): array
     {
+        $type = self::normalizeType($type);
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
             return [];
@@ -198,6 +211,7 @@ final class Reaction
     /** Удалить реакции цели (при окончательном удалении поста или комментария). */
     public function clearFor(string $type, int $targetId): void
     {
+        $type = self::normalizeType($type);
         $this->db->run(
             "DELETE FROM `" . self::TABLE . "` WHERE `target_type` = ? AND `target_id` = ?",
             [$type, $targetId]
@@ -208,6 +222,7 @@ final class Reaction
      * @param array<int, int> $targetIds */
     public function clearForMany(string $type, array $targetIds): void
     {
+        $type = self::normalizeType($type);
         $targetIds = array_values(array_unique(array_filter(array_map('intval', $targetIds))));
         if ($targetIds === []) {
             return;

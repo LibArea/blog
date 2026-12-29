@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Feeds;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Http\Url;
 use App\Services\Plugins\PluginController;
 use App\Services\Plugins\PluginText;
@@ -77,11 +77,11 @@ final class UserContentController extends PluginController
         $limit = 20;
         $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
 
-        [$rows, $total] = BaseContainer::instance()->postAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+        [$rows, $total] = BaseContainer::instance()->entryAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
         $pages = max(1, (int) ceil($total / $limit));
         if ($page > $pages) {
             $page = $pages;
-            [$rows, $total] = BaseContainer::instance()->postAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+            [$rows, $total] = BaseContainer::instance()->entryAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
         }
 
         $frontendActive = $this->frontendPostsActive();
@@ -114,14 +114,14 @@ final class UserContentController extends PluginController
         $limit = 20;
         $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
 
-        [$rows, $total] = BaseContainer::instance()->postAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+        [$rows, $total] = BaseContainer::instance()->entryAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
         $pages = max(1, (int) ceil($total / $limit));
         if ($page > $pages) {
             $page = $pages;
-            [$rows, $total] = BaseContainer::instance()->postAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
+            [$rows, $total] = BaseContainer::instance()->entryAdminQuery()->adminPage('post', '', 'all', $limit, ($page - 1) * $limit, $userId);
         }
 
-        $counts = BaseContainer::instance()->postAdminQuery()->adminCounts('post', $userId);
+        $counts = BaseContainer::instance()->entryAdminQuery()->adminCounts('post', $userId);
         $frontendActive = $this->frontendPostsActive();
 
         return $this->renderPage('stats', array_merge($this->pageData($labels), [
@@ -139,9 +139,9 @@ final class UserContentController extends PluginController
                 'published' => (int) ($counts['published'] ?? 0),
                 'draft' => (int) ($counts['draft'] ?? 0),
                 'scheduled' => (int) ($counts['scheduled'] ?? 0),
-                'views' => BaseContainer::instance()->postStats()->totalViews($userId),
+                'views' => BaseContainer::instance()->entryStats()->totalViews($userId),
             ],
-            'stats_posts' => $this->postsForList(PostContent::decorate($rows, $user), $frontendActive),
+            'stats_posts' => $this->postsForList(EntryContent::decorate($rows, $user), $frontendActive),
             'pager' => ['page' => $page, 'pages' => $pages, 'total' => $total],
         ]));
     }
@@ -210,7 +210,7 @@ final class UserContentController extends PluginController
                 'scheduled' => $status === 'published' && $this->isScheduledRow($row),
                 'published_at' => (string) ($row['published_at'] ?? ''),
                 'created_at' => (string) ($row['created_at'] ?? ''),
-                'preview_url' => $id > 0 ? BaseContainer::instance()->post()->previewUrl($id) : '',
+                'preview_url' => $id > 0 ? BaseContainer::instance()->entry()->previewUrl($id) : '',
                 'edit_url' => $id > 0 ? $this->editUrl($id, $frontendActive) : '',
                 'delete_url' => $id > 0 && $frontendActive
                     ? route('plugin.frontend-posts.delete', ['id' => $id], 'post')

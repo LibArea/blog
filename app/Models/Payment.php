@@ -77,6 +77,31 @@ final class Payment
     }
 
     /**
+     * То же, что findByProvider(), но с блокировкой строки на время транзакции
+     * (SELECT ... FOR UPDATE) — для повторной сверки после конкурентного
+     * подтверждения того же платежа.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lockByProvider(string $provider, string $providerPaymentId): ?array
+    {
+        if ($provider === '' || $providerPaymentId === '') {
+            return null;
+        }
+
+        $row = $this->db->run(
+            "SELECT `id`, `order_id`, `provider`, `provider_payment_id`, `status`,
+                    `amount`, `currency`, `confirmation_url`, `created_at`, `updated_at`, `paid_at`
+             FROM `" . self::TABLE . "`
+             WHERE `provider` = ? AND `provider_payment_id` = ?
+             LIMIT 1 FOR UPDATE",
+            [$provider, $providerPaymentId]
+        )->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function forOrder(int $orderId): array
@@ -127,6 +152,40 @@ final class Payment
         );
 
         return $statement->rowCount() > 0;
+    }
+
+    /** Зафиксировать окончательную отмену попытки, подтверждённую провайдером. */
+    public function markCancelled(int $id): bool
+    {
+        if ($id < 1) {
+            return false;
+        }
+
+        $statement = $this->db->run(
+            "UPDATE `" . self::TABLE . "`
+             SET `status` = ?, `updated_at` = NOW()
+             WHERE `id` = ? AND `status` = ?",
+            [self::STATUS_CANCELLED, $id, self::STATUS_PENDING]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
+    /** Есть ли у заказа другая действующая попытка (ожидание или успех). */
+    public function hasActiveForOrder(int $orderId, int $exceptId = 0): bool
+    {
+        if ($orderId < 1) {
+            return false;
+        }
+
+        $found = $this->db->run(
+            "SELECT 1 FROM `" . self::TABLE . "`
+             WHERE `order_id` = ? AND `id` <> ? AND `status` IN (?, ?)
+             LIMIT 1",
+            [$orderId, $exceptId, self::STATUS_PENDING, self::STATUS_SUCCEEDED]
+        )->fetchColumn();
+
+        return $found !== false && $found !== null;
     }
 
     public function markRefunded(int $id): bool

@@ -29,8 +29,9 @@ class Migrate extends Task
         $root = dirname(__DIR__, 2);
 
         $pending = self::pendingLabels($root . '/db/migrations', $this->appliedLabels());
+        $pluginPending = self::pendingPluginLabels($root, $this->connection());
 
-        if ($pending !== [] && $backup !== 0) {
+        if (($pending !== [] || $pluginPending !== []) && $backup !== 0) {
             $result = (new BackupService($root))->create(9999);
 
             if (!$result['ok']) {
@@ -75,6 +76,67 @@ class Migrate extends Task
         sort($pending);
 
         return $pending;
+    }
+
+    /**
+     * Метки неприменённых миграций плагинов (учитываются так же, как ядро,
+     * чтобы страховочная копия создавалась и при миграции только плагина).
+     *
+     * @return list<string>
+     */
+    public static function pendingPluginLabels(string $root, ?\PDO $pdo = null): array
+    {
+        $pending = [];
+
+        foreach (glob(rtrim($root, '/\\') . '/plugins/*/migrations', GLOB_ONLYDIR) ?: [] as $dir) {
+            $slug = basename(dirname($dir));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
+                continue;
+            }
+
+            $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+            $applied = self::appliedPluginLabels($pdo, $table);
+            foreach (self::pendingLabels($dir, $applied) as $label) {
+                $pending[] = $slug . ':' . $label;
+            }
+        }
+
+        sort($pending);
+
+        return $pending;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function appliedPluginLabels(?\PDO $pdo, string $table): array
+    {
+        if ($pdo === null) {
+            return [];
+        }
+
+        try {
+            $statement = $pdo->query('SELECT `label` FROM `' . $table . '`');
+            if ($statement === false) {
+                return [];
+            }
+
+            $rows = $statement->fetchAll(\PDO::FETCH_COLUMN);
+        } catch (\Throwable) {
+            // Таблицы миграций плагина ещё нет — считаем, что не применено ничего.
+            return [];
+        }
+
+        return array_map(static fn ($label): string => (string) $label, (array) $rows);
+    }
+
+    private function connection(): ?\PDO
+    {
+        try {
+            return BackupService::connection();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** @return list<string> */

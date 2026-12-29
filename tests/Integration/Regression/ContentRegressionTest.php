@@ -43,7 +43,7 @@ final class ContentRegressionTest extends ReviewTestCase
         $editor = $this->app->client();
         self::assertTrue($editor->loginAs($email, $this->app->password));
         $this->edit($id, ['content_json' => $this->content('Second version')], $editor);
-        $saved = $this->db->query("SELECT content_json FROM posts WHERE id = $id")->fetchColumn();
+        $saved = $this->db->query("SELECT content_json FROM entries WHERE id = $id")->fetchColumn();
         self::assertStringContainsString('Second version', $saved);
 
         // Первая вкладка отправляет исходную версию без обязательного заголовка.
@@ -64,7 +64,7 @@ final class ContentRegressionTest extends ReviewTestCase
         self::assertContains($retry['status'], [200, 409]);
         self::assertSame(
             $saved,
-            $this->db->query("SELECT content_json FROM posts WHERE id = $id")->fetchColumn(),
+            $this->db->query("SELECT content_json FROM entries WHERE id = $id")->fetchColumn(),
             'Исправление заголовка затёрло текст другого редактора.'
         );
     }
@@ -73,14 +73,14 @@ final class ContentRegressionTest extends ReviewTestCase
     {
         $id = $this->publish();
         $series = ['series_order' => '1', 'series_slug' => '"books"', 'series_title' => '"Books"'];
-        $insert = $this->db->prepare('INSERT INTO post_meta (post_id, meta_key, meta_value) VALUES (?, ?, ?)');
+        $insert = $this->db->prepare('INSERT INTO entry_meta (entry_id, meta_key, meta_value) VALUES (?, ?, ?)');
         foreach ($series as $key => $value) {
             $insert->execute([$id, $key, $value]);
         }
 
         $this->edit($id, ['title' => 'Updated']);
         $rows = $this->db->query(
-            "SELECT meta_key, meta_value FROM post_meta WHERE post_id = $id
+            "SELECT meta_key, meta_value FROM entry_meta WHERE entry_id = $id
              AND meta_key IN ('series_slug', 'series_title', 'series_order') ORDER BY meta_key"
         )->fetchAll(PDO::FETCH_KEY_PAIR);
         self::assertSame($series, $rows, 'В форме нет полей серии, поэтому их значения должны сохраниться.');
@@ -91,7 +91,7 @@ final class ContentRegressionTest extends ReviewTestCase
         $id = $this->publish(['tags' => 'PHP, php']);
         $count = $this->db->query(
             "SELECT COUNT(*) FROM term_relationships tr JOIN taxonomies t ON t.id = tr.taxonomy_id
-             WHERE tr.post_id = $id AND t.taxonomy = 'tag' AND t.slug = 'php'"
+             WHERE tr.entry_id = $id AND t.taxonomy = 'tag' AND t.slug = 'php'"
         )->fetchColumn();
         self::assertSame(1, (int) $count, 'У записи должна быть одна связь с тегом php.');
     }
@@ -119,9 +119,9 @@ final class ContentRegressionTest extends ReviewTestCase
         $id = $this->publish();
         $changes = ['excerpt' => 'New excerpt', 'seo_title' => 'New search title'];
         $this->edit($id, $changes);
-        self::assertSame($changes, $this->db->query("SELECT excerpt, seo_title FROM posts WHERE id = $id")->fetch());
+        self::assertSame($changes, $this->db->query("SELECT excerpt, seo_title FROM entries WHERE id = $id")->fetch());
         $revision = $this->db->query(
-            "SELECT excerpt, seo_title FROM post_revisions WHERE post_id = $id ORDER BY id DESC LIMIT 1"
+            "SELECT excerpt, seo_title FROM entry_revisions WHERE entry_id = $id ORDER BY id DESC LIMIT 1"
         )->fetch();
         self::assertSame($changes, $revision, 'Последняя ревизия должна содержать обновлённый анонс и SEO.');
     }
@@ -131,7 +131,7 @@ final class ContentRegressionTest extends ReviewTestCase
         $id = $this->publish();
         $this->edit($id, ['slug' => 'another-address']);
         $this->edit($id, ['slug' => 'review-article']);
-        self::assertSame('review-article', $this->db->query("SELECT slug FROM posts WHERE id = $id")->fetchColumn());
+        self::assertSame('review-article', $this->db->query("SELECT slug FROM entries WHERE id = $id")->fetchColumn());
     }
 
     public function testEditorCanRecoverAutosavedTitleAndExcerpt(): void
@@ -166,7 +166,7 @@ final class ContentRegressionTest extends ReviewTestCase
             'content_json' => $this->content('Read <a href="https://example.invalid/article">this</a>.'),
         ]);
         self::assertSame(1, (int) $this->db->query(
-            "SELECT published_at > NOW() FROM posts WHERE id = $id"
+            "SELECT published_at > NOW() FROM entries WHERE id = $id"
         )->fetchColumn());
         self::assertSame(404, $this->app->client()->get('/review-article')['status']);
         // Условия готовности соответствуют Webmention::outgoingPending() в версии 0.7.7.
@@ -194,7 +194,7 @@ final class ContentRegressionTest extends ReviewTestCase
             $path = (string) parse_url($location, PHP_URL_PATH);
             self::assertNotSame('', $path, 'После публикации редирект должен вести на статью.');
             $slug = basename($path);
-            $statement = $this->db->prepare('SELECT id FROM posts WHERE slug = ? ORDER BY id DESC LIMIT 1');
+            $statement = $this->db->prepare('SELECT id FROM entries WHERE slug = ? ORDER BY id DESC LIMIT 1');
             $statement->execute([$slug]);
             $id = (int) $statement->fetchColumn();
             self::assertGreaterThan(0, $id, 'Опубликованная запись не найдена по адресу редиректа.');
@@ -224,7 +224,7 @@ final class ContentRegressionTest extends ReviewTestCase
 
     private function publicPage(int $id): string
     {
-        $slug = $this->db->query("SELECT slug FROM posts WHERE id = $id")->fetchColumn();
+        $slug = $this->db->query("SELECT slug FROM entries WHERE id = $id")->fetchColumn();
         self::assertNotEmpty($slug);
         $page = $this->app->client()->get('/' . $slug);
         self::assertSame(200, $page['status']);

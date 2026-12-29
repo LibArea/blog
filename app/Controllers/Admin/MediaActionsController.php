@@ -137,10 +137,10 @@ final class MediaActionsController extends Controller
     public function setMediaCover(): void
     {
         $mediaId = $this->request()->post('media_id')->asPositiveInt();
-        $postId = $this->request()->post('post_id')->asPositiveInt();
+        $postId = $this->request()->post('entry_id')->asPositiveInt();
 
         $media = $mediaId > 0 ? $this->container->media()->find($mediaId) : null;
-        $post = $postId > 0 ? $this->container->postAdminQuery()->findById($postId) : null;
+        $post = $postId > 0 ? $this->container->entryAdminQuery()->findById($postId) : null;
 
         if ($media === null || $post === null) {
             Session::setFlash('admin_error', $this->t('error.404.title'));
@@ -156,7 +156,7 @@ final class MediaActionsController extends Controller
             return;
         }
 
-        $this->container->postAdminQuery()->setCover($postId, $mediaId);
+        $this->container->entryAdminQuery()->setCover($postId, $mediaId);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));

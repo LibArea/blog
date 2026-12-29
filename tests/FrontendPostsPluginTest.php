@@ -134,14 +134,14 @@ final class FrontendPostsPluginTest extends TestCase
         $controller = (string) file_get_contents($root . '/PublishController.php');
         $this->assertStringContainsString('public function coauthorsSuggest(): string', $controller);
         $this->assertStringContainsString('->userQuery()->suggestCoauthors', $controller);
-        $this->assertStringContainsString('->postAuthor()->forPost', $controller);
+        $this->assertStringContainsString('->entryAuthor()->forPost', $controller);
 
-        $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostCreator.php');
-        $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostUpdater.php');
-        $persistence = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/PostPersistence.php');
-        $this->assertStringContainsString('PostPersistence::create(', $creator);
-        $this->assertStringContainsString('PostPersistence::update(', $updater);
-        $this->assertStringContainsString('->postAuthor()->sync', $persistence);
+        $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryCreator.php');
+        $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryUpdater.php');
+        $persistence = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryPersistence.php');
+        $this->assertStringContainsString('EntryPersistence::create(', $creator);
+        $this->assertStringContainsString('EntryPersistence::update(', $updater);
+        $this->assertStringContainsString('->entryAuthor()->sync', $persistence);
 
         $css = (string) file_get_contents($root . '/assets/publish.css');
         $this->assertStringContainsString('.fp-coauthors-select', $css);

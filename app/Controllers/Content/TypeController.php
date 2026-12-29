@@ -11,9 +11,9 @@ use App\Controllers\Concerns\ListingPrivacy;
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
-use App\Models\PostContent;
-use App\Models\PostQuery;
-use App\Services\Content\PostTypes;
+use App\Models\EntryContent;
+use App\Models\EntryQuery;
+use App\Services\Content\EntryTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Content\Shortcodes;
 use Hleb\Base\Controller;
@@ -24,7 +24,7 @@ use Hleb\Static\Redirect;
  * Публичные страницы типа записи, объявленного плагином.
  *
  * Плагину не нужно писать свой рендер: контроллер берёт адрес, шаблон и флаги
- * из реестра `PostTypes`. Достаточно двух маршрутов и наследника с именем типа:
+ * из реестра `EntryTypes`. Достаточно двух маршрутов и наследника с именем типа:
  *
  *   final class ReviewController extends TypeController
  *   {
@@ -58,12 +58,12 @@ abstract class TypeController extends Controller
             $page,
             $perPage,
             fn (int $limit, int $offset): array => [
-                $this->container->postQuery()->publishedByTypePage($type, $limit, $offset, $condition),
-                $this->container->postQuery()->countPublishedByType($type, $condition),
+                $this->container->entryQuery()->publishedByTypePage($type, $limit, $offset, $condition),
+                $this->container->entryQuery()->countPublishedByType($type, $condition),
             ]
         );
 
-        $posts = PostContent::decorate($posts, $viewer);
+        $posts = EntryContent::decorate($posts, $viewer);
         $this->protectListing($posts, $viewer);
         PageCache::addTag(CacheTags::listingType($type));
         $title = $this->label($type);
@@ -83,21 +83,21 @@ abstract class TypeController extends Controller
         $type = $this->type();
         $template = $this->template($type);
 
-        $post = $this->container->postQuery()->findPublishedByType($type, $slug);
+        $post = $this->container->entryQuery()->findPublishedByType($type, $slug);
         if ($post === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        if (PostQuery::isFallbackLocale($post)) {
-            Redirect::to(PostTypes::url($type, (string) $post['slug'], (string) ($post['locale'] ?? '')), 301);
+        if (EntryQuery::isFallbackLocale($post)) {
+            Redirect::to(EntryTypes::url($type, (string) $post['slug'], (string) ($post['locale'] ?? '')), 301);
         }
 
-        $post = PostContent::decorate([$post])[0];
+        $post = EntryContent::decorate([$post])[0];
         PageCache::addTag(CacheTags::post((int) $post['id']));
         $hooks = $this->container->hooks();
 
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, PostContent::contentHtml($post), $post),
+            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, EntryContent::contentHtml($post), $post),
             $post
         );
 
@@ -107,19 +107,19 @@ abstract class TypeController extends Controller
             'title' => $title,
             'seo' => [
                 'title' => $title,
-                'description' => (string) PostContent::cardExcerpt($post),
+                'description' => (string) EntryContent::cardExcerpt($post),
             ],
             'type' => $type,
             'post' => $post,
             'content_html' => $content,
-            'fields' => $this->container->postMeta()->all((int) $post['id']),
+            'fields' => $this->container->entryMeta()->all((int) $post['id']),
         ]);
     }
 
     /** Тип должен быть объявлен и виден читателям. */
     private function guard(string $type): void
     {
-        if (!PostTypes::exists($type) || !PostTypes::isPublic($type)) {
+        if (!EntryTypes::exists($type) || !EntryTypes::isPublic($type)) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
     }
@@ -127,7 +127,7 @@ abstract class TypeController extends Controller
     private function template(string $type): string
     {
         $this->guard($type);
-        $template = PostTypes::template($type);
+        $template = EntryTypes::template($type);
         if ($template === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -138,7 +138,7 @@ abstract class TypeController extends Controller
     private function listTemplate(string $type): string
     {
         $this->guard($type);
-        $template = PostTypes::listTemplate($type);
+        $template = EntryTypes::listTemplate($type);
         if ($template === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -149,7 +149,7 @@ abstract class TypeController extends Controller
     /** Название типа: ключ перевода или готовый текст. */
     private function label(string $type): string
     {
-        $label = (string) (PostTypes::get($type)['label'] ?? $type);
+        $label = (string) (EntryTypes::get($type)['label'] ?? $type);
 
         return preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
     }

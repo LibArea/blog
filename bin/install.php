@@ -96,7 +96,9 @@ if (!$admin['ok']) {
     exit('Ошибка: ' . ($admin['error'] ?? 'не удалось создать администратора') . "\n");
 }
 
-$installer->lock($siteName);
+if (!$installer->lock($siteName)) {
+    exit("Ошибка: не удалось записать storage/installed.lock — проверьте права на папку storage и повторите установку.\n");
+}
 
 echo "\nГотово. Админка: /admin, вход: " . $email . "\n";
 echo "После установки удалите или закройте доступ к bin/install.php на рабочем сервере.\n";

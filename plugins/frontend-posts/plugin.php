@@ -6,7 +6,7 @@ namespace Plugins\FrontendPosts;
 
 use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\AbstractPlugin;
@@ -94,9 +94,9 @@ final class Plugin extends AbstractPlugin
         $canManage = $userId > 0 && ContentAccess::canManage(
             $post,
             $userId,
-            Gate::allows($userId, PostTypes::capability('post'), $user),
+            Gate::allows($userId, EntryTypes::capability('post'), $user),
             Gate::allows($userId, 'content.create', $user),
-            BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $userId)
+            BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $userId)
         );
 
         return $canManage ? route('plugin.frontend-posts.edit', ['id' => $postId]) : $fallback;

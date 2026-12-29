@@ -7,7 +7,7 @@ return [
     'seo.category_description' => 'All posts in the “{name}” category. Posts: {count}.',
     'seo.tag_title' => 'Posts tagged {name}',
     'seo.tag_description' => 'Posts tagged “{name}”. Posts: {count}.',
-    'seo.archive_title' => 'Post archive',
+    'seo.archive_title' => 'Entry archive',
     'seo.archive_description' => 'The blog archive by month. Published posts: {count}.',
     'seo.archive_month_title' => 'Archive for {month}',
     'seo.archive_month_description' => 'Posts from {month}. Posts: {count}.',

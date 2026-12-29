@@ -6,6 +6,13 @@
 Источник правды — миграции в `db/migrations/`. Этот документ их не заменяет:
 если схема изменилась, правится и то, и другое.
 
+> С версии 0.9.9 хранилище записей переименовано: `entries`, `entry_meta`,
+> `entry_authors`, `entry_slugs`, `entry_revisions`, `entry_autosaves`,
+> `entry_views_daily`, колонка `entry_id`; индексы и внешние ключи также
+> переименованы в `entry_*`/`entries_*`. PHP-классы `Entry*`, маршруты,
+> хуки и полиморфный `target_type = 'post'` пока сохраняют прежние имена.
+> В исторических разделах ниже могут встречаться старые имена таблиц.
+
 - Базовая схема: `db/migrations/Migration_20261207140000_create_schema.php`.
 - Применить миграции: в админке «Состояние» → «Проверить обновление схемы» (без консоли)
   или `php console migrate`; обычно это делает установщик `bin/install.php`.
@@ -24,17 +31,17 @@
 |---|---|
 | `users` | аккаунты: админы, модераторы, читатели |
 | `user_meta` | значения дополнительных полей профиля |
-| `posts` | записи (`type = post`) и страницы (`type = page`) |
-| `post_authors` | дополнительные авторы записи (соавторы) |
+| `entries` | записи всех типов (`post`, `page`, `question` и др.) |
+| `entry_authors` | дополнительные авторы записи (соавторы) |
 | `comments` | комментарии с ответами |
 | `taxonomies` | категории и теги в одной таблице |
 | `term_relationships` | связь записей с категориями и тегами |
 | `section_moderators` | модераторы разделов: пользователь ↔ категория |
 | `media` | файлы медиатеки: обложки, картинки в тексте, аватары |
-| `post_slugs` | прежние адреса записей: старый slug → id записи (301 при смене) |
-| `post_views_daily` | просмотры записей по дням (запись × день → число просмотров) |
-| `post_revisions` | снимки версий записи |
-| `post_autosaves` | автосохранение редактора (строка на запись и редактора) |
+| `entry_slugs` | прежние адреса записей: старый slug → id записи (301 при смене) |
+| `entry_views_daily` | просмотры записей по дням (запись × день → число просмотров) |
+| `entry_revisions` | снимки версий записи |
+| `entry_autosaves` | автосохранение редактора (строка на запись и редактора) |
 | `menu_items` | пункты меню |
 | `settings` | настройки в формате ключ → значение |
 | `audit_logs` | журнал действий в админке |
@@ -50,7 +57,7 @@
 slug на язык (для терминов — на тип таксономии и язык) и добавляют язык в историю
 `post_slugs`.
 
-## posts — записи и страницы
+## entries — записи и страницы
 
 | Поле | Что внутри |
 |---|---|
@@ -83,29 +90,29 @@ slug на язык (для терминов — на тип таксономии
 
 - **Отложенная публикация** — это `status = 'published'` и `published_at` в будущем.
   Отдельного статуса `scheduled` нет: он вычисляется в запросах админки
-  (`app/Models/PostAdminQuery.php:130`).
+  (`app/Models/EntryAdminQuery.php:130`).
 - **`search_text` и `reading_minutes` производные.** Их считают
-  `PostContent::searchableText()` (заголовок + текст блоков) и
-  `PostContent::readingForContent()` (1 минута на 180 слов, минимум 1).
+  `EntryContent::searchableText()` (заголовок + текст блоков) и
+  `EntryContent::readingForContent()` (1 минута на 180 слов, минимум 1).
   Если заполнить их вручную неправильно, поиск и подпись «N мин» будут врать.
-  `Post::createPost()` и `Post::updatePost()` пересчитывают оба поля сами.
+  `Entry::createPost()` и `Entry::updatePost()` пересчитывают оба поля сами.
 - **`slug` уникален в пределах языка** (`locale, slug`), поэтому переводы одной
   статьи могут иметь одинаковый адрес и различаться языковым префиксом.
-  `Post::uniqueSlug()` транслитерирует кириллицу, обходит занятые системные адреса
+  `Entry::uniqueSlug()` транслитерирует кириллицу, обходит занятые системные адреса
   (`admin`, `login`, `tag`, `uploads` и т. п.) и добавляет `-2`, `-3` при совпадении
   внутри того же языка. У перевода при создании язык задаётся явно.
 - **История адресов**: при смене slug прежний адрес сохраняется в `post_slugs`
-  (`PostSlug::remember()`, вызов из транзакции сохранения) вместе с языком;
+  (`EntrySlug::remember()`, вызов из транзакции сохранения) вместе с языком;
   первичный ключ таблицы — `(locale, slug)`. Публичный адрес при промахе проверяет
   историю своего языка и отвечает 301 на текущий адрес опубликованной записи.
-  `Post::slugExists()` учитывает историю, поэтому новый контент чужой прежний адрес
+  `Entry::slugExists()` учитывает историю, поэтому новый контент чужой прежний адрес
   не занимает; возврат к прежнему slug удаляет его из истории.
 - **Оптимистическая блокировка**: `version` увеличивается при каждом сохранении
-  (`Post::updatePost()`). Если форма передала `version` и она устарела (запись успели
+  (`Entry::updatePost()`). Если форма передала `version` и она устарела (запись успели
   сохранить в другой вкладке), сохранение отклоняется с сообщением
   `admin.post_version_conflict`; без поля `version` проверка не выполняется.
-- **Удаление мягкое**: `Post::softDelete()` проставляет `deleted_at`,
-  `Post::restore()` снимает. Окончательного удаления из админки нет — записи
+- **Удаление мягкое**: `Entry::softDelete()` проставляет `deleted_at`,
+  `Entry::restore()` снимает. Окончательного удаления из админки нет — записи
   остаются в базе, реакции и комментарии сохраняются.
 - **Закрепление** — это `is_pinned = 1`. Публичные списки (лента, рубрики, теги, архив)
   сортируются как `is_pinned DESC, published_at DESC`; поиск остаётся по релевантности.
@@ -126,9 +133,9 @@ slug на язык (для терминов — на тип таксономии
 | `role` | роль участника, сейчас всегда `coauthor` |
 | `created_at` | когда добавили |
 
-Список заменяется целиком через `PostAuthor::sync($postId, $userIds, $ownerId)`:
+Список заменяется целиком через `EntryAuthor::sync($postId, $userIds, $ownerId)`:
 владелец и несуществующие id отбрасываются; сохраняется не больше 50
-участников. Чтение — `PostAuthor::forPost()` и
+участников. Чтение — `EntryAuthor::forPost()` и
 `forPosts()`, проверка участия — `isCoAuthor()`.
 
 ## content_json — формат содержимого
@@ -187,9 +194,9 @@ slug на язык (для терминов — на тип таксономии
 категорий и тегов.
 
 Создание и привязка: `Taxonomy::createTaxonomy()` и
-`PostFormService::syncTaxonomies()` — второй умеет создавать тег по имени,
+`EntryFormService::syncTaxonomies()` — второй умеет создавать тег по имени,
 если его ещё нет в нужном языке. При переводе записи
-`PostAdminService::syncTranslatedTaxonomies()` подбирает или создаёт переводы
+`EntryAdminService::syncTranslatedTaxonomies()` подбирает или создаёт переводы
 категорий и тегов и привязывает их к новой версии. Для поиска перевода термина
 используются `Taxonomy::findBySlug()` (с учётом языка и fallback),
 `findBySlugExact()`, `translationInGroup()` и `translationsForGroup()`.
@@ -307,7 +314,7 @@ required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
 - `post_revisions` — снимки записи, `reason`: `create`, `save`, `restore`, `autosave`.
 - `post_views_daily` — просмотры по дням, первичный ключ `(post_id, day)`, `views` — счётчик
   за день; `post_id` — внешний ключ на `posts.id` с `ON DELETE CASCADE`. Учёт ведёт
-  `App\Services\Analytics\PostViews::record()` (раз в сутки на посетителя по cookie
+  `App\Services\Analytics\EntryViews::record()` (раз в сутки на посетителя по cookie
   `mts_seen`, без ботов и авторизованных; итог дублируется в `posts.views`).
 - `post_autosaves` — черновик редактора: одна строка на пару `(post_id, user_id)`, первичный
   ключ составной; `post_id` — внешний ключ на `posts.id` с `ON DELETE CASCADE`. Черновик без
@@ -327,19 +334,19 @@ required, public}`. Типы: `text`, `textarea`, `url`, `date`, `select`.
 
 ## Как добавлять данные
 
-В примерах используются `App\Models\Post`, `App\Models\Taxonomy`, `App\Models\Media`
+В примерах используются `App\Models\Entry`, `App\Models\Taxonomy`, `App\Models\Media`
 и `Hleb\Static\DB`.
 
 ### Запись с контентом
 
 ```php
-use App\Models\Post;
+use App\Models\Entry;
 
-$id = Post::createPost([
+$id = Entry::createPost([
     'type' => 'post',
     'status' => 'published',
     'title' => 'Заголовок',
-    'slug' => Post::uniqueSlug('Заголовок'),
+    'slug' => Entry::uniqueSlug('Заголовок'),
     'excerpt' => 'Короткое описание',
     'content_json' => $json,      // EditorJS-JSON, см. выше
     'author_id' => $adminId,
@@ -368,10 +375,10 @@ foreach (array_merge([$categoryId], $tagIds) as $taxonomyId) {
 }
 ```
 
-В админке ту же работу делает `PostFormService::syncTaxonomies($postId, $categoryId, $tags)`:
+В админке ту же работу делает `EntryFormService::syncTaxonomies($postId, $categoryId, $tags)`:
 связи удаляются и вставляются заново, а тег по имени создаётся автоматически.
 Если вызываете сервис из скрипта, ему нужен объект запроса и замыкание-переводчик
-(см. `app/Controllers/Admin/PostController.php:36`) — в одноразовом импорте проще
+(см. `app/Controllers/Admin/EntryController.php:36`) — в одноразовом импорте проще
 повторить эти две операции, как в примере выше.
 
 ### Картинка

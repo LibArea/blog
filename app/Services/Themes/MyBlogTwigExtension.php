@@ -8,7 +8,7 @@ use App\Bootstrap\BaseContainer;
 use App\Models\RuntimeConfig;
 use App\Models\Session;
 use App\Services\Auth\AuthService;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\LocaleFormatter;
 use App\Services\I18n\Locales;
@@ -194,14 +194,14 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('privacy_page', static fn (): ?array => \App\Services\Admin\LegalPages::privacyPage()),
             new TwigFunction('consent_needed', static fn (): bool => \App\Services\Consent\Consent::needed()),
             new TwigFunction('role_label', static fn (string $role): string => \App\Services\Security\RoleRegistry::label($role)),
-            new TwigFunction('type_capability', static fn (string $type): string => PostTypes::capability($type)),
+            new TwigFunction('type_capability', static fn (string $type): string => EntryTypes::capability($type)),
             new TwigFunction('can_create_type', static function (string $type): bool {
                 $auth = self::authService();
                 $userId = $auth->id();
 
                 return $userId !== null && \App\Services\Security\ContentPolicy::canCreateType($type, $userId, $auth->user());
             }),
-            new TwigFunction('admin_types', static fn (): array => PostTypes::adminTypes()),
+            new TwigFunction('admin_types', static fn (): array => EntryTypes::adminTypes()),
             // Статика активной темы: themes/{slug}/assets; при отсутствии файла —
             // из базовой темы, затем из общих public/assets.
             new TwigFunction('theme_asset', static function (string $path): string {
@@ -231,7 +231,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                 static $loaded = false;
                 if (!$loaded) {
                     $loaded = true;
-                    $cache = BaseContainer::instance()->postQuery()->firstPage();
+                    $cache = BaseContainer::instance()->entryQuery()->firstPage();
                 }
 
                 return $cache;
@@ -239,7 +239,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('archive_months', static function (): array {
                 static $cache = null;
 
-                return $cache ??= BaseContainer::instance()->postQuery()->archiveMonths(
+                return $cache ??= BaseContainer::instance()->entryQuery()->archiveMonths(
                     \App\Services\Feed\FeedVisibility::condition(
                         \App\Services\Feed\FeedVisibility::viewer(),
                         \App\Services\Feed\FeedVisibility::SCOPE_ARCHIVE
@@ -276,7 +276,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
                     return $default;
                 }
 
-                return BaseContainer::instance()->postMeta()->get($postId, $key, $default);
+                return BaseContainer::instance()->entryMeta()->get($postId, $key, $default);
             }),
             new TwigFunction('asset_version', static function (string $path): int {
                 $file = dirname(__DIR__, 3) . '/public/assets/' . ltrim($path, '/');
@@ -412,7 +412,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             }),
             new TwigFunction('pending_questions_count', static function (): int {
                 try {
-                    return BaseContainer::instance()->postAdminQuery()->countPendingQuestions();
+                    return BaseContainer::instance()->entryAdminQuery()->countPendingQuestions();
                 } catch (\Throwable) {
                     return 0;
                 }

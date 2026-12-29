@@ -16,7 +16,7 @@ final class MenuItem
 {
     private const TABLE = 'menu_items';
 
-    private const COLUMNS = '`id`, `menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`';
+    private const COLUMNS = '`id`, `menu`, `label`, `url`, `target`, `entry_group`, `sort_order`, `is_active`, `created_at`, `updated_at`';
 
     public const MENU = 'main';
 
@@ -85,6 +85,27 @@ final class MenuItem
         return is_array($row) && $row !== [] ? $row : null;
     }
 
+    /**
+     * Управляемый пункт меню, привязанный к группе переводов страницы.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByGroup(string $group): ?array
+    {
+        $group = trim($group);
+        if ($group === '') {
+            return null;
+        }
+
+        $row = $this->db->run(
+            "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
+             WHERE `menu` = ? AND `entry_group` = ? ORDER BY `id` ASC LIMIT 1",
+            [self::MENU, $group]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
     /** @return array<string, mixed>|null */
     public function find(int $id): ?array
     {
@@ -102,17 +123,19 @@ final class MenuItem
     }
 
     /** Добавить пункт в конец списка. */
-    public function create(string $label, string $url, bool $active = true): int
+    public function create(string $label, string $url, bool $active = true, ?string $entryGroup = null): int
     {
         $next = (int) $this->db->run(
             "SELECT COALESCE(MAX(`sort_order`), 0) + 1 AS n FROM `" . self::TABLE . "` WHERE `menu` = ?",
             [self::MENU]
         )->fetch()['n'];
 
+        $entryGroup = $entryGroup !== null ? trim($entryGroup) : null;
+
         $this->db->run(
-            "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `sort_order`, `is_active`)
-             VALUES (?, ?, ?, ?, ?)",
-            [self::MENU, $label, $url, $next, $active ? 1 : 0]
+            "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `entry_group`, `sort_order`, `is_active`)
+             VALUES (?, ?, ?, ?, ?, ?)",
+            [self::MENU, $label, $url, $entryGroup === '' ? null : $entryGroup, $next, $active ? 1 : 0]
         );
 
         return $this->db->lastId();
@@ -125,14 +148,17 @@ final class MenuItem
      */
     public function importCreate(array $data): int
     {
+        $entryGroup = trim((string) ($data['entry_group'] ?? ''));
+
         $this->db->run(
-            "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `target`, `sort_order`, `is_active`, `created_at`, `updated_at`)
-             VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())",
+            "INSERT INTO `" . self::TABLE . "` (`menu`, `label`, `url`, `target`, `entry_group`, `sort_order`, `is_active`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
             [
                 $data['menu'] ?? self::MENU,
                 $data['label'],
                 $data['url'] ?? '/',
                 $data['target'] ?? '',
+                $entryGroup !== '' ? $entryGroup : null,
                 $data['sort_order'] ?? 0,
                 $data['is_active'] ?? 1,
             ]

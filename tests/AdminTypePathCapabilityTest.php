@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Middlewares\AdminMiddleware;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,17 +16,17 @@ final class AdminTypePathCapabilityTest extends TestCase
 {
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
     }
 
     public function testContentSectionsUseTypeCapability(): void
     {
-        $this->assertSame(PostTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts'));
-        $this->assertSame(PostTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts/26/edit'));
-        $this->assertSame(PostTypes::capability('page'), AdminMiddleware::capabilityForPath('/pages/create'));
-        $this->assertSame(PostTypes::capability('question'), AdminMiddleware::capabilityForPath('/questions'));
-        $this->assertSame(PostTypes::capability('question'), AdminMiddleware::capabilityForPath('/type/question/27/edit'));
+        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts'));
+        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts/26/edit'));
+        $this->assertSame(EntryTypes::capability('page'), AdminMiddleware::capabilityForPath('/pages/create'));
+        $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/questions'));
+        $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/type/question/27/edit'));
     }
 
     public function testOtherSectionsKeepStaticCapability(): void
@@ -44,8 +44,8 @@ final class AdminTypePathCapabilityTest extends TestCase
 
     public function testDeclaredTypeCapabilityReplacesDefault(): void
     {
-        PostTypes::useTypes([
-            'post' => PostTypes::normalizeType('post', [
+        EntryTypes::useTypes([
+            'post' => EntryTypes::normalizeType('post', [
                 'label' => 'type.post',
                 'route' => '/{slug}',
                 'template' => 'blog/post',
@@ -58,8 +58,8 @@ final class AdminTypePathCapabilityTest extends TestCase
 
     public function testCustomTypeAdminUrlUsesItsOwnCapability(): void
     {
-        PostTypes::useTypes([
-            'review' => PostTypes::normalizeType('review', [
+        EntryTypes::useTypes([
+            'review' => EntryTypes::normalizeType('review', [
                 'label' => 'Отзывы',
                 'route' => '/reviews/{slug}',
                 'template' => 'blog/page',
@@ -76,8 +76,8 @@ final class AdminTypePathCapabilityTest extends TestCase
 
     public function testCustomTypeWithoutAdminUrlHasNoOwnPath(): void
     {
-        PostTypes::useTypes([
-            'note' => PostTypes::normalizeType('note', [
+        EntryTypes::useTypes([
+            'note' => EntryTypes::normalizeType('note', [
                 'label' => 'Заметки',
                 'route' => '/notes/{slug}',
                 'template' => 'blog/page',
@@ -91,15 +91,15 @@ final class AdminTypePathCapabilityTest extends TestCase
 
     public function testCustomTypeDoesNotBreakBuiltinAndStaticPaths(): void
     {
-        PostTypes::useTypes([
-            'post' => PostTypes::normalizeType('post', [
+        EntryTypes::useTypes([
+            'post' => EntryTypes::normalizeType('post', [
                 'label' => 'type.post',
                 'route' => '/{slug}',
                 'template' => 'blog/post',
                 'capability' => 'content.edit',
                 'admin_url' => '/admin/posts',
             ]),
-            'review' => PostTypes::normalizeType('review', [
+            'review' => EntryTypes::normalizeType('review', [
                 'label' => 'Отзывы',
                 'route' => '/reviews/{slug}',
                 'template' => 'blog/page',

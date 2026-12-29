@@ -92,7 +92,7 @@ final class WebmentionService
         $status = \App\Repositories\SettingsLocator::get()->flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
 
         \App\Bootstrap\BaseContainer::instance()->webmention()->create([
-            'post_id' => (int) $post['id'],
+            'entry_id' => (int) $post['id'],
             'source' => $source,
             'target' => $target,
             'type' => $meta['type'],
@@ -135,7 +135,7 @@ final class WebmentionService
         // Якоря/параметры игнорируем; слаг — единственный сегмент (посты в корне).
         $slug = (string) explode('/', $slug)[0];
 
-        return \App\Bootstrap\BaseContainer::instance()->postQuery()->findBySlug($slug);
+        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->findBySlug($slug);
     }
 
     /** Загрузить HTML страницы с таймаутом. */

@@ -119,8 +119,15 @@ final class SupportController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $this->refreshPendingDonation($order);
-        $order = $this->container->paymentOrder()->find($orderId) ?? $order;
+        $userId = (int) ($this->container->auth())->id();
+        $isOwner = $userId > 0 && (int) ($order['user_id'] ?? 0) === $userId;
+
+        // Детали заказа и обращение к провайдеру — только владельцу.
+        // Гость видит нейтральное подтверждение без чужих данных.
+        if ($isOwner) {
+            $this->refreshPendingDonation($order);
+            $order = $this->container->paymentOrder()->find($orderId) ?? $order;
+        }
 
         $this->response()->setHeader('Cache-Control', 'private, no-store');
         $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -136,7 +143,8 @@ final class SupportController extends Controller
                 'description' => '',
                 'robots' => 'noindex, nofollow',
             ],
-            'order' => $order,
+            'order' => $isOwner ? $order : null,
+            'is_owner' => $isOwner,
         ]);
     }
 
@@ -174,7 +182,23 @@ final class SupportController extends Controller
             return;
         }
 
-        if (!$remote['ok'] || $remote['status'] !== 'succeeded') {
+        if (!$remote['ok']) {
+            // Временная ошибка связи: оставляем попытку в ожидании.
+            return;
+        }
+
+        if ($remote['status'] === 'canceled') {
+            (new PaymentService())->cancelPayment(
+                $gateway->id(),
+                (string) $payment['provider_payment_id'],
+                null,
+                (string) json_encode(['source' => 'support_return_check'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            );
+
+            return;
+        }
+
+        if ($remote['status'] !== 'succeeded') {
             return;
         }
 

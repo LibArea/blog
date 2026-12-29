@@ -125,6 +125,22 @@ final class YooKassaGatewayTest extends TestCase
         $this->assertSame('RUB', $result['currency']);
     }
 
+    public function testFetchPaymentReportsTemporaryNetworkError(): void
+    {
+        $transport = static fn (string $method, string $url, array $headers, string $body): array => [
+            'status' => 503,
+            'body' => json_encode(['description' => 'Service unavailable']),
+        ];
+        $client = new YooKassaClient('shop-1', 'secret-1', $transport);
+        $gateway = new YooKassaGateway(['enabled' => true, 'shop_id' => 'shop-1', 'secret_key' => 'secret-1'], $client);
+
+        $result = $gateway->fetchPayment('pay-123');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('', $result['status']);
+        $this->assertNotSame('', $result['error']);
+    }
+
     public function testRegistrySelectsConfiguredGateway(): void
     {
         $disabled = new YooKassaGateway(['enabled' => false, 'shop_id' => '1', 'secret_key' => 's']);

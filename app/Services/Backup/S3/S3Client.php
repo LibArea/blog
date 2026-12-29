@@ -81,56 +81,106 @@ final class S3Client
         }
     }
 
+    /** Предохранитель от бесконечного продолжения списка. */
+    private const LIST_MAX_PAGES = 10000;
+
     /**
      * Список объектов бэкапов (backup-*.tar.gz) в хранилище.
+     *
+     * ListObjectsV2 отдаёт не более 1000 ключей на страницу, поэтому читаем
+     * все страницы по NextContinuationToken: ротация должна видеть полный
+     * список. При сбое любой страницы список не возвращается вовсе — тогда
+     * ротация не удаляет объекты.
      *
      * @return list<array{key:string,lastModified:int,size:int}>
      * @throws RuntimeException
      */
     public function list(): array
     {
-        $query = http_build_query([
-            'list-type' => 2,
-            'prefix' => $this->prefix,
-        ]);
-        $url = $this->hostUrl($this->bucket . '?' . $query);
-        $headers = [
-            'host' => $this->host(),
-            'x-amz-content-sha256' => hash('sha256', ''),
-        ];
-        $signature = $this->sign('GET', $url, $headers, $this->key(''));
-
-        $ch = $this->initHandle('GET', $url);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $this->headerList([$headers, $signature['headers']]));
-        $body = $this->exec($ch, 'получить список объектов');
-
-        $xml = simplexml_load_string($body);
-        if ($xml === false) {
-            throw new RuntimeException('Не удалось разобрать список объектов S3.');
-        }
-
         $result = [];
-        foreach ($xml->Contents ?? [] as $content) {
-            $key = (string) $content->Key;
-            if (!str_starts_with(basename($key), 'backup-') || !str_ends_with($key, '.tar.gz')) {
-                continue;
+        $continuation = '';
+        $seenTokens = [];
+        $pages = 0;
+
+        do {
+            $params = [
+                'list-type' => 2,
+                'prefix' => $this->prefix,
+            ];
+            if ($continuation !== '') {
+                $params['continuation-token'] = $continuation;
+            }
+            $url = $this->hostUrl($this->bucket . '?' . http_build_query($params));
+            $headers = [
+                'host' => $this->host(),
+                'x-amz-content-sha256' => hash('sha256', ''),
+            ];
+            $signature = $this->sign('GET', $url, $headers, $this->key(''));
+
+            $ch = $this->initHandle('GET', $url);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, $this->headerList([$headers, $signature['headers']]));
+            $body = $this->exec($ch, 'получить список объектов');
+
+            $xml = simplexml_load_string($body);
+            if ($xml === false) {
+                throw new RuntimeException('Не удалось разобрать список объектов S3.');
             }
 
-            $result[] = [
-                'key' => $key,
-                'lastModified' => strtotime((string) $content->LastModified) ?: 0,
-                'size' => (int) $content->Size,
-            ];
-        }
+            foreach ($xml->Contents ?? [] as $content) {
+                $key = (string) $content->Key;
+                $relative = $this->prefix !== '' ? (string) substr($key, strlen($this->prefix)) : $key;
+                if (!str_starts_with($key, $this->prefix)
+                    || $relative === ''
+                    || str_contains($relative, '/')
+                    || !str_starts_with($relative, 'backup-')
+                    || !str_ends_with($relative, '.tar.gz')
+                ) {
+                    continue;
+                }
+
+                $result[] = [
+                    'key' => $key,
+                    'lastModified' => strtotime((string) $content->LastModified) ?: 0,
+                    'size' => (int) $content->Size,
+                ];
+            }
+
+            $pages++;
+            $isTruncated = strtolower(trim((string) ($xml->IsTruncated ?? ''))) === 'true';
+            $next = trim((string) ($xml->NextContinuationToken ?? ''));
+            if (!$isTruncated) {
+                break;
+            }
+            if ($next === '') {
+                throw new RuntimeException('S3 сообщил о продолжении списка, но не вернул NextContinuationToken.');
+            }
+            if (isset($seenTokens[$next])) {
+                throw new RuntimeException('S3 вернул повторяющийся токен продолжения списка.');
+            }
+            if ($pages >= self::LIST_MAX_PAGES) {
+                throw new RuntimeException('S3 вернул слишком много страниц списка объектов.');
+            }
+            $seenTokens[$next] = true;
+            $continuation = $next;
+        } while (true);
 
         // XML-элемент Contents может вернуться как единый узел без итерации.
         return $result;
     }
 
-    /** Удалить объект. @throws RuntimeException */
+    /** Удалить объект по имени внутри префикса. @throws RuntimeException */
     public function delete(string $name): void
     {
-        $key = $this->key($name);
+        $this->deleteKey($this->key($name));
+    }
+
+    /** Удалить объект по точному полному ключу. @throws RuntimeException */
+    public function deleteKey(string $key): void
+    {
+        if ($key === '' || !str_starts_with($key, $this->prefix)) {
+            throw new RuntimeException('Ключ S3 вне настроенного префикса: ' . $key);
+        }
+
         $url = $this->objectUrl($key);
         $headers = [
             'host' => $this->host(),
@@ -140,7 +190,7 @@ final class S3Client
 
         $ch = $this->initHandle('DELETE', $url);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $this->headerList([$headers, $signature['headers']]));
-        $this->exec($ch, 'удалить объект ' . $name);
+        $this->exec($ch, 'удалить объект ' . $key);
     }
 
     /** Проверить подключение: запрос списка без ошибок. @throws RuntimeException */
@@ -176,7 +226,9 @@ final class S3Client
     /** URL для виртуально-хостируемой раскладки bucket. */
     private function objectUrl(string $key): string
     {
-        return $this->hostUrl($this->bucket . '/' . rawurlencode($key));
+        $encoded = implode('/', array_map('rawurlencode', explode('/', $key)));
+
+        return $this->hostUrl($this->bucket . '/' . $encoded);
     }
 
     /** Базовый URL хранилища + путь. */

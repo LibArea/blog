@@ -306,32 +306,35 @@ final class PageCache
             return;
         }
 
-        if (count(glob($dir . '/*.html') ?: []) >= self::MAX_FILES) {
-            self::evict();
-        }
-
-        $file = self::path($key);
-        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $stored = self::normalize($html);
         $tags = self::collectTags();
 
-        if (@file_put_contents($tmp, $stored) !== false) {
-            @rename($tmp, $file);
-
-            // Рядом с HTML — id записи: по нему засчитывается просмотр при отдаче из кэша.
-            if (self::$postId !== null) {
-                @file_put_contents(self::metaPath($key), (string) self::$postId);
-            } else {
-                @unlink(self::metaPath($key));
+        self::withIndexLock(static function () use ($key, $dir, $stored, $tags): void {
+            if (count(glob($dir . '/*.html') ?: []) >= self::MAX_FILES) {
+                self::evictLocked();
             }
 
-            // Индекс хранит путь и теги страницы: ключ — это sha1.
-            $index = self::readIndex();
-            $index[$key] = ['path' => self::currentPath(), 'tags' => $tags];
-            self::writeIndex($index);
-        } else {
-            @unlink($tmp);
-        }
+            $file = self::path($key);
+            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+
+            if (@file_put_contents($tmp, $stored) !== false) {
+                @rename($tmp, $file);
+
+                // Рядом с HTML — id записи: по нему засчитывается просмотр при отдаче из кэша.
+                if (self::$postId !== null) {
+                    @file_put_contents(self::metaPath($key), (string) self::$postId);
+                } else {
+                    @unlink(self::metaPath($key));
+                }
+
+                // Индекс хранит путь и теги страницы: ключ — это sha1.
+                $index = self::readIndex();
+                $index[$key] = ['path' => self::currentPath(), 'tags' => $tags];
+                self::writeIndex($index);
+            } else {
+                @unlink($tmp);
+            }
+        });
 
         self::$requestTags = [];
     }
@@ -475,7 +478,43 @@ final class PageCache
 
         $json = json_encode($index, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (is_string($json)) {
-            @file_put_contents(self::indexPath(), $json, LOCK_EX);
+            $tmp = self::indexPath() . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (@file_put_contents($tmp, $json) !== false) {
+                @rename($tmp, self::indexPath());
+            } else {
+                @unlink($tmp);
+            }
+        }
+    }
+
+    /**
+     * Выполнить изменение индекса под общей эксклюзивной блокировкой.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private static function withIndexLock(callable $callback): mixed
+    {
+        $dir = self::dir();
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return $callback();
+        }
+
+        $handle = @fopen($dir . '/index.lock', 'c');
+        if ($handle === false) {
+            return $callback();
+        }
+
+        try {
+            if (@flock($handle, LOCK_EX)) {
+                return $callback();
+            }
+
+            return $callback();
+        } finally {
+            @flock($handle, LOCK_UN);
+            @fclose($handle);
         }
     }
 
@@ -492,6 +531,13 @@ final class PageCache
 
     /** Полная очистка: крайняя мера, когда неизвестно, что именно изменилось. */
     public static function flush(): void
+    {
+        self::withIndexLock(static function (): void {
+            self::flushLocked();
+        });
+    }
+
+    private static function flushLocked(): void
     {
         foreach (glob(self::dir() . '/*.html') ?: [] as $file) {
             @unlink($file);
@@ -510,7 +556,7 @@ final class PageCache
      * Краулер, гуляющий по ссылкам с query-строками, иначе обнулял бы кэш
      * всем читателям на каждом трёхсотом варианте адреса.
      */
-    private static function evict(): void
+    private static function evictLocked(): void
     {
         $files = glob(self::dir() . '/*.html') ?: [];
         if ($files === []) {
@@ -573,35 +619,37 @@ final class PageCache
             return 0;
         }
 
-        $index = self::readIndex();
+        return self::withIndexLock(static function () use ($prefixes): int {
+            $index = self::readIndex();
 
-        // Индекс потерян, а страницы есть — точный адрес неизвестен, чистим целиком.
-        if ($index === []) {
-            if ((glob(self::dir() . '/*.html') ?: []) !== []) {
-                self::flush();
+            // Индекс потерян, а страницы есть — точный адрес неизвестен, чистим целиком.
+            if ($index === []) {
+                if ((glob(self::dir() . '/*.html') ?: []) !== []) {
+                    self::flushLocked();
+                }
+
+                return 0;
             }
 
-            return 0;
-        }
+            $removed = 0;
 
-        $removed = 0;
+            foreach ($index as $key => $entry) {
+                if (!self::matches($entry['path'], $prefixes)) {
+                    continue;
+                }
 
-        foreach ($index as $key => $entry) {
-            if (!self::matches($entry['path'], $prefixes)) {
-                continue;
+                @unlink(self::path($key));
+                @unlink(self::metaPath($key));
+                unset($index[$key]);
+                $removed++;
             }
 
-            @unlink(self::path($key));
-            @unlink(self::metaPath($key));
-            unset($index[$key]);
-            $removed++;
-        }
+            if ($removed > 0) {
+                self::writeIndex($index);
+            }
 
-        if ($removed > 0) {
-            self::writeIndex($index);
-        }
-
-        return $removed;
+            return $removed;
+        });
     }
 
     /**
@@ -624,43 +672,45 @@ final class PageCache
             return 0;
         }
 
-        $index = self::readIndex();
+        return self::withIndexLock(static function () use ($wanted): int {
+            $index = self::readIndex();
 
-        // Индекс потерян, а страницы есть — какими тегами они помечены, неизвестно.
-        if ($index === []) {
-            if ((glob(self::dir() . '/*.html') ?: []) !== []) {
-                self::flush();
-            }
-
-            return 0;
-        }
-
-        $removed = 0;
-
-        foreach ($index as $key => $entry) {
-            $matched = false;
-            foreach ($entry['tags'] as $tag) {
-                if (isset($wanted[$tag])) {
-                    $matched = true;
-                    break;
+            // Индекс потерян, а страницы есть — какими тегами они помечены, неизвестно.
+            if ($index === []) {
+                if ((glob(self::dir() . '/*.html') ?: []) !== []) {
+                    self::flushLocked();
                 }
+
+                return 0;
             }
 
-            if (!$matched) {
-                continue;
+            $removed = 0;
+
+            foreach ($index as $key => $entry) {
+                $matched = false;
+                foreach ($entry['tags'] as $tag) {
+                    if (isset($wanted[$tag])) {
+                        $matched = true;
+                        break;
+                    }
+                }
+
+                if (!$matched) {
+                    continue;
+                }
+
+                @unlink(self::path($key));
+                @unlink(self::metaPath($key));
+                unset($index[$key]);
+                $removed++;
             }
 
-            @unlink(self::path($key));
-            @unlink(self::metaPath($key));
-            unset($index[$key]);
-            $removed++;
-        }
+            if ($removed > 0) {
+                self::writeIndex($index);
+            }
 
-        if ($removed > 0) {
-            self::writeIndex($index);
-        }
-
-        return $removed;
+            return $removed;
+        });
     }
 
     /** @param array<string, true> $prefixes */
@@ -691,31 +741,33 @@ final class PageCache
     /** Удалить записи старше TTL. Возвращает число удалённых файлов. */
     public static function purgeExpired(): int
     {
-        $removed = 0;
-        $index = self::readIndex();
-        $changed = false;
+        return self::withIndexLock(static function (): int {
+            $removed = 0;
+            $index = self::readIndex();
+            $changed = false;
 
-        foreach (glob(self::dir() . '/*.html') ?: [] as $file) {
-            if (time() - (int) filemtime($file) > self::TTL && @unlink($file)) {
-                @unlink(self::metaPath(basename($file, '.html')));
-                $removed++;
+            foreach (glob(self::dir() . '/*.html') ?: [] as $file) {
+                if (time() - (int) filemtime($file) > self::TTL && @unlink($file)) {
+                    @unlink(self::metaPath(basename($file, '.html')));
+                    $removed++;
+                }
             }
-        }
 
-        // Индекс не должен ссылаться на удалённые файлы.
-        foreach ($index as $key => $_) {
-            if (!is_file(self::path($key))) {
-                @unlink(self::metaPath($key));
-                unset($index[$key]);
-                $changed = true;
+            // Индекс не должен ссылаться на удалённые файлы.
+            foreach ($index as $key => $_) {
+                if (!is_file(self::path($key))) {
+                    @unlink(self::metaPath($key));
+                    unset($index[$key]);
+                    $changed = true;
+                }
             }
-        }
 
-        if ($changed) {
-            self::writeIndex($index);
-        }
+            if ($changed) {
+                self::writeIndex($index);
+            }
 
-        return $removed;
+            return $removed;
+        });
     }
 
     public static function etag(string $html): string

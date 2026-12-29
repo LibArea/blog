@@ -18,9 +18,13 @@ final class UpdaterTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->root . '/*') ?: [] as $file) {
-            if (is_file($file)) {
-                @unlink($file);
+        if (is_dir($this->root)) {
+            $items = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($this->root, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST
+            );
+            foreach ($items as $item) {
+                $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
             }
         }
         @rmdir($this->root);
@@ -53,6 +57,27 @@ final class UpdaterTest extends TestCase
 
         self::assertFalse($result['ok']);
         self::assertStringContainsString('старше', $result['error']);
+    }
+
+    public function testFailedRollbackKeepsCopiesForManualRecovery(): void
+    {
+        $updates = $this->root . '/storage/updates';
+        mkdir($updates . '/stage-test', 0775, true);
+        mkdir($updates . '/rollback-test/app', 0775, true);
+        file_put_contents($updates . '/stage-test/file.txt', 'stage');
+        file_put_contents($updates . '/rollback-test/app/old.php', 'old');
+
+        $method = new \ReflectionMethod(Updater::class, 'cleanupUpdateArtifacts');
+        $method->setAccessible(true);
+        $method->invoke(new Updater($this->root), $updates . '/stage-test', $updates . '/rollback-test', true);
+
+        self::assertDirectoryDoesNotExist($updates . '/stage-test');
+        self::assertFileExists($updates . '/rollback-test/app/old.php');
+        self::assertSame('old', file_get_contents($updates . '/rollback-test/app/old.php'));
+
+        $method->invoke(new Updater($this->root), $updates . '/stage-test', $updates . '/rollback-test', false);
+        clearstatcache(true, $updates . '/rollback-test');
+        self::assertDirectoryDoesNotExist($updates . '/rollback-test');
     }
 
     /** @param array<string, string> $entries */

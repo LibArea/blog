@@ -17,8 +17,18 @@ final class HlebMigrationAdapter implements MigrationRunnerContract
 {
     public function run(\PDO $pdo, string $directory, string $table = 'migrations'): array
     {
-        $migration = new Migration($pdo, $table, $directory);
+        // phphleb/migration печатает служебные строки в stdout; в веб-запросе
+        // это ломает заголовки и редирект (например, при активации плагина).
+        $level = ob_get_level();
+        ob_start();
+        try {
+            $migration = new Migration($pdo, $table, $directory);
 
-        return $migration->run();
+            return $migration->run();
+        } finally {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+        }
     }
 }

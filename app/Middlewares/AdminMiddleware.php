@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Middlewares;
 
 use App\Bootstrap\BaseContainer;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
 use Hleb\Base\Middleware;
@@ -130,17 +130,17 @@ final class AdminMiddleware extends Middleware
         $map = [];
 
         foreach (self::TYPE_PATHS as $prefix => $type) {
-            $map[$prefix] = PostTypes::capability($type);
+            $map[$prefix] = EntryTypes::capability($type);
         }
 
         // Кастомные типы (из конфига или плагинов) со своим разделом админки:
         // путь закрываем правом самого типа.
-        foreach (PostTypes::adminTypes() as $type => $config) {
+        foreach (EntryTypes::adminTypes() as $type => $config) {
             $url = (string) ($config['admin_url'] ?? '');
             if ($url !== '' && str_starts_with($url, '/admin')) {
                 $path = ltrim(substr($url, strlen('/admin')), '/');
                 if ($path !== '') {
-                    $map['/' . $path] = PostTypes::capability($type);
+                    $map['/' . $path] = EntryTypes::capability($type);
                 }
             }
         }
@@ -157,14 +157,14 @@ final class AdminMiddleware extends Middleware
 
         $type = $match[1];
 
-        return isset(PostTypes::adminTypes()[$type]) ? $type : null;
+        return isset(EntryTypes::adminTypes()[$type]) ? $type : null;
     }
     /** Право для пути админки (без /admin); null — путь неизвестен. */
     public static function capabilityForPath(string $adminPath): ?string
     {
         $type = self::typeFromPath($adminPath);
         if ($type !== null) {
-            return PostTypes::capability($type);
+            return EntryTypes::capability($type);
         }
 
         foreach (self::pathCapabilities() as $prefix => $cap) {
@@ -200,7 +200,7 @@ final class AdminMiddleware extends Middleware
 
         // Право content.create уже проверено выше на встроенных разделах:
         // если бы оно было, цикл вернул бы путь на первом же типе.
-        foreach (PostTypes::adminTypes() as $type => $config) {
+        foreach (EntryTypes::adminTypes() as $type => $config) {
             if (ContentPolicy::canManageType($type, $userId)) {
                 return '/admin/type/' . $type;
             }
@@ -264,7 +264,7 @@ final class AdminMiddleware extends Middleware
             }
         }
 
-        foreach (PostTypes::adminTypes() as $type => $config) {
+        foreach (EntryTypes::adminTypes() as $type => $config) {
             if (ContentPolicy::canCreateType($type, $userId)) {
                 return true;
             }
@@ -280,7 +280,7 @@ final class AdminMiddleware extends Middleware
             return true;
         }
 
-        foreach (PostTypes::adminTypes() as $type => $config) {
+        foreach (EntryTypes::adminTypes() as $type => $config) {
             if (ContentPolicy::canCreateType($type, $userId)) {
                 return true;
             }

@@ -32,7 +32,7 @@ final class ReactionModelTest extends TestCase
     {
         $mock = new MockDatabase();
         // 1) SELECT цели для FOR UPDATE (posts)  → есть строка цели
-        $mock->rowsForPrefix('SELECT `id` FROM `posts`', [['id' => 5]]);
+        $mock->rowsForPrefix('SELECT `id` FROM `entries`', [['id' => 5]]);
         // 2) SELECT существующей реакции → нет
         $mock->rowsForPrefix('SELECT `id`, `kind` FROM `reactions`', []);
         // 3) COUNT(group by kind) → одна запись kind=like
@@ -57,7 +57,7 @@ final class ReactionModelTest extends TestCase
     public function testToggleRemovesWhenSameKind(): void
     {
         $mock = new MockDatabase();
-        $mock->rowsForPrefix('SELECT `id` FROM `posts`', [['id' => 5]]);
+        $mock->rowsForPrefix('SELECT `id` FROM `entries`', [['id' => 5]]);
         // Существующая реакция того же вида → снятие
         $mock->rowsForPrefix('SELECT `id`, `kind` FROM `reactions`', [['id' => 1, 'kind' => 'like']]);
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', []);
@@ -74,7 +74,7 @@ final class ReactionModelTest extends TestCase
     public function testToggleChangesWhenDifferentKind(): void
     {
         $mock = new MockDatabase();
-        $mock->rowsForPrefix('SELECT `id` FROM `posts`', [['id' => 5]]);
+        $mock->rowsForPrefix('SELECT `id` FROM `entries`', [['id' => 5]]);
         // Существующая like, ставим heart → изменение
         $mock->rowsForPrefix('SELECT `id`, `kind` FROM `reactions`', [['id' => 1, 'kind' => 'like']]);
         $mock->rowsForPrefix('SELECT `kind`, COUNT(*)', [['kind' => 'heart', 'cnt' => '1']]);

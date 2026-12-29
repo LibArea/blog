@@ -41,7 +41,7 @@ final class AdminController extends PluginController
     /** POST /plugin/newsletter/campaigns — создать черновик выпуска из записи. */
     public function create(): string
     {
-        $postId = $this->request()->post('post_id')->asPositiveInt();
+        $postId = $this->request()->post('entry_id')->asPositiveInt();
         $userId = (int) ($this->currentUser()['id'] ?? 0);
 
         $result = (new NewsletterService())->createCampaign($postId, $userId);

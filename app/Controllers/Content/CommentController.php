@@ -15,7 +15,7 @@ use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
 use App\Services\Content\ContentNotFoundException;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
 use App\Services\Notifications\Notify;
@@ -61,7 +61,7 @@ final class CommentController extends Controller
             throw new Http404NotFoundException($e->getMessage());
         }
 
-        $back = PostTypes::url((string) $result['type'], (string) $result['slug']) . '#comments';
+        $back = EntryTypes::url((string) $result['type'], (string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
             Session::setFlash('comment_error', (string) $result['error']);
@@ -74,7 +74,7 @@ final class CommentController extends Controller
                 $this->t($result['moderation'] ? 'comment.done_pending' : 'comment.done_published')
             );
 
-            $this->invalidateAfterComment((int) $result['post_id']);
+            $this->invalidateAfterComment((int) $result['entry_id'], (string) $result['type']);
         }
 
         Redirect::to($back);
@@ -84,12 +84,12 @@ final class CommentController extends Controller
      * Комментарий меняет страницу поста, счётчики на главной, в архиве
      * и на страницах его категорий и тегов — пересчитывать их будем заново.
      */
-    private function invalidateAfterComment(int $postId): void
+    private function invalidateAfterComment(int $postId, string $type = ''): void
     {
         $id = $postId > 0 ? $postId : null;
         $terms = $id !== null ? $this->container->taxonomy()->forPostAllTypes($id) : [];
 
-        PageCache::forgetTags(CacheInvalidator::forComment($id, $terms));
+        PageCache::forgetTags(CacheInvalidator::forComment($id, $terms, $type !== '' ? $type : null));
     }
 
     /** Изменить комментарий автором или модератором (POST). */
@@ -173,7 +173,7 @@ final class CommentController extends Controller
             return;
         }
 
-        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0), null);
+        $post = $this->container->entryQuery()->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
         if (!is_array($post)) {
             Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
             Redirect::to(content_route('homepage'));
@@ -183,15 +183,15 @@ final class CommentController extends Controller
 
         $back = $this->commentBackUrl($comment);
         $type = (string) ($post['type'] ?? 'post');
-        if (!PostTypes::hasBestAnswer($type)) {
+        if (!EntryTypes::hasBestAnswer($type)) {
             Session::setFlash('comment_error', $this->t('comment.best_denied'));
             Redirect::to($back);
 
             return;
         }
 
-        $emailMeta = PostTypes::authorEmailMeta($type);
-        $authorEmail = $emailMeta !== '' ? (string) $this->container->postMeta()->get((int) $post['id'], $emailMeta, '') : '';
+        $emailMeta = EntryTypes::authorEmailMeta($type);
+        $authorEmail = $emailMeta !== '' ? (string) $this->container->entryMeta()->get((int) $post['id'], $emailMeta, '') : '';
         $policy = new CommentPolicy($viewer);
         if (!$policy->canMarkBest($post, $authorEmail)) {
             Session::setFlash('comment_error', $this->t('comment.best_denied'));
@@ -210,7 +210,7 @@ final class CommentController extends Controller
         }
 
         $terms = $this->container->taxonomy()->forPostAllTypes($postId);
-        PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms));
+        PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms, $type));
 
         Redirect::to($back);
     }
@@ -266,9 +266,9 @@ final class CommentController extends Controller
         );
 
         // Страница поста в кэше ещё содержит прежний текст комментария.
-        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0), null);
+        $post = $this->container->entryQuery()->findPublishedById((int) ($comment['entry_id'] ?? 0), null);
         if (is_array($post)) {
-            $this->invalidateAfterComment((int) ($post['id'] ?? 0));
+            $this->invalidateAfterComment((int) ($post['id'] ?? 0), (string) ($post['type'] ?? ''));
         }
 
         Redirect::to($back);
@@ -281,10 +281,10 @@ final class CommentController extends Controller
      */
     private function commentBackUrl(array $comment): string
     {
-        $post = $this->container->postQuery()->findPublishedById((int) ($comment['post_id'] ?? 0), null);
+        $post = $this->container->entryQuery()->findPublishedById((int) ($comment['entry_id'] ?? 0), null);
         if (is_array($post) && (string) ($post['slug'] ?? '') !== '') {
             $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
-            $page = PostTypes::url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale);
+            $page = EntryTypes::url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale);
         } else {
             $page = content_route('homepage');
         }

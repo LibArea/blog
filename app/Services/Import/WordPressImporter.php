@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Models\Comment;
-use App\Models\Post;
+use App\Models\Db;
+use App\Models\Entry;
 
 /**
  * Импорт записей, страниц, рубрик, тегов и комментариев из WXR-файла WordPress.
@@ -71,12 +72,27 @@ final class WordPressImporter
         }
 
         foreach ($data['posts'] as $item) {
+            $beforeStats = $stats;
+            $beforeTerms = $this->terms;
+            $beforeCategories = $this->createdCategories;
+            $beforeTags = $this->createdTags;
+            $beforeComments = $this->importedComments;
+
             try {
-                $postId = $this->importPost($item, $stats);
-                if ($postId !== null) {
-                    $stats['comments'] += $this->importComments($postId, $item['comments'] ?? []);
-                }
+                Db::transaction(function () use ($item, &$stats): void {
+                    $postId = $this->importPost($item, $stats);
+                    if ($postId !== null) {
+                        $stats['comments'] += $this->importComments($postId, $item['comments'] ?? []);
+                    }
+                });
             } catch (\Throwable $e) {
+                // Откат публикации вместе со связями и комментариями: повтор
+                // импорта не должен видеть «уже созданный» неполный материал.
+                $stats = $beforeStats;
+                $this->terms = $beforeTerms;
+                $this->createdCategories = $beforeCategories;
+                $this->createdTags = $beforeTags;
+                $this->importedComments = $beforeComments;
                 $this->errors[] = (string) ($item['title'] ?? '') . ': ' . $e->getMessage();
             }
         }
@@ -99,12 +115,12 @@ final class WordPressImporter
         $title = $title !== '' ? $title : 'Без названия';
 
         $slug = trim((string) ($item['slug'] ?? ''));
-        $slug = $slug !== '' ? Post::makeSlug($slug) : Post::makeSlug($title);
+        $slug = $slug !== '' ? Entry::makeSlug($slug) : Entry::makeSlug($title);
         if ($slug === '') {
             $slug = 'import-' . bin2hex(random_bytes(3));
         }
 
-        if (\App\Bootstrap\BaseContainer::instance()->post()->slugExists($slug)) {
+        if (\App\Bootstrap\BaseContainer::instance()->entry()->slugExists($slug)) {
             $stats['skipped']++;
             return null;
         }
@@ -125,7 +141,7 @@ final class WordPressImporter
         $excerpt = trim(html_entity_decode(strip_tags((string) ($item['excerpt'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $excerpt = $excerpt !== '' ? mb_substr($excerpt, 0, 500) : null;
 
-        $postId = \App\Bootstrap\BaseContainer::instance()->post()->createPost([
+        $postId = \App\Bootstrap\BaseContainer::instance()->entry()->createPost([
             'type' => $type,
             'status' => $published ? 'published' : 'draft',
             'title' => mb_substr($title, 0, 255),
@@ -181,7 +197,7 @@ final class WordPressImporter
             $date = $this->date((string) ($comment['date'] ?? ''));
 
             $id = \App\Bootstrap\BaseContainer::instance()->comment()->create([
-                'post_id' => $postId,
+                'entry_id' => $postId,
                 'parent_id' => null,
                 'user_id' => $this->userIdByEmail($email),
                 'author_name' => mb_substr(trim((string) ($comment['author'] ?? 'Гость')), 0, 100),
@@ -215,7 +231,7 @@ final class WordPressImporter
 
     private function ensureTerm(string $taxonomy, string $slug, string $name): int
     {
-        $slug = $slug !== '' ? Post::makeSlug($slug) : Post::makeSlug($name);
+        $slug = $slug !== '' ? Entry::makeSlug($slug) : Entry::makeSlug($name);
         $name = trim($name) !== '' ? trim($name) : $slug;
         $key = $taxonomy . ':' . $slug;
 

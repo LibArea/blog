@@ -7,11 +7,11 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\TypeRecordHelpers;
 use App\Models\Taxonomy;
-use App\Services\Admin\PostAdminService;
+use App\Services\Admin\EntryAdminService;
 use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
-use App\Services\Content\PostSaveEvents;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntrySaveEvents;
+use App\Services\Content\EntryTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
@@ -43,9 +43,9 @@ final class TypeRecordsController extends Controller
         $sectionIds = $params['sectionIds'];
 
         if ($status === 'deleted') {
-            [$posts, $total] = $this->container->postAdminQuery()->trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
+            [$posts, $total] = $this->container->entryAdminQuery()->trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
         } else {
-            [$posts, $total] = $this->container->postAdminQuery()->adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
+            [$posts, $total] = $this->container->entryAdminQuery()->adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
         }
 
         return $this->adminRender('admin/type/index', [
@@ -56,7 +56,7 @@ final class TypeRecordsController extends Controller
             'posts' => $posts,
             'query' => $query,
             'status' => $status,
-            'counts' => $this->container->postAdminQuery()->adminCounts($type, $authorId, $sectionIds),
+            'counts' => $this->container->entryAdminQuery()->adminCounts($type, $authorId, $sectionIds),
             'total' => $total,
             'page' => $params['page'],
             'last_page' => Paginator::lastPageFor($total, self::LIMIT),
@@ -76,7 +76,7 @@ final class TypeRecordsController extends Controller
             'type' => $type,
             'typeConfig' => $config,
             'post' => null,
-            'fieldDefs' => PostTypes::fields($type),
+            'fieldDefs' => EntryTypes::fields($type),
             'fieldValues' => [],
             'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
             'currentCategory' => null,
@@ -103,11 +103,11 @@ final class TypeRecordsController extends Controller
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
 
-        $id = (new PostAdminService($forms))->create($data, $userId, static function (int $id) use ($type, $postData): void {
+        $id = (new EntryAdminService($forms))->create($data, $userId, static function (int $id) use ($type, $postData): void {
             TypeFields::save($type, $id, $postData);
         });
 
-        PostSaveEvents::dispatch($id, $data, true);
+        EntrySaveEvents::dispatch($id, $data, true);
         Session::setFlash('admin', $this->t('admin.type_created'));
         $forms->flashSchedule($data);
         Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
@@ -136,16 +136,16 @@ final class TypeRecordsController extends Controller
             'type' => $type,
             'typeConfig' => $config,
             'post' => $post,
-            'fieldDefs' => PostTypes::fields($type),
+            'fieldDefs' => EntryTypes::fields($type),
             'fieldValues' => TypeFields::values($type, $id),
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
             'mediaList' => $this->container->media()->all(200),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
-            'revisions' => $this->container->postRevision()->forPost($id, 10),
-            'autosave' => $this->container->postAutosave()->get($id, (int) ($this->container->auth())->id()),
-            'preview_url' => $this->container->post()->previewUrl($id),
+            'revisions' => $this->container->entryRevision()->forPost($id, 10),
+            'autosave' => $this->container->entryAutosave()->get($id, (int) ($this->container->auth())->id()),
+            'preview_url' => $this->container->entry()->previewUrl($id),
             ...$this->contentFormContext($id),
         ]);
     }
@@ -161,7 +161,7 @@ final class TypeRecordsController extends Controller
         $data = $this->applyModeration($type, $data);
 
         // Если поле редактора вообще не передано, сохраняем прежнее тело.
-        // Пустой ответ и явную очистку разбирает PostFormService.
+        // Пустой ответ и явную очистку разбирает EntryFormService.
         if ($forms->contentState() === 'absent' && (string) ($post['content_json'] ?? '') !== '') {
             $data['content_json'] = $post['content_json'];
         }
@@ -170,7 +170,7 @@ final class TypeRecordsController extends Controller
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
-        $service = new PostAdminService($forms);
+        $service = new EntryAdminService($forms);
 
         $updated = $service->update(
             $id,
@@ -197,9 +197,9 @@ final class TypeRecordsController extends Controller
         }
 
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
-        $this->container->postAutosave()->clear($id, $userId);
+        $this->container->entryAutosave()->clear($id, $userId);
 
-        PostSaveEvents::dispatch($id, $data, false);
+        EntrySaveEvents::dispatch($id, $data, false);
         $savedMessage = $this->t('admin.type_saved');
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
@@ -215,7 +215,7 @@ final class TypeRecordsController extends Controller
         $this->type($type);
         $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
 
-        $row = $this->container->postAdminQuery()->accessRow($id);
+        $row = $this->container->entryAdminQuery()->accessRow($id);
         if ($row === null || $row['type'] !== $type) {
             return (string) json_encode(['ok' => 0, 'message' => $this->t('error.404.title')]);
         }
@@ -235,7 +235,7 @@ final class TypeRecordsController extends Controller
      */
     private function applyModeration(string $type, array $data): array
     {
-        if ($data['status'] !== 'published' || !PostTypes::moderation($type)) {
+        if ($data['status'] !== 'published' || !EntryTypes::moderation($type)) {
             return $data;
         }
 

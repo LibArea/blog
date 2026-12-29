@@ -272,7 +272,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(302, $result['status']);
         $this->assertSame('/' . $slug, parse_url((string) $result['location'], PHP_URL_PATH));
 
-        $stmt = $pdo->prepare('SELECT id, type, status, author_id, title, excerpt, content_json FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, type, status, author_id, title, excerpt, content_json FROM entries WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $post = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -285,11 +285,11 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Текст статьи', (string) $post['content_json']);
         $this->assertStringContainsString('Подзаголовок с фронта', (string) $post['content_json']);
 
-        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM post_revisions WHERE post_id = ' . (int) $post['id'])->fetchColumn();
+        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM entry_revisions WHERE entry_id = ' . (int) $post['id'])->fetchColumn();
         $this->assertGreaterThanOrEqual(1, $revisions);
 
         $relationships = (int) $pdo->query(
-            'SELECT COUNT(*) FROM term_relationships WHERE post_id = ' . (int) $post['id']
+            'SELECT COUNT(*) FROM term_relationships WHERE entry_id = ' . (int) $post['id']
         )->fetchColumn();
         $this->assertGreaterThanOrEqual(2, $relationships);
 
@@ -340,7 +340,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Текст черновика', $edit['body']);
         $this->assertStringNotContainsString('fp-my', $edit['body']);
 
-        $stmt = $pdo->prepare('SELECT id, status FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, status FROM entries WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
@@ -375,7 +375,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         ]);
 
         $this->assertSame(200, $create['status']);
-        $stmt = $pdo->prepare('SELECT id, version FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, version FROM entries WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
@@ -410,7 +410,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Изменения сохранены', $update['body']);
         $this->assertStringContainsString('href="/' . $newSlug . '"', $update['body']);
 
-        $stmt = $pdo->prepare('SELECT title, slug, status, excerpt, content_json, version FROM posts WHERE id = ?');
+        $stmt = $pdo->prepare('SELECT title, slug, status, excerpt, content_json, version FROM entries WHERE id = ?');
         $stmt->execute([$id]);
         $saved = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($saved);
@@ -421,7 +421,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Обновлённый текст', (string) $saved['content_json']);
         $this->assertGreaterThan((int) $row['version'], (int) $saved['version']);
 
-        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM post_revisions WHERE post_id = ' . $id)->fetchColumn();
+        $revisions = (int) $pdo->query('SELECT COUNT(*) FROM entry_revisions WHERE entry_id = ' . $id)->fetchColumn();
         $this->assertGreaterThanOrEqual(2, $revisions);
 
         $oldUrl = $this->client->request('/' . $slug, null, false);
@@ -446,7 +446,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringContainsString('Запись уже изменена в другом месте', $stale['body']);
         $this->assertSame(
             'Обновлённая статья',
-            $pdo->query('SELECT title FROM posts WHERE id = ' . $id)->fetchColumn()
+            $pdo->query('SELECT title FROM entries WHERE id = ' . $id)->fetchColumn()
         );
 
         $guest = self::$app->client();
@@ -474,12 +474,12 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         ]);
         $this->assertSame(200, $create['status']);
 
-        $id = (int) $pdo->query("SELECT id FROM posts WHERE slug = '" . $slug . "'")->fetchColumn();
+        $id = (int) $pdo->query("SELECT id FROM entries WHERE slug = '" . $slug . "'")->fetchColumn();
         $this->assertGreaterThan(0, $id);
-        $pdo->prepare('UPDATE posts SET price = ?, currency = ? WHERE id = ?')->execute([29900, 'USD', $id]);
+        $pdo->prepare('UPDATE entries SET price = ?, currency = ? WHERE id = ?')->execute([29900, 'USD', $id]);
 
         $edit = $this->client->get('/publish/edit/' . $id);
-        $version = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id)->fetchColumn();
+        $version = (int) $pdo->query('SELECT version FROM entries WHERE id = ' . $id)->fetchColumn();
         $update = $this->client->post('/publish/edit/' . $id, [
             'csrf' => $this->client->csrf($edit['body']),
             'version' => (string) $version,
@@ -497,7 +497,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(200, $update['status']);
         $this->assertStringContainsString('Изменения сохранены', $update['body']);
 
-        $saved = $pdo->query('SELECT status, price, currency FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $saved = $pdo->query('SELECT status, price, currency FROM entries WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($saved);
         $this->assertSame('published', $saved['status']);
         $this->assertSame(29900, (int) $saved['price']);
@@ -505,7 +505,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
         // Явный price=0 в админке по-прежнему снимает плату.
         $adminPage = $this->client->get('/admin/posts/' . $id . '/edit');
-        $adminVersion = (int) $pdo->query('SELECT version FROM posts WHERE id = ' . $id)->fetchColumn();
+        $adminVersion = (int) $pdo->query('SELECT version FROM entries WHERE id = ' . $id)->fetchColumn();
         $adminUpdate = $this->client->post('/admin/posts/' . $id, [
             'csrf' => $this->client->csrf($adminPage['body']),
             'version' => (string) $adminVersion,
@@ -522,7 +522,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         ]);
         $this->assertSame(200, $adminUpdate['status']);
 
-        $cleared = $pdo->query('SELECT status, price, currency FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $cleared = $pdo->query('SELECT status, price, currency FROM entries WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($cleared);
         $this->assertSame('published', $cleared['status']);
         $this->assertSame(0, (int) $cleared['price']);
@@ -615,12 +615,12 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ]);
             $this->assertSame(200, $created['status']);
 
-            $post = $pdo->query("SELECT id, author_id FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $post = $pdo->query("SELECT id, author_id FROM entries WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($post);
             $postId = (int) $post['id'];
             $this->assertSame(1, (int) $post['author_id']);
 
-            $saved = $pdo->query('SELECT user_id, role FROM post_authors WHERE post_id = ' . $postId)->fetchAll(PDO::FETCH_ASSOC);
+            $saved = $pdo->query('SELECT user_id, role FROM entry_authors WHERE entry_id = ' . $postId)->fetchAll(PDO::FETCH_ASSOC);
             $this->assertCount(1, $saved, 'Владелец и несуществующие id не должны попадать в соавторы');
             $this->assertSame($coauthorId, (int) $saved[0]['user_id']);
             $this->assertSame('coauthor', $saved[0]['role']);
@@ -639,12 +639,12 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
                 'content_json' => $content,
             ]);
             $this->assertSame(200, $updated['status']);
-            $left = (int) $pdo->query('SELECT COUNT(*) FROM post_authors WHERE post_id = ' . $postId)->fetchColumn();
+            $left = (int) $pdo->query('SELECT COUNT(*) FROM entry_authors WHERE entry_id = ' . $postId)->fetchColumn();
             $this->assertSame(0, $left, 'Снятый соавтор должен удаляться из записи');
         } finally {
             if ($postId > 0) {
-                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
-                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+                $pdo->exec('DELETE FROM entry_authors WHERE entry_id = ' . $postId);
+                $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
             }
             $pdo->exec('DELETE FROM users WHERE id = ' . $coauthorId);
         }
@@ -684,7 +684,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ]);
             $this->assertSame(200, $created['status']);
 
-            $post = $pdo->query("SELECT id, price, currency, is_pinned, comments_closed FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $post = $pdo->query("SELECT id, price, currency, is_pinned, comments_closed FROM entries WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($post);
             $postId = (int) $post['id'];
             $this->assertSame(15050, (int) $post['price']);
@@ -710,7 +710,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ]);
             $this->assertSame(200, $updated['status']);
 
-            $post = $pdo->query('SELECT price, currency, is_pinned, comments_closed FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $post = $pdo->query('SELECT price, currency, is_pinned, comments_closed FROM entries WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($post);
             $this->assertSame(0, (int) $post['price']);
             $this->assertSame('RUB', $post['currency']);
@@ -718,8 +718,8 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             $this->assertSame(0, (int) $post['comments_closed']);
         } finally {
             if ($postId > 0) {
-                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
-                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+                $pdo->exec('DELETE FROM entry_authors WHERE entry_id = ' . $postId);
+                $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
             }
         }
     }
@@ -752,7 +752,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ]);
             $this->assertSame(200, $missing['status']);
             $this->assertStringContainsString('задайте пароль', $missing['body']);
-            $count = (int) $pdo->query("SELECT COUNT(*) FROM posts WHERE slug = " . $pdo->quote($slug))->fetchColumn();
+            $count = (int) $pdo->query("SELECT COUNT(*) FROM entries WHERE slug = " . $pdo->quote($slug))->fetchColumn();
             $this->assertSame(0, $count);
 
             $created = $this->client->post('/publish', [
@@ -766,7 +766,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
             ]);
             $this->assertSame(200, $created['status']);
 
-            $post = $pdo->query("SELECT id, visibility, password_hash FROM posts WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+            $post = $pdo->query("SELECT id, visibility, password_hash FROM entries WHERE slug = " . $pdo->quote($slug) . ' LIMIT 1')->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($post);
             $postId = (int) $post['id'];
             $this->assertSame('password', $post['visibility']);
@@ -791,7 +791,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
                 'password' => '',
             ]);
             $this->assertSame(200, $kept['status']);
-            $after = $pdo->query('SELECT visibility, password_hash FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $after = $pdo->query('SELECT visibility, password_hash FROM entries WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($after);
             $this->assertSame('password', $after['visibility']);
             $this->assertSame($storedHash, (string) $after['password_hash']);
@@ -807,14 +807,14 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
                 'visibility' => 'public',
             ]);
             $this->assertSame(200, $opened['status']);
-            $after = $pdo->query('SELECT visibility, password_hash FROM posts WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
+            $after = $pdo->query('SELECT visibility, password_hash FROM entries WHERE id = ' . $postId)->fetch(PDO::FETCH_ASSOC);
             $this->assertIsArray($after);
             $this->assertSame('public', $after['visibility']);
             $this->assertNull($after['password_hash']);
         } finally {
             if ($postId > 0) {
-                $pdo->exec('DELETE FROM post_authors WHERE post_id = ' . $postId);
-                $pdo->exec('DELETE FROM posts WHERE id = ' . $postId);
+                $pdo->exec('DELETE FROM entry_authors WHERE entry_id = ' . $postId);
+                $pdo->exec('DELETE FROM entries WHERE id = ' . $postId);
             }
         }
     }
@@ -822,7 +822,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
     public function testValidationErrorsAreShownWithoutSaving(): void
     {
         $pdo = self::$app->pdo();
-        $before = (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn();
+        $before = (int) $pdo->query('SELECT COUNT(*) FROM entries')->fetchColumn();
         $csrf = $this->client->csrf($this->client->get('/publish')['body']);
 
         $result = $this->client->post('/publish', [
@@ -839,7 +839,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(200, $result['status']);
         $this->assertStringContainsString('Введите заголовок.', $result['body']);
         $this->assertStringContainsString('Добавьте текст статьи.', $result['body']);
-        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn());
+        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM entries')->fetchColumn());
 
         $broken = $this->client->post('/publish', [
             'csrf' => $this->client->csrf($result['body']),
@@ -854,7 +854,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
         $this->assertSame(200, $broken['status']);
         $this->assertStringContainsString('Не удалось прочитать текст статьи', $broken['body']);
-        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM posts')->fetchColumn());
+        $this->assertSame($before, (int) $pdo->query('SELECT COUNT(*) FROM entries')->fetchColumn());
     }
 
     public function testMyPostsPageListsAuthorPostsWithPagination(): void
@@ -862,7 +862,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $pdo = self::$app->pdo();
         $prefix = 'my-posts-' . bin2hex(random_bytes(3));
         $statement = $pdo->prepare(
-            'INSERT INTO posts (type, status, title, slug, content_json, author_id, in_sitemap, created_at, updated_at)
+            'INSERT INTO entries (type, status, title, slug, content_json, author_id, in_sitemap, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, 1, 0, NOW(), NOW())'
         );
         $oldestId = 0;
@@ -954,7 +954,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(200, $result['status']);
         $this->assertStringContainsString('Запись запланирована.', $result['body']);
 
-        $stmt = $pdo->prepare('SELECT id, status, cover_id, seo_title, seo_description, published_at FROM posts WHERE slug = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, status, cover_id, seo_title, seo_description, published_at FROM entries WHERE slug = ? LIMIT 1');
         $stmt->execute([$slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
@@ -1005,7 +1005,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         ]);
         $this->assertSame(200, $create['status']);
 
-        $stmt = $pdo->prepare('SELECT id, version FROM posts WHERE title = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, version FROM entries WHERE title = ? LIMIT 1');
         $stmt->execute([$title]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($row);
@@ -1037,7 +1037,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame(200, $update['status']);
         $this->assertStringContainsString('Изменения сохранены.', $update['body']);
 
-        $saved = $pdo->query('SELECT title, seo_title, seo_description, cover_id, deleted_at FROM posts WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
+        $saved = $pdo->query('SELECT title, seo_title, seo_description, cover_id, deleted_at FROM entries WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
         $this->assertIsArray($saved);
         $this->assertSame($updatedTitle, $saved['title']);
         $this->assertSame('Новый SEO-заголовок', $saved['seo_title']);
@@ -1048,13 +1048,13 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         // Гость не может удалить чужую запись.
         $guest = self::$app->client();
         $guest->post('/publish/edit/' . $id . '/delete', []);
-        $this->assertNull($pdo->query('SELECT deleted_at FROM posts WHERE id = ' . $id)->fetchColumn() ?: null);
+        $this->assertNull($pdo->query('SELECT deleted_at FROM entries WHERE id = ' . $id)->fetchColumn() ?: null);
 
         $delete = $this->client->post('/publish/edit/' . $id . '/delete', ['csrf' => $editCsrf]);
         $this->assertSame(200, $delete['status']);
         $this->assertStringContainsString('Запись перемещена в корзину.', $delete['body']);
         $this->assertStringNotContainsString($updatedTitle, $delete['body']);
-        $this->assertNotEmpty($pdo->query('SELECT deleted_at FROM posts WHERE id = ' . $id)->fetchColumn());
+        $this->assertNotEmpty($pdo->query('SELECT deleted_at FROM entries WHERE id = ' . $id)->fetchColumn());
     }
 
     private function makePng(): string

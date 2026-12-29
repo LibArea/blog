@@ -23,7 +23,7 @@ final class LatestFeed implements FeedProvider
     {
         $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
 
-        return \App\Bootstrap\BaseContainer::instance()->postQuery()->visibleFeedPage($condition, $limit, $offset);
+        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->visibleFeedPage($condition, $limit, $offset);
     }
 
     public function priority(): int

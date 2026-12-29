@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Models\Taxonomy;
 use App\Services\Cache\PageCache;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 use App\Services\Http\BinaryResponse;
 use App\Services\Http\Url;
 use App\Services\Security\Throttle;
@@ -53,7 +53,7 @@ final class ApiController extends Controller
         $limit = Paginator::clampLimit((int) ($this->request()->get('limit')?->asPositiveInt() ?? 20), 20, self::MAX_LIMIT);
         $offset = ($page - 1) * $limit;
 
-        [$posts, $total] = $this->container->postQuery()->latestPublishedPage($limit, $offset);
+        [$posts, $total] = $this->container->entryQuery()->latestPublishedPage($limit, $offset);
 
         $items = [];
         $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
@@ -87,7 +87,7 @@ final class ApiController extends Controller
             return $this->error(429, 'Too many requests');
         }
 
-        $post = $this->container->postQuery()->findBySlug($slug);
+        $post = $this->container->entryQuery()->findBySlug($slug);
         if ($post === null) {
             throw new Http404NotFoundException();
         }
@@ -138,13 +138,13 @@ final class ApiController extends Controller
             'slug' => (string) ($post['slug'] ?? ''),
             'title' => (string) ($post['title'] ?? ''),
             'url' => Url::absolute(Url::post((string) ($post['slug'] ?? ''))),
-            'excerpt' => PostContent::cardExcerpt($post),
+            'excerpt' => EntryContent::cardExcerpt($post),
             'cover' => $this->coverUrl($post),
             'published_at' => $this->iso((string) ($post['published_at'] ?? '')),
             'category' => $category,
             'tags' => array_map(static fn (array $t): string => (string) ($t['name'] ?? ''), $tags),
-            'reading_minutes' => PostContent::readingMinutes($post),
-            'is_paid' => PostAccess::requiresPurchase($post),
+            'reading_minutes' => EntryContent::readingMinutes($post),
+            'is_paid' => EntryAccess::requiresPurchase($post),
         ];
     }
 
@@ -161,7 +161,7 @@ final class ApiController extends Controller
         $summary = $this->postSummary($post, $tags, $category);
 
         return $summary + [
-            'content_html' => PostAccess::requiresPurchase($post) ? '' : PostContent::contentHtml($post),
+            'content_html' => EntryAccess::requiresPurchase($post) ? '' : EntryContent::contentHtml($post),
         ];
     }
 

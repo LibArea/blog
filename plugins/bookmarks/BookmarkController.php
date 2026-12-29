@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Bookmarks;
 
 use App\Models\Db;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Feed\FeedVisibility;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\PluginController;
@@ -144,7 +144,7 @@ final class BookmarkController extends PluginController
     {
         $condition = FeedVisibility::condition($user, FeedVisibility::SCOPE_FEED);
         $row = Db::run(
-            "SELECT p.`id`, p.`type`, p.`slug` FROM `posts` p
+            "SELECT p.`id`, p.`type`, p.`slug` FROM `entries` p
              WHERE p.`id` = ? AND p.`type` = 'post' AND " . $condition['sql'] . ' LIMIT 1',
             [$postId, ...$condition['params']]
         )->fetch();
@@ -174,7 +174,7 @@ final class BookmarkController extends PluginController
 
         if ($post === null) {
             $row = Db::run(
-                "SELECT `type`, `slug` FROM `posts` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
+                "SELECT `type`, `slug` FROM `entries` WHERE `id` = ? AND `deleted_at` IS NULL LIMIT 1",
                 [$postId]
             )->fetch();
             $post = is_array($row) ? $row : null;
@@ -183,7 +183,7 @@ final class BookmarkController extends PluginController
         $type = (string) ($post['type'] ?? 'post');
         $slug = trim((string) ($post['slug'] ?? ''));
 
-        return $slug !== '' ? PostTypes::url($type, $slug) : '/';
+        return $slug !== '' ? EntryTypes::url($type, $slug) : '/';
     }
 
     private function flashMessage(): ?string

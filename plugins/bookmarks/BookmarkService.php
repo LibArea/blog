@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Bookmarks;
 
 use App\Models\Db;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Feed\FeedQuery;
 use App\Services\Feed\FeedVisibility;
 
@@ -22,7 +22,10 @@ use App\Services\Feed\FeedVisibility;
 final class BookmarkService
 {
     /** Тип сущности по умолчанию — запись блога (posts.id). */
-    public const TYPE_POST = 'post';
+    public const TYPE_ENTRY = 'entry';
+
+    /** Старое имя константы сохранено как алиас. */
+    public const TYPE_POST = self::TYPE_ENTRY;
 
     /** @return array<int, true> ID объектов типа в закладках пользователя (ключ — target_id). */
     public function idsForUser(int $userId, string $type = self::TYPE_POST): array
@@ -147,14 +150,17 @@ final class BookmarkService
             'b.`created_at` DESC, p.`id` DESC'
         );
 
-        return [PostContent::decorate($rows, $viewer), $total];
+        return [EntryContent::decorate($rows, $viewer), $total];
     }
 
     /** Привести тип сущности к безопасному виду (латиница, цифры, дефис, подчёркивание). */
     private static function normalizeType(string $type): string
     {
         $type = strtolower(trim($type));
+        if ($type === 'post') {
+            return self::TYPE_ENTRY;
+        }
 
-        return preg_match('/^[a-z0-9_-]{1,32}$/', $type) === 1 ? $type : self::TYPE_POST;
+        return preg_match('/^[a-z0-9_-]{1,32}$/', $type) === 1 ? $type : self::TYPE_ENTRY;
     }
 }

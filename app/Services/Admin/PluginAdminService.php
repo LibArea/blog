@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\I18n\TranslatorService;
 use App\Services\Plugins\PluginInstaller;
 use App\Services\Plugins\PluginManager;
@@ -74,7 +74,7 @@ final class PluginAdminService
     {
         // Прочитать типы плагинов до вывода: иначе ошибки секции types
         // останутся только в логе.
-        PostTypes::all();
+        EntryTypes::all();
 
         if ($slug === '' || !isset($this->manager->all()[$slug])) {
             return ['ok' => false, 'message' => $this->t('admin.plugin_not_found')];

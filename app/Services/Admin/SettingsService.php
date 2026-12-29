@@ -11,7 +11,7 @@ use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\AnalyticsRegistry;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\OAuth\OAuthRegistry;
 use App\Services\Seo\IndexNow;
 use App\Services\Security\Captcha;
@@ -281,12 +281,12 @@ final class SettingsService
         $input = is_array($raw) ? $raw : [];
         $values = [];
 
-        foreach (PostTypes::all() as $type => $config) {
+        foreach (EntryTypes::all() as $type => $config) {
             $type = (string) $type;
             $submitted = $input[$type] ?? [];
             $submitted = is_array($submitted) ? $submitted : [];
 
-            foreach (PostTypes::CAPABILITIES as $capability) {
+            foreach (EntryTypes::CAPABILITIES as $capability) {
                 $values['types.' . $type . '.' . $capability] = (string) ($submitted[$capability] ?? '') === '1' ? '1' : '0';
             }
 
@@ -480,7 +480,7 @@ final class SettingsService
     private function validateAnalytics(array $values): array|string
     {
         $privacyId = (int) ($values['legal.privacy_page'] ?? 0);
-        if ($privacyId > 0 && \App\Bootstrap\BaseContainer::instance()->postQuery()->publishedPage($privacyId) === null) {
+        if ($privacyId > 0 && \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPage($privacyId) === null) {
             $values['legal.privacy_page'] = '0';
         }
 

@@ -103,7 +103,7 @@ final class Readiness
     private function schemaReady(): bool
     {
         try {
-            foreach (['users', 'settings', 'posts'] as $table) {
+            foreach (['users', 'settings', 'entries'] as $table) {
                 if (!Db::hasTable($table)) {
                     return false;
                 }

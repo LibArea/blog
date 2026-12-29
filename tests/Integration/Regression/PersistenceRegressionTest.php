@@ -166,7 +166,7 @@ final class PersistenceRegressionTest extends ReviewTestCase
         $db = $this->app->pdo();
         $ids = $db->query("SELECT id FROM media WHERE path = 'uploads/probe.webp'")->fetchAll(PDO::FETCH_COLUMN);
         self::assertCount(1, $ids);
-        $covers = $db->query("SELECT slug, cover_id FROM posts WHERE slug LIKE 'probe%' ORDER BY slug")
+        $covers = $db->query("SELECT slug, cover_id FROM entries WHERE slug LIKE 'probe%' ORDER BY slug")
             ->fetchAll(PDO::FETCH_KEY_PAIR);
         self::assertSame(['probe' => $ids[0], 'probe-2' => $ids[0]], $covers);
     }

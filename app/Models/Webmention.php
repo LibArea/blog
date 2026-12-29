@@ -17,11 +17,11 @@ final class Webmention
     private const TABLE = 'webmentions';
     private const OUTBOX = 'webmentions_outbox';
 
-    private const COLUMNS = '`id`, `post_id`, `source`, `target`, `type`, `author_name`, `author_url`, `content_text`, `status`, `ip_address`, `created_at`';
+    private const COLUMNS = '`id`, `entry_id` AS `entry_id`, `source`, `target`, `type`, `author_name`, `author_url`, `content_text`, `status`, `ip_address`, `created_at`';
 
-    private const COLUMNS_W = 'w.`id`, w.`post_id`, w.`source`, w.`target`, w.`type`, w.`author_name`, w.`author_url`, w.`content_text`, w.`status`, w.`ip_address`, w.`created_at`';
+    private const COLUMNS_W = 'w.`id`, w.`entry_id` AS `entry_id`, w.`source`, w.`target`, w.`type`, w.`author_name`, w.`author_url`, w.`content_text`, w.`status`, w.`ip_address`, w.`created_at`';
 
-    private const OUTBOX_COLUMNS = '`id`, `source`, `target`, `endpoint`, `status`, `attempts`, `last_error`, `created_at`, `updated_at`, `locked_at`';
+    private const OUTBOX_COLUMNS = '`id`, `entry_id`, `source`, `target`, `endpoint`, `status`, `attempts`, `last_error`, `created_at`, `updated_at`, `locked_at`';
 
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
@@ -52,12 +52,12 @@ final class Webmention
     {
         $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
-             (`post_id`, `source`, `target`, `type`, `author_name`, `author_url`,
+             (`entry_id`, `source`, `target`, `type`, `author_name`, `author_url`,
               `content_text`, `status`, `ip_address`, `created_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
              ON DUPLICATE KEY UPDATE `id` = LAST_INSERT_ID(`id`)",
             [
-                $data['post_id'] ?? null,
+                $data['entry_id'] ?? null,
                 $data['source'],
                 $data['target'],
                 $data['type'] ?? 'mention',
@@ -94,7 +94,7 @@ final class Webmention
     {
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "`
-             WHERE `post_id` = ? AND `status` = ?
+             WHERE `entry_id` = ? AND `status` = ?
              ORDER BY `created_at` ASC, `id` ASC",
             [$postId, self::STATUS_APPROVED]
         )->fetchAll();
@@ -108,9 +108,9 @@ final class Webmention
      */
     public function forAdmin(?string $status, int $limit = 50, int $offset = 0): array
     {
-        $sql = "SELECT " . self::COLUMNS_W . ", p.`title` AS post_title, p.`slug` AS post_slug
+        $sql = "SELECT " . self::COLUMNS_W . ", p.`title` AS post_title, p.`slug` AS post_slug, p.`locale` AS post_locale
                 FROM `" . self::TABLE . "` w
-                LEFT JOIN `posts` p ON p.`id` = w.`post_id`";
+                LEFT JOIN `entries` p ON p.`id` = w.`entry_id`";
         $params = [];
 
         if ($status !== null && in_array($status, self::STATUSES, true)) {
@@ -189,13 +189,13 @@ final class Webmention
      * выполняется в фоне при разборе очереди, чтобы сохранение поста
      * не зависело от скорости чужих сайтов.
      */
-    public function enqueueOutgoing(string $source, string $target, ?string $endpoint): void
+    public function enqueueOutgoing(string $source, string $target, ?string $endpoint, ?int $entryId = null): void
     {
         $this->db->run(
             "INSERT IGNORE INTO `" . self::OUTBOX . "`
-             (`source`, `target`, `endpoint`, `status`, `created_at`)
-             VALUES (?, ?, ?, 'pending', NOW())",
-            [$source, $target, $endpoint]
+             (`entry_id`, `source`, `target`, `endpoint`, `status`, `created_at`)
+             VALUES (?, ?, ?, ?, 'pending', NOW())",
+            [$entryId !== null && $entryId > 0 ? $entryId : null, $source, $target, $endpoint]
         );
     }
 

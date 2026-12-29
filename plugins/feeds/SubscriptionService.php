@@ -82,7 +82,7 @@ final class SubscriptionService
                  LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
                  LEFT JOIN `author_subscriptions` s
                         ON s.`author_id` = u.`id` AND s.`user_id` = ?
-                 LEFT JOIN `posts` p
+                 LEFT JOIN `entries` p
                         ON p.`author_id` = u.`id`
                        AND p.`type` = \'post\'
                        AND p.`status` = \'published\'

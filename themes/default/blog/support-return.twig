@@ -10,6 +10,7 @@
         </div>
     </header>
 
+    {% if is_owner and order %}
     <section class="pay-panel">
         <div class="pay-panel__head">
             <div class="pay-panel__title">{{ order.title|e('html') }}</div>
@@ -31,5 +32,13 @@
             {% endif %}
         </div>
     </section>
+    {% else %}
+    <section class="pay-panel">
+        <div class="pay-panel__body">
+            <p class="pay-panel__status pay-panel__status--paid">{{ __('payment.support_guest_thanks') }}</p>
+            <p class="note">{{ __('payment.support_guest_hint') }}</p>
+        </div>
+    </section>
+    {% endif %}
 </div>
 {% endblock %}

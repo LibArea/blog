@@ -44,7 +44,7 @@
                 <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
                 <div class="col-md-8">
                     <label class="form-label" for="nl-post">{{ __('plugin.newsletter.admin_create_label')|e('html') }}</label>
-                    <select class="form-select" id="nl-post" name="post_id" required>
+                    <select class="form-select" id="nl-post" name="entry_id" required>
                         {% for p in posts %}
                             <option value="{{ p.id }}">{{ p.title|e('html') }}</option>
                         {% endfor %}

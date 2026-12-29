@@ -24,7 +24,7 @@ final class DashboardController extends Controller
         // Без права на чужие записи дашборд считает только свои.
         $userId = (int) ($this->container->auth())->id();
         $authorId = ContentPolicy::canManageType('post', $userId) ? null : $userId;
-        $service = new DashboardService($authorId, $this->container->postStats(), $this->container->postViewDaily());
+        $service = new DashboardService($authorId, $this->container->entryStats(), $this->container->entryViewDaily());
 
         return $this->adminRender('admin/dashboard', [
             'title' => $this->t('dashboard.title'),

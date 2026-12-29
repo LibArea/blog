@@ -166,7 +166,7 @@
 
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
-                        <a href="{{ content_url('/' ~ post.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}</a>
+                        <a href="{{ content_url('/' ~ post.slug, post.locale|default(null))|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}</a>
                         <a href="{{ route('admin.posts.markdown', {id: post.id}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-download me-1"></i> {{ __('admin.post_export_md') }}</a>
                         {% if preview_url is defined and preview_url %}
                             <a href="{{ preview_url|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-file-earmark-lock me-1"></i> {{ __('admin.preview_link') }}</a>
@@ -200,7 +200,9 @@
             <div class="card mb-3">
                 <div class="card-header fw-semibold">{{ __('admin.post_category_card') }}</div>
                 <div class="card-body">
-                    <select id="category_id" name="category_id" class="form-select">
+                    <select id="category_id" name="category_id" class="form-select"
+                            data-categories="{{ categoriesByLocale|default({})|json_encode|e('html') }}"
+                            data-none-text="{{ __('post.no_category')|e('html') }}">
                         <option value="">{{ __('post.no_category') }}</option>
                         {% for cat in categories %}
                             <option value="{{ cat.id }}" {{ currentCategory is defined and currentCategory == cat.id ? 'selected' : '' }}>{{ cat.name|e('html') }}</option>
@@ -402,6 +404,27 @@
             const toggle = () => { field.hidden = select.value !== 'password'; };
             select.addEventListener('change', toggle);
             toggle();
+        })();
+        (function () {
+            const localeSelect = document.getElementById('locale');
+            const categorySelect = document.getElementById('category_id');
+            if (!localeSelect || !categorySelect) return;
+            let groups = {};
+            try { groups = JSON.parse(categorySelect.dataset.categories || '{}'); } catch (e) { return; }
+            function renderCategories() {
+                const list = groups[localeSelect.value] || [];
+                const empty = document.createElement('option');
+                empty.value = '';
+                empty.textContent = categorySelect.dataset.noneText || '';
+                categorySelect.replaceChildren(empty);
+                list.forEach(function (item) {
+                    const option = document.createElement('option');
+                    option.value = String(item.id);
+                    option.textContent = String(item.name || '');
+                    categorySelect.appendChild(option);
+                });
+            }
+            localeSelect.addEventListener('change', renderCategories);
         })();
     </script>
 {% endblock %}

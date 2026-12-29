@@ -735,7 +735,7 @@
             // раньше, чем скрытое поле получало тело поста. При сбое
             // сериализации форму не отправляем, чтобы не записать устаревший JSON.
             form.addEventListener('submit', function (event) {
-                if (submitting || !jsonField) {
+                if (event.defaultPrevented || submitting || !jsonField) {
                     return;
                 }
 
@@ -810,6 +810,7 @@
         var statusEl = document.getElementById('autosave-status');
         var busy = false;
         var lastSent = '';
+        var lastSuccess = '';
         // Если открыт баннер восстановления, не пишем черновик до решения редактора.
         var waitingDecision = !!document.getElementById('autosave-banner');
 
@@ -919,16 +920,29 @@
                     body: fd,
                     credentials: 'same-origin'
                 }).then(function (response) {
-                    return response && response.ok ? response.json() : null;
-                }).then(function (data) {
-                    if (data && data.ok) {
+                    return response.json().catch(function () {
+                        return null;
+                    }).then(function (data) {
+                        return { ok: response.ok, status: response.status, data: data };
+                    });
+                }).then(function (result) {
+                    var data = result.data;
+                    if (result.ok && data && data.ok) {
                         lastSent = payload;
-                        setStatus('Автосохранение: ' + data.saved_at);
+                        lastSuccess = data.saved_at || '';
+                        setStatus('Автосохранение: ' + lastSuccess);
+                    } else {
+                        var message = data && data.message
+                            ? data.message
+                            : 'ошибка сервера (' + result.status + ')';
+                        setStatus('Автосохранение не удалось: ' + message
+                            + (lastSuccess ? ' Последнее успешное: ' + lastSuccess : ''));
                     }
                     return data;
                 });
             }).catch(function () {
-                setStatus('Автосохранение не удалось');
+                setStatus('Автосохранение не удалось: нет связи с сервером'
+                    + (lastSuccess ? ' Последнее успешное: ' + lastSuccess : ''));
             }).then(function () {
                 busy = false;
             });

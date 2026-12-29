@@ -34,6 +34,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         $mock->rowsForNext([]);
         $mock->rowsForNext([]);
+        $mock->rowsForNext([]);
         Db::setAdapter($mock);
 
         $result = (new PaymentService())->createPostOrder(42, 5);
@@ -57,6 +58,30 @@ final class PaymentServiceTest extends TestCase
         $this->assertSame(42, $insert[1][4]);
         $this->assertSame('Закрытая статья', $insert[1][5]);
         $this->assertSame(29900, $insert[1][6]);
+    }
+
+    public function testCreatePostOrderReusesPendingOrderWithSameSnapshot(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 42, 'title' => 'Закрытая статья', 'price' => 29900, 'currency' => 'RUB', 'author_id' => 1],
+        ]);
+        $mock->rowsForNext([]);
+        $mock->rowsForNext([]);
+        $mock->rowsForNext([
+            ['id' => 17, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->createPostOrder(42, 5);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(17, $result['order_id']);
+        $this->assertSame(29900, $result['amount']);
+        $this->assertSame('RUB', $result['currency']);
+        foreach ($mock->queries() as [$sql]) {
+            $this->assertStringNotContainsString('INSERT INTO `payment_orders`', $sql);
+        }
     }
 
     public function testCreatePostOrderRejectsFreePost(): void
@@ -110,6 +135,30 @@ final class PaymentServiceTest extends TestCase
     public function testCompletePaymentMarksPaidAndGrantsPostAccess(): void
     {
         $mock = new MockDatabase();
+        $mock->rowsForNext([
+            [
+                'id' => 3,
+                'order_id' => 9,
+                'provider' => 'demo',
+                'provider_payment_id' => 'pay-1',
+                'status' => 'pending',
+                'amount' => 29900,
+                'currency' => 'RUB',
+            ],
+        ]);
+        $mock->rowsForNext([
+            [
+                'id' => 9,
+                'user_id' => 5,
+                'kind' => 'post',
+                'resource_type' => 'post',
+                'resource_id' => 42,
+                'amount' => 29900,
+                'currency' => 'RUB',
+                'status' => 'pending',
+            ],
+        ]);
+        // Повторное чтение под блокировкой внутри транзакции.
         $mock->rowsForNext([
             [
                 'id' => 3,
@@ -228,6 +277,165 @@ final class PaymentServiceTest extends TestCase
 
         $this->assertFalse($result['ok']);
         $this->assertSame('currency_mismatch', $result['error']);
+    }
+
+    public function testConcurrentConfirmationIsRecognizedAsSuccessfulDuplicate(): void
+    {
+        $mock = new MockDatabase();
+        // Первичное чтение до транзакции видит ожидание...
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        // ...но после блокировки строк в транзакции платёж уже завершён параллельным обработчиком.
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'succeeded', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'paid'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->completePayment('demo', 'pay-1', 29900, 'RUB');
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['duplicate']);
+        $this->assertSame(9, $result['order_id']);
+
+        $queries = $mock->queries();
+        $this->assertStringContainsString('FOR UPDATE', $queries[2][0]);
+        $this->assertStringContainsString('FOR UPDATE', $queries[3][0]);
+        foreach ($queries as [$sql]) {
+            $this->assertStringNotContainsString('UPDATE `payments`', $sql);
+            $this->assertStringNotContainsString('UPDATE `payment_orders`', $sql);
+            $this->assertStringNotContainsString('INSERT INTO `access_grants`', $sql);
+        }
+    }
+
+    public function testZeroUpdatedRowsFallBackToFinalStateCheck(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        // Чтение под блокировкой ещё видит ожидание.
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        // Оба условных UPDATE изменили 0 строк.
+        $mock->rowsForNext([]);
+        $mock->rowsForNext([]);
+        // Сверка итогового состояния показывает завершённый платёж.
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'succeeded', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'paid'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->completePayment('demo', 'pay-1', 29900, 'RUB');
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['duplicate']);
+        $this->assertSame(9, $result['order_id']);
+    }
+
+    public function testCancelPaymentCancelsAttemptAndOrderWithoutOtherActiveAttempts(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        $mock->rowsForNext([['ok' => 1]]); // отмена попытки
+        $mock->rowsForNext([]);            // других действующих попыток нет
+        $mock->rowsForNext([['ok' => 1]]); // отмена заказа
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+
+        $this->assertTrue($result['ok']);
+        $this->assertFalse($result['duplicate']);
+        $this->assertTrue($result['order_cancelled']);
+        $this->assertSame(9, $result['order_id']);
+
+        $sql = implode("\n", array_map(static fn (array $q): string => $q[0], $mock->queries()));
+        $this->assertStringContainsString('UPDATE `payments`', $sql);
+        $this->assertStringContainsString('UPDATE `payment_orders`', $sql);
+        $this->assertStringContainsString('FOR UPDATE', $sql);
+    }
+
+    public function testCancelPaymentKeepsOrderPendingWhenAnotherAttemptIsActive(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'pending', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
+        ]);
+        $mock->rowsForNext([['ok' => 1]]);       // отмена попытки
+        $mock->rowsForNext([['active' => 1]]);   // есть другая pending-попытка
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+
+        $this->assertTrue($result['ok']);
+        $this->assertFalse($result['order_cancelled']);
+        $sql = implode("\n", array_map(static fn (array $q): string => $q[0], $mock->queries()));
+        $this->assertStringContainsString('UPDATE `payments`', $sql);
+        $this->assertStringNotContainsString('UPDATE `payment_orders`', $sql);
+    }
+
+    public function testCancelPaymentIsIdempotentForAlreadyCancelled(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'cancelled', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'cancelled'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['duplicate']);
+        $this->assertFalse($result['order_cancelled']);
+        $this->assertCount(2, $mock->queries());
+    }
+
+    public function testCancelPaymentIgnoresAlreadyPaidOrder(): void
+    {
+        $mock = new MockDatabase();
+        $mock->rowsForNext([
+            ['id' => 3, 'order_id' => 9, 'status' => 'succeeded', 'amount' => 29900, 'currency' => 'RUB'],
+        ]);
+        $mock->rowsForNext([
+            ['id' => 9, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'paid'],
+        ]);
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+
+        $this->assertTrue($result['ok']);
+        $this->assertTrue($result['duplicate']);
+        $this->assertFalse($result['order_cancelled']);
+        $sql = implode("\n", array_map(static fn (array $q): string => $q[0], $mock->queries()));
+        $this->assertStringNotContainsString('UPDATE `payments`', $sql);
+        $this->assertStringNotContainsString('UPDATE `payment_orders`', $sql);
     }
 
     public function testAdminPageSearchUsesEscapedLike(): void

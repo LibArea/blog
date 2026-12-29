@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Newsletter;
 
 use App\Models\Db;
+use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 
 /**
@@ -24,6 +25,13 @@ final class NewsletterService
     public const CAMP_SENDING = 'sending';
     public const CAMP_SENT = 'sent';
     public const CAMP_CANCELLED = 'cancelled';
+    public const CAMP_PAUSED = 'paused';
+
+    /** Срок захвата задания обработчиком, секунды. */
+    private const CLAIM_TTL = 300;
+
+    /** Тип записи, который рассылает плагин (обычные статьи). */
+    private const ENTRY_TYPE = 'post';
 
     /**
      * Оформить подписку: новая запись pending или повторная отправка
@@ -38,7 +46,11 @@ final class NewsletterService
             return ['ok' => false, 'error' => 'invalid', 'subscriber' => null, 'state' => null];
         }
 
-        $row = Db::run('SELECT * FROM newsletter_subscribers WHERE email = ? LIMIT 1', [$email])->fetch();
+        $row = Db::run(
+            'SELECT `id`, `email`, `status`, `token`, `locale`, `source`, `created_at`, `confirmed_at`, `unsubscribed_at`
+             FROM newsletter_subscribers WHERE email = ? LIMIT 1',
+            [$email]
+        )->fetch();
         $token = bin2hex(random_bytes(24));
 
         if (is_array($row)) {
@@ -81,7 +93,11 @@ final class NewsletterService
             return null;
         }
 
-        $row = Db::run('SELECT * FROM newsletter_subscribers WHERE token = ? LIMIT 1', [$token])->fetch();
+        $row = Db::run(
+            'SELECT `id`, `email`, `status`, `token`, `locale`, `source`, `created_at`, `confirmed_at`, `unsubscribed_at`
+             FROM newsletter_subscribers WHERE token = ? LIMIT 1',
+            [$token]
+        )->fetch();
         if (!is_array($row)) {
             return null;
         }
@@ -110,7 +126,11 @@ final class NewsletterService
             return null;
         }
 
-        $row = Db::run('SELECT * FROM newsletter_subscribers WHERE token = ? LIMIT 1', [$token])->fetch();
+        $row = Db::run(
+            'SELECT `id`, `email`, `status`, `token`, `locale`, `source`, `created_at`, `confirmed_at`, `unsubscribed_at`
+             FROM newsletter_subscribers WHERE token = ? LIMIT 1',
+            [$token]
+        )->fetch();
         if (!is_array($row)) {
             return null;
         }
@@ -119,6 +139,11 @@ final class NewsletterService
             Db::run(
                 'UPDATE newsletter_subscribers SET status = ?, unsubscribed_at = NOW() WHERE id = ?',
                 [self::SUB_UNSUBSCRIBED, (int) $row['id']]
+            );
+            Db::run(
+                "UPDATE newsletter_queue SET status = 'cancelled', error = 'unsubscribed'
+                 WHERE subscriber_id = ? AND status = 'pending'",
+                [(int) $row['id']]
             );
         }
 
@@ -166,20 +191,34 @@ final class NewsletterService
     {
         $limit = max(1, min(300, $limit));
 
+        // Рассылка поддерживает только обычные статьи; вопросы и прочие типы
+        // с собственным маршрутом сюда не попадают.
+        if (!EntryTypes::exists(self::ENTRY_TYPE) || !EntryTypes::isPublic(self::ENTRY_TYPE)) {
+            return [];
+        }
+
         return (array) Db::run(
-            "SELECT id, title, slug FROM posts
+            "SELECT id, type, title, slug, locale FROM entries
              WHERE deleted_at IS NULL AND status = 'published'
+               AND type = ?
                AND (visibility IS NULL OR visibility = '' OR visibility = 'public')
                AND (password_hash IS NULL OR password_hash = '')
                AND (price IS NULL OR price = 0)
              ORDER BY COALESCE(published_at, created_at) DESC, id DESC
-             LIMIT " . $limit
+             LIMIT " . $limit,
+            [self::ENTRY_TYPE]
         )->fetchAll();
     }
 
     /** @param array<string,mixed> $post */
-    private function isPublishable(array $post): bool
+    public function isPublishable(array $post): bool
     {
+        $type = trim((string) ($post['type'] ?? self::ENTRY_TYPE));
+        if ($type !== self::ENTRY_TYPE
+            || !EntryTypes::exists($type)
+            || !EntryTypes::isPublic($type)) {
+            return false;
+        }
         if ((string) ($post['status'] ?? '') !== 'published') {
             return false;
         }
@@ -197,6 +236,10 @@ final class NewsletterService
         if ($publishedAt !== '' && strtotime($publishedAt) > time()) {
             return false;
         }
+        $deletedAt = $post['deleted_at'] ?? null;
+        if ($deletedAt !== null && (string) $deletedAt !== '') {
+            return false;
+        }
 
         return true;
     }
@@ -204,7 +247,7 @@ final class NewsletterService
     /** @return array{ok:bool,error:?string,id:int} */
     public function createCampaign(int $postId, int $userId): array
     {
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'id' => 0];
         }
@@ -215,7 +258,7 @@ final class NewsletterService
         }
 
         $exists = Db::run(
-            'SELECT id FROM newsletter_campaigns WHERE post_id = ? AND status <> ? LIMIT 1',
+            'SELECT id FROM newsletter_campaigns WHERE entry_id = ? AND status <> ? LIMIT 1',
             [$postId, self::CAMP_CANCELLED]
         )->fetchColumn();
         if ($exists) {
@@ -223,7 +266,7 @@ final class NewsletterService
         }
 
         Db::run(
-            'INSERT INTO newsletter_campaigns (post_id, subject, status, created_by, created_at)
+            'INSERT INTO newsletter_campaigns (entry_id, subject, status, created_by, created_at)
              VALUES (?, ?, ?, ?, NOW())',
             [$postId, mb_substr($title, 0, 255), self::CAMP_DRAFT, $userId > 0 ? $userId : null]
         );
@@ -237,9 +280,12 @@ final class NewsletterService
         $limit = max(1, min(300, $limit));
 
         return (array) Db::run(
-            'SELECT c.*, p.title AS post_title, p.slug AS post_slug, p.status AS post_status
+            'SELECT c.`id`, c.`entry_id`, c.`subject`, c.`status`, c.`total`, c.`sent`, c.`failed`,
+                    c.`created_by`, c.`created_at`, c.`started_at`, c.`finished_at`,
+                    p.title AS post_title, p.slug AS post_slug, p.status AS post_status,
+                    p.type AS post_type, p.locale AS post_locale
              FROM newsletter_campaigns c
-             LEFT JOIN posts p ON p.id = c.post_id
+             LEFT JOIN entries p ON p.id = c.entry_id
              ORDER BY c.id DESC LIMIT ' . $limit
         )->fetchAll();
     }
@@ -248,9 +294,12 @@ final class NewsletterService
     public function campaign(int $id): ?array
     {
         $row = Db::run(
-            'SELECT c.*, p.title AS post_title, p.slug AS post_slug, p.status AS post_status
+            'SELECT c.`id`, c.`entry_id`, c.`subject`, c.`status`, c.`total`, c.`sent`, c.`failed`,
+                    c.`created_by`, c.`created_at`, c.`started_at`, c.`finished_at`,
+                    p.title AS post_title, p.slug AS post_slug, p.status AS post_status,
+                    p.type AS post_type, p.locale AS post_locale
              FROM newsletter_campaigns c
-             LEFT JOIN posts p ON p.id = c.post_id
+             LEFT JOIN entries p ON p.id = c.entry_id
              WHERE c.id = ? LIMIT 1',
             [$id]
         )->fetch();
@@ -269,8 +318,8 @@ final class NewsletterService
             return ['ok' => false, 'error' => 'state', 'total' => 0];
         }
 
-        $postId = (int) ($campaign['post_id'] ?? 0);
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
+        $postId = (int) ($campaign['entry_id'] ?? 0);
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'total' => 0];
         }
@@ -308,7 +357,7 @@ final class NewsletterService
         }
 
         Db::run('UPDATE newsletter_campaigns SET status = ?, finished_at = NOW() WHERE id = ?', [self::CAMP_CANCELLED, $id]);
-        Db::run("UPDATE newsletter_queue SET status = 'cancelled' WHERE campaign_id = ? AND status = 'pending'", [$id]);
+        Db::run("UPDATE newsletter_queue SET status = 'cancelled' WHERE campaign_id = ? AND status IN ('pending', 'sending')", [$id]);
     }
 
     /** @return list<array<string,mixed>> */
@@ -321,8 +370,9 @@ final class NewsletterService
              FROM newsletter_queue q
              JOIN newsletter_subscribers s ON s.id = q.subscriber_id
              JOIN newsletter_campaigns c ON c.id = q.campaign_id
-             WHERE q.status = 'pending' AND c.status IN ('queued', 'sending')
-             ORDER BY q.id ASC LIMIT " . $limit
+             WHERE q.status = 'pending' AND c.status IN ('queued', 'sending') AND s.status = ?
+             ORDER BY q.id ASC LIMIT " . $limit,
+            [self::SUB_CONFIRMED]
         )->fetchAll();
     }
 
@@ -386,28 +436,46 @@ final class NewsletterService
      */
     public function processQueue(int $limit, NewsletterMailer $mailer): int
     {
-        $batch = $this->pendingBatch($limit);
-        if ($batch === []) {
-            $this->closeStaleCampaigns();
-
-            return 0;
-        }
-
-        $campaigns = [];
+        $limit = max(1, min(200, $limit));
+        $this->releaseStaleClaims();
+        $token = bin2hex(random_bytes(16));
         $touched = [];
         $sent = 0;
+        $processed = 0;
 
-        foreach ($batch as $row) {
+        while ($processed < $limit) {
+            $row = $this->claimNext($token);
+            if ($row === null) {
+                break;
+            }
+            $processed++;
+
             $queueId = (int) $row['queue_id'];
             $campaignId = (int) $row['campaign_id'];
-            if (!array_key_exists($campaignId, $campaigns)) {
-                $campaigns[$campaignId] = $this->campaign($campaignId);
-            }
             $touched[$campaignId] = true;
 
-            $campaign = $campaigns[$campaignId];
-            if ($campaign === null) {
-                $this->markFailed($queueId, 'campaign_missing');
+            $campaign = $this->campaign($campaignId);
+            if ($campaign === null || !in_array((string) ($campaign['status'] ?? ''), [self::CAMP_QUEUED, self::CAMP_SENDING], true)) {
+                $this->markCancelledClaimed($queueId, $token, 'campaign_not_active');
+                continue;
+            }
+
+            $subscriberStatus = (string) (Db::run(
+                'SELECT `status` FROM newsletter_subscribers WHERE `id` = ? LIMIT 1',
+                [(int) $row['subscriber_id']]
+            )->fetchColumn() ?: '');
+            if ($subscriberStatus !== self::SUB_CONFIRMED) {
+                $this->markCancelledClaimed($queueId, $token, 'unsubscribed');
+                continue;
+            }
+
+            $postId = (int) ($campaign['entry_id'] ?? 0);
+            $post = $postId > 0
+                ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId)
+                : null;
+            if ($post === null || !$this->isPublishable($post)) {
+                $this->pauseCampaign($campaignId);
+                $this->markCancelledClaimed($queueId, $token, 'post_unavailable');
                 continue;
             }
 
@@ -422,18 +490,117 @@ final class NewsletterService
             }
 
             if ($ok) {
-                $this->markSent($queueId);
-                $sent++;
+                if ($this->markSentClaimed($queueId, $token)) {
+                    $sent++;
+                }
             } else {
-                $this->markFailed($queueId, $error);
+                $this->markFailedClaimed($queueId, $token, $error);
             }
         }
 
+        if ($touched === []) {
+            $this->closeStaleCampaigns();
+        }
         foreach (array_keys($touched) as $campaignId) {
             $this->refreshCampaign((int) $campaignId);
         }
 
         return $sent;
+    }
+
+    private function releaseStaleClaims(): void
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - self::CLAIM_TTL);
+        Db::run(
+            "UPDATE newsletter_queue
+             SET status = 'pending', claim_token = NULL, claimed_at = NULL
+             WHERE status = 'sending' AND (claimed_at IS NULL OR claimed_at < ?)",
+            [$cutoff]
+        );
+    }
+
+    /** @return array<string, mixed>|null */
+    private function claimNext(string $token): ?array
+    {
+        for ($try = 0; $try < 5; $try++) {
+            $row = Db::run(
+                "SELECT q.id AS queue_id, q.campaign_id, q.subscriber_id, q.email, q.attempts, s.token
+                 FROM newsletter_queue q
+                 JOIN newsletter_subscribers s ON s.id = q.subscriber_id
+                 JOIN newsletter_campaigns c ON c.id = q.campaign_id
+                 WHERE q.status = 'pending' AND c.status IN ('queued', 'sending') AND s.status = ?
+                 ORDER BY q.id ASC LIMIT 1",
+                [self::SUB_CONFIRMED]
+            )->fetch();
+            if (!is_array($row) || $row === []) {
+                return null;
+            }
+            $statement = Db::run(
+                "UPDATE newsletter_queue
+                 SET status = 'sending', claim_token = ?, claimed_at = NOW()
+                 WHERE id = ? AND status = 'pending'",
+                [$token, (int) $row['queue_id']]
+            );
+            if ($statement->rowCount() === 1) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    private function markSentClaimed(int $queueId, string $token): bool
+    {
+        $statement = Db::run(
+            "UPDATE newsletter_queue
+             SET status = 'sent', sent_at = NOW(), error = NULL, attempts = attempts + 1, claim_token = NULL
+             WHERE id = ? AND claim_token = ? AND status = 'sending'",
+            [$queueId, $token]
+        );
+
+        return $statement->rowCount() === 1;
+    }
+
+    private function markFailedClaimed(int $queueId, string $token, string $error): bool
+    {
+        $error = trim((string) preg_replace('/\s+/', ' ', $error));
+        if ($error === '') {
+            $error = 'send_failed';
+        }
+        $statement = Db::run(
+            "UPDATE newsletter_queue
+             SET status = 'failed', error = ?, attempts = attempts + 1, claim_token = NULL
+             WHERE id = ? AND claim_token = ? AND status = 'sending'",
+            [mb_substr($error, 0, 250), $queueId, $token]
+        );
+
+        return $statement->rowCount() === 1;
+    }
+
+    private function markCancelledClaimed(int $queueId, string $token, string $error): bool
+    {
+        $statement = Db::run(
+            "UPDATE newsletter_queue
+             SET status = 'cancelled', error = ?, claim_token = NULL
+             WHERE id = ? AND claim_token = ? AND status = 'sending'",
+            [mb_substr($error, 0, 250), $queueId, $token]
+        );
+
+        return $statement->rowCount() === 1;
+    }
+
+    private function pauseCampaign(int $campaignId): void
+    {
+        Db::run(
+            "UPDATE newsletter_campaigns SET status = ?, finished_at = NOW()
+             WHERE id = ? AND status IN ('queued', 'sending')",
+            [self::CAMP_PAUSED, $campaignId]
+        );
+        Db::run(
+            "UPDATE newsletter_queue SET status = 'cancelled', error = 'post_unavailable'
+             WHERE campaign_id = ? AND status IN ('pending', 'sending')",
+            [$campaignId]
+        );
     }
 
     private function closeStaleCampaigns(): void
@@ -445,17 +612,38 @@ final class NewsletterService
     }
 
     /**
+     * Абсолютный адрес записи с учётом её типа и языка (для сайта и писем).
+     *
+     * Пустая строка — если записи нет или тип не зарегистрирован/не публичен.
+     *
+     * @param array<string, mixed> $entry
+     */
+    public function entryUrl(array $entry): string
+    {
+        $slug = trim((string) ($entry['slug'] ?? ''));
+        if ($slug === '') {
+            return '';
+        }
+        $type = trim((string) ($entry['type'] ?? self::ENTRY_TYPE));
+        if ($type === '' || !EntryTypes::exists($type) || !EntryTypes::isPublic($type)) {
+            return '';
+        }
+        $locale = trim((string) ($entry['locale'] ?? ''));
+
+        return Url::absoluteFromApp(EntryTypes::url($type, $slug, $locale !== '' ? $locale : null));
+    }
+
+    /**
      * Абсолютный адрес записи выпуска (пустая строка, если записи нет).
      *
      * @param array<string, mixed> $campaign
      */
     public function postUrl(array $campaign): string
     {
-        $slug = trim((string) ($campaign['post_slug'] ?? ''));
-        if ($slug === '') {
-            return '';
-        }
-
-        return Url::absolute(Url::post($slug));
+        return $this->entryUrl([
+            'type' => $campaign['post_type'] ?? self::ENTRY_TYPE,
+            'slug' => $campaign['post_slug'] ?? '',
+            'locale' => $campaign['post_locale'] ?? '',
+        ]);
     }
 }

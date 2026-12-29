@@ -60,6 +60,7 @@ return [
     'admin_status_sending' => 'отправляется',
     'admin_status_sent' => 'отправлено',
     'admin_status_cancelled' => 'отменено',
+    'admin_status_paused' => 'приостановлено',
     'admin_status_sub_pending' => 'ждёт подтверждения',
     'admin_status_sub_confirmed' => 'подтверждён',
     'admin_status_sub_unsubscribed' => 'отписался',

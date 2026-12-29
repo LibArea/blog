@@ -57,6 +57,21 @@ final class RobokassaGatewayTest extends TestCase
         $this->assertSame('utf-8', $query['Encoding']);
         $this->assertSame('reader@example.com', $query['Email']);
         $this->assertArrayNotHasKey('IsTest', $query);
+        $this->assertSame('https://example.com/pay/return', $query['SuccessURL']);
+        $this->assertSame('https://example.com/pay/return', $query['FailURL']);
+    }
+
+    public function testCreatePaymentIgnoresUnsafeReturnUrl(): void
+    {
+        $result = $this->gateway()->createPayment(
+            ['id' => 42, 'amount' => 1000, 'title' => 'Тест'],
+            'javascript:alert(1)',
+            'idem'
+        );
+        parse_str((string) parse_url($result['confirmation_url'], PHP_URL_QUERY), $query);
+
+        $this->assertArrayNotHasKey('SuccessURL', $query);
+        $this->assertArrayNotHasKey('FailURL', $query);
     }
 
     public function testCreatePaymentAddsTestFlagAndUsesConfiguredHash(): void

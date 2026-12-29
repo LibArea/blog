@@ -9,7 +9,7 @@ use App\Models\Db;
 use App\Models\Payment;
 use App\Bootstrap\BaseContainer;
 use App\Models\PaymentOrder;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 
 /**
  * Ядро оплаты: создание заказов и подтверждение платежей.
@@ -21,7 +21,7 @@ use App\Services\Content\PostAccess;
 final class PaymentService
 {
     /** Минимальная сумма платежа — 1 рубль в копейках. */
-    public const MIN_AMOUNT = PostAccess::MIN_PRICE;
+    public const MIN_AMOUNT = EntryAccess::MIN_PRICE;
 
     /** Максимальная сумма одного платежа — 1 000 000 рублей в копейках. */
     public const MAX_AMOUNT = 100000000;
@@ -41,13 +41,13 @@ final class PaymentService
             return $this->orderResult(false, 'auth_required');
         }
 
-        $post = BaseContainer::instance()->postQuery()->findPublishedByIdAnyVisibility($postId);
+        $post = BaseContainer::instance()->entryQuery()->findPublishedByIdAnyVisibility($postId);
         if ($post === null
-            || PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)) === PostAccess::PRIVATE) {
+            || EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC)) === EntryAccess::PRIVATE) {
             return $this->orderResult(false, 'post_not_found');
         }
 
-        $price = PostAccess::price($post);
+        $price = EntryAccess::price($post);
         if ($price <= 0) {
             return $this->orderResult(false, 'not_paid');
         }
@@ -55,7 +55,7 @@ final class PaymentService
             return $this->orderResult(false, 'amount_invalid');
         }
 
-        if ((int) ($post['author_id'] ?? 0) === $userId || BaseContainer::instance()->postAuthor()->isCoAuthor($postId, $userId)) {
+        if ((int) ($post['author_id'] ?? 0) === $userId || BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $userId)) {
             return $this->orderResult(false, 'already_available');
         }
 
@@ -63,18 +63,32 @@ final class PaymentService
             return $this->orderResult(false, 'already_purchased');
         }
 
-        $currency = PostAccess::currency($post);
-        $orderId = BaseContainer::instance()->paymentOrder()->create([
-            'user_id' => $userId,
-            'kind' => PaymentOrder::KIND_POST,
-            'resource_type' => AccessGrant::RESOURCE_POST,
-            'resource_id' => $postId,
-            'title' => mb_substr((string) ($post['title'] ?? ''), 0, 191),
-            'amount' => $price,
-            'currency' => $currency,
-        ]);
+        $currency = EntryAccess::currency($post);
 
-        return $this->orderResult(true, null, $orderId, $price, $currency);
+        return Db::transaction(function () use ($userId, $postId, $price, $currency, $post): array {
+            $orders = BaseContainer::instance()->paymentOrder();
+            $pending = $orders->findPendingPostOrder($userId, $postId);
+            if ($pending !== null) {
+                $sameSnapshot = (int) ($pending['amount'] ?? 0) === $price
+                    && strtoupper((string) ($pending['currency'] ?? '')) === strtoupper($currency);
+                if ($sameSnapshot) {
+                    return $this->orderResult(true, null, (int) $pending['id'], $price, $currency);
+                }
+                $orders->markCancelled((int) $pending['id']);
+            }
+
+            $orderId = $orders->create([
+                'user_id' => $userId,
+                'kind' => PaymentOrder::KIND_POST,
+                'resource_type' => AccessGrant::RESOURCE_POST,
+                'resource_id' => $postId,
+                'title' => mb_substr((string) ($post['title'] ?? ''), 0, 191),
+                'amount' => $price,
+                'currency' => $currency,
+            ]);
+
+            return $this->orderResult(true, null, $orderId, $price, $currency);
+        });
     }
 
     /**
@@ -90,7 +104,7 @@ final class PaymentService
             return $this->orderResult(false, 'amount_invalid', null, $amount);
         }
 
-        $currency = PostAccess::normalizeCurrency((string) ($input['currency'] ?? 'RUB'));
+        $currency = EntryAccess::normalizeCurrency((string) ($input['currency'] ?? 'RUB'));
         $userId = isset($input['user_id']) ? (int) $input['user_id'] : null;
         if ($userId !== null && $userId < 1) {
             $userId = null;
@@ -217,27 +231,71 @@ final class PaymentService
         }
 
         return Db::transaction(function () use (
-            $order,
             $orderId,
-            $paymentId,
             $provider,
+            $providerPaymentId,
+            $amount,
+            $currency,
             $eventId,
             $payload
         ): array {
+            // Повторное чтение под блокировкой строк: между первичной проверкой
+            // и началом транзакции тот же платёж мог завершить параллельный
+            // обработчик (вебхук, возврат из шлюза). Тогда его результат —
+            // идентичное подтверждение, а не ошибка перехода статуса.
+            $lockedPayment = BaseContainer::instance()->payment()->lockByProvider($provider, $providerPaymentId);
+            if ($lockedPayment === null) {
+                return $this->completeResult(false, 'payment_not_found', false, $orderId);
+            }
+            $paymentId = (int) $lockedPayment['id'];
+
+            $lockedOrder = BaseContainer::instance()->paymentOrder()->lockById($orderId);
+            if ($lockedOrder === null) {
+                return $this->completeResult(false, 'order_not_found', false, $orderId);
+            }
+
+            if ($amount !== null && $amount !== (int) $lockedOrder['amount']) {
+                return $this->completeResult(false, 'amount_mismatch', false, $orderId);
+            }
+            if ($currency !== null && strtoupper($currency) !== strtoupper((string) $lockedOrder['currency'])) {
+                return $this->completeResult(false, 'currency_mismatch', false, $orderId);
+            }
+
+            if ((string) $lockedOrder['status'] === PaymentOrder::STATUS_PAID
+                && (string) $lockedPayment['status'] === Payment::STATUS_SUCCEEDED) {
+                return $this->completeResult(true, null, true, $orderId);
+            }
+
+            if (in_array((string) $lockedOrder['status'], [PaymentOrder::STATUS_CANCELLED, PaymentOrder::STATUS_REFUNDED], true)) {
+                return $this->completeResult(false, 'order_not_payable', false, $orderId);
+            }
+
             $paymentUpdated = BaseContainer::instance()->payment()->markSucceeded($paymentId);
             $orderUpdated = BaseContainer::instance()->paymentOrder()->markPaid($orderId, $provider);
 
             if (!$paymentUpdated && !$orderUpdated) {
+                // Ноль изменённых строк: сверяем итоговое состояние — если
+                // платёж и заказ уже завершены тем же подтверждением, это
+                // успешный повтор; иначе переход действительно не удался.
+                $finalPayment = BaseContainer::instance()->payment()->lockByProvider($provider, $providerPaymentId);
+                $finalOrder = BaseContainer::instance()->paymentOrder()->lockById($orderId);
+                if ($finalPayment !== null
+                    && $finalOrder !== null
+                    && (string) $finalOrder['status'] === PaymentOrder::STATUS_PAID
+                    && (string) $finalPayment['status'] === Payment::STATUS_SUCCEEDED) {
+                    return $this->completeResult(true, null, true, $orderId);
+                }
+
                 return $this->completeResult(false, 'status_transition_failed', false, $orderId);
             }
 
             $granted = false;
-            if ((string) $order['kind'] === PaymentOrder::KIND_POST
-                && (string) $order['resource_type'] === AccessGrant::RESOURCE_POST
-                && (int) ($order['resource_id'] ?? 0) > 0
-                && (int) ($order['user_id'] ?? 0) > 0) {
-                $userId = (int) $order['user_id'];
-                $postId = (int) $order['resource_id'];
+            if ((string) $lockedOrder['kind'] === PaymentOrder::KIND_POST
+                && (string) $lockedOrder['resource_type'] === AccessGrant::RESOURCE_POST
+                && (int) ($lockedOrder['resource_id'] ?? 0) > 0
+                && (int) ($lockedOrder['user_id'] ?? 0) > 0) {
+                $userId = (int) $lockedOrder['user_id'];
+                $postId = (int) $lockedOrder['resource_id'];
                 if (!BaseContainer::instance()->accessGrant()->hasActive($userId, AccessGrant::RESOURCE_POST, $postId)) {
                     BaseContainer::instance()->accessGrant()->grant(
                         $userId,
@@ -267,6 +325,82 @@ final class PaymentService
     }
 
     /**
+     * Зафиксировать отмену попытки, подтверждённую провайдером.
+     *
+     * Заказ закрывается, только если у него не осталось другой действующей
+     * попытки (ожидание или успех). Уже оплаченный платёж отменой не трогаем.
+     * Повторное событие идемпотентно.
+     *
+     * @return array{ok: bool, error: ?string, duplicate: bool, order_id: ?int, order_cancelled: bool}
+     */
+    public function cancelPayment(
+        string $provider,
+        string $providerPaymentId,
+        ?string $eventId = null,
+        string $payload = ''
+    ): array {
+        return Db::transaction(function () use ($provider, $providerPaymentId, $eventId, $payload): array {
+            $payment = BaseContainer::instance()->payment()->lockByProvider($provider, $providerPaymentId);
+            if ($payment === null) {
+                return $this->cancelResult(false, 'payment_not_found');
+            }
+            $paymentId = (int) $payment['id'];
+            $orderId = (int) $payment['order_id'];
+
+            $order = BaseContainer::instance()->paymentOrder()->lockById($orderId);
+            if ($order === null) {
+                return $this->cancelResult(false, 'order_not_found', false, $orderId);
+            }
+
+            // Уже оплаченный заказ: устаревшее событие отмены игнорируем.
+            if ((string) $payment['status'] === Payment::STATUS_SUCCEEDED
+                || (string) $order['status'] === PaymentOrder::STATUS_PAID) {
+                return $this->cancelResult(true, null, true, $orderId, false);
+            }
+
+            $alreadyCancelledPayment = (string) $payment['status'] === Payment::STATUS_CANCELLED;
+            $alreadyCancelledOrder = (string) $order['status'] === PaymentOrder::STATUS_CANCELLED;
+
+            if ($alreadyCancelledPayment && $alreadyCancelledOrder) {
+                return $this->cancelResult(true, null, true, $orderId, false);
+            }
+
+            if (!$alreadyCancelledPayment) {
+                $updated = BaseContainer::instance()->payment()->markCancelled($paymentId);
+                if (!$updated) {
+                    $fresh = BaseContainer::instance()->payment()->lockByProvider($provider, $providerPaymentId);
+                    if ($fresh === null || (string) $fresh['status'] !== Payment::STATUS_CANCELLED) {
+                        return $this->cancelResult(false, 'status_transition_failed', false, $orderId);
+                    }
+                }
+            }
+
+            $orderCancelled = false;
+            if (!$alreadyCancelledOrder) {
+                $hasOtherActive = BaseContainer::instance()->payment()->hasActiveForOrder($orderId, $paymentId);
+                if (!$hasOtherActive) {
+                    $orderCancelled = BaseContainer::instance()->paymentOrder()->markCancelled($orderId);
+                }
+            }
+
+            if (!$alreadyCancelledPayment
+                && (($eventId !== null && $eventId !== '') || $payload !== '')) {
+                BaseContainer::instance()->paymentEvent()->log(
+                    $orderId,
+                    $paymentId,
+                    $provider,
+                    $eventId !== null && $eventId !== '' ? $eventId : null,
+                    'payment.canceled',
+                    $payload !== '' ? $payload : '{}',
+                    true
+                );
+            }
+
+            return $this->cancelResult(true, null, $alreadyCancelledPayment, $orderId, $orderCancelled);
+        });
+    }
+
+    /**
      * @return array{ok: bool, error: ?string, order_id: ?int, amount: int, currency: string}
      */
     private function orderResult(
@@ -282,6 +416,25 @@ final class PaymentService
             'order_id' => $orderId,
             'amount' => $amount,
             'currency' => $currency,
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, error: ?string, duplicate: bool, order_id: ?int, order_cancelled: bool}
+     */
+    private function cancelResult(
+        bool $ok,
+        ?string $error,
+        bool $duplicate = false,
+        ?int $orderId = null,
+        bool $orderCancelled = false
+    ): array {
+        return [
+            'ok' => $ok,
+            'error' => $error,
+            'duplicate' => $duplicate,
+            'order_id' => $orderId,
+            'order_cancelled' => $orderCancelled,
         ];
     }
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Hooks\HookManager;
 use App\Services\Seo\ListingSeo;
 use PHPUnit\Framework\TestCase;
@@ -16,7 +16,7 @@ final class ExcerptSeoFilterTest extends TestCase
     protected function tearDown(): void
     {
         // Иначе подменённые хуки протекут в соседние тесты.
-        PostContent::useHooks(null);
+        EntryContent::useHooks(null);
         ListingSeo::useHooks(null);
     }
 
@@ -46,9 +46,9 @@ final class ExcerptSeoFilterTest extends TestCase
     {
         $hooks = new HookManager();
         $hooks->addFilter('post.excerpt', static fn (string $value, array $post): string => $value . ' — ' . (string) $post['title']);
-        PostContent::useHooks($hooks);
+        EntryContent::useHooks($hooks);
 
-        $excerpt = PostContent::cardExcerpt([
+        $excerpt = EntryContent::cardExcerpt([
             'title' => 'Заметка',
             'excerpt' => 'Короткий анонс',
             'content_json' => '',
@@ -61,9 +61,9 @@ final class ExcerptSeoFilterTest extends TestCase
     {
         $hooks = new HookManager();
         $hooks->addFilter('post.excerpt', static fn (string $value): string => '[' . $value . ']');
-        PostContent::useHooks($hooks);
+        EntryContent::useHooks($hooks);
 
-        $excerpt = PostContent::cardExcerpt([
+        $excerpt = EntryContent::cardExcerpt([
             'title' => 'Заметка',
             'excerpt' => '',
             'content_json' => (string) json_encode([
@@ -76,13 +76,13 @@ final class ExcerptSeoFilterTest extends TestCase
 
     public function testWithoutHooksEverythingStaysAsBefore(): void
     {
-        PostContent::useHooks(null);
+        EntryContent::useHooks(null);
         ListingSeo::useHooks(null);
 
         $seo = ListingSeo::category(['name' => 'Разработка', 'description' => 'О веб-разработке'], 5);
         $this->assertSame('О веб-разработке', $seo['description']);
 
-        $excerpt = PostContent::cardExcerpt(['title' => 'Заметка', 'excerpt' => 'Анонс', 'content_json' => '']);
+        $excerpt = EntryContent::cardExcerpt(['title' => 'Заметка', 'excerpt' => 'Анонс', 'content_json' => '']);
         $this->assertSame('Анонс', $excerpt);
     }
 }

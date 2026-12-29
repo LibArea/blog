@@ -40,6 +40,12 @@ final class SiteAccess
         '/webmention',
         '/lang/',
         '/preview',
+        // Машинные маршруты: платёжные уведомления и ссылки из писем должны
+        // работать при закрытом сайте, подлинность проверяют контроллеры.
+        '/plugin/robokassa/result',
+        '/plugin/yookassa/webhook',
+        '/newsletter/unsubscribe',
+        '/newsletter/confirm',
     ];
 
     public static function mode(): string

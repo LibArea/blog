@@ -67,7 +67,7 @@ themes/journal/
   `do_action('footer.end')`; меню строится через `menu_items()`, к которому уже применён
   фильтр `nav.items`;
 - в карточке записи (`index.twig`/`parts/list.twig`/`parts/cards.twig`/`parts/entry.twig`):
-  `do_action('post.card.before', post)` и `do_action('post.card.after', post)`;
+  `do_action('entry.card.before', post)` и `do_action('entry.card.after', post)`;
 - в шапке страницы-списка (главная, категория, тег, архив, поиск, категории, автор):
   `do_action('listing.header.before', context)` и `do_action('listing.header.after', context)`.
   Для пустой главной ленты вызывается `do_action('listing.empty', context)`; если плагин вернул HTML, он заменяет стандартное «Записей пока нет».
@@ -284,7 +284,7 @@ Bootstrap не подключают — только `css/public-base.css` с п
 | `pager` | `page`, `last_page`, `total` |
 | `title` | Название сайта |
 
-Поля записи в лентах (`PostContent::decorate`): `id`, `slug`, `title`, `excerpt`,
+Поля записи в лентах (`EntryContent::decorate`): `id`, `slug`, `title`, `excerpt`,
 `card_excerpt`, `cover_image`, `cover_path`, `published_at`, `category_name`,
 `category_slug`, `reading`, `comments_count`, `is_pinned`, `author_name`,
 `co_authors` (массив `id`, `username`, `role`).

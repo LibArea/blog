@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
-use App\Services\Content\PostCreator;
-use App\Services\Content\PostTypes;
-use App\Services\Content\PostUpdater;
+use App\Services\Content\EntryCreator;
+use App\Services\Content\EntryTypes;
+use App\Services\Content\EntryUpdater;
 use App\Services\EditorJs\EmbedResolver;
-use App\Services\EditorJs\PostLinkResolver;
+use App\Services\EditorJs\EntryLinkResolver;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\ContentI18n;
@@ -23,7 +23,7 @@ use Plugins\FrontendPosts\Concerns\PublishPageTrait;
 /**
  * Публикация записей с фронта: маршруты, форма, проверка прав и сохранение.
  *
- * Создание записи выполняет общий сервис ядра PostCreator; собственных таблиц нет.
+ * Создание записи выполняет общий сервис ядра EntryCreator; собственных таблиц нет.
  * Разбор полей формы — PublishFormTrait, проверки доступа и сохранение —
  * PublishAccessTrait, подписи и рендер страницы — PublishPageTrait.
  */
@@ -52,7 +52,7 @@ final class PublishController extends PluginController
         $publishedSlug = null;
         $publishedId = (int) ($this->request()->get('published')?->asPositiveInt() ?? 0);
         if ($publishedId > 0) {
-            $row = $this->container->postAdminQuery()->findById($publishedId);
+            $row = $this->container->entryAdminQuery()->findById($publishedId);
             if (
                 $row !== null
                 && (int) ($row['author_id'] ?? 0) === (int) ($user['id'] ?? 0)
@@ -159,7 +159,7 @@ final class PublishController extends PluginController
         if (trim($url) === '') {
             $payload = ['ok' => false, 'error' => 'invalid'];
         } else {
-            $post = (new PostLinkResolver())->resolve($url);
+            $post = (new EntryLinkResolver())->resolve($url);
             $payload = $post === null
                 ? ['ok' => false, 'error' => 'not_found']
                 : ['ok' => true, 'post' => $post];
@@ -232,9 +232,12 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        if (!$this->canMedia($user)) {
+            unset($input['cover_id']);
+        }
         $state = $this->formState($input);
         $result = $this->executeSave(
-            static fn (): array => (new PostCreator())->create($input, $userId),
+            static fn (): array => (new EntryCreator())->create($input, $userId),
             fn (array $messages): string => $this->renderPage(array_merge($this->pageData($user), $state, [
                 'errors' => $messages,
             ])),
@@ -247,14 +250,14 @@ final class PublishController extends PluginController
 
         $id = (int) ($result['id'] ?? 0);
         $status = (string) ($result['status'] ?? 'draft');
-        $row = $this->container->postAdminQuery()->findById($id);
+        $row = $this->container->entryAdminQuery()->findById($id);
         $scheduled = $row !== null && $this->isScheduledRow($row);
         $slug = trim((string) ($row['slug'] ?? ''));
 
         // Опубликованную запись показываем сразу; черновик и отложенную
         // публикацию — в редакторе, чтобы не терять сохранённый текст.
         if ($status === 'published' && !$scheduled && $slug !== '') {
-            $this->redirect(PostTypes::url('post', $slug));
+            $this->redirect(EntryTypes::url('post', $slug));
 
             return '';
         }
@@ -305,6 +308,9 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        if (!$this->canMedia($user)) {
+            unset($input['cover_id']);
+        }
         $state = $this->formState($input);
         $version = $this->request()->post('version')->asPositiveInt();
         $expectedVersion = $version > 0 ? $version : null;
@@ -315,7 +321,7 @@ final class PublishController extends PluginController
         $userId = (int) ($user['id'] ?? 0);
 
         $result = $this->executeSave(
-            static fn (): array => (new PostUpdater())->update($id, $input, $userId, $expectedVersion),
+            static fn (): array => (new EntryUpdater())->update($id, $input, $userId, $expectedVersion),
             fn (array $messages): string => $this->renderPage($this->editPageParams($post, $user, $labels, array_merge($state, [
                 'errors' => $messages,
                 'post_version' => $formVersion,
@@ -348,7 +354,7 @@ final class PublishController extends PluginController
             return '';
         }
 
-        $this->container->post()->softDelete($id);
+        $this->container->entry()->softDelete($id);
         Audit::log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
@@ -370,7 +376,7 @@ final class PublishController extends PluginController
             ? array_map('intval', $extra['form']['co_author_ids'])
             : array_map(
                 static fn (array $row): int => (int) $row['id'],
-                $this->container->postAuthor()->forPost((int) ($post['id'] ?? 0))
+                $this->container->entryAuthor()->forPost((int) ($post['id'] ?? 0))
             );
 
         return array_merge($this->pageData($user), [
@@ -387,7 +393,7 @@ final class PublishController extends PluginController
                 'description' => $labels['edit_intro'],
                 'robots' => 'noindex, nofollow',
             ],
-            'preview_url' => $this->container->post()->previewUrl((int) ($post['id'] ?? 0)),
+            'preview_url' => $this->container->entry()->previewUrl((int) ($post['id'] ?? 0)),
         ], $extra);
     }
 }

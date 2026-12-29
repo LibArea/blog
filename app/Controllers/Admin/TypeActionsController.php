@@ -25,19 +25,19 @@ final class TypeActionsController extends Controller
     {
         $post = $this->find($type, $id);
         $this->authorizePost($post);
-        $this->container->post()->softDelete($id);
+        $this->container->entry()->softDelete($id);
         Session::setFlash('admin', $this->t('admin.type_deleted'));
         Redirect::to(route('admin.type.index', ['type' => $type]));
     }
 
     public function restore(string $type, int $id): void
     {
-        $row = $this->container->postAdminQuery()->accessRow($id);
+        $row = $this->container->entryAdminQuery()->accessRow($id);
         if ($row === null || (string) $row['type'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
         $this->authorizePost($row);
-        $this->container->post()->restore($id);
+        $this->container->entry()->restore($id);
         Session::setFlash('admin', $this->t('admin.post_restored'));
         Redirect::to(route('admin.type.index', ['type' => $type]) . '?status=deleted');
     }
@@ -62,7 +62,7 @@ final class TypeActionsController extends Controller
         $this->authorizeModeration($post);
 
         $expectedVersion = $this->request()->post('version')->asPositiveInt();
-        $changed = $this->container->post()->moderate($id, $status, $expectedVersion);
+        $changed = $this->container->entry()->moderate($id, $status, $expectedVersion);
 
         if (!$changed) {
             Session::setFlash('admin_error', $this->t('admin.moderation_conflict'));

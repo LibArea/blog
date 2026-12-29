@@ -33,4 +33,6 @@ return [
     'payment.support_title' => 'Support the project',
     'payment.support_return_title' => 'Support the project',
     'payment.support_thanks' => 'Thank you for your support! Payment received.',
+    'payment.support_guest_thanks' => 'Thank you for supporting the project!',
+    'payment.support_guest_hint' => 'If you have completed the payment, confirmation will arrive automatically from the payment provider. Sign in to see the status of your own order.',
 ];

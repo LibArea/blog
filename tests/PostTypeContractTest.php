@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Admin\TypeFields;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,13 +18,13 @@ final class PostTypeContractTest extends TestCase
 {
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
     }
 
     public function testEveryConfiguredTypeHasRequiredKeys(): void
     {
-        foreach (PostTypes::all() as $type => $config) {
+        foreach (EntryTypes::all() as $type => $config) {
             $this->assertNotSame('', (string) ($config['route'] ?? ''), $type . ': нет адреса');
             $this->assertStringStartsWith('/', (string) $config['route'], $type . ': адрес должен начинаться с /');
             $this->assertNotSame('', (string) ($config['template'] ?? ''), $type . ': нет шаблона');
@@ -37,7 +37,7 @@ final class PostTypeContractTest extends TestCase
     {
         $theme = dirname(__DIR__) . '/themes/default';
 
-        foreach (PostTypes::all() as $type => $config) {
+        foreach (EntryTypes::all() as $type => $config) {
             $template = (string) ($config['template'] ?? '');
             $this->assertFileExists($theme . '/' . $template . '.twig', $type . ': шаблон ' . $template . ' не найден');
 
@@ -52,7 +52,7 @@ final class PostTypeContractTest extends TestCase
     {
         $known = \App\Services\Security\Gate::known();
 
-        foreach (PostTypes::all() as $type => $config) {
+        foreach (EntryTypes::all() as $type => $config) {
             $capability = (string) ($config['capability'] ?? '');
             $this->assertNotSame('', $capability, $type . ': пустое право');
             $this->assertContains($capability, $known, $type . ': право не объявлено в config/capabilities.php');
@@ -61,8 +61,8 @@ final class PostTypeContractTest extends TestCase
 
     public function testTypeCanDeclareOwnCapability(): void
     {
-        PostTypes::useTypes([
-            'review' => PostTypes::normalizeType('review', [
+        EntryTypes::useTypes([
+            'review' => EntryTypes::normalizeType('review', [
                 'label' => 'Отзывы',
                 'route' => '/reviews/{slug}',
                 'template' => 'blog/page',
@@ -70,12 +70,12 @@ final class PostTypeContractTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('content.edit', PostTypes::capability('review'));
-        $this->assertSame('content.edit', PostTypes::capability('missing'));
+        $this->assertSame('content.edit', EntryTypes::capability('review'));
+        $this->assertSame('content.edit', EntryTypes::capability('missing'));
     }
     public function testFixtureTypeBehavesLikeAnyOther(): void
     {
-        PostTypes::useTypes([
+        EntryTypes::useTypes([
             'fixture' => [
                 'label' => 'type.fixture',
                 'public' => true,
@@ -96,23 +96,23 @@ final class PostTypeContractTest extends TestCase
             ],
         ]);
 
-        $this->assertTrue(PostTypes::exists('fixture'));
-        $this->assertSame('/fixture/test', PostTypes::url('fixture', 'test'));
-        $this->assertSame('blog/page', PostTypes::template('fixture'));
-        $this->assertSame('content.edit', PostTypes::capability('fixture'));
-        $this->assertTrue(PostTypes::inSearch('fixture'));
-        $this->assertTrue(PostTypes::inSitemap('fixture'));
-        $this->assertFalse(PostTypes::inFeed('fixture'));
-        $this->assertFalse(PostTypes::hasComments('fixture'));
-        $this->assertArrayHasKey('fixture_note', PostTypes::fields('fixture'));
+        $this->assertTrue(EntryTypes::exists('fixture'));
+        $this->assertSame('/fixture/test', EntryTypes::url('fixture', 'test'));
+        $this->assertSame('blog/page', EntryTypes::template('fixture'));
+        $this->assertSame('content.edit', EntryTypes::capability('fixture'));
+        $this->assertTrue(EntryTypes::inSearch('fixture'));
+        $this->assertTrue(EntryTypes::inSitemap('fixture'));
+        $this->assertFalse(EntryTypes::inFeed('fixture'));
+        $this->assertFalse(EntryTypes::hasComments('fixture'));
+        $this->assertArrayHasKey('fixture_note', EntryTypes::fields('fixture'));
         $this->assertSame('Заметка', TypeFields::cast('string', ' Заметка '));
     }
 
     public function testUnknownTypeIsNeverPublic(): void
     {
-        $this->assertSame([], PostTypes::fields('missing'));
-        $this->assertNull(PostTypes::template('missing'));
-        $this->assertFalse(PostTypes::inSearch('missing'));
-        $this->assertSame('/slug', PostTypes::url('missing', 'slug'));
+        $this->assertSame([], EntryTypes::fields('missing'));
+        $this->assertNull(EntryTypes::template('missing'));
+        $this->assertFalse(EntryTypes::inSearch('missing'));
+        $this->assertSame('/slug', EntryTypes::url('missing', 'slug'));
     }
 }

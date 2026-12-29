@@ -44,7 +44,7 @@ final class MediaController extends Controller
             'page' => $page,
             'hasMore' => $total > $page * $limit,
             'csrf' => Csrf::token(),
-            'posts' => $this->container->postAdminQuery()->titlesForSelect(100),
+            'posts' => $this->container->entryAdminQuery()->titlesForSelect(100),
         ]);
     }
 

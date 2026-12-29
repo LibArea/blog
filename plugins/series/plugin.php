@@ -68,11 +68,11 @@ final class Plugin extends AbstractPlugin
     /**
      * Карточка полей в форме публикации с фронта (/publish).
      *
-     * @param mixed $context контекст хука, ожидается post_id
+     * @param mixed $context контекст хука, ожидается entry_id
      */
     public function frontendFields(mixed $context = null): void
     {
-        $postId = is_array($context) ? (int) ($context['post_id'] ?? 0) : 0;
+        $postId = is_array($context) ? (int) ($context['entry_id'] ?? 0) : 0;
 
         echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields-publish', $this->fieldData($postId));
     }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Models\Db;
 use App\Models\SectionModerator;
 use App\Models\Settings;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
@@ -31,8 +31,8 @@ final class FeedVisibilityTest extends TestCase
 
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
         Db::setAdapter(null);
         Settings::clearCache();
         SectionModerator::clearCache();
@@ -69,7 +69,7 @@ final class FeedVisibilityTest extends TestCase
         self::assertStringContainsString("p.`visibility` = 'members'", $condition['sql']);
         self::assertStringContainsString("p.`visibility` = 'private'", $condition['sql']);
         self::assertStringContainsString('p.`author_id` = ?', $condition['sql']);
-        self::assertStringContainsString('post_authors', $condition['sql']);
+        self::assertStringContainsString('entry_authors', $condition['sql']);
         self::assertSame([5, 5], $condition['params']);
     }
 

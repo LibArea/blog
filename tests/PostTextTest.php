@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 
 final class PostTextTest extends TestCase
 {
@@ -19,7 +19,7 @@ final class PostTextTest extends TestCase
 
     public function testPlainTextTakesOnlyBlockData(): void
     {
-        $text = PostContent::plainText($this->content());
+        $text = EntryContent::plainText($this->content());
 
         $this->assertSame("Тело записи\necho 1;", $text);
         $this->assertStringNotContainsString('paragraph', $text);
@@ -28,7 +28,7 @@ final class PostTextTest extends TestCase
 
     public function testSearchableTextIncludesTitle(): void
     {
-        $text = PostContent::searchableText('Заголовок', $this->content());
+        $text = EntryContent::searchableText('Заголовок', $this->content());
 
         $this->assertStringStartsWith('Заголовок', $text);
         $this->assertStringContainsString('Тело записи', $text);
@@ -36,18 +36,18 @@ final class PostTextTest extends TestCase
 
     public function testSearchableTextWithoutBodyIsTitleOnly(): void
     {
-        $this->assertSame('Только заголовок', PostContent::searchableText('Только заголовок', null));
+        $this->assertSame('Только заголовок', EntryContent::searchableText('Только заголовок', null));
     }
 
     public function testBrokenJsonGivesEmptyText(): void
     {
-        $this->assertSame('', PostContent::plainText('{oops'));
-        $this->assertSame('', PostContent::plainText(''));
+        $this->assertSame('', EntryContent::plainText('{oops'));
+        $this->assertSame('', EntryContent::plainText(''));
     }
 
     public function testReadingTimeIsAtLeastOneMinute(): void
     {
-        $this->assertSame(1, PostContent::readingForContent($this->content()));
+        $this->assertSame(1, EntryContent::readingForContent($this->content()));
     }
 
     public function testExcerptStripsInlineMarkup(): void
@@ -59,7 +59,7 @@ final class PostTextTest extends TestCase
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $excerpt = PostContent::cardExcerpt(['content_json' => $json]);
+        $excerpt = EntryContent::cardExcerpt(['content_json' => $json]);
 
         $this->assertStringNotContainsString('<b>', $excerpt);
         $this->assertStringNotContainsString('<i>', $excerpt);
@@ -75,12 +75,12 @@ final class PostTextTest extends TestCase
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $this->assertSame('Первая строка вторая строка', PostContent::cardExcerpt(['content_json' => $json]));
+        $this->assertSame('Первая строка вторая строка', EntryContent::cardExcerpt(['content_json' => $json]));
     }
 
     public function testExplicitExcerptIsCleanedToo(): void
     {
-        $excerpt = PostContent::cardExcerpt(['excerpt' => 'Текст с <b>тегом</b> и&nbsp;сущностью']);
+        $excerpt = EntryContent::cardExcerpt(['excerpt' => 'Текст с <b>тегом</b> и&nbsp;сущностью']);
 
         $this->assertSame('Текст с тегом и сущностью', $excerpt);
     }
@@ -94,7 +94,7 @@ final class PostTextTest extends TestCase
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $text = PostContent::searchableText('Заголовок', $json);
+        $text = EntryContent::searchableText('Заголовок', $json);
 
         $this->assertStringNotContainsString('<b>', $text);
         $this->assertStringContainsString('жирное', $text);

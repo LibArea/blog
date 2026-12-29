@@ -104,6 +104,17 @@ final class RobokassaGateway implements PaymentGateway
             $params['IsTest'] = '1';
         }
 
+        // Свой адрес возврата: у покупки и доната он разный. Robokassa
+        // принимает SuccessURL/FailURL в запросе (в подпись они не входят).
+        $returnUrl = trim($returnUrl);
+        if ($returnUrl !== '' && filter_var($returnUrl, FILTER_VALIDATE_URL) !== false) {
+            $scheme = strtolower((string) parse_url($returnUrl, PHP_URL_SCHEME));
+            if (in_array($scheme, ['http', 'https'], true)) {
+                $params['SuccessURL'] = $returnUrl;
+                $params['FailURL'] = $returnUrl;
+            }
+        }
+
         $email = trim((string) ($order['email'] ?? $order['user_email'] ?? ''));
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
             $params['Email'] = $email;

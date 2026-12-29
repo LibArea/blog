@@ -122,7 +122,7 @@ final class AdminAccessTest extends TestCase
     public function testAdminPostWithoutCsrfIsRejected(): void
     {
         $pdo = self::$app->pdo();
-        $pdo->exec("DELETE FROM posts WHERE slug = 'csrf-probe'");
+        $pdo->exec("DELETE FROM entries WHERE slug = 'csrf-probe'");
 
         $result = $this->client('admin')->request('/admin/pages', [
             'title' => 'CSRF probe',
@@ -134,7 +134,7 @@ final class AdminAccessTest extends TestCase
 
         $this->assertSame(302, $result['status']);
 
-        $count = (int) $pdo->query("SELECT COUNT(*) FROM posts WHERE slug = 'csrf-probe'")->fetchColumn();
+        $count = (int) $pdo->query("SELECT COUNT(*) FROM entries WHERE slug = 'csrf-probe'")->fetchColumn();
         $this->assertSame(0, $count, 'запись не должна создаваться без CSRF-токена');
     }
 

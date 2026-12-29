@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Db;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
@@ -21,16 +21,16 @@ final class PostAccessPriceTest extends TestCase
 
     public function testParsePriceInputConvertsRublesToKopecks(): void
     {
-        $this->assertSame(0, PostAccess::parsePriceInput(''));
-        $this->assertSame(29900, PostAccess::parsePriceInput('299'));
-        $this->assertSame(29950, PostAccess::parsePriceInput('299,5'));
-        $this->assertSame(29999, PostAccess::parsePriceInput('299.99'));
-        $this->assertSame(50, PostAccess::parsePriceInput('0.5'));
-        $this->assertSame(100000000, PostAccess::parsePriceInput('1000000'));
-        $this->assertNull(PostAccess::parsePriceInput('-1'));
-        $this->assertNull(PostAccess::parsePriceInput('299.999'));
-        $this->assertNull(PostAccess::parsePriceInput('abc'));
-        $this->assertNull(PostAccess::parsePriceInput('1000000.01'));
+        $this->assertSame(0, EntryAccess::parsePriceInput(''));
+        $this->assertSame(29900, EntryAccess::parsePriceInput('299'));
+        $this->assertSame(29950, EntryAccess::parsePriceInput('299,5'));
+        $this->assertSame(29999, EntryAccess::parsePriceInput('299.99'));
+        $this->assertSame(50, EntryAccess::parsePriceInput('0.5'));
+        $this->assertSame(100000000, EntryAccess::parsePriceInput('1000000'));
+        $this->assertNull(EntryAccess::parsePriceInput('-1'));
+        $this->assertNull(EntryAccess::parsePriceInput('299.999'));
+        $this->assertNull(EntryAccess::parsePriceInput('abc'));
+        $this->assertNull(EntryAccess::parsePriceInput('1000000.01'));
     }
 
     public function testPaidPostIsHiddenFromGuestAndVisibleToAuthor(): void
@@ -38,16 +38,16 @@ final class PostAccessPriceTest extends TestCase
         $post = [
             'id' => 11,
             'type' => 'post',
-            'visibility' => PostAccess::PUBLIC,
+            'visibility' => EntryAccess::PUBLIC,
             'price' => 29900,
             'currency' => 'RUB',
             'author_id' => 5,
         ];
 
-        $this->assertTrue(PostAccess::requiresPurchase($post));
-        $this->assertFalse(PostAccess::canView($post, null));
-        $this->assertTrue(PostAccess::canSeePage($post, null));
-        $this->assertTrue(PostAccess::canView($post, ['id' => 5, 'role' => 'user']));
+        $this->assertTrue(EntryAccess::requiresPurchase($post));
+        $this->assertFalse(EntryAccess::canView($post, null));
+        $this->assertTrue(EntryAccess::canSeePage($post, null));
+        $this->assertTrue(EntryAccess::canView($post, ['id' => 5, 'role' => 'user']));
     }
 
     public function testHasPurchaseChecksActiveGrant(): void
@@ -58,7 +58,7 @@ final class PostAccessPriceTest extends TestCase
         $mock->rowsForNext([['x' => 1]]);
         Db::setAdapter($mock);
 
-        $this->assertTrue(PostAccess::hasPurchase($post, ['id' => 7]));
+        $this->assertTrue(EntryAccess::hasPurchase($post, ['id' => 7]));
 
         $queries = $mock->queries();
         $this->assertCount(1, $queries);
@@ -67,7 +67,7 @@ final class PostAccessPriceTest extends TestCase
 
         $empty = new MockDatabase();
         Db::setAdapter($empty);
-        $this->assertFalse(PostAccess::hasPurchase($post, ['id' => 7]));
+        $this->assertFalse(EntryAccess::hasPurchase($post, ['id' => 7]));
     }
 
     public function testFreePostDoesNotTouchGrants(): void
@@ -75,7 +75,7 @@ final class PostAccessPriceTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $this->assertFalse(PostAccess::hasPurchase(['id' => 11, 'price' => 0], ['id' => 7]));
+        $this->assertFalse(EntryAccess::hasPurchase(['id' => 11, 'price' => 0], ['id' => 7]));
         $this->assertSame([], $mock->queries());
     }
 
@@ -87,6 +87,6 @@ final class PostAccessPriceTest extends TestCase
             'price' => 1000,
         ];
 
-        $this->assertSame('', \App\Models\PostContent::cardExcerpt($post));
+        $this->assertSame('', \App\Models\EntryContent::cardExcerpt($post));
     }
 }

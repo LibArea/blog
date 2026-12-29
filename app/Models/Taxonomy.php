@@ -91,12 +91,12 @@ final class Taxonomy
     public function all(string $taxonomy, ?string $locale = null): array
     {
         [$localeSql, $localeParams] = self::termLocaleCondition('t', $locale, true);
-        [$postLocaleSql, $postLocaleParams] = PostQuery::localeCondition('p');
+        [$postLocaleSql, $postLocaleParams] = EntryQuery::localeCondition('p');
         $rows = $this->db->run(
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path, COUNT(p.id) AS cnt
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
-             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = tr.`entry_id`
                 AND " . PublishedScope::where() . $postLocaleSql . "
              WHERE t.`taxonomy` = ?" . $localeSql . "
              GROUP BY t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path
@@ -172,7 +172,7 @@ final class Taxonomy
         $rows = $this->db->run(
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.color, t.logo_path,
                     (SELECT COUNT(*) FROM `term_relationships` tr
-                       JOIN `posts` p ON p.`id` = tr.`post_id`
+                       JOIN `entries` p ON p.`id` = tr.`entry_id`
                       WHERE tr.`taxonomy_id` = t.`id` AND " . PublishedScope::where() . ") AS cnt
              FROM `" . self::TAXONOMY . "` t
              " . $where . "
@@ -350,7 +350,7 @@ final class Taxonomy
      */
     public function posts(string $taxonomy, string $slug, int $limit, int $offset = 0, ?int $termId = null): array
     {
-        [$localeSql, $localeParams] = PostQuery::localeCondition('p');
+        [$localeSql, $localeParams] = EntryQuery::localeCondition('p');
         if ($termId !== null && $termId > 0) {
             $termSql = 't.`id` = ?';
             $termParams = [$termId];
@@ -359,11 +359,11 @@ final class Taxonomy
             $termParams = [$taxonomy, $slug];
         }
 
-        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
+        [$typeSql, $typeParams] = \App\Services\Content\EntryTypes::feedSql();
         $rows = $this->db->run(
-            "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . "
-             FROM `posts` p
-             JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+            "SELECT " . EntrySelect::COLUMNS_AUTHOR_COVER . "
+             FROM `entries` p
+             JOIN `term_relationships` tr ON tr.`entry_id` = p.`id`
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
@@ -390,7 +390,7 @@ final class Taxonomy
      */
     public function postsPage(string $taxonomy, string $slug, int $limit, int $offset = 0, ?array $condition = null, ?int $termId = null): array
     {
-        [$typeSql, $typeParams] = \App\Services\Content\PostTypes::feedSql();
+        [$typeSql, $typeParams] = \App\Services\Content\EntryTypes::feedSql();
         if ($condition !== null) {
             $visibilityWhere = $typeSql . ' AND ' . $condition['sql'];
             $conditionParams = [...$typeParams, ...$condition['params']];
@@ -399,7 +399,7 @@ final class Taxonomy
             $conditionParams = $typeParams;
         }
 
-        [$localeSql, $localeParams] = PostQuery::localeCondition('p');
+        [$localeSql, $localeParams] = EntryQuery::localeCondition('p');
         $visibilityWhere .= $localeSql;
         $conditionParams = [...$conditionParams, ...$localeParams];
         if ($termId !== null && $termId > 0) {
@@ -411,10 +411,10 @@ final class Taxonomy
         }
 
         $rows = $this->db->run(
-            "SELECT " . PostSelect::COLUMNS_AUTHOR_COVER . ",
+            "SELECT " . EntrySelect::COLUMNS_AUTHOR_COVER . ",
                     COUNT(*) OVER () AS `total`
-             FROM `posts` p
-             JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+             FROM `entries` p
+             JOIN `term_relationships` tr ON tr.`entry_id` = p.`id`
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
              LEFT JOIN `users` u ON u.`id` = p.`author_id`
              LEFT JOIN `media` m ON m.`id` = p.`cover_id`
@@ -439,8 +439,8 @@ final class Taxonomy
         // считаем общее число отдельно, иначе пагинация схлопывается в одну страницу.
         if ($posts === [] && $offset > 0) {
             $total = (int) $this->db->run(
-                "SELECT COUNT(*) FROM `posts` p
-                 JOIN `term_relationships` tr ON tr.`post_id` = p.`id`
+                "SELECT COUNT(*) FROM `entries` p
+                 JOIN `term_relationships` tr ON tr.`entry_id` = p.`id`
                  JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
                  WHERE " . $termSql . "
                    AND " . $visibilityWhere,
@@ -462,7 +462,7 @@ final class Taxonomy
             "SELECT t.id, t.slug, t.name
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
-             WHERE tr.`post_id` = ? AND t.`taxonomy` = 'tag'
+             WHERE tr.`entry_id` = ? AND t.`taxonomy` = 'tag'
              ORDER BY t.`name` ASC",
             [$postId]
         )->fetchAll();
@@ -471,7 +471,7 @@ final class Taxonomy
     }
 
     /**
-     * Теги для списка постов — ключ post_id => массив тегов [{id, slug, name}].
+     * Теги для списка постов — ключ entry_id => массив тегов [{id, slug, name}].
      *
      * @param array<int> $postIds
      * @return array<int, array<int, array<string, mixed>>>
@@ -485,16 +485,16 @@ final class Taxonomy
 
         $in = implode(',', $ids);
         $rows = $this->db->run(
-            "SELECT tr.`post_id`, t.`id`, t.`slug`, t.`name`
+            "SELECT tr.`entry_id` AS `entry_id`, t.`id`, t.`slug`, t.`name`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
-             WHERE t.`taxonomy` = 'tag' AND tr.`post_id` IN ($in)
+             WHERE t.`taxonomy` = 'tag' AND tr.`entry_id` IN ($in)
              ORDER BY t.`name` ASC"
         )->fetchAll();
 
         $map = [];
         foreach ((array) $rows as $r) {
-            $map[(int) $r['post_id']][] = [
+            $map[(int) $r['entry_id']][] = [
                 'id' => (int) $r['id'],
                 'slug' => (string) $r['slug'],
                 'name' => (string) $r['name'],
@@ -525,7 +525,7 @@ final class Taxonomy
             "SELECT t.`id`, t.`name`, t.`slug`, COUNT(p.`id`) AS `cnt`
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
-             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = tr.`entry_id`
                 AND " . PublishedScope::where() . "
              WHERE t.`taxonomy` = ?" . $localeSql . "
                AND (t.`name` LIKE ? ESCAPE '\\\\' OR t.`slug` LIKE ? ESCAPE '\\\\')
@@ -541,26 +541,49 @@ final class Taxonomy
     /**
      * Последнее изменение опубликованной записи для каждого термина — для lastmod в sitemap.
      *
-     * @return array<string, string> slug => дата изменения
+     * Агрегация идёт по id термина: у одноимённых рубрик и тегов разных языков
+     * свои даты обновления.
+     *
+     * @return array<int, string> id термина => дата изменения
      */
-    public function lastPostUpdateBySlug(string $taxonomy): array
+    public function lastPostUpdateById(string $taxonomy): array
     {
         $rows = $this->db->run(
-            "SELECT t.`slug`, MAX(COALESCE(p.`updated_at`, p.`published_at`)) AS `last_updated`
+            "SELECT t.`id`, MAX(COALESCE(p.`updated_at`, p.`published_at`)) AS `last_updated`
              FROM `" . self::TAXONOMY . "` t
              LEFT JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
-             LEFT JOIN `posts` p ON p.`id` = tr.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = tr.`entry_id`
                 AND " . PublishedScope::where() . "
              WHERE t.`taxonomy` = ?
-             GROUP BY t.`slug`",
+             GROUP BY t.`id`",
             [$taxonomy]
         )->fetchAll();
 
         $map = [];
         foreach ((array) $rows as $row) {
-            $slug = (string) ($row['slug'] ?? '');
+            $id = (int) ($row['id'] ?? 0);
             $value = $row['last_updated'] ?? null;
-            if ($slug !== '' && is_string($value) && $value !== '') {
+            if ($id > 0 && is_string($value) && $value !== '') {
+                $map[$id] = $value;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Устаревший вариант по slug: оставлен для совместимости вызовов.
+     *
+     * @return array<string, string>
+     * @deprecated Используйте lastPostUpdateById().
+     */
+    public function lastPostUpdateBySlug(string $taxonomy): array
+    {
+        $map = [];
+        foreach ($this->lastPostUpdateById($taxonomy) as $id => $value) {
+            $term = $this->find($id);
+            $slug = (string) ($term['slug'] ?? '');
+            if ($slug !== '') {
                 $map[$slug] = $value;
             }
         }
@@ -585,7 +608,7 @@ final class Taxonomy
         ?string $locale = null,
         ?string $translationGroup = null,
     ): int {
-        $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Post::makeSlug($name);
+        $slug = ($slug !== null && $slug !== '') ? $slug : \App\Models\Entry::makeSlug($name);
         $locale = self::normalizeLocale($locale);
         $group = trim((string) ($translationGroup ?? ''));
         if ($group === '') {
@@ -761,6 +784,51 @@ final class Taxonomy
         return is_array($row) && $row !== [] ? $row : null;
     }
 
+    /**
+     * Привести id рубрики к языку записи: тот же термин, его перевод из группы
+     * либо (если перевода нет) термин языка по умолчанию как fallback.
+     *
+     * Чужая рубрика без перевода и без права fallback не принимается.
+     */
+    public function categoryForLocale(int $categoryId, string $locale): ?int
+    {
+        if ($categoryId < 1) {
+            return null;
+        }
+
+        $term = $this->find($categoryId);
+        if ($term === null || (string) ($term['taxonomy'] ?? '') !== self::CATEGORY) {
+            return null;
+        }
+
+        if (!\App\Services\I18n\ContentI18n::enabled()
+            || !\App\Services\I18n\ContentI18n::isTranslatableTaxonomy(self::CATEGORY)) {
+            return (int) $term['id'];
+        }
+
+        $target = \App\Services\I18n\Locales::canonical($locale) ?? \App\Services\I18n\ContentI18n::defaultLocale();
+        $termLocale = \App\Services\I18n\Locales::canonical((string) ($term['locale'] ?? ''))
+            ?? \App\Services\I18n\ContentI18n::defaultLocale();
+        if ($termLocale === $target) {
+            return (int) $term['id'];
+        }
+
+        $group = trim((string) ($term['translation_group'] ?? ''));
+        if ($group !== '') {
+            $translated = $this->translationInGroup($group, self::CATEGORY, $target);
+            if ($translated !== null) {
+                return (int) $translated['id'];
+            }
+        }
+
+        if ($termLocale === \App\Services\I18n\ContentI18n::defaultLocale()
+            && \App\Services\I18n\ContentI18n::fallbackEnabled()) {
+            return (int) $term['id'];
+        }
+
+        return null;
+    }
+
     /** Занят ли slug в этом типе таксономии и языке (исключая заданный id). */
     public function slugExists(string $slug, ?int $excludeId = null, ?string $locale = null, ?string $taxonomy = null): bool
     {
@@ -842,7 +910,7 @@ final class Taxonomy
             "SELECT t.`id`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
-             WHERE tr.`post_id` = ? AND t.`taxonomy` = ?",
+             WHERE tr.`entry_id` = ? AND t.`taxonomy` = ?",
             [$postId, self::CATEGORY]
         )->fetchAll();
 
@@ -859,7 +927,7 @@ final class Taxonomy
 
     public function detachAll(int $postId): void
     {
-        $this->db->run('DELETE FROM `term_relationships` WHERE `post_id` = ?', [$postId]);
+        $this->db->run('DELETE FROM `term_relationships` WHERE `entry_id` = ?', [$postId]);
     }
 
     /**
@@ -871,7 +939,7 @@ final class Taxonomy
     {
         foreach ($termIds as $termId) {
             $this->db->run(
-                'INSERT INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
+                'INSERT INTO `term_relationships` (`entry_id`, `taxonomy_id`) VALUES (?, ?)',
                 [$postId, (int) $termId]
             );
         }
@@ -881,7 +949,7 @@ final class Taxonomy
     public function attachIgnore(int $postId, int $termId): void
     {
         $this->db->run(
-            'INSERT IGNORE INTO `term_relationships` (`post_id`, `taxonomy_id`) VALUES (?, ?)',
+            'INSERT IGNORE INTO `term_relationships` (`entry_id`, `taxonomy_id`) VALUES (?, ?)',
             [$postId, $termId]
         );
     }
@@ -897,7 +965,7 @@ final class Taxonomy
             "SELECT t.id, t.taxonomy, t.locale, t.translation_group, t.name, t.slug, t.description, t.seo_title, t.seo_description, t.color
              FROM `" . self::TAXONOMY . "` t
              JOIN `term_relationships` tr ON tr.`taxonomy_id` = t.`id`
-             WHERE tr.`post_id` = ?
+             WHERE tr.`entry_id` = ?
              ORDER BY t.`taxonomy` ASC, t.`name` ASC",
             [$postId]
         )->fetchAll();
@@ -906,7 +974,7 @@ final class Taxonomy
     }
 
     /**
-     * Категория для набора постов: [post_id => ['name'=>..,'slug'=>..]].
+     * Категория для набора постов: [entry_id => ['name'=>..,'slug'=>..]].
      *
      * @param array<int> $postIds
      * @return array<int, array{name: string, slug: string, color: ?string}>
@@ -920,16 +988,16 @@ final class Taxonomy
 
         $in = implode(',', $ids);
         $rows = $this->db->run(
-            "SELECT tr.`post_id`, t.`name`, t.`slug`, t.`color`
+            "SELECT tr.`entry_id` AS `entry_id`, t.`name`, t.`slug`, t.`color`
              FROM `term_relationships` tr
              JOIN `" . self::TAXONOMY . "` t ON t.`id` = tr.`taxonomy_id`
-             WHERE t.`taxonomy` = 'category' AND tr.`post_id` IN ($in)
+             WHERE t.`taxonomy` = 'category' AND tr.`entry_id` IN ($in)
              ORDER BY t.`name` ASC"
         )->fetchAll();
 
         $map = [];
         foreach ((array) $rows as $r) {
-            $pid = (int) $r['post_id'];
+            $pid = (int) $r['entry_id'];
             if (!isset($map[$pid])) {
                 $map[$pid] = [
                     'name' => (string) $r['name'],
@@ -964,7 +1032,7 @@ final class Taxonomy
     {
         /** @var array<int, array<string, mixed>> $rows */
         $rows = $this->db->run(
-            'SELECT `post_id`, `taxonomy_id` FROM `term_relationships`'
+            'SELECT `entry_id` AS `entry_id`, `taxonomy_id` FROM `term_relationships`'
         )->fetchAll();
 
         return $rows;

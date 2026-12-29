@@ -6,13 +6,13 @@ namespace App\Controllers;
 
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
-use App\Models\PostContent;
-use App\Models\PostQuery;
+use App\Models\EntryContent;
+use App\Models\EntryQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
-use App\Services\Content\PostTypes;
-use App\Services\Content\PostViewData;
+use App\Services\Content\EntryTypes;
+use App\Services\Content\EntryViewData;
 use App\Services\Notifications\Notify;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Captcha;
@@ -65,12 +65,12 @@ final class QuestionsController extends Controller
             $page,
             self::PER_PAGE,
             fn (int $limit, int $offset): array => [
-                $this->container->postQuery()->publishedByTypePage('question', $limit, $offset),
-                $this->container->postQuery()->countPublishedByType('question'),
+                $this->container->entryQuery()->publishedByTypePage('question', $limit, $offset),
+                $this->container->entryQuery()->countPublishedByType('question'),
             ]
         );
 
-        $posts = PostContent::decorate($posts);
+        $posts = EntryContent::decorate($posts);
         $bestPosts = $this->container->comment()->bestForPosts(array_map(
             static fn (array $p): int => (int) ($p['id'] ?? 0),
             $posts
@@ -78,7 +78,7 @@ final class QuestionsController extends Controller
         // Темы с полными записями в ленте (notebook) ждут готовый HTML.
         foreach ($posts as &$post) {
             $post['has_best_answer'] = isset($bestPosts[(int) ($post['id'] ?? 0)]);
-            $post['content_html'] = empty($post['is_locked']) ? PostContent::contentHtml($post) : '';
+            $post['content_html'] = empty($post['is_locked']) ? EntryContent::contentHtml($post) : '';
         }
         unset($post);
         PageCache::addTag(CacheTags::QUESTIONS);
@@ -99,28 +99,28 @@ final class QuestionsController extends Controller
     {
         $this->requirePublic();
 
-        $question = $this->container->postQuery()->findPublishedByType('question', $slug);
+        $question = $this->container->entryQuery()->findPublishedByType('question', $slug);
         if ($question === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        if (PostQuery::isFallbackLocale($question)) {
-            Redirect::to(PostTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
+        if (EntryQuery::isFallbackLocale($question)) {
+            Redirect::to(EntryTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
         }
 
-        $question = PostContent::decorate([$question])[0];
+        $question = EntryContent::decorate([$question])[0];
         PageCache::addTag(CacheTags::post((int) $question['id']));
 
         // Ответы — обычные комментарии к вопросу: страница собирается общим
         // способом, как у записи любого типа с включёнными комментариями.
         $commentsSort = (string) ($this->request()->get('comments')?->asString() ?? '');
-        $vars = PostViewData::build($question, $commentsSort);
+        $vars = EntryViewData::build($question, $commentsSort);
 
         return $this->container->viewFinder()->render('questions/post', array_merge($vars, [
             'title' => (string) $question['title'],
             'seo' => [
                 'title' => (string) $question['title'],
-                'description' => (string) PostContent::cardExcerpt($question),
+                'description' => (string) EntryContent::cardExcerpt($question),
             ],
             'question' => $question,
         ]));
@@ -221,20 +221,20 @@ final class QuestionsController extends Controller
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $id = $this->container->post()->createPost([
+        $id = $this->container->entry()->createPost([
             'type' => 'question',
             'status' => 'pending',
             'title' => $title,
-            'slug' => $this->container->post()->uniqueSlug($title),
+            'slug' => $this->container->entry()->uniqueSlug($title),
             'content_json' => $contentJson,
             'author_id' => (int) ($user['id'] ?? 0) ?: null,
             'published_at' => null,
         ]);
 
-        $this->container->postMeta()->set($id, 'question_name', $user['username'] ?? $name);
-        $emailMeta = PostTypes::authorEmailMeta('question') ?: 'question_email';
+        $this->container->entryMeta()->set($id, 'question_name', $user['username'] ?? $name);
+        $emailMeta = EntryTypes::authorEmailMeta('question') ?: 'question_email';
         if ($email !== '') {
-            $this->container->postMeta()->set($id, $emailMeta, $email);
+            $this->container->entryMeta()->set($id, $emailMeta, $email);
         }
 
         (new Notify())->questionPending($id, $title);
@@ -247,7 +247,7 @@ final class QuestionsController extends Controller
     /** Публичный список и страницы вопросов существуют только при включённой публичности. */
     private function requirePublic(): void
     {
-        if (!PostTypes::isPublic('question')) {
+        if (!EntryTypes::isPublic('question')) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
     }

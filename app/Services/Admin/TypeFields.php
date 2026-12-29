@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 
 /**
  * Поля типа записи: чтение и сохранение без ручного кода в шаблонах.
@@ -22,12 +22,12 @@ final class TypeFields
      */
     public static function values(string $type, int $postId): array
     {
-        $fields = PostTypes::fields($type);
+        $fields = EntryTypes::fields($type);
         if ($fields === []) {
             return [];
         }
 
-        $raw = \App\Bootstrap\BaseContainer::instance()->postMeta()->forPosts([$postId])[$postId] ?? [];
+        $raw = \App\Bootstrap\BaseContainer::instance()->entryMeta()->forPosts([$postId])[$postId] ?? [];
         $values = [];
 
         foreach ($fields as $name => $field) {
@@ -46,7 +46,7 @@ final class TypeFields
      */
     public static function save(string $type, int $postId, array $input): array
     {
-        $fields = PostTypes::fields($type);
+        $fields = EntryTypes::fields($type);
         $saved = [];
 
         foreach ($fields as $name => $field) {
@@ -54,12 +54,12 @@ final class TypeFields
             $saved[$name] = $value;
 
             if ($value === null || $value === '') {
-                \App\Bootstrap\BaseContainer::instance()->postMeta()->delete($postId, $name);
+                \App\Bootstrap\BaseContainer::instance()->entryMeta()->delete($postId, $name);
 
                 continue;
             }
 
-            \App\Bootstrap\BaseContainer::instance()->postMeta()->set($postId, $name, $value);
+            \App\Bootstrap\BaseContainer::instance()->entryMeta()->set($postId, $name, $value);
         }
 
         return $saved;

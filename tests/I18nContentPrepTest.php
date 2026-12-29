@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Db;
 use App\Repositories\SettingsLocator;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
@@ -88,7 +88,7 @@ final class I18nContentPrepTest extends TestCase
         $this->assertSame('/search', Url::content('/search', 'ru'));
         $this->assertSame('/en/search?q=1#top', Url::content('/search?q=1#top'));
         $this->assertSame('/en/search', Url::content('/en/search'));
-        $this->assertSame('/en/hello', PostTypes::url('post', 'hello'));
+        $this->assertSame('/en/hello', EntryTypes::url('post', 'hello'));
 
         ContentLocale::set('ru');
         $this->assertSame('/search', Url::content('/search'));

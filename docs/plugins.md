@@ -83,9 +83,9 @@ plugins/
   `App\Services\Hooks\Hooks`);
 - базовые классы `AbstractPlugin`, `PluginController` и их публичные методы;
 - документированные здесь сервисы и модели: `Gate`, `ContentPolicy`,
-  `PostTypes`, `TypeDefinition`, `TypeFields`, `PostCreator`, `PostUpdater`,
-  `SectionModerators`, `Subscription`, `Media`, `PostAdminQuery::adminPage()`,
-  `PostAdminQuery::adminCounts()`;
+  `EntryTypes`, `TypeDefinition`, `TypeFields`, `EntryCreator`, `EntryUpdater`,
+  `SectionModerators`, `Subscription`, `Media`, `EntryAdminQuery::adminPage()`,
+  `EntryAdminQuery::adminCounts()`;
 - маршруты, шаблоны, переводы, настройки, миграции и статика плагина в
   описанном формате.
 
@@ -148,8 +148,8 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addFilter('post.content', $this->mark(...));
-        $this->addAction('admin.post_edit.toolbar', $this->toolbar(...));
+        $this->addFilter('entry.content', $this->mark(...));
+        $this->addAction('admin.entry_edit.toolbar', $this->toolbar(...));
     }
 }
 ```
@@ -183,26 +183,26 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `footer.links` | внутри блока ссылок подвала | — |
 | `plugin.activated` | плагин включён (после сохранения списка активных) | `$slug`, `$manifest` |
 | `plugin.deactivated` | плагин выключен | `$slug`, `$manifest` |
-| `post.saved` | после сохранения записи | `$id`, `$data`, `$isNew` |
+| `entry.saved` | после сохранения записи | `$id`, `$data`, `$isNew` |
 | `comment.created` | после создания комментария | `$postId`, `$content` |
 | `reaction.toggled` | реакция на запись или комментарий переключена | `$type` (`post`/`comment`), `$targetId`, `$kind`, `$active`, `$userId` (или `null` для гостя), `$actorKey`, `$action` (`added`/`removed`/`changed`), `$previousKind` (или `null`) |
 | `admin.head` | конец `<head>` админки | — |
 | `admin.footer` | перед скриптами админки | — |
-| `admin.post_edit.toolbar` | страница редактора записи | `$post` или `null` |
+| `admin.entry_edit.toolbar` | страница редактора записи | `$post` или `null` |
 | `admin.plugins.card_actions` | строка плагина в списке | `$slug` |
 | `admin.dashboard.after` | конец списка записей в админке | — |
 | `media.uploaded` | после загрузки файла в медиатеку | `$id`, `$image` |
-| `post.content.before` | перед содержимым записи на странице поста | `$post` |
-| `post.content.after` | после содержимого записи на странице поста | `$post` |
-| `post.card.before` | перед содержимым карточки записи в ленте/списке | `$post` |
-| `post.card.after` | после содержимого карточки записи в ленте/списке | `$post` |
+| `entry.content.before` | перед содержимым записи на странице поста | `$post` |
+| `entry.content.after` | после содержимого записи на странице поста | `$post` |
+| `entry.card.before` | перед содержимым карточки записи в ленте/списке | `$post` |
+| `entry.card.after` | после содержимого карточки записи в ленте/списке | `$post` |
 | `listing.header.before` | перед шапкой страницы-списка | `$context`: `type` (`home`, `category`, `tag`, `archive`, `search`, `categories`, `author`) и данные страницы (`title`, `category`, `tag`, `query`, `author`, `total`, …) |
 | `listing.header.after` | после шапки страницы-списка | `$context` |
 | `listing.empty` | пустое состояние главной ленты: можно вывести свой HTML вместо «Записей пока нет» | `$context`: `type` (`home`), `feed` (id ленты) |
 | `author.profile.before` | страница автора, перед карточкой | `$author` |
 | `author.profile.card` | в карточке автора рядом с аватаркой | `$author` |
 | `author.profile.after` | страница автора, после списка записей | `$author` |
-| `post.deleted` | запись удалена в админке | `$id` |
+| `entry.deleted` | запись удалена в админке | `$id` |
 | `user.registered` | регистрация читателя | `$id`, `$email`, `$username` |
 | `auth.register.fields` | форма регистрации, перед капчей | — |
 | `auth.register.saved` | пользователь создан, до входа | `$id`, `$request` |
@@ -218,24 +218,24 @@ $this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
 | `term.deleted` | категория или тег удалены | `$id`, `$type` |
 | `settings.saved` | сохранены настройки сайта | `$values`, `$section` |
 | `admin.nav.end` | конец меню админки: свой блок ссылок | — |
-| `admin.post_edit.box` | форма записи, после карточки SEO | `$post` или `null` |
+| `admin.entry_edit.box` | форма записи, после карточки SEO | `$post` или `null` |
 
 Фильтры (`apply_filters`):
 
 | Хук | Что фильтрует |
 |---|---|
-| `post.content` | готовый HTML записи |
-| `post.title` | заголовок записи |
-| `post.excerpt` | анонс для карточки и API: `($text, $post)` |
+| `entry.content` | готовый HTML записи |
+| `entry.title` | заголовок записи |
+| `entry.excerpt` | анонс для карточки и API: `($text, $post)` |
 | `nav.items` | пункты публичного меню: `(array $items)`, каждый пункт — `['label' => string, 'url' => string, 'target' => '_self'|'_blank']`. Плагин может добавить, изменить или удалить пункт; пустые `label`/`url` отбрасываются, относительные адреса нормализуются |
 | `user.menu.items` | пункты выпадающего меню пользователя в шапке: `(array $items, array $user)`, каждый пункт — `['label' => string, 'url' => string]` (можно указать `'target' => '_blank'`). Базовые пункты — страница автора, настройки профиля, мои комментарии; плагин может добавить, изменить или убрать пункт |
-| `post.new_url` | адрес кнопки «Новая запись» в шапке публичных тем: `(string $url)`. Пустая строка скрывает кнопку; плагин может подставить свой редактор, например `/publish` |
-| `post.edit_url` | адрес ссылки «Редактировать» на странице полной записи: `(string $url, array $post)`. Пустая строка скрывает ссылку; плагин может вести в свой редактор, например `/publish/edit/{id}` |
+| `entry.new_url` | адрес кнопки «Новая запись» в шапке публичных тем: `(string $url)`. Пустая строка скрывает кнопку; плагин может подставить свой редактор, например `/publish` |
+| `entry.edit_url` | адрес ссылки «Редактировать» на странице полной записи: `(string $url, array $post)`. Пустая строка скрывает ссылку; плагин может вести в свой редактор, например `/publish/edit/{id}` |
 | `seo.description` | `meta description` страницы: `($text, $context)`, где `$context['type']` — `post`, `page`, `category`, `tag`, `archive`, `archive_month`, `categories`, `author`, `search`, `contact`, `subscribe` |
 | `comment.spam_check` | признак спама для комментария: `true` — не сохранять |
 | `auth.register.errors` | ошибки полей регистрации до создания: `($errors, $request)`, массив сообщений |
 | `auth.profile.errors` | ошибки полей профиля: `($errors, $request, $user)` |
-| `author.posts` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
+| `author.entries` | выборка записей на странице автора: `($fetch, $author)`, см. ниже |
 | `feed.visibility` | условие выборки записей в публичных лентах и списках: `($condition, $viewer, $context)`, см. «Видимость записей в лентах» ниже |
 | `feed.default` | лента главной по умолчанию: `(string $id, ?array $viewer)`; плагин может вернуть id своего провайдера для вошедшего читателя |
 | `shortcode.{name}` | обработчик шорткода `[name ...]`, см. «Шорткоды в тексте» |
@@ -275,18 +275,18 @@ public function register(): void
 `author` и `total`. Обработчик может по `type` показывать свой блок только на нужных
 списках.
 
-`author.posts` получает встроенную выборку и возвращает свою — с другой
+`author.entries` получает встроенную выборку и возвращает свою — с другой
 сортировкой или набором записей. Пагинация и шаблон остаются ядровыми:
 
 ```php
-$this->addFilter('author.posts', static function (callable $default, array $author): callable {
+$this->addFilter('author.entries', static function (callable $default, array $author): callable {
     return static fn (int $limit, int $offset): array
-        => PostQuery::byAuthorPopularPage((int) $author['id'], $limit, $offset);
+        => EntryQuery::byAuthorPopularPage((int) $author['id'], $limit, $offset);
 });
 ```
 
 Функция обязана вернуть `[строки, всего]`: строки — те же поля, что у
-`PostQuery::latestByAuthorPage()`. Невалидное значение фильтра игнорируется.
+`EntryQuery::latestByAuthorPage()`. Невалидное значение фильтра игнорируется.
 
 `feed.visibility` получает условие видимости записей для зрителя и может его
 расширить. `$condition` — `['sql' => string, 'params' => array]` (SQL-фрагмент с
@@ -523,24 +523,24 @@ $hooks->addFilter('shortcode.gallery', function ($value, array $attrs, array $po
 хранятся в таблице `post_meta` (пары «ключ — значение», значение в JSON).
 
 ```php
-use App\Models\PostMeta;
+use App\Models\EntryMeta;
 
-PostMeta::set($postId, 'reading_source', ['url' => $url, 'title' => $title]);
-$data = PostMeta::get($postId, 'reading_source', []);
-$all  = PostMeta::all($postId);          // ключ => значение
-PostMeta::delete($postId, 'reading_source');
+EntryMeta::set($postId, 'reading_source', ['url' => $url, 'title' => $title]);
+$data = EntryMeta::get($postId, 'reading_source', []);
+$all  = EntryMeta::all($postId);          // ключ => значение
+EntryMeta::delete($postId, 'reading_source');
 ```
 
 Ключ — латиница, цифры, дефис, подчёркивание (до 100 символов). В ленте
-`PostContent::decorate()` кладёт все метаданные в `post.meta`, в шаблонах
+`EntryContent::decorate()` кладёт все метаданные в `post.meta`, в шаблонах
 доступна функция `post_meta(post.id, 'ключ', default)`:
 
 ```twig
 {% set source = post_meta(post.id, 'reading_source') %}
 ```
 
-Сохранять значения удобно на `post.saved`: запись уже имеет `id`. Поля формы
-добавляйте через `admin.post_edit.box` — они попадут внутрь `<form>` записи и
+Сохранять значения удобно на `entry.saved`: запись уже имеет `id`. Поля формы
+добавляйте через `admin.entry_edit.box` — они попадут внутрь `<form>` записи и
 придут в `$_POST`.
 
 ## Типы записей
@@ -601,8 +601,8 @@ Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
 ```
 
 Шаблон страницы получает `post`, `content_html`, `fields` (все метаданные записи)
-и `seo`; шаблон списка — `posts`, `pager`, `title`, `type`. Хуки `post.content` и
-`post.title` работают как у обычной записи, шорткоды раскрываются.
+и `seo`; шаблон списка — `posts`, `pager`, `title`, `type`. Хуки `entry.content` и
+`entry.title` работают как у обычной записи, шорткоды раскрываются.
 
 Правила:
 
@@ -614,7 +614,7 @@ Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
   `plugin.json` (тогда оно появляется в галках ролей в админке), иначе откат к
   `content.edit`;
 - право типа закрывает записи типа в админке; своя страница плагина проверяет
-  его сама через `Gate::allowsCurrent(PostTypes::capability('review'))`; если
+  его сама через `Gate::allowsCurrent(EntryTypes::capability('review'))`; если
   нужно учитывать и модераторов разделов, передайте контекст
   `['type' => 'review', 'category' => $categoryId]`;
 - при `'moderation' => true` записи, сохранённые без права публикации, уходят в
@@ -625,8 +625,8 @@ Route::get('/{slug}', null)->controller(ReviewController::class, 'show');
 Записи типа хранятся в `posts` с нужным `type`, значения полей — в `post_meta`.
 Готовая админка — `/admin/type/{type}`: список, форма, категории и теги, обложка,
 SEO-поля, ревизии, автосохранение и очередь модерации. Свой контроллер нужен
-только для особой логики; при этом `PostAdminQuery::adminPage($type)` и
-`PostAdminQuery::adminCounts($type)` дают общий список и счётчики по типу.
+только для особой логики; при этом `EntryAdminQuery::adminPage($type)` и
+`EntryAdminQuery::adminCounts($type)` дают общий список и счётчики по типу.
 
 Поля в форме рисует общий макрос — своя разметка под каждое поле не нужна:
 
@@ -639,7 +639,7 @@ SEO-поля, ревизии, автосохранение и очередь м�
 </form>
 ```
 
-`fieldDefs` — `PostTypes::fields('review')`, `values` — `TypeFields::values('review', post.id)`,
+`fieldDefs` — `EntryTypes::fields('review')`, `values` — `TypeFields::values('review', post.id)`,
 третий аргумент — префикс `id`.
 
 Ошибки секции `types` пишутся в `storage/logs/plugins.log` и показываются на
@@ -687,14 +687,14 @@ FeedRegistry::register(new HotFeed());
 Свой провайдер может использовать то же условие и общий запрос:
 
 ```php
-use App\Models\PostQuery;
+use App\Models\EntryQuery;
 use App\Services\Feed\FeedVisibility;
 
 public function page(int $limit, int $offset): array
 {
     $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
 
-    return PostQuery::visibleFeedPage($condition, $limit, $offset);
+    return EntryQuery::visibleFeedPage($condition, $limit, $offset);
 }
 ```
 
@@ -732,7 +732,7 @@ final class AlbumController extends PluginController
 
 - `flash($key, $message)` / `flashed($key)` — запись и чтение flash-сообщений;
 - `errorMessages($codes, $labels['errors'])` — перевод кодов ошибок сервисов
-  (`PostCreator`, `PostUpdater`) в сообщения по языковой карте плагина;
+  (`EntryCreator`, `EntryUpdater`) в сообщения по языковой карте плагина;
 - `translateKeys($keys, $prefix)` — сборка подписей из `lang/{locale}.php`
   с namespace `plugin.{slug}.`;
 - `pluginSettings()` — настройки плагина из манифеста (`PluginSettings`);
@@ -908,12 +908,12 @@ $heading = TranslatorService::instance()->t('plugin.frontend-posts.heading_defau
 ## Создание записи из плагина
 
 Для публикации записей с фронта не нужно повторять валидацию и SQL админки — используйте
-`App\Services\Content\PostCreator`:
+`App\Services\Content\EntryCreator`:
 
 ```php
-use App\Services\Content\PostCreator;
+use App\Services\Content\EntryCreator;
 
-$result = (new PostCreator())->create([
+$result = (new EntryCreator())->create([
     'title' => $title,
     'slug' => $slug,
     'excerpt' => $excerpt,
@@ -939,17 +939,17 @@ $status = $result['status'];
 
 Сервис проверяет заголовок, контент EditorJS и дополнительные поля, подбирает
 уникальный slug, сохраняет запись, рубрику, теги и начальную ревизию в одной
-транзакции, вызывает хук `post.saved` и ставит исходящие webmention для
+транзакции, вызывает хук `entry.saved` и ставит исходящие webmention для
 опубликованной записи. `published_at` действует при `status = published`: пустое
-значение — публикация сейчас, будущая дата — отложенная публикация. `PostUpdater`
+значение — публикация сейчас, будущая дата — отложенная публикация. `EntryUpdater`
 обновляет обложку, SEO и дату, только если эти ключи переданы, иначе сохраняет
-прежние значения. Ссылка предпросмотра черновика — `Post::previewUrl($id)`
+прежние значения. Ссылка предпросмотра черновика — `Entry::previewUrl($id)`
 (маршрут `/preview/{id}/{token}`, `noindex` и без кэша).
 
-Для редактирования есть парный сервис `App\Services\Content\PostUpdater`:
+Для редактирования есть парный сервис `App\Services\Content\EntryUpdater`:
 
 ```php
-$result = (new PostUpdater())->update($postId, $input, $userId, $expectedVersion);
+$result = (new EntryUpdater())->update($postId, $input, $userId, $expectedVersion);
 
 if (!$result['ok']) {
     // кроме ошибок полей: not_found, version_conflict, author_required
@@ -958,7 +958,7 @@ if (!$result['ok']) {
 
 Он проверяет те же поля, сохраняет запись с проверкой версии, запоминает прежний slug
 для 301-редиректа, обновляет рубрики и теги, пишет ревизию `save` и вызывает
-`post.saved`. Право на редактирование чужой/своей записи проверяет вызывающий контроллер
+`entry.saved`. Право на редактирование чужой/своей записи проверяет вызывающий контроллер
 (например, через `App\Services\Content\ContentAccess`).
 
 ## Медиа-пикер

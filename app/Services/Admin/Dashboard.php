@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\PostStats;
-use App\Models\PostViewDaily;
+use App\Models\EntryStats;
+use App\Models\EntryViewDaily;
 use App\Services\Backup\BackupService;
 use App\Services\Backup\S3Storage;
 use App\Services\Health\Readiness;
@@ -24,15 +24,15 @@ final class Dashboard
     /** Сколько дней показывать в графике активности. */
     public const ACTIVITY_DAYS = 14;
 
-    private readonly PostStats $stats;
+    private readonly EntryStats $stats;
 
-    private readonly PostViewDaily $daily;
+    private readonly EntryViewDaily $daily;
 
     /** Автор, если роль видит только свои записи; null — все. */
-    public function __construct(private readonly ?int $authorId = null, ?PostStats $stats = null, ?PostViewDaily $daily = null)
+    public function __construct(private readonly ?int $authorId = null, ?EntryStats $stats = null, ?EntryViewDaily $daily = null)
     {
-        $this->stats = $stats ?? BaseContainer::instance()->postStats();
-        $this->daily = $daily ?? BaseContainer::instance()->postViewDaily();
+        $this->stats = $stats ?? BaseContainer::instance()->entryStats();
+        $this->daily = $daily ?? BaseContainer::instance()->entryViewDaily();
     }
 
     /**
@@ -50,7 +50,7 @@ final class Dashboard
      */
     public function summary(): array
     {
-        $posts = BaseContainer::instance()->postAdminQuery()->adminCounts('post', $this->authorId);
+        $posts = BaseContainer::instance()->entryAdminQuery()->adminCounts('post', $this->authorId);
         $comments = BaseContainer::instance()->comment()->counts();
 
         $total = 0;
@@ -188,11 +188,7 @@ final class Dashboard
         foreach ($rows as &$row) {
             $type = (string) ($row['type'] ?? 'post');
             $id = (int) ($row['id'] ?? 0);
-            $row['admin_url'] = match ($type) {
-                'post' => route('admin.posts.edit', ['id' => $id]),
-                'page' => route('admin.pages.edit', ['id' => $id]),
-                default => route('admin.type.edit', ['type' => $type, 'id' => $id]),
-            };
+            $row['admin_url'] = \App\Services\Content\EntryTypes::adminRecordUrl($type, $id);
         }
         unset($row);
 
@@ -213,7 +209,7 @@ final class Dashboard
     public function scheduled(int $days = 7, int $limit = 5): array
     {
         return $this->withAdminUrl(
-            BaseContainer::instance()->postAdminQuery()->scheduledUpcoming($days, max(1, $limit), $this->authorId)
+            BaseContainer::instance()->entryAdminQuery()->scheduledUpcoming($days, max(1, $limit), $this->authorId)
         );
     }
 

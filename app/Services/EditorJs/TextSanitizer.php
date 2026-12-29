@@ -23,6 +23,20 @@ final class TextSanitizer
         return mb_substr($value, 0, $limit);
     }
 
+    /**
+     * Текст блока кода: сохранить отступы, пробелы и буквальные сущности.
+     *
+     * Убираются только управляющие символы, недопустимые в исходнике;
+     * переводы строк приводятся к \n, как в textarea/редакторе.
+     */
+    public static function code(string $value, int $limit): string
+    {
+        $value = str_replace(["\r\n", "\r"], "\n", $value);
+        $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $value) ?? '';
+
+        return mb_substr($value, 0, $limit);
+    }
+
     /** Разрешены только http(s) и относительные адреса. */
     public static function url(string $value): string
     {

@@ -231,13 +231,13 @@ final class Gate
         }
 
         // Контекст типа: проверяем право именно этого типа. Право типа
-        // вычисляется из PostTypes, и роль должна иметь его в своих capabilities.
+        // вычисляется из EntryTypes, и роль должна иметь его в своих capabilities.
         $type = is_array($context) ? ($context['type'] ?? null) : null;
         $type = is_string($type) && $type !== '' ? $type : null;
 
         $categoryId = is_array($context) ? self::contextCategory($context) : null;
         $caps = self::capabilities()[$role] ?? [];
-        $targetCap = $type !== null ? \App\Services\Content\PostTypes::capability($type) : $cap;
+        $targetCap = $type !== null ? \App\Services\Content\EntryTypes::capability($type) : $cap;
 
         // Неподтверждённый e-mail не даёт публиковать и вести записи:
         // право на контент действует только после подтверждения почты.
@@ -268,8 +268,8 @@ final class Gate
             return true;
         }
 
-        foreach (\App\Services\Content\PostTypes::all() as $type => $config) {
-            if (\App\Services\Content\PostTypes::capability($type) === $capability) {
+        foreach (\App\Services\Content\EntryTypes::all() as $type => $config) {
+            if (\App\Services\Content\EntryTypes::capability($type) === $capability) {
                 return true;
             }
         }

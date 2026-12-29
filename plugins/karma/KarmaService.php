@@ -56,6 +56,7 @@ final class KarmaService
         ?string $previousKind,
         int $weight
     ): ?array {
+        $type = Reaction::normalizeType($type);
         if (!in_array($type, Reaction::TYPES, true) || $targetId < 1) {
             return null;
         }
@@ -153,9 +154,9 @@ final class KarmaService
     /** Автор записи или комментария, которому принадлежит цель реакции. */
     private function authorIdFor(string $type, int $targetId): ?int
     {
-        if ($type === 'post') {
+        if ($type === 'entry') {
             $value = Db::run(
-                "SELECT `author_id` FROM `posts` WHERE `id` = ? LIMIT 1",
+                "SELECT `author_id` FROM `entries` WHERE `id` = ? LIMIT 1",
                 [$targetId]
             )->fetchColumn();
         } else {

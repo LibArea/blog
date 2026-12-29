@@ -91,6 +91,7 @@ final class Updater
         $backupName = '';
         $filesApplied = false;
         $migrationStarted = false;
+        $preserveRollback = false;
 
         try {
             $zip = new ZipArchive();
@@ -172,11 +173,14 @@ final class Updater
             $applied = $this->applyFiles($source, $files, $rollbackDir);
             if (!$applied['ok']) {
                 $filesBack = $this->rollbackFiles($rollbackDir);
+                $preserveRollback = !$filesBack;
 
                 return $this->result(
                     false,
                     'Не удалось записать файлы: ' . $applied['error']
-                        . ($filesBack ? ' Изменённые файлы возвращены.' : ' Не все файлы удалось вернуть.'),
+                        . ($filesBack
+                            ? ' Изменённые файлы возвращены.'
+                            : ' Не все файлы удалось вернуть. Копии старых файлов сохранены в ' . $this->relativeRollbackDir($rollbackDir) . '.'),
                     $current,
                     $next,
                     $backupName,
@@ -186,9 +190,20 @@ final class Updater
             $filesApplied = true;
 
             if (trim((string) @file_get_contents($this->root . '/VERSION')) !== $next) {
-                $this->rollbackFiles($rollbackDir);
+                $filesBack = $this->rollbackFiles($rollbackDir);
+                $preserveRollback = !$filesBack;
 
-                return $this->result(false, 'После копирования версия VERSION не совпала с архивом. Файлы возвращены.', $current, $next, $backupName, true);
+                return $this->result(
+                    false,
+                    'После копирования версия VERSION не совпала с архивом.'
+                        . ($filesBack
+                            ? ' Файлы возвращены.'
+                            : ' Не все файлы удалось вернуть. Копии старых файлов сохранены в ' . $this->relativeRollbackDir($rollbackDir) . '.'),
+                    $current,
+                    $next,
+                    $backupName,
+                    $filesBack
+                );
             }
 
             $migrationStarted = true;
@@ -207,12 +222,15 @@ final class Updater
             if (!$migrationOk) {
                 $dbBack = $this->rollbackDatabase($backupName);
                 $filesBack = $this->rollbackFiles($rollbackDir);
+                $preserveRollback = !$dbBack || !$filesBack;
                 CacheCleaner::clear(true);
                 $this->resetOpCache();
 
                 $message = 'Миграции не выполнены: ' . ($output !== '' ? $output : 'неизвестная ошибка')
                     . ($dbBack ? ' База восстановлена из страховочной копии.' : ' Автоматически восстановить базу не удалось — используйте ' . $backupName . '.')
-                    . ($filesBack ? ' Файлы возвращены.' : ' Файлы вернуть не удалось полностью.');
+                    . ($filesBack
+                        ? ' Файлы возвращены.'
+                        : ' Файлы вернуть не удалось полностью. Копии старых файлов сохранены в ' . $this->relativeRollbackDir($rollbackDir) . '.');
 
                 return $this->result(false, $message, $current, $next, $backupName, $dbBack && $filesBack);
             }
@@ -232,21 +250,30 @@ final class Updater
             );
         } catch (Throwable $e) {
             $filesBack = $filesApplied ? $this->rollbackFiles($rollbackDir) : true;
+            $dbBack = true;
             if ($migrationStarted && $backupName !== '') {
-                $this->rollbackDatabase($backupName);
+                $dbBack = $this->rollbackDatabase($backupName);
+            }
+            $preserveRollback = !$filesBack || !$dbBack;
+
+            $notes = '';
+            if (!$filesBack) {
+                $notes .= ' Файлы вернуть не удалось полностью. Копии старых файлов сохранены в ' . $this->relativeRollbackDir($rollbackDir) . '.';
+            }
+            if (!$dbBack) {
+                $notes .= ' Автоматически восстановить базу не удалось — используйте ' . $backupName . '.';
             }
 
             return $this->result(
                 false,
-                'Ошибка обновления: ' . $e->getMessage() . ($filesBack ? '' : ' Файлы вернуть не удалось полностью.'),
+                'Ошибка обновления: ' . $e->getMessage() . $notes,
                 '',
                 '',
                 $backupName,
-                $filesBack
+                $filesBack && $dbBack
             );
         } finally {
-            $this->removeTree($work);
-            $this->removeTree($rollbackDir);
+            $this->cleanupUpdateArtifacts($work, $rollbackDir, $preserveRollback);
             flock($lock, LOCK_UN);
             fclose($lock);
         }
@@ -474,12 +501,20 @@ final class Updater
         }
 
         try {
-            $result = (new RestoreService($this->root))->restore($backupName, false, false, false);
+            $result = (new RestoreService($this->root))->restore($backupName, false, false, false, false, false);
         } catch (Throwable) {
             return false;
         }
 
         return !empty($result['ok']);
+    }
+
+    /** Относительный путь к сохранённому каталогу отката для сообщения об ошибке. */
+    private function relativeRollbackDir(string $rollbackDir): string
+    {
+        $root = rtrim(str_replace('\\', '/', $this->root), '/') . '/';
+
+        return ltrim(substr(str_replace('\\', '/', $rollbackDir), strlen($root)), '/');
     }
 
     private function isProtected(string $relative): bool
@@ -526,24 +561,33 @@ final class Updater
         return $handle;
     }
 
+    /** Убрать staging и каталог отката, если откат не провалился. */
+    private function cleanupUpdateArtifacts(string $work, string $rollbackDir, bool $preserveRollback): void
+    {
+        $this->removeTree($work);
+        if (!$preserveRollback) {
+            $this->removeTree($rollbackDir);
+        }
+    }
+
     private function removeTree(string $path): void
     {
+        if (is_link($path) || is_file($path)) {
+            @unlink($path);
+
+            return;
+        }
         if (!is_dir($path)) {
             return;
         }
 
-        $items = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
-        );
-
-        foreach ($items as $item) {
-            $name = $item->getPathname();
-            if ($item->isDir()) {
-                @rmdir($name);
-            } else {
-                @unlink($name);
+        // scandir() закрывает дескриптор каталога перед возвратом; это важно
+        // на Windows, где открытый итератор мешает rmdir().
+        foreach (@scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
             }
+            $this->removeTree($path . DIRECTORY_SEPARATOR . $entry);
         }
 
         @rmdir($path);

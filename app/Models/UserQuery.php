@@ -360,7 +360,7 @@ final class UserQuery
 
         $postRows = $this->db->run(
             "SELECT `author_id`, COUNT(*) AS `cnt`
-             FROM `posts`
+             FROM `entries`
              WHERE `deleted_at` IS NULL AND `author_id` IN ($placeholders)
              GROUP BY `author_id`",
             $ids

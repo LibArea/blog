@@ -143,7 +143,10 @@ final class S3Storage
     {
         $removed = 0;
         foreach (self::excessKeys($client->list(), $currentKey, $keep) as $key) {
-            $client->delete(basename($key));
+            if ($key === $currentKey) {
+                continue;
+            }
+            $client->deleteKey($key);
             $removed++;
         }
 
@@ -163,9 +166,15 @@ final class S3Storage
     public static function excessKeys(array $objects, string $currentKey, int $keep): array
     {
         $keep = max(1, $keep);
+        $currentDir = dirname($currentKey);
         $previous = [];
         foreach ($objects as $object) {
-            if ($object['key'] === $currentKey) {
+            $key = (string) $object['key'];
+            if ($key === $currentKey || dirname($key) !== $currentDir) {
+                continue;
+            }
+            $name = basename($key);
+            if (!str_starts_with($name, 'backup-') || !str_ends_with($name, '.tar.gz')) {
                 continue;
             }
             $previous[] = $object;

@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-use App\Models\Post;
-use App\Services\Content\PostCreator;
+use App\Models\Entry;
+use App\Services\Content\EntryCreator;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
- * Проверки PostCreator без базы: коды ошибок валидации до обращения к БД.
+ * Проверки EntryCreator без базы: коды ошибок валидации до обращения к БД.
  */
 final class PostCreatorTest extends TestCase
 {
     public function testEmptyTitleAndContentReturnCodes(): void
     {
-        $result = (new PostCreator())->create([
+        $result = (new EntryCreator())->create([
             'title' => '',
             'content_json' => '',
         ], 1);
@@ -28,7 +28,7 @@ final class PostCreatorTest extends TestCase
 
     public function testLongTitleAndBrokenJsonReturnCodes(): void
     {
-        $result = (new PostCreator())->create([
+        $result = (new EntryCreator())->create([
             'title' => str_repeat('а', 201),
             'content_json' => '{broken',
         ], 1);
@@ -40,7 +40,7 @@ final class PostCreatorTest extends TestCase
     public function testTooManyBlocksAndEmptyBlocks(): void
     {
         $manyBlocks = array_fill(0, 501, ['type' => 'paragraph', 'data' => ['text' => 'x']]);
-        $result = (new PostCreator())->create([
+        $result = (new EntryCreator())->create([
             'title' => 'Много блоков',
             'content_json' => json_encode(['time' => 1, 'blocks' => $manyBlocks], JSON_UNESCAPED_UNICODE),
         ], 1);
@@ -48,7 +48,7 @@ final class PostCreatorTest extends TestCase
         $this->assertFalse($result['ok']);
         $this->assertSame(['content_too_many_blocks'], $result['errors']);
 
-        $empty = (new PostCreator())->create([
+        $empty = (new EntryCreator())->create([
             'title' => 'Пустой список',
             'content_json' => '{"time":0,"blocks":[]}',
         ], 1);
@@ -64,7 +64,7 @@ final class PostCreatorTest extends TestCase
             'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст']]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $result = (new PostCreator())->create([
+        $result = (new EntryCreator())->create([
             'title' => 'Запись с ошибками полей',
             'content_json' => $content,
             'status' => 'published',
@@ -82,7 +82,7 @@ final class PostCreatorTest extends TestCase
 
     public function testPreviewUrlUsesIdAndSignature(): void
     {
-        $post = new Post(new MockDatabase());
+        $post = new Entry(new MockDatabase());
         $url = $post->previewUrl(42);
 
         $this->assertMatchesRegularExpression('#^/preview/42/[a-f0-9]{32}$#', $url);
@@ -96,7 +96,7 @@ final class PostCreatorTest extends TestCase
             'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст']]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $result = (new PostCreator())->create([
+        $result = (new EntryCreator())->create([
             'title' => 'Запись',
             'content_json' => $content,
         ], 0);

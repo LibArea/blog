@@ -17,9 +17,9 @@ final class Comment
 {
     private const TABLE = 'comments';
 
-    private const COLUMNS = '`id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`, `status`, `is_best`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `deleted_at`, `edited_at`';
+    private const COLUMNS = '`id`, `entry_id` AS `entry_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`, `status`, `is_best`, `ip_address`, `user_agent`, `created_at`, `updated_at`, `deleted_at`, `edited_at`';
 
-    private const COLUMNS_C = 'c.`id`, c.`post_id`, c.`parent_id`, c.`user_id`, c.`author_name`, c.`author_email`, c.`content`, c.`status`, c.`is_best`, c.`ip_address`, c.`user_agent`, c.`created_at`, c.`updated_at`, c.`deleted_at`, c.`edited_at`';
+    private const COLUMNS_C = 'c.`id`, c.`entry_id` AS `entry_id`, c.`parent_id`, c.`user_id`, c.`author_name`, c.`author_email`, c.`content`, c.`status`, c.`is_best`, c.`ip_address`, c.`user_agent`, c.`created_at`, c.`updated_at`, c.`deleted_at`, c.`edited_at`';
 
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
@@ -46,7 +46,7 @@ final class Comment
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
-             WHERE c.`post_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
+             WHERE c.`entry_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
              ORDER BY c.`created_at` ASC, c.`id` ASC",
             [$postId, self::STATUS_APPROVED]
         )->fetchAll();
@@ -65,8 +65,8 @@ final class Comment
     private static function approvedPostSql(): array
     {
         $types = array_values(array_intersect(
-            \App\Services\Content\PostTypes::commentableTypes(),
-            array_keys(\App\Services\Content\PostTypes::publicTypes())
+            \App\Services\Content\EntryTypes::commentableTypes(),
+            array_keys(\App\Services\Content\EntryTypes::publicTypes())
         ));
 
         if ($types === []) {
@@ -79,7 +79,7 @@ final class Comment
             "p.`deleted_at` IS NULL
                AND p.`type` IN ({$placeholders})
                AND p.`status` = 'published'
-               AND p.`visibility` = '" . \App\Services\Content\PostAccess::PUBLIC . "'
+               AND p.`visibility` = '" . \App\Services\Content\EntryAccess::PUBLIC . "'
                AND p.`published_at` IS NOT NULL AND p.`published_at` <= NOW()",
             $types,
         ];
@@ -98,7 +98,7 @@ final class Comment
             $type = (string) ($row['post_type'] ?? 'post');
             $locale = isset($row['post_locale']) && (string) $row['post_locale'] !== '' ? (string) $row['post_locale'] : null;
             $row['post_url'] = $slug !== ''
-                ? \App\Services\Content\PostTypes::url($type, $slug, $locale)
+                ? \App\Services\Content\EntryTypes::url($type, $slug, $locale)
                 : '';
         }
         unset($row);
@@ -123,7 +123,7 @@ final class Comment
                     p.`type` AS post_type, p.`locale` AS post_locale
              FROM `" . self::TABLE . "` c
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
-             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
              WHERE c.`status` = ?
                AND c.`deleted_at` IS NULL
                AND " . $postSql . "
@@ -220,11 +220,12 @@ final class Comment
         while (!isset($seen[$current])) {
             $seen[$current] = true;
             $row = $this->db->run(
-                "SELECT `id`, `parent_id`, `deleted_at` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
+                "SELECT `id`, `parent_id`, `status`, `deleted_at` FROM `" . self::TABLE . "` WHERE `id` = ? LIMIT 1",
                 [$current]
             )->fetch();
 
-            if (!is_array($row) || $row === [] || !empty($row['deleted_at'])) {
+            if (!is_array($row) || $row === [] || !empty($row['deleted_at'])
+                || (string) ($row['status'] ?? '') !== self::STATUS_APPROVED) {
                 return $last;
             }
 
@@ -248,20 +249,29 @@ final class Comment
     public function rootIdsFor(array $comments): array
     {
         $parents = [];
+        $ids = [];
         foreach ($comments as $comment) {
             $id = (int) ($comment['id'] ?? 0);
             if ($id > 0) {
-                $parents[$id] = (int) ($comment['parent_id'] ?? 0);
+                $ids[] = $id;
+                $status = $comment['status'] ?? null;
+                if (empty($comment['deleted_at'])
+                    && ($status === null || (string) $status === self::STATUS_APPROVED)) {
+                    $parents[$id] = (int) ($comment['parent_id'] ?? 0);
+                }
             }
         }
 
         $roots = [];
-        foreach (array_keys($parents) as $id) {
+        foreach ($ids as $id) {
             $current = $id;
             $seen = [];
             while (!isset($seen[$current])) {
                 $seen[$current] = true;
-                $parent = $parents[$current] ?? 0;
+                if (!isset($parents[$current])) {
+                    break;
+                }
+                $parent = $parents[$current];
                 if ($parent <= 0 || !isset($parents[$parent])) {
                     break;
                 }
@@ -345,11 +355,11 @@ final class Comment
     {
         $this->db->run(
             "INSERT INTO `" . self::TABLE . "`
-             (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
+             (`entry_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
               `content`, `status`, `ip_address`, `user_agent`, `created_at`, `updated_at`)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, NOW()), COALESCE(?, NOW()))",
             [
-                $data['post_id'],
+                $data['entry_id'],
                 $data['parent_id'] ?? null,
                 $data['user_id'] ?? null,
                 $data['author_name'] ?? null,
@@ -379,7 +389,7 @@ final class Comment
                        p.`type` AS post_type, p.`locale` AS post_locale,
                        u.`username` AS user_name
                 FROM `" . self::TABLE . "` c
-                LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+                LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
                 LEFT JOIN `users` u ON u.`id` = c.`user_id`";
         $params = [];
 
@@ -514,7 +524,7 @@ final class Comment
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
-             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
              WHERE c.`user_id` = ? AND c.`deleted_at` IS NULL
              ORDER BY c.`created_at` DESC, c.`id` DESC
              LIMIT ? OFFSET ?",
@@ -551,7 +561,7 @@ final class Comment
                     (SELECT COUNT(*) FROM `" . self::TABLE . "` r
                      WHERE r.`parent_id` = c.`id` AND r.`deleted_at` IS NULL) AS replies_count
              FROM `" . self::TABLE . "` c
-             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
                AND " . $postSql . "
              ORDER BY c.`created_at` DESC, c.`id` DESC
@@ -569,7 +579,7 @@ final class Comment
 
         return (int) $this->db->run(
             "SELECT COUNT(*) FROM `" . self::TABLE . "` c
-             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
              WHERE c.`user_id` = ? AND c.`status` = ? AND c.`deleted_at` IS NULL
                AND " . $postSql,
             [$userId, self::STATUS_APPROVED, ...$typeParams]
@@ -580,7 +590,7 @@ final class Comment
      * Число одобренных комментариев для списка постов — для карточек.
      *
      * @param array<int> $postIds
-     * @return array<int, int> post_id => count
+     * @return array<int, int> entry_id => count
      */
     public function countApprovedForPosts(array $postIds): array
     {
@@ -591,16 +601,16 @@ final class Comment
 
         $in = implode(',', $ids);
         $rows = $this->db->run(
-            "SELECT `post_id`, COUNT(*) AS `cnt`
+            "SELECT `entry_id` AS `entry_id`, COUNT(*) AS `cnt`
              FROM `" . self::TABLE . "`
-             WHERE `post_id` IN ($in) AND `status` = ? AND `deleted_at` IS NULL
-             GROUP BY `post_id`",
+             WHERE `entry_id` IN ($in) AND `status` = ? AND `deleted_at` IS NULL
+             GROUP BY `entry_id`",
             [self::STATUS_APPROVED]
         )->fetchAll();
 
         $map = [];
         foreach ((array) $rows as $r) {
-            $map[(int) $r['post_id']] = (int) $r['cnt'];
+            $map[(int) $r['entry_id']] = (int) $r['cnt'];
         }
 
         return $map;
@@ -610,7 +620,7 @@ final class Comment
      * Записи, у которых есть одобренный лучший ответ.
      *
      * @param array<int> $postIds
-     * @return array<int, true> post_id => true
+     * @return array<int, true> entry_id => true
      */
     public function bestForPosts(array $postIds): array
     {
@@ -621,14 +631,14 @@ final class Comment
 
         $in = implode(',', $ids);
         $rows = $this->db->run(
-            "SELECT DISTINCT `post_id` FROM `" . self::TABLE . "`
-             WHERE `post_id` IN ($in) AND `is_best` = 1 AND `status` = ? AND `deleted_at` IS NULL",
+            "SELECT DISTINCT `entry_id` AS `entry_id` FROM `" . self::TABLE . "`
+             WHERE `entry_id` IN ($in) AND `is_best` = 1 AND `status` = ? AND `deleted_at` IS NULL",
             [self::STATUS_APPROVED]
         )->fetchAll();
 
         $map = [];
         foreach ((array) $rows as $row) {
-            $map[(int) $row['post_id']] = true;
+            $map[(int) $row['entry_id']] = true;
         }
 
         return $map;
@@ -648,7 +658,7 @@ final class Comment
                     p.`type` AS post_type, p.`locale` AS post_locale,
                     u.`username` AS user_name
              FROM `" . self::TABLE . "` c
-             LEFT JOIN `posts` p ON p.`id` = c.`post_id`
+             LEFT JOIN `entries` p ON p.`id` = c.`entry_id`
              LEFT JOIN `users` u ON u.`id` = c.`user_id`
              WHERE c.`deleted_at` IS NOT NULL
              ORDER BY c.`deleted_at` DESC, c.`id` DESC
@@ -705,7 +715,7 @@ final class Comment
     public function countApproved(int $postId): int
     {
         return (int) $this->db->run(
-            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
+            "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `entry_id` = ? AND `status` = ? AND `deleted_at` IS NULL",
             [$postId, self::STATUS_APPROVED]
         )->fetchColumn();
     }
@@ -724,7 +734,7 @@ final class Comment
         return (bool) $this->db->transaction(function () use ($postId, $commentId): bool {
             $row = $this->db->run(
                 "SELECT `id` FROM `" . self::TABLE . "`
-                 WHERE `id` = ? AND `post_id` = ? AND `status` = ? AND `deleted_at` IS NULL LIMIT 1",
+                 WHERE `id` = ? AND `entry_id` = ? AND `status` = ? AND `deleted_at` IS NULL LIMIT 1",
                 [$commentId, $postId, self::STATUS_APPROVED]
             )->fetch();
 
@@ -734,12 +744,12 @@ final class Comment
 
             $this->db->run(
                 "UPDATE `" . self::TABLE . "` SET `is_best` = 0, `updated_at` = NOW()
-                 WHERE `post_id` = ? AND `is_best` <> 0",
+                 WHERE `entry_id` = ? AND `is_best` <> 0",
                 [$postId]
             );
             $this->db->run(
                 "UPDATE `" . self::TABLE . "` SET `is_best` = 1, `updated_at` = NOW()
-                 WHERE `id` = ? AND `post_id` = ?",
+                 WHERE `id` = ? AND `entry_id` = ?",
                 [$commentId, $postId]
             );
 
@@ -756,7 +766,7 @@ final class Comment
 
         $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `is_best` = 0, `updated_at` = NOW()
-             WHERE `post_id` = ? AND `is_best` <> 0",
+             WHERE `entry_id` = ? AND `is_best` <> 0",
             [$postId]
         );
     }
@@ -778,11 +788,11 @@ final class Comment
     public function importCreate(array $data): int
     {
         $this->db->run(
-            "INSERT INTO `" . self::TABLE . "` (`post_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
+            "INSERT INTO `" . self::TABLE . "` (`entry_id`, `parent_id`, `user_id`, `author_name`, `author_email`,
                 `content`, `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`)
              VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                $data['post_id'],
+                $data['entry_id'],
                 $data['user_id'] ?? null,
                 $data['author_name'] ?? null,
                 $data['author_email'] ?? null,
@@ -807,8 +817,8 @@ final class Comment
     {
         /** @var array<int, array<string, mixed>> $rows */
         $rows = $this->db->run(
-            "SELECT `id`, `post_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`,
-                    `status`, `created_at`, `updated_at`, `edited_at`, `deleted_at`
+            "SELECT `id`, `entry_id` AS `entry_id`, `parent_id`, `user_id`, `author_name`, `author_email`, `content`,
+                    `status`, `is_best`, `created_at`, `updated_at`, `edited_at`, `deleted_at`
              FROM `" . self::TABLE . "` ORDER BY `id` ASC"
         )->fetchAll();
 

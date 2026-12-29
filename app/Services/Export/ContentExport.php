@@ -43,15 +43,15 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-        $posts = \App\Bootstrap\BaseContainer::instance()->post()->allForExport();
+        $posts = \App\Bootstrap\BaseContainer::instance()->entry()->allForExport();
         $terms = \App\Bootstrap\BaseContainer::instance()->taxonomy()->allForExport();
         $links = \App\Bootstrap\BaseContainer::instance()->taxonomy()->relationshipsForExport();
         $comments = \App\Bootstrap\BaseContainer::instance()->comment()->allForExport();
         $users = \App\Bootstrap\BaseContainer::instance()->user()->allForExport();
         $media = \App\Bootstrap\BaseContainer::instance()->media()->allForExport();
         $menu = \App\Bootstrap\BaseContainer::instance()->menuItem()->allForExport();
-        $postMeta = \App\Bootstrap\BaseContainer::instance()->postMeta()->allForExport();
-        $postAuthors = \App\Bootstrap\BaseContainer::instance()->postAuthor()->allForExport();
+        $postMeta = \App\Bootstrap\BaseContainer::instance()->entryMeta()->allForExport();
+        $postAuthors = \App\Bootstrap\BaseContainer::instance()->entryAuthor()->allForExport();
 
         [$settings, $omitted] = $this->settings();
 
@@ -66,13 +66,26 @@ final class ContentExport
             if ($term === null) {
                 continue;
             }
-            $termsByPost[(int) $link['post_id']][] = [
+            $termsByPost[(int) $link['entry_id']][] = [
                 'taxonomy' => (string) $term['taxonomy'],
                 'name' => (string) $term['name'],
                 'slug' => (string) $term['slug'],
+                'term_id' => (int) $term['id'],
+                'locale' => (string) ($term['locale'] ?? ''),
+                'translation_group' => (string) ($term['translation_group'] ?? ''),
             ];
         }
 
+        $withLegacyKey = static function (array $rows): array {
+            foreach ($rows as $i => $row) {
+                if (is_array($row) && array_key_exists('entry_id', $row) && !array_key_exists('post_id', $row)) {
+                    $row['post_id'] = $row['entry_id'];
+                    $rows[$i] = $row;
+                }
+            }
+
+            return $rows;
+        };
         $json = [
             'meta' => [
                 'format' => 'libarea-blog-export',
@@ -92,14 +105,18 @@ final class ContentExport
                 'notes' => 'Секреты (пароли, TOTP, токены) в экспорт не включены. Пароли пользователей не переносятся: после импорта их нужно задать заново.',
             ],
             'posts' => $posts,
+            'entries' => $posts,
             'terms' => $terms,
             'post_terms' => $termsByPost,
-            'comments' => $comments,
+            'entry_terms' => $termsByPost,
+            'comments' => $withLegacyKey($comments),
             'users' => $users,
             'media' => $media,
             'menu' => $menu,
-            'post_meta' => $postMeta,
-            'post_authors' => $postAuthors,
+            'post_meta' => $withLegacyKey($postMeta),
+            'entry_meta' => $withLegacyKey($postMeta),
+            'post_authors' => $withLegacyKey($postAuthors),
+            'entry_authors' => $withLegacyKey($postAuthors),
             'settings' => $settings,
         ];
 
@@ -110,7 +127,7 @@ final class ContentExport
             $archive->addFromString('export.json', $this->json($json));
             $archive->addFromString('README.txt', $this->readme());
 
-            $markdown = new PostMarkdown();
+            $markdown = new EntryMarkdown();
             $used = [];
 
             foreach ($posts as $post) {

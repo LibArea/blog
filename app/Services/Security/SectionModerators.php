@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Security;
 
 use App\Bootstrap\BaseContainer;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 
 /**
  * Модераторы разделов (категорий).
@@ -77,7 +77,7 @@ final class SectionModerators
     public static function covers(string $targetCapability, ?string $type): bool
     {
         if ($type !== null) {
-            return $targetCapability === PostTypes::capability($type);
+            return $targetCapability === EntryTypes::capability($type);
         }
 
         return in_array($targetCapability, self::CONTENT_CAPABILITIES, true);

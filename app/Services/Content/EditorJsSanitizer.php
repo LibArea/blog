@@ -12,7 +12,7 @@ use App\Services\EditorJs\Sanitizer\GalleryRule;
 use App\Services\EditorJs\Sanitizer\ImageRule;
 use App\Services\EditorJs\Sanitizer\LinkRule;
 use App\Services\EditorJs\Sanitizer\ListRule;
-use App\Services\EditorJs\Sanitizer\PostLinkRule;
+use App\Services\EditorJs\Sanitizer\EntryLinkRule;
 use App\Services\EditorJs\Sanitizer\TableRule;
 use App\Services\EditorJs\Sanitizer\TextRule;
 use App\Services\EditorJs\TextSanitizer;
@@ -206,7 +206,7 @@ final class EditorJsSanitizer
             new GalleryRule(),
             new TableRule(),
             new LinkRule(),
-            new PostLinkRule(),
+            new EntryLinkRule(),
             new EmbedRule(),
         ];
     }

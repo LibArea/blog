@@ -13,35 +13,35 @@
      */
 
     var overlay = null;
+    var lastFocus = null;
     var state = { images: [], index: 0 };
 
     function collectImages(link) {
         var figure = link.closest('.m-gallery');
         if (!figure) {
-            return [{ url: link.getAttribute('href') || '', alt: '' }];
+            return [{ url: link.getAttribute('href') || '', alt: '', link: link }];
         }
         var items = Array.prototype.slice.call(figure.querySelectorAll('a.m-gallery-link'));
         if (items.length === 0) {
-            return [{ url: link.getAttribute('href') || '', alt: '' }];
+            return [{ url: link.getAttribute('href') || '', alt: '', link: link }];
         }
         return items.map(function (a) {
             var img = a.querySelector('img');
             return {
                 url: a.getAttribute('href') || '',
-                alt: img ? (img.getAttribute('alt') || '') : ''
+                alt: img ? (img.getAttribute('alt') || '') : '',
+                link: a
             };
         });
     }
 
-    // Находим индекс стартовой картинки по её alt (после оборачивания в <a>
-    // легко потерять прямую ссылку, поэтому ищем по alt).
+    // Индекс стартовой миниатюры определяется по самому DOM-элементу ссылки,
+    // а не по alt: пустые и совпадающие alt не должны путать позицию.
     function buildState(startLink) {
         state.images = collectImages(startLink);
         state.index = 0;
-        var startImg = startLink.querySelector('img');
-        var alt = startImg ? (startImg.getAttribute('alt') || '') : '';
         for (var i = 0; i < state.images.length; i++) {
-            if (state.images[i].alt === alt) {
+            if (state.images[i].link === startLink) {
                 state.index = i;
                 break;
             }
@@ -50,12 +50,16 @@
 
     function open(startLink) {
         buildState(startLink);
+        lastFocus = document.activeElement || startLink;
 
         if (!overlay) {
             overlay = document.createElement('div');
             overlay.className = 'm-lightbox';
         }
         overlay.textContent = '';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', 'Просмотр изображения');
 
         var close = document.createElement('button');
         close.type = 'button';
@@ -90,6 +94,7 @@
         document.body.appendChild(overlay);
 
         render();
+        close.focus();
     }
 
     function render() {
@@ -132,6 +137,10 @@
             overlay.remove();
             overlay = null;
         }
+        if (lastFocus && typeof lastFocus.focus === 'function' && document.contains(lastFocus)) {
+            lastFocus.focus();
+        }
+        lastFocus = null;
     }
 
     // Единственный делегированный обработчик: открытие, навигация, закрытие.
@@ -162,12 +171,29 @@
     });
 
     document.addEventListener('keydown', function (event) {
+        if (!overlay) {
+            return;
+        }
         if (event.key === 'Escape') {
             closeOverlay();
         } else if (event.key === 'ArrowLeft') {
             step(-1);
         } else if (event.key === 'ArrowRight') {
             step(1);
+        } else if (event.key === 'Tab') {
+            var focusable = Array.prototype.slice.call(overlay.querySelectorAll('button'));
+            if (focusable.length === 0) {
+                return;
+            }
+            var first = focusable[0];
+            var last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
         }
     });
 })();

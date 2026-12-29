@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Webmention;
 
 use App\Models\Webmention;
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Http\Url;
 
 /**
@@ -47,7 +47,7 @@ final class WebmentionOutgoingService
 
             // Запись могли снять с публикации или перенести дату — такую
             // задачу не отправляем.
-            if (!$this->sourceIsPublished($source)) {
+            if (!$this->sourceIsPublished($source, (int) ($row['entry_id'] ?? 0))) {
                 \App\Bootstrap\BaseContainer::instance()->webmention()->cancelOutgoing($id);
                 continue;
             }
@@ -95,28 +95,63 @@ final class WebmentionOutgoingService
             }
         }
 
-        $source = Url::absolute(Url::post((string) ($post['slug'] ?? '')));
-        $html = PostContent::contentHtml($post);
+        $slug = trim((string) ($post['slug'] ?? ''));
+        if ($slug === '') {
+            return 0;
+        }
+        $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
+        $source = Url::absolute(\App\Services\Content\EntryTypes::url('post', $slug, $locale));
+        $html = EntryContent::contentHtml($post);
         $targets = $this->externalLinks($html, $source);
+        $entryId = (int) ($post['id'] ?? 0);
 
         foreach ($targets as $target) {
-            \App\Bootstrap\BaseContainer::instance()->webmention()->enqueueOutgoing($source, $target, null);
+            \App\Bootstrap\BaseContainer::instance()->webmention()->enqueueOutgoing($source, $target, null, $entryId > 0 ? $entryId : null);
         }
 
         return count($targets);
     }
 
-    /** Опубликована ли запись, которой принадлежит адрес source. */
-    private function sourceIsPublished(string $source): bool
+    /** Опубликована ли именно та версия записи, которой принадлежит адрес source. */
+    private function sourceIsPublished(string $source, int $entryId = 0): bool
     {
         $rawPath = '/' . trim((string) parse_url($source, PHP_URL_PATH), '/');
         $parsed = \App\Services\I18n\ContentLocale::parsePath($rawPath);
         $path = trim($parsed['path'], '/');
-        if ($path === '' || str_contains($path, '/')) {
+        if ($path === '') {
             return false;
         }
 
-        return \App\Bootstrap\BaseContainer::instance()->postQuery()->findBySlug($path) !== null;
+        // /{slug} — обычный пост; /{type}/{slug} — запись другого типа.
+        $parts = explode('/', $path);
+        $slug = (string) end($parts);
+        $type = count($parts) === 2 ? (string) $parts[0] : 'post';
+        if (count($parts) > 2) {
+            return false;
+        }
+
+        $entryQuery = \App\Bootstrap\BaseContainer::instance()->entryQuery();
+        if ($entryId > 0) {
+            $row = $entryQuery->findPublishedAnyVisibilityById($entryId, $type);
+            if ($row === null) {
+                return false;
+            }
+            if ((string) ($row['slug'] ?? '') !== $slug) {
+                return false;
+            }
+            $expectedLocale = $parsed['locale'] ?? null;
+            if ($expectedLocale !== null) {
+                return (string) ($row['locale'] ?? '0') === $expectedLocale;
+            }
+
+            return true;
+        }
+
+        if ($type === 'post') {
+            return $entryQuery->findPublishedByType('post', $slug) !== null;
+        }
+
+        return $entryQuery->findPublishedByType($type, $slug) !== null;
     }
 
     /** Внешние ссылки из HTML (не наш хост, http/https).

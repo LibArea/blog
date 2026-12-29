@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Models\Db;
 use App\Models\SectionModerator;
 use App\Models\Settings;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
 use PHPUnit\Framework\TestCase;
@@ -28,8 +28,8 @@ final class ContentPolicyTest extends TestCase
 
     protected function tearDown(): void
     {
-        PostTypes::useTypes(null);
-        PostTypes::forget();
+        EntryTypes::useTypes(null);
+        EntryTypes::forget();
         Db::setAdapter(null);
         Settings::clearCache();
         SectionModerator::clearCache();

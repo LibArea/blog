@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\FrontendPosts\Concerns;
 
 use App\Models\Taxonomy;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 
 /**
  * Форма публикации с фронта: разбор запроса, значения полей и форматы для редактора.
@@ -42,13 +42,13 @@ trait PublishFormTrait
             'published_at' => $this->datetimeLocal((string) ($post['published_at'] ?? '')),
             'co_author_ids' => array_map(
                 static fn (array $row): int => (int) $row['id'],
-                $this->container->postAuthor()->forPost((int) ($post['id'] ?? 0))
+                $this->container->entryAuthor()->forPost((int) ($post['id'] ?? 0))
             ),
             'price' => $this->priceInput((int) ($post['price'] ?? 0)),
             'currency' => (string) ($post['currency'] ?? 'RUB'),
             'is_pinned' => (int) ($post['is_pinned'] ?? 0) === 1,
             'comments_closed' => (int) ($post['comments_closed'] ?? 0) === 1,
-            'visibility' => PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC)),
+            'visibility' => EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC)),
         ];
     }
 
@@ -59,7 +59,7 @@ trait PublishFormTrait
         }
 
         try {
-            return $this->container->postAdminQuery()->passwordHash($postId) !== '';
+            return $this->container->entryAdminQuery()->passwordHash($postId) !== '';
         } catch (\Throwable) {
             return false;
         }
@@ -77,7 +77,7 @@ trait PublishFormTrait
     /**
      * Данные формы и начальный JSON редактора из входных полей.
      *
-     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} $input
+     * @param array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id?:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} $input
      * @return array{form: array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,price:string,currency:string,is_pinned:bool,comments_closed:bool,visibility:string}, initial_json:string, cover_url:string}
      */
     private function formState(array $input): array
@@ -92,7 +92,7 @@ trait PublishFormTrait
                 'status' => $input['status'],
                 'category_id' => $input['category_id'],
                 'tags' => $input['tags'],
-                'cover_id' => $input['cover_id'],
+                'cover_id' => $input['cover_id'] ?? 0,
                 'seo_title' => $input['seo_title'],
                 'seo_description' => $input['seo_description'],
                 'published_at' => $this->datetimeLocal($input['published_at']),
@@ -104,7 +104,7 @@ trait PublishFormTrait
                 'visibility' => $input['visibility'] ?? 'public',
             ],
             'initial_json' => $this->initialJson($input['content_json']),
-            'cover_url' => $this->coverUrl($input['cover_id']),
+            'cover_url' => $this->coverUrl($input['cover_id'] ?? 0),
         ];
     }
 
@@ -150,7 +150,7 @@ trait PublishFormTrait
         return $this->coverUrlFromPath((string) ($media['path'] ?? ''));
     }
 
-    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} */
+    /** @return array{title:string,slug:string,excerpt:string,status:string,category_id:int,tags:string,content_json:string,cover_id?:int,seo_title:string,seo_description:string,published_at:string,co_author_ids:list<int>,is_pinned:bool,comments_closed:bool,price?:int,currency?:string,visibility?:string,password?:string,remove_password?:bool} */
     private function inputFromRequest(): array
     {
         $request = $this->request();
@@ -177,7 +177,6 @@ trait PublishFormTrait
             'category_id' => $request->post('category_id')->asPositiveInt(),
             'tags' => trim($raw('tags')),
             'content_json' => is_string($rawContent) ? trim($rawContent) : '',
-            'cover_id' => $request->post('cover_id')->asPositiveInt(),
             'seo_title' => trim($raw('seo_title')),
             'seo_description' => trim($raw('seo_description')),
             'published_at' => trim($raw('published_at')),
@@ -186,10 +185,16 @@ trait PublishFormTrait
             'comments_closed' => $raw('comments_closed') === '1',
         ];
 
+        // Поле обложки приходит только при праве на медиатеку. Его отсутствие
+        // означает «не менять», а пустое значение — явное снятие обложки.
+        if ($request->post('cover_id')->value() !== null) {
+            $input['cover_id'] = $request->post('cover_id')->asPositiveInt();
+        }
+
         // Поля, которых нет в запросе, не трогаем: так старые клиенты и тесты
         // сохраняют цену, валюту и видимость, а пустое поле цены в форме — 0.
         if ($request->post('price')->value() !== null) {
-            $input['price'] = PostAccess::parsePriceInput($raw('price')) ?? -1;
+            $input['price'] = EntryAccess::parsePriceInput($raw('price')) ?? -1;
         }
         if ($request->post('currency')->value() !== null) {
             $input['currency'] = trim($raw('currency')) !== '' ? trim($raw('currency')) : 'RUB';

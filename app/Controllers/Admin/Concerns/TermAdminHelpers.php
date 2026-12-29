@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin\Concerns;
 
-use App\Models\Post;
+use App\Models\Entry;
 use App\Models\Taxonomy;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -376,7 +376,7 @@ trait TermAdminHelpers
             Redirect::to($formPath);
         }
 
-        $slug = Post::makeSlug($slug !== '' ? $slug : $name);
+        $slug = Entry::makeSlug($slug !== '' ? $slug : $name);
         if ($this->container->taxonomy()->slugExists($slug, $id, $locale, $type)) {
             Session::setFlash('admin_error', $this->t('admin.slug_taken'));
             Redirect::to($formPath);

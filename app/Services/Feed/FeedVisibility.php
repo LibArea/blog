@@ -6,8 +6,8 @@ namespace App\Services\Feed;
 
 use App\Bootstrap\BaseContainer;
 use App\Models\PublishedScope;
-use App\Services\Content\PostAccess;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryAccess;
+use App\Services\Content\EntryTypes;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
 use App\Services\Security\ContentPolicy;
@@ -60,8 +60,8 @@ final class FeedVisibility
      * Условие выборки записей для зрителя.
      *
      * Возвращает SQL-фрагмент с алиасом `p` (без `WHERE` и без ограничения типа)
-     * и параметры к нему. Готовое условие можно передать в выборки PostQuery,
-     * Taxonomy, PostSearch, PostArchive или в свой провайдер ленты.
+     * и параметры к нему. Готовое условие можно передать в выборки EntryQuery,
+     * Taxonomy, EntrySearch, EntryArchive или в свой провайдер ленты.
      *
      * @param array<string, mixed>|null $viewer
      * @param ?HookManager $hooks null — хуки из контейнера (в юнит-тестах без контейнера их нет)
@@ -72,15 +72,15 @@ final class FeedVisibility
         $sql = PublishedScope::where('p', null, false);
         $params = [];
 
-        $visibility = "p.`visibility` IN ('" . PostAccess::PUBLIC . "', '" . PostAccess::PASSWORD . "')";
+        $visibility = "p.`visibility` IN ('" . EntryAccess::PUBLIC . "', '" . EntryAccess::PASSWORD . "')";
         $userId = $viewer !== null ? (int) ($viewer['id'] ?? 0) : 0;
 
         if ($viewer !== null && $userId > 0) {
-            $visibility .= " OR p.`visibility` = '" . PostAccess::MEMBERS . "'";
+            $visibility .= " OR p.`visibility` = '" . EntryAccess::MEMBERS . "'";
 
             $private = [
                 'p.`author_id` = ?',
-                "EXISTS (SELECT 1 FROM `post_authors` pa WHERE pa.`post_id` = p.`id` AND pa.`user_id` = ?)",
+                "EXISTS (SELECT 1 FROM `entry_authors` pa WHERE pa.`entry_id` = p.`id` AND pa.`user_id` = ?)",
             ];
             $params[] = $userId;
             $params[] = $userId;
@@ -93,7 +93,7 @@ final class FeedVisibility
                 }
             }
 
-            $visibility .= " OR (p.`visibility` = '" . PostAccess::PRIVATE . "' AND (" . implode(' OR ', $private) . '))';
+            $visibility .= " OR (p.`visibility` = '" . EntryAccess::PRIVATE . "' AND (" . implode(' OR ', $private) . '))';
         }
 
         $sql .= "\n               AND (" . $visibility . ')';
@@ -110,8 +110,8 @@ final class FeedVisibility
     public static function hasRestricted(array $posts): bool
     {
         foreach ($posts as $post) {
-            $visibility = PostAccess::normalizeVisibility((string) ($post['visibility'] ?? PostAccess::PUBLIC));
-            if (!in_array($visibility, [PostAccess::PUBLIC, PostAccess::UNLISTED, PostAccess::PASSWORD], true)) {
+            $visibility = EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC));
+            if (!in_array($visibility, [EntryAccess::PUBLIC, EntryAccess::UNLISTED, EntryAccess::PASSWORD], true)) {
                 return true;
             }
         }
@@ -120,7 +120,7 @@ final class FeedVisibility
     }
 
     /**
-     * Типы, чьи приватные записи пользователь видит по праву (как PostAccess::canManage).
+     * Типы, чьи приватные записи пользователь видит по праву (как EntryAccess::canManage).
      *
      * @param array<string, mixed> $viewer
      * @return list<string>
@@ -128,7 +128,7 @@ final class FeedVisibility
     private static function managedTypes(array $viewer, int $userId): array
     {
         $types = ['post'];
-        foreach (PostTypes::publicTypes() as $type => $config) {
+        foreach (EntryTypes::publicTypes() as $type => $config) {
             $types[] = (string) $type;
         }
 

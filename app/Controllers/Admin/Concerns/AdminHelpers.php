@@ -7,9 +7,9 @@ namespace App\Controllers\Admin\Concerns;
 use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Models\HlebRequestAdapter;
-use App\Services\Admin\PostFormService;
+use App\Services\Admin\EntryFormService;
 use App\Services\Auth\AuthService;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -35,9 +35,9 @@ trait AdminHelpers
      *
      * Единая фабрика для контроллеров постов, страниц и типов записей.
      */
-    protected function forms(): PostFormService
+    protected function forms(): EntryFormService
     {
-        return new PostFormService(
+        return new EntryFormService(
             new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         );
@@ -127,7 +127,7 @@ trait AdminHelpers
     /** Право на управление записью по её id, включая записи в корзине. */
     protected function authorizeRecord(int $id): void
     {
-        $row = $this->container->postAdminQuery()->accessRow($id);
+        $row = $this->container->entryAdminQuery()->accessRow($id);
         if ($row === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -147,7 +147,7 @@ trait AdminHelpers
      */
     protected function authorizeRecordOfType(int $id, string $type): array
     {
-        $row = $this->container->postAdminQuery()->accessRow($id);
+        $row = $this->container->entryAdminQuery()->accessRow($id);
         if ($row === null || $row['type'] !== $type) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -204,7 +204,7 @@ trait AdminHelpers
     {
         $coAuthorIds = $id === null
             ? []
-            : array_map(static fn (array $a): int => (int) $a['id'], $this->container->postAuthor()->forPost($id));
+            : array_map(static fn (array $a): int => (int) $a['id'], $this->container->entryAuthor()->forPost($id));
 
         return [
             'csrf' => Csrf::token(),
@@ -283,7 +283,7 @@ trait AdminHelpers
         $type = (string) ($item['type'] ?? '');
 
         $translations = $enabled && $group !== '' && $type !== ''
-            ? $this->container->postAdminQuery()->translationsForGroup($group, $type)
+            ? $this->container->entryAdminQuery()->translationsForGroup($group, $type)
             : [];
         $byLocale = [];
         foreach ($translations as $translation) {

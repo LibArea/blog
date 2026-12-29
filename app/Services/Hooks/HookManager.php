@@ -15,6 +15,26 @@ namespace App\Services\Hooks;
  */
 final class HookManager
 {
+    /** Канонические имена хуков; старые post.* и admin.post_edit.* работают как алиасы. */
+    private const ALIASES = [
+        'admin.post_edit.' => 'admin.entry_edit.',
+        'author.posts' => 'author.entries',
+        'post.' => 'entry.',
+    ];
+
+    public static function canonicalName(string $hook): string
+    {
+        foreach (self::ALIASES as $legacy => $canonical) {
+            if ($hook === $legacy) {
+                return $canonical;
+            }
+            if (str_starts_with($hook, $legacy) && str_ends_with($legacy, '.')) {
+                return $canonical . substr($hook, strlen($legacy));
+            }
+        }
+
+        return $hook;
+    }
     /** @var array<string, array<int, array{priority:int, callback:callable}>> Действия. */
     private array $actions = [];
 
@@ -26,6 +46,7 @@ final class HookManager
      */
     public function addAction(string $hook, callable $callback, int $priority = 10): void
     {
+        $hook = self::canonicalName($hook);
         $this->actions[$hook][] = ['priority' => $priority, 'callback' => $callback];
     }
 
@@ -34,6 +55,7 @@ final class HookManager
      */
     public function addFilter(string $hook, callable $callback, int $priority = 10): void
     {
+        $hook = self::canonicalName($hook);
         $this->filters[$hook][] = ['priority' => $priority, 'callback' => $callback];
     }
 
@@ -44,7 +66,7 @@ final class HookManager
      */
     public function doAction(string $hook, mixed ...$args): void
     {
-        $this->run($this->actions, $hook, $args);
+        $this->run($this->actions, self::canonicalName($hook), $args);
     }
 
     /**
@@ -52,6 +74,7 @@ final class HookManager
      */
     public function applyFilters(string $hook, mixed $value, mixed ...$args): mixed
     {
+        $hook = self::canonicalName($hook);
         $list = $this->sorted($this->filters, $hook);
         foreach ($list as $handler) {
             try {
@@ -68,12 +91,12 @@ final class HookManager
     /** Зарегистрирован ли хотя бы один обработчик на хук. */
     public function hasAction(string $hook): bool
     {
-        return !empty($this->actions[$hook]);
+        return !empty($this->actions[self::canonicalName($hook)]);
     }
 
     public function hasFilter(string $hook): bool
     {
-        return !empty($this->filters[$hook]);
+        return !empty($this->filters[self::canonicalName($hook)]);
     }
 
     /**
@@ -92,6 +115,7 @@ final class HookManager
     /** Удалить все обработчики хука (или один). Для очистки при деактивации. */
     public function removeAll(string $hook, ?callable $callback = null): void
     {
+        $hook = self::canonicalName($hook);
         foreach (['actions', 'filters'] as $type) {
             if (!isset($this->{$type}[$hook])) {
                 continue;

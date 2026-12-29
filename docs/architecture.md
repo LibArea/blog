@@ -130,7 +130,7 @@
 3. Middleware (если есть): для админки — `AdminMiddleware`.
 4. Контроллер: `HomeController` (главная), `BlogController` (запись, листинги,
    комментарии), `SeoController` (sitemap, RSS), `QuestionsController`, `Content\TypeController`.
-5. Данные: `PostQuery` / `PostContent`; права и настройки — `Settings`, `Gate`.
+5. Данные: `EntryQuery` / `EntryContent`; права и настройки — `Settings`, `Gate`.
 6. Рендер: `ViewFinder` ищет шаблон в активной теме, затем в `default`.
 7. Кэш страницы проверяется до рендера, запись в кэш — после.
 
@@ -158,14 +158,14 @@
 | `Account\ProfileController` | средняя | кабинет, профиль, пароль, аватар |
 | `Account\TwoFactorController` | небольшая | включение, подтверждение и отключение 2FA |
 | `Account\CommentsController` | небольшая | «мои комментарии»: список, правка, удаление |
-| `Content\PostController` | крупная | запись, страница, превью черновика |
+| `Content\EntryController` | крупная | запись, страница, превью черновика |
 | `Content\ListingController` | крупная | категории, теги, автор, поиск, архив |
 | `Content\CommentController` | средняя | комментарии на странице записи |
 | `HomeController` | небольшая | главная, обслуживание, смена языка |
 | `SeoController` | ~322 | sitemap, RSS/JSON-лента, robots |
 | `ApiController` | средняя | JSON API записей и таксономий |
 | `QuestionsController` | средняя | вопрос читателя: список, форма, страница |
-| `Admin\PostController` | ~358 | записи: список, форма, сохранение, корзина |
+| `Admin\EntryController` | ~358 | записи: список, форма, сохранение, корзина |
 | `Admin\PageController` | небольшая | страницы |
 | `Admin\QuestionController` | средняя | очередь вопросов, ответ, корзина |
 | `Admin\RevisionController` | небольшая | превью, diff, откат ревизий |
@@ -203,23 +203,23 @@
 - `PATH_CAPABILITIES` — статические разделы (`/media` → `media.manage`,
   `/settings` → `settings.manage` и т. д.);
 - `TYPE_PATHS` — разделы контента (`/posts` → тип `post`, `/pages` → `page`,
-  `/questions` → `question`). Право берётся из `PostTypes::capability($type)`,
+  `/questions` → `question`). Право берётся из `EntryTypes::capability($type)`,
   поэтому тип может объявить своё право.
 
 Записи проверяются отдельно от разделов: `AdminHelpers::authorizePost($post)`
 для загруженной записи и `authorizeRecord($id)` (тип и автор по id через
-`PostAdminQuery::accessRow()`). Это закрывает подмену id: открыть вопрос
+`EntryAdminQuery::accessRow()`). Это закрывает подмену id: открыть вопрос
 через `/admin/posts/{id}` нельзя.
 
 ### Соавторы
 
 Владелец записи остаётся в `posts.author_id`, дополнительные участники — в
-`post_authors` (`post_id`, `user_id`, `role`). `PostAuthor::sync()` заменяет
+`post_authors` (`post_id`, `user_id`, `role`). `EntryAuthor::sync()` заменяет
 список, `isCoAuthor()` проверяет участие. `ContentAccess::canManage()` считает
 соавтора автором: с `content.create` он правит запись, чужую — нет. Админ-списки
 и авторская страница ищут по `author_id` **или** по `post_authors`; формы поста
 и универсального типа, а также формы страницы и вопроса дают выбрать соавторов. Тема получает `co_authors` в
-`PostContent::decorate()`.
+`EntryContent::decorate()`.
 
 Шаблоны спрашивают право через `auth.can(...)`; для типов есть Twig-функция
 `type_capability('post'|'page'|'question')`.
@@ -251,14 +251,14 @@
 
 - Источники: `config/post_types.php` (встроенные `post`, `page`, `question`)
   и плагины (секция `types` манифеста).
-- `App\Services\Content\PostTypes` — единственная точка, где ядро спрашивает
+- `App\Services\Content\EntryTypes` — единственная точка, где ядро спрашивает
   «как вести себя с типом». `normalizeType()` общий для конфига и плагинов.
 - `App\Services\Content\PluginTypes` — читает включённые плагины, проверяет
   описания, пишет ошибки в `storage/logs/plugins.log`.
 - `Content\TypeController` — готовый рендер публичной страницы и списка типа.
 - Поля: `fields` в описании, значения в `post_meta` (JSON), чтение и запись —
   `TypeFields`, разметка — макрос `admin/parts/type-fields.twig`.
-- Админ-списки: `PostAdminQuery::adminPage($type)` и `adminCounts($type)`.
+- Админ-списки: `EntryAdminQuery::adminPage($type)` и `adminCounts($type)`.
 
 Встроенные типы: `post` (`/{slug}`), `page` (`/{slug}`, приоритет ниже),
 `question` (`/questions/{slug}`, видимость по `types.question.public`).
@@ -279,14 +279,14 @@
 - Права: `capability` манифеста закрывает страницу плагина; право типа —
   отдельная история (см. `docs/post-types.md`).
 
-События ядра: `post.saved`, `post.deleted`, `comment.created`,
+События ядра: `entry.saved`, `entry.deleted`, `comment.created`,
 `comment.status_changed`, `comment.deleted`, `media.uploaded`, `media.deleted`,
 `term.saved`, `term.deleted`, `settings.saved`, `user.registered`,
 `user.login`, `user.logout`, `admin.nav.end`, `admin.head`, `admin.footer`,
-`admin.post_edit.box`, `admin.post_edit.toolbar`, `head.end`, `footer.end`,
-`post.content.before`, `post.content.after`, `post.card.after`.
+`admin.entry_edit.box`, `admin.entry_edit.toolbar`, `head.end`, `footer.end`,
+`entry.content.before`, `entry.content.after`, `entry.card.after`.
 
-Фильтры: `post.content`, `post.title`, `post.excerpt`, `seo.description`,
+Фильтры: `entry.content`, `entry.title`, `entry.excerpt`, `seo.description`,
 `comment.spam_check`, `editor.block.data`, `editor.block.render`,
 `shortcode.{name}`.
 
@@ -310,10 +310,10 @@
 `App\Services\Feed\FeedVisibility::condition($viewer, $scope)` (алиас `p`,
 без типа и `WHERE`): гостю — публичные и парольные, авторизованному — ещё
 `members`, автору/соавтору/носителю права типа — доступные ему `private`;
-`unlisted` в списки не попадает. Условие передаётся в выборки `PostQuery`,
-`Taxonomy`, `PostSearch`, `PostArchive` и в `LatestFeed`; плагин расширяет
+`unlisted` в списки не попадает. Условие передаётся в выборки `EntryQuery`,
+`Taxonomy`, `EntrySearch`, `EntryArchive` и в `LatestFeed`; плагин расширяет
 его хуком `feed.visibility` (например, записями авторов из подписок).
-`PostContent::decorate($posts, $viewer)` выставляет `is_locked` (парольная
+`EntryContent::decorate($posts, $viewer)` выставляет `is_locked` (парольная
 запись без доступа — без анонса, обложки и текста) и `visibility_marker`;
 шаблоны тем выводят пометку после заголовка через
 `blog/parts/visibility.twig`. Авторизованные списки не кэшируются и получают
@@ -324,12 +324,12 @@
 `author.profile.after` (аргумент — массив автора). Через них плагин добавляет
 блоки вклада, кармы и прочего, не трогая шаблон. Хуки стоят в `default` и
 `habra` (у обеих тем свой `blog/author.twig`); `journal` берёт шаблон из
-`default`. Выборку списка можно подменить фильтром `author.posts`
-(`Services\Content\AuthorPosts`): пагинация и шаблон остаются ядровыми.
+`default`. Выборку списка можно подменить фильтром `author.entries`
+(`Services\Content\AuthorEntries`): пагинация и шаблон остаются ядровыми.
 
 ## Аналитика
 
-Просмотры записей ведёт `Services\Analytics\PostViews`: итог — в `posts.views`,
+Просмотры записей ведёт `Services\Analytics\EntryViews`: итог — в `posts.views`,
 разбивка по дням — в `post_views_daily`. Засчитывается не больше одного просмотра
 записи в сутки на посетителя (cookie `mts_seen`, HttpOnly, SameSite=Lax), без ботов;
 авторизованные пользователи учитываются наравне с гостями (повтор за сутки отсекает
@@ -356,11 +356,11 @@ SmartCaptcha выводятся в админке, а страница поли�
 
 Мультиязычный контент: при включённых переводах (`content_i18n.enabled`) маршруты
 дополнительных языков живут в группе `/{locale}/...`, `ContentLocale::current()` задаёт
-язык контента, а `PostQuery::localeCondition()` и `Taxonomy::termLocaleCondition()` фильтруют
+язык контента, а `EntryQuery::localeCondition()` и `Taxonomy::termLocaleCondition()` фильтруют
 поиск, архив, ленты, категории и теги. Общие проверки языка вынесены в
 `Locales::isProvided()` (задан ли явный фильтр языка) и
 `ContentLocale::isFallbackLocale()` (язык строки отличается от текущего);
-`PostQuery::isFallbackLocale()` и `Taxonomy::isFallbackLocale()` — тонкие обёртки
+`EntryQuery::isFallbackLocale()` и `Taxonomy::isFallbackLocale()` — тонкие обёртки
 над последней. Это два отдельных SQL-условия, а не общий
 билдер: у записей fallback проверяет статус и дату публикации перевода в `posts`,
 а у терминов — ещё и совпадение `taxonomy`, плюс явный язык и отключаемый fallback;
@@ -368,9 +368,9 @@ SmartCaptcha выводятся в админке, а страница поли�
 Страница записи получает `language_links` для
 переключателя языков; для опубликованных переводов выводятся `hreflang`/`x-default`.
 Переводы группы для обоих блоков запрашиваются один раз на страницу
-(`PostTranslations::translationsFor()`). Данные шаблона страницы записи
+(`EntryTranslations::translationsFor()`). Данные шаблона страницы записи
 (контент, SEO, комментарии с правами и реакциями, похожие, метки, переводы)
-собирает `Services\Content\PostViewData::build()` — контроллер только считает
+собирает `Services\Content\EntryViewData::build()` — контроллер только считает
 просмотр и рендерит шаблон.
 Если найден только язык по умолчанию, адрес с чужим префиксом отвечает `301` на язык
 исходной записи. `sitemap.xml` содержит URL всех языковых версий, а RSS/JSON Feed и
@@ -380,7 +380,7 @@ Slug записи уникален в пределах `(locale, slug)`, тер�
 
 `Services\Seo\IndexNow` хранит ключ `seo.indexnow_key`, пишет файл
 `public/{key}.txt` и отправляет изменённые URL в `api.indexnow.org`. Хуки
-`post.saved` и `post.deleted`, зарегистрированные в `ControllerEvent`,
+`entry.saved` и `entry.deleted`, зарегистрированные в `ControllerEvent`,
 уведомляют поисковики об опубликованных и удалённых записях; отложенные и
 черновики пропускаются. Ошибки сети пишутся в `storage/logs/indexnow.log` и не
 ломают сохранение записи. Ручной пинг доступен в SEO-вкладке настроек.
@@ -400,11 +400,11 @@ Slug записи уникален в пределах `(locale, slug)`, тер�
 
 Видимость записи хранится в `posts.visibility` (`public`, `unlisted`, `members`,
 `private`, `password`), пароль — в `posts.password_hash`. Правила проверки собраны
-в `Services\Content\PostAccess`: `canView()` (public/unlisted доступны всем,
+в `Services\Content\EntryAccess`: `canView()` (public/unlisted доступны всем,
 members — авторизованным, private — автору/соавтору/носителю права типа,
 password — после разблокировки или владельцу), `needsPassword()`,
 `verifyPassword()`, `unlock()`/`lock()` (сессионный флаг `post_unlock_{id}`).
-Формы записи и страницы (`PostFormService`) сохраняют видимость и хеш пароля.
+Формы записи и страницы (`EntryFormService`) сохраняют видимость и хеш пароля.
 В публичных лентах и списках (главная, категории, теги, автор, поиск, архив,
 списки типов) действует условие `FeedVisibility`: гостю видны публичные и
 парольные записи (парольная — с пометкой после заголовка, без анонса и обложки
@@ -412,9 +412,9 @@ password — после разблокировки или владельцу), `
 типа — доступные ему `private`; `unlisted` в списки не попадает. В RSS/JSON,
 sitemap, API, IndexNow, Webmention и сайдбаре комментариев непубличные записи
 по-прежнему исключены. Публичный контроллер
-`Content\PostController` находит запись по корневому адресу одним запросом среди
+`Content\EntryController` находит запись по корневому адресу одним запросом среди
 типов с маршрутом `/{slug}` в порядке приоритета
-(`PostQuery::findPublishedAnyVisibilityAmong()`) и
+(`EntryQuery::findPublishedAnyVisibilityAmong()`) и
 показывает форму пароля (`blog/password.twig`, `POST /{slug}/unlock`), а для
 непубличных страниц отключает `PageCache` и ставит `X-Robots-Tag: noindex, nofollow`.
 
@@ -479,12 +479,12 @@ OPcache сбрасываются. Доступно в админке («Сост
   на запрос; `Settings::set`/`setMany` сбрасывают кэш.
 - Кэш типов и плагинов — статический, в пределах запроса; список типов не
   кэшируется между запросами.
-- Занятые корневые адреса (`Post::reservedSlugs()`: статические пути ядра и
+- Занятые корневые адреса (`Entry::reservedSlugs()`: статические пути ядра и
   префиксы маршрутов из `plugins/*/plugin.json`) кэшируются на запрос; сброс —
-  `Post::forgetReservedSlugs()`.
+  `Entry::forgetReservedSlugs()`.
 
 Вычисляемые поля карточки: если у записи нет `cover_id`, обложка берётся из
-первой картинки EditorJS. `PostContent::decorate()` разбирает `content_json`
+первой картинки EditorJS. `EntryContent::decorate()` разбирает `content_json`
 один раз на запись и переиспользует блоки для `cover_image`, `card_excerpt` и
 `card_excerpt_html` (раньше JSON мог разбираться до трёх раз). Замер на
 рабочей базе (11 записей, в среднем ~2 КБ JSON) дал ~0,1 мс на страницу из
@@ -509,8 +509,8 @@ OPcache сбрасываются. Доступно в админке («Сост
   отключения, подмена каталога для тестов, запись текущего рендера и теги
   страницы; между запросами их нужно сбрасывать
   (`PageCache::resetTags()` и явный сброс состояния в начале запроса);
-- `Post::$reservedSlugsCache` — кэш занятых корневых адресов на запрос
-  (сбрасывается `Post::forgetReservedSlugs()`); список плагинов между запросами
+- `Entry::$reservedSlugsCache` — кэш занятых корневых адресов на запрос
+  (сбрасывается `Entry::forgetReservedSlugs()`); список плагинов между запросами
   может измениться.
 
 Перед включением async эти значения нужно сбрасывать в начале запроса или
@@ -535,48 +535,48 @@ OPcache сбрасываются. Доступно в админке («Сост
 установке её нет; код её не читает. Страница `/admin/status/schema` сверяет файлы
 миграций с `migrations` и показывает неприменённые.
 
-Общий список полей и JOIN'ов для выборок записей — `App\Models\PostSelect`;
-его используют и публичные (`PostQuery`), и админские (`PostAdminQuery`)
+Общий список полей и JOIN'ов для выборок записей — `App\Models\EntrySelect`;
+его используют и публичные (`EntryQuery`), и админские (`EntryAdminQuery`)
 запросы, чтобы колонки не расходились. Аналитические сводки (просмотры,
 вопросы, активность публикаций по дням, последние записи для дашборда и данные
-аудита контента) собраны в `App\Models\PostStats`, а не в публичном `PostQuery`.
-Модели DI-миграции — `PostStats`, `PostSlug`, `PostFeedQuery`, `PostSearch`,
-`Migration`, `PostViewDaily`, `PostArchive`, `RateLimit`, `AuditLog`,
-`PaymentEvent`, `Subscription`, `UserMeta`, `AccessGrant`, `PostAutosave`,
-`PostRevision`, `SectionModerator`, `Payment`, `PaymentOrder`, `PostMeta`,
-`PostAuthor`, `OAuthIdentity`, `ContactMessage`, `Notification`, `Reaction`,
-`MenuItem`, `Webmention`, `Media`, `Comment`, `UserQuery`, `User`, `Post`,
-`PostAdminQuery`, `PostQuery`, `Taxonomy`: получают `App\Contracts\Database`
+аудита контента) собраны в `App\Models\EntryStats`, а не в публичном `EntryQuery`.
+Модели DI-миграции — `EntryStats`, `EntrySlug`, `EntryFeedQuery`, `EntrySearch`,
+`Migration`, `EntryViewDaily`, `EntryArchive`, `RateLimit`, `AuditLog`,
+`PaymentEvent`, `Subscription`, `UserMeta`, `AccessGrant`, `EntryAutosave`,
+`EntryRevision`, `SectionModerator`, `Payment`, `PaymentOrder`, `EntryMeta`,
+`EntryAuthor`, `OAuthIdentity`, `ContactMessage`, `Notification`, `Reaction`,
+`MenuItem`, `Webmention`, `Media`, `Comment`, `UserQuery`, `User`, `Entry`,
+`EntryAdminQuery`, `EntryQuery`, `Taxonomy`: получают `App\Contracts\Database`
 через конструктор, не вызывают `Db::` и создаются в `ContainerFactory` заново на
 каждый вызов с текущим `Db::adapter()` (не кэшируются как синглтоны — так
 подмена `Db::setAdapter()` в тестах действует и между тестами). Доступны как
-`postStats()`, `postSlug()`, `postFeedQuery()`, `postSearch()`, `migration()`,
-`postViewDaily()`, `postArchive()`, `rateLimit()`, `auditLog()`,
+`entryStats()`, `entrySlug()`, `entryFeedQuery()`, `entrySearch()`, `migration()`,
+`entryViewDaily()`, `entryArchive()`, `rateLimit()`, `auditLog()`,
 `paymentEvent()`, `subscription()`, `userMeta()`, `accessGrant()`,
-`postAutosave()`, `postRevision()`, `sectionModerator()`, `payment()`,
-`paymentOrder()`, `postMeta()`, `postAuthor()`, `oauthIdentity()`,
+`entryAutosave()`, `entryRevision()`, `sectionModerator()`, `payment()`,
+`paymentOrder()`, `entryMeta()`, `entryAuthor()`, `oauthIdentity()`,
 `contactMessage()`, `notification()`, `reaction()`, `menuItem()`,
 `webmention()`, `media()`, `comment()`, `userQuery()`, `user()`, `post()`,
-`postAdminQuery()`, `postQuery()`, `taxonomy()` в контейнере и через
+`entryAdminQuery()`, `entryQuery()`, `taxonomy()` в контейнере и через
 `BaseContainer::instance()`. Контракт `Database` в контейнере отдаёт
 `Db::adapter()`, поэтому подмена `Db::setAdapter()` в тестах продолжает работать.
 
 Термины по набору slug выбираются пачкой — `Taxonomy::findBySlugs()` (язык с
 fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); обе использует
-`PostTaxonomies::sync()` при сохранении рубрики и тегов записи, чтобы не делать
+`EntryTaxonomies::sync()` при сохранении рубрики и тегов записи, чтобы не делать
 отдельный запрос на каждый тег.
 
 Многошаговые записи выполняются в транзакции через `Db::transaction(callable)`:
 исключение внутри откатывает все изменения, вложенный вызов присоединяется к
 внешней транзакции. Так создаются и правятся посты, страницы и записи типов.
 
-Общий конвейер сохранения записи — `Services\Content\PostPersistence`
-(`create()` / `update()`): транзакция, `Post::createPost`/`updatePost`,
+Общий конвейер сохранения записи — `Services\Content\EntryPersistence`
+(`create()` / `update()`): транзакция, `Entry::createPost`/`updatePost`,
 таксономии, соавторы, снимок ревизии и сброс страничного кэша. Его используют
-и `PostCreator`/`PostUpdater` (фронт, плагины, API), и `PostAdminService`
+и `EntryCreator`/`EntryUpdater` (фронт, плагины, API), и `EntryAdminService`
 (админка постов и универсальная админка типов), чтобы порядок шагов и побочных
-эффектов не расходился; события после сохранения (хук `post.saved` и webmention)
-вызываются через `PostSaveEvents::dispatch()`.
+эффектов не расходился; события после сохранения (хук `entry.saved` и webmention)
+вызываются через `EntrySaveEvents::dispatch()`.
 
 ## Как расширять
 
@@ -636,16 +636,16 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
   вместо `TaxonomyController`; `BackupController` (копии, восстановление и
   экспорт) отделён от `SystemController`; `SeoIndexingController` — от
   `SettingsController`; `MediaActionsController` (удаление, alt, массовые
-  операции, обложка) — от `MediaController`; `PostActionsController`
-  (массовые действия, корзина, Markdown) — от `PostController`;
+  операции, обложка) — от `MediaController`; `EntryActionsController`
+  (массовые действия, корзина, Markdown) — от `EntryController`;
   `TypeActionsController` (удаление, восстановление, модерация) — от
   `TypeRecordsController` с общим трейтом `TypeRecordHelpers`. Проверка
   назначения ролей живёт в `RoleRegistry` (`userRole`, `userCapabilities`,
-  `canUserAssignRole`, `assignableRoles`). Фабрика `PostFormService` вынесена
+  `canUserAssignRole`, `assignableRoles`). Фабрика `EntryFormService` вынесена
   в `AdminHelpers::forms()`, сохранение автосохранения — в
-  `PostFormService::autosave()`, а создание/обновление записи с таксономиями,
-  соавторами и ревизией — в `Services\Admin\PostAdminService` поверх общего
-  конвейера `Services\Content\PostPersistence`.
+  `EntryFormService::autosave()`, а создание/обновление записи с таксономиями,
+  соавторами и ревизией — в `Services\Admin\EntryAdminService` поверх общего
+  конвейера `Services\Content\EntryPersistence`.
 - Безопасность: ссылки в письмах из `APP_URL` (`Url::absoluteFromApp`), CSRF отклоняет
   POST без `Origin`/`Referer`, webmention пиннит проверенный IP (IPv6 + DNS rebinding),
   `deleteFiles` проверяет реальный путь, роль `admin` назначает только администратор,
@@ -654,7 +654,7 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
   Внешние копии в S3: `Services\Backup\S3Storage` + минимальный `S3\S3Client`
   (подпись AWS Signature V4 через cURL, без внешних библиотек).
 - Общая CSP (`App\Services\Security\Csp`), транзакции (`Db::transaction`), общий список полей
-  (`PostSelect`), константы хуков (`Hooks`), рендер и санитайзер EditorJS разбиты на классы
+  (`EntrySelect`), константы хуков (`Hooks`), рендер и санитайзер EditorJS разбиты на классы
   по типам блоков.
 - Бизнес-слой отвязан от Hleb2: интерфейсы `Database`, `Session`, `Request`, `RuntimeConfig`,
   `Redirect` + адаптеры `Hleb*Adapter` и юнит-моки (MockDatabase, SessionMock, `App\Http\Request`).

@@ -9,7 +9,7 @@ use App\Models\Reaction;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
@@ -36,6 +36,8 @@ final class ReactionController extends Controller
         if (!in_array($type, Reaction::TYPES, true) || $targetId <= 0) {
             $this->fail('reaction.not_found', 404, $headers);
         }
+
+        $type = Reaction::normalizeType($type);
 
         if (!self::enabledFor($type)) {
             $this->fail('reaction.disabled', 403, $headers);
@@ -101,7 +103,7 @@ final class ReactionController extends Controller
     /** Включены ли реакции для цели. */
     public static function enabledFor(string $type): bool
     {
-        return in_array($type, Reaction::TYPES, true) && ReactionSettings::enabled($type);
+        return in_array($type, Reaction::TYPES, true) && ReactionSettings::enabled(Reaction::normalizeType($type));
     }
 
     /**
@@ -123,7 +125,7 @@ final class ReactionController extends Controller
 
         if ($type === 'comment') {
             $comment = $this->container->comment()->find($targetId);
-            $postId = (int) ($comment['post_id'] ?? 0);
+            $postId = (int) ($comment['entry_id'] ?? 0);
         }
 
         PageCache::forgetTags(CacheInvalidator::forReaction($postId > 0 ? $postId : null));
@@ -132,10 +134,10 @@ final class ReactionController extends Controller
     /** @param array<string, mixed>|null $viewer */
     private function targetExists(string $type, int $targetId, ?array $viewer): bool
     {
-        if ($type === 'post') {
-            $post = $this->container->postQuery()->findPublishedAnyVisibilityById($targetId);
+        if ($type === 'entry') {
+            $post = $this->container->entryQuery()->findPublishedAnyVisibilityById($targetId);
 
-            return $post !== null && PostAccess::canView($post, $viewer);
+            return $post !== null && EntryAccess::canView($post, $viewer);
         }
 
         $comment = $this->container->comment()->find($targetId);
@@ -146,9 +148,9 @@ final class ReactionController extends Controller
             return false;
         }
 
-        $post = $this->container->postQuery()->findPublishedAnyVisibilityById((int) ($comment['post_id'] ?? 0), null);
+        $post = $this->container->entryQuery()->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
 
-        return $post !== null && PostAccess::canView($post, $viewer);
+        return $post !== null && EntryAccess::canView($post, $viewer);
     }
 
     /**

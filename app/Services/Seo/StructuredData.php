@@ -16,7 +16,7 @@ use App\Services\Http\Url;
 final class StructuredData
 {
     /**
-     * @param array<string, mixed>|null $post подготовленная запись (PostContent::decorate)
+     * @param array<string, mixed>|null $post подготовленная запись (EntryContent::decorate)
      * @param array<string, mixed>|null $listing описание страницы-списка (ListingSchema)
      */
     public static function json(?array $post = null, ?array $listing = null): string
@@ -58,7 +58,7 @@ final class StructuredData
 
         if ($post !== null && trim((string) ($post['title'] ?? '')) !== '') {
             $postType = (string) ($post['type'] ?? 'post');
-            $url = Url::absolute(\App\Services\Content\PostTypes::url($postType, (string) ($post['slug'] ?? '')));
+            $url = Url::absolute(\App\Services\Content\EntryTypes::url($postType, (string) ($post['slug'] ?? '')));
             $description = trim((string) ($post['seo_description'] ?? ''));
             if ($description === '') {
                 $description = trim((string) ($post['excerpt'] ?? ''));

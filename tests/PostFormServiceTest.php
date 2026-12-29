@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Request;
 use App\Models\Db;
-use App\Services\Admin\PostFormService;
+use App\Services\Admin\EntryFormService;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
 use App\Services\Security\Csrf;
@@ -23,9 +23,9 @@ final class PostFormServiceTest extends TestCase
         ContentLocale::clear();
     }
 
-    private function service(array $post): PostFormService
+    private function service(array $post): EntryFormService
     {
-        return new PostFormService(new Request($post), static fn (string $key): string => $key);
+        return new EntryFormService(new Request($post), static fn (string $key): string => $key);
     }
 
     private function csrfToken(): string

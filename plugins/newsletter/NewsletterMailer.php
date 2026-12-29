@@ -59,20 +59,23 @@ final class NewsletterMailer
             return false;
         }
 
-        $postId = (int) ($campaign['post_id'] ?? 0);
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->postAdminQuery()->findById($postId) : null;
-        if ($post === null) {
+        $postId = (int) ($campaign['entry_id'] ?? 0);
+        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
+        if ($post === null || !(new NewsletterService())->isPublishable($post)) {
             return false;
         }
 
         $title = trim((string) ($post['title'] ?? ''));
         $slug = trim((string) ($post['slug'] ?? ''));
-        if ($title === '' || $slug === '' || (string) ($post['status'] ?? '') !== 'published') {
+        if ($title === '' || $slug === '') {
             return false;
         }
 
         $site = $this->siteName();
-        $url = Url::absolute(Url::post($slug));
+        $url = (new NewsletterService())->entryUrl($post);
+        if ($url === '') {
+            return false;
+        }
         $excerpt = trim((string) ($post['excerpt'] ?? ''));
 
         $body = '<h1 style="font-size:22px;line-height:1.3;margin:0 0 14px;color:#111827">' . self::e($title) . '</h1>';
@@ -89,7 +92,7 @@ final class NewsletterMailer
             $unsub = route_absolute('plugin.newsletter.unsubscribe') . '?token=' . rawurlencode($token);
             $footer .= ' <a href="' . self::e($unsub) . '" style="color:#6b7280">' . self::e($this->t('mail_unsubscribe')) . '</a>';
             $headers[] = 'List-Unsubscribe: <' . $unsub . '>';
-            $headers[] = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click';
+            $headers[] = 'List-Unsubscribe-Entry: List-Unsubscribe=One-Click';
         }
         $body .= '<p style="font-size:12px;line-height:1.5;color:#6b7280;margin:22px 0 0;padding-top:14px;border-top:1px solid #e5e7eb">' . $footer . '</p>';
 

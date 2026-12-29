@@ -9,6 +9,22 @@
 {% if preset|default('') == 'privacy' %}
     <div class="alert alert-info small">{{ __('admin.page_privacy_preset_hint') }}</div>
 {% endif %}
+{% if page is not null and autosave is not null %}
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2" id="autosave-banner">
+        <div>
+            <i class="bi bi-clock-history me-2"></i>
+            {{ __('admin.post_autosave_exists', {date: autosave.updated_at|date_locale('short_time')}) }}
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-primary" id="autosave-apply">{{ __('admin.post_autosave_show') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="autosave-dismiss">{{ __('admin.post_autosave_hide') }}</button>
+        </div>
+        <script type="application/json" id="autosave-data"
+                data-title="{{ autosave.title|default('')|e('html') }}"
+                data-excerpt="{{ autosave.excerpt|default('')|e('html') }}">{{ autosave.content_json|default('null')|json_script }}</script>
+    </div>
+{% endif %}
+<div id="autosave-status" class="text-secondary small mb-2 d-none"></div>
 <form id="post-form" method="post" data-unsaved-guard action="{{ page is null ? '/admin/pages' : '/admin/pages/' ~ page.id }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ page.version|default(1) }}">
@@ -118,7 +134,7 @@
                     </button>
 
                     {% if page is not null %}
-                        <a href="{{ content_url('/' ~ page.slug)|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2">
+                        <a href="{{ content_url('/' ~ page.slug, page.locale|default(null))|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2">
                             <i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}
                         </a>
                         {% if preview_url is defined and preview_url %}

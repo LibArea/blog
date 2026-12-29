@@ -22,9 +22,13 @@ final class CacheInvalidator
      * @param array<int, array<string, mixed>> $terms термины поста (Taxonomy::forPostAllTypes)
      * @return array<int, string>
      */
-    public static function forComment(?int $postId, array $terms = []): array
+    public static function forComment(?int $postId, array $terms = [], ?string $parentType = null): array
     {
         $tags = [CacheTags::HOME, CacheTags::ARCHIVE];
+
+        if ($parentType === 'question') {
+            $tags[] = CacheTags::QUESTIONS;
+        }
 
         if ($postId !== null && $postId > 0) {
             $tags[] = CacheTags::post($postId);

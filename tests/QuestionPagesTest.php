@@ -24,8 +24,8 @@ final class QuestionPagesTest extends TestCase
         $this->assertStringContainsString("'question_notified_at'", $notify);
         $this->assertStringContainsString('Notification::QUESTION_ANSWERED', $notify);
         $this->assertStringContainsString('Mailer::send', $notify);
-        $this->assertStringContainsString('PostTypes::notifyFirstComment', $notify);
-        $this->assertStringContainsString('PostTypes::authorEmailMeta', $notify);
+        $this->assertStringContainsString('EntryTypes::notifyFirstComment', $notify);
+        $this->assertStringContainsString('EntryTypes::authorEmailMeta', $notify);
 
         // Уведомление вызывает приём комментариев, а не отдельное сохранение ответа.
         $comments = (string) file_get_contents($this->root() . '/app/Services/Comments/CommentService.php');
@@ -63,9 +63,9 @@ final class QuestionPagesTest extends TestCase
         }
 
         $notify = (string) file_get_contents($this->root() . '/app/Services/Notifications/Notify.php');
-        $this->assertStringContainsString('PostTypes::notifyMailSubjectKey($type)', $notify);
-        $this->assertStringContainsString('PostTypes::notifyMailIntroKey($type)', $notify);
-        $this->assertStringContainsString('PostTypes::notifyMailButtonKey($type)', $notify);
+        $this->assertStringContainsString('EntryTypes::notifyMailSubjectKey($type)', $notify);
+        $this->assertStringContainsString('EntryTypes::notifyMailIntroKey($type)', $notify);
+        $this->assertStringContainsString('EntryTypes::notifyMailButtonKey($type)', $notify);
 
         foreach (['default', 'habra'] as $theme) {
             $comments = (string) file_get_contents($this->root() . "/themes/{$theme}/blog/parts/comments.twig");
@@ -80,8 +80,8 @@ final class QuestionPagesTest extends TestCase
         $service = (string) file_get_contents($this->root() . '/app/Services/Admin/SettingsService.php');
         $template = (string) file_get_contents($this->root() . '/themes/default/admin/settings/parts/types.twig');
 
-        $this->assertStringContainsString("'best_answer' => PostTypes::hasBestAnswer(\$type)", $controller);
-        $this->assertStringContainsString("'commentsSort' => PostTypes::commentsSort(\$type)", $controller);
+        $this->assertStringContainsString("'best_answer' => EntryTypes::hasBestAnswer(\$type)", $controller);
+        $this->assertStringContainsString("'commentsSort' => EntryTypes::commentsSort(\$type)", $controller);
         $this->assertStringContainsString("types.' . \$type . '.comments_sort", $service);
         $this->assertStringContainsString('name="type_flags[', $template);
         $this->assertStringContainsString('[comments_sort]', $template);

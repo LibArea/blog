@@ -84,6 +84,7 @@ final class RestoreService
      * @param bool $uploads распаковывать файлы из архива
      * @param bool $rollback откатываться на страховочную копию при ошибке дампа
      * @param bool $allowMissingLock внутренний откат: до восстановления отметки могло не быть
+     * @param bool $createSafety создавать ли новую страховочную копию (внутренний откат её не создаёт)
      * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
      */
     public function restore(
@@ -91,7 +92,8 @@ final class RestoreService
         bool $withEnv = false,
         bool $uploads = true,
         bool $rollback = true,
-        bool $allowMissingLock = false
+        bool $allowMissingLock = false,
+        bool $createSafety = true
     ): array {
         $source = $this->resolveArchive($file);
         if ($source === null) {
@@ -138,6 +140,19 @@ final class RestoreService
             return ['ok' => false, 'error' => 'дамп больше 32 МБ — восстановите его через mysql из консоли.'];
         }
 
+        // Проверяем содержимое дампа до создания страховочной копии и любых изменений:
+        // отклонённый архив не должен менять схему, файлы или очередь бэкапов.
+        try {
+            $dumpSql = (string) $archive['db.sql']->getContent();
+            $operationalPdo = BackupService::connection();
+            $statements = self::prepareStatements($dumpSql, $operationalPdo);
+        } catch (Throwable $e) {
+            unset($archive);
+            @unlink($working);
+
+            return ['ok' => false, 'error' => 'Дамп отклонён: ' . $e->getMessage()];
+        }
+
         // Каталог загрузок должен быть доступен до подмены базы.
         if ($uploads) {
             $uploadsDir = $this->root . '/public/uploads';
@@ -163,62 +178,103 @@ final class RestoreService
 
         // Страховочная копия не подчищается лимитом: восстановление не должно
         // удалять чьи-то старые копии ради своей. При $withEnv — обязательно
-        // с .env, иначе откат не вернёт прежние настройки.
-        $safety = (new BackupService($this->root))->create(9999, $withEnv);
-        if (!$safety['ok']) {
-            $this->cleanupStagedConfig($configPlan);
-            unset($archive);
-            @unlink($working);
+        // с .env, иначе откат не вернёт прежние настройки. Внутренний откат
+        // ($createSafety=false) новую копию не создаёт.
+        $safetyPath = '';
+        $safetyName = '';
+        if ($createSafety) {
+            $safety = (new BackupService($this->root))->create(9999, $withEnv);
+            if (!$safety['ok']) {
+                $this->cleanupStagedConfig($configPlan);
+                unset($archive);
+                @unlink($working);
 
-            return ['ok' => false, 'error' => 'Страховочная копия не создана, восстановление отменено: ' . $safety['error']];
+                return ['ok' => false, 'error' => 'Страховочная копия не создана, восстановление отменено: ' . $safety['error']];
+            }
+            $safetyPath = (string) $safety['path'];
+            $safetyName = basename($safetyPath);
+
+            // Если текущая база больше предела, откат из страховочной копии не
+            // сработает — лучше остановиться до первой операции с таблицами.
+            $safetySize = $this->archiveDumpSize($safetyPath);
+            if ($safetySize === null || $safetySize <= 0) {
+                $this->cleanupStagedConfig($configPlan);
+                unset($archive);
+                @unlink($working);
+
+                return ['ok' => false, 'error' => 'Страховочная копия не читается, восстановление отменено.'];
+            }
+            if ($rollback && $safetySize > self::MAX_DUMP_BYTES) {
+                $this->cleanupStagedConfig($configPlan);
+                unset($archive);
+                @unlink($working);
+
+                return [
+                    'ok' => false,
+                    'error' => 'Текущая база больше 32 МБ: автоматический откат из страховочной копии невозможен, восстановление отменено. '
+                        . 'Восстановите дамп вручную через mysql из консоли.',
+                ];
+            }
         }
 
-        // Если текущая база больше предела, откат из страховочной копии не
-        // сработает — лучше остановиться до первой операции с таблицами.
-        $safetySize = $this->archiveDumpSize((string) $safety['path']);
-        if ($safetySize === null || $safetySize <= 0) {
-            $this->cleanupStagedConfig($configPlan);
-            unset($archive);
-            @unlink($working);
-
-            return ['ok' => false, 'error' => 'Страховочная копия не читается, восстановление отменено.'];
+        // На время замены данных закрываем публичную часть сайта (режим обслуживания),
+        // чтобы посетители не писали в базу между загрузкой и пересозданием таблиц.
+        $maintenanceActive = false;
+        $maintenanceOriginal = null;
+        if ($createSafety) {
+            try {
+                $stmt = $operationalPdo->query("SELECT `setting_value` FROM `settings` WHERE `setting_key` = 'service.maintenance' LIMIT 1");
+                $row = $stmt === false ? false : $stmt->fetchColumn();
+                $maintenanceOriginal = $row === false ? null : (string) $row;
+                $this->writeMaintenance($operationalPdo, '1');
+                $maintenanceActive = true;
+            } catch (Throwable) {
+                $maintenanceActive = false;
+            }
         }
-        if ($rollback && $safetySize > self::MAX_DUMP_BYTES) {
-            $this->cleanupStagedConfig($configPlan);
-            unset($archive);
-            @unlink($working);
+        $leaveMaintenance = function () use ($operationalPdo, &$maintenanceActive, $maintenanceOriginal): void {
+            if (!$maintenanceActive) {
+                return;
+            }
+            $maintenanceActive = false;
+            try {
+                $this->writeMaintenance($operationalPdo, $maintenanceOriginal);
+            } catch (Throwable) {
+                // Сбой возврата режима обслуживания не должен скрывать результат восстановления.
+            }
+        };
 
-            return [
-                'ok' => false,
-                'error' => 'Текущая база больше 32 МБ: автоматический откат из страховочной копии невозможен, восстановление отменено. '
-                    . 'Восстановите дамп вручную через mysql из консоли.',
-            ];
-        }
-
+        $applied = 0;
         try {
-            $statements = $this->importDatabase((string) $archive['db.sql']->getContent());
+            foreach ($statements as $statement) {
+                $operationalPdo->exec($statement);
+                $applied++;
+            }
         } catch (Throwable $e) {
             $this->cleanupStagedConfig($configPlan);
             @unlink($working);
 
             $rolledBack = false;
             $rollbackError = '';
-            if ($rollback) {
-                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false, true);
+            // Откатываем только если изменения в базе уже начались.
+            if ($rollback && $applied > 0 && $safetyPath !== '') {
+                $rollbackResult = $this->restore($safetyPath, $withEnv, $uploads, false, true, false);
                 $rolledBack = $rollbackResult['ok'];
                 if (!$rolledBack) {
                     $rollbackError = (string) ($rollbackResult['error'] ?? '');
                 }
             }
+            $leaveMaintenance();
 
-            return [
-                'ok' => false,
-                'error' => 'Дамп не применён: ' . $e->getMessage()
-                    . ($rolledBack
-                        ? ' Состояние возвращено из страховочной копии.'
-                        : ' Откат не удался (страховочная копия ' . basename($safety['path'])
-                            . ($rollbackError !== '' ? ': ' . $rollbackError : '') . '). Восстановите вручную.'),
-            ];
+            $rollbackNote = '';
+            if ($rolledBack) {
+                $rollbackNote = ' Состояние возвращено из страховочной копии.';
+            } elseif ($rollback && $applied > 0 && $safetyPath !== '') {
+                $rollbackNote = ' Откат не удался (страховочная копия ' . $safetyName
+                    . ($rollbackError !== '' ? ': ' . $rollbackError : '') . '). Восстановите вручную.';
+            }
+
+            return ['ok' => false, 'error' => 'Дамп не применён: ' . $e->getMessage() . $rollbackNote];
         }
 
         $files = 0;
@@ -236,27 +292,33 @@ final class RestoreService
 
             $rolledBack = false;
             $rollbackError = '';
-            if ($rollback) {
-                $rollbackResult = $this->restore($safety['path'], $withEnv, $uploads, false, true);
+            if ($rollback && $safetyPath !== '') {
+                $rollbackResult = $this->restore($safetyPath, $withEnv, $uploads, false, true, false);
                 $rolledBack = !empty($rollbackResult['ok']);
                 if (!$rolledBack) {
                     $rollbackError = (string) ($rollbackResult['error'] ?? '');
                 }
             }
+            $leaveMaintenance();
+
+            $rollbackNote = '';
+            if ($rolledBack) {
+                $rollbackNote = ' Состояние возвращено из страховочной копии.';
+            } elseif ($rollback && $safetyPath !== '') {
+                $rollbackNote = ' Откат не удался (страховочная копия ' . $safetyName
+                    . ($rollbackError !== '' ? ': ' . $rollbackError : '')
+                    . '). Повторите восстановление из архива ' . basename($source) . '.';
+            }
 
             return [
                 'ok' => false,
-                'error' => 'База восстановлена, но файлы восстановлены не полностью: ' . $e->getMessage()
-                    . ($rolledBack
-                        ? ' Состояние возвращено из страховочной копии.'
-                        : ' Откат не удался (страховочная копия ' . basename($safety['path'])
-                            . ($rollbackError !== '' ? ': ' . $rollbackError : '')
-                            . '). Повторите восстановление из архива ' . basename($source) . '.'),
+                'error' => 'База восстановлена, но файлы восстановлены не полностью: ' . $e->getMessage() . $rollbackNote,
             ];
         }
 
         // Кэш страниц и шаблонов описывает прежние данные — после подмены базы он неверен.
         CacheCleaner::clear(true);
+        $leaveMaintenance();
         $this->cleanupStagedConfig($configPlan);
         unset($archive);
         @unlink($working);
@@ -264,9 +326,9 @@ final class RestoreService
         return [
             'ok' => true,
             'file' => basename($source),
-            'statements' => $statements,
+            'statements' => count($statements),
             'uploads' => $files,
-            'safety' => basename($safety['path']),
+            'safety' => $safetyName,
             'rolled_back' => false,
         ];
     }
@@ -292,8 +354,12 @@ final class RestoreService
         return @copy($source, $target) ? $target : null;
     }
 
-    /** Применить дамп: по одному запросу, без multi_query. @return int запросов */
-    private function importDatabase(string $sql): int
+    /**
+     * Разобрать и проверить дамп до выполнения запросов и любых изменений.
+     *
+     * @return list<string>
+     */
+    private static function prepareStatements(string $sql, \PDO $pdo): array
     {
         if ($sql === '') {
             throw new RuntimeException('db.sql пуст.');
@@ -308,20 +374,27 @@ final class RestoreService
             throw new RuntimeException('в db.sql не найдено ни одного запроса.');
         }
 
-        $pdo = BackupService::connection();
-
         // Дамп проверяется до выполнения: бэкап из чужого источника
         // не должен управлять учётками, глобальными настройками и файлами.
         self::validateDump($sql, $pdo);
 
-        $done = 0;
+        return $statements;
+    }
 
-        foreach ($statements as $statement) {
-            $pdo->exec($statement);
-            $done++;
+    /** Временное включение режима обслуживания на время замены данных. */
+    private function writeMaintenance(\PDO $pdo, ?string $value): void
+    {
+        if ($value === null) {
+            $pdo->exec("DELETE FROM `settings` WHERE `setting_key` = 'service.maintenance'");
+
+            return;
         }
 
-        return $done;
+        $stmt = $pdo->prepare(
+            "INSERT INTO `settings` (`setting_key`, `setting_value`) VALUES ('service.maintenance', ?)
+             ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`)"
+        );
+        $stmt->execute([$value]);
     }
 
     /** Запрещённые конструкции: не нужны для восстановления данных блога. */

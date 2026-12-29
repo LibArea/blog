@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\Models\Post;
-use App\Services\Admin\PostAdminService;
-use App\Services\Admin\PostFormService;
+use App\Models\Entry;
+use App\Services\Admin\EntryAdminService;
+use App\Services\Admin\EntryFormService;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
 use PHPUnit\Framework\TestCase;
@@ -26,7 +26,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        $id = (new Post(\App\Models\Db::adapter()))->createPost([
+        $id = (new Entry(\App\Models\Db::adapter()))->createPost([
             'type' => 'post',
             'locale' => 'en',
             'translation_group' => 'group-1',
@@ -50,7 +50,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        (new Post(\App\Models\Db::adapter()))->createPost([
+        (new Entry(\App\Models\Db::adapter()))->createPost([
             'type' => 'post',
             'locale' => 'ru',
             'status' => 'draft',
@@ -73,7 +73,7 @@ final class PostTranslationTest extends TestCase
             ->rowsForNext([]);
         \App\Models\Db::setAdapter($db);
 
-        $slug = (new Post(\App\Models\Db::adapter()))->uniqueSlug('hello', null, 'en');
+        $slug = (new Entry(\App\Models\Db::adapter()))->uniqueSlug('hello', null, 'en');
 
         $this->assertSame('hello-2', $slug);
         $queries = $db->queries();
@@ -86,7 +86,7 @@ final class PostTranslationTest extends TestCase
         $db = new MockDatabase();
         \App\Models\Db::setAdapter($db);
 
-        $this->assertFalse((new Post(\App\Models\Db::adapter()))->slugExists('hello', null, 'en'));
+        $this->assertFalse((new Entry(\App\Models\Db::adapter()))->slugExists('hello', null, 'en'));
         $queries = $db->queries();
         $this->assertCount(2, $queries);
         $this->assertStringContainsString('`locale` = ?', $queries[0][0]);
@@ -104,7 +104,7 @@ final class PostTranslationTest extends TestCase
         ]);
         ContentLocale::set(null);
 
-        [$sql, $params] = \App\Models\PostQuery::localeCondition();
+        [$sql, $params] = \App\Models\EntryQuery::localeCondition();
 
         $this->assertSame(' AND p.`locale` = ?', $sql);
         $this->assertSame(['ru'], $params);
@@ -120,7 +120,7 @@ final class PostTranslationTest extends TestCase
         ]);
         ContentLocale::set('en');
 
-        [$sql, $params] = \App\Models\PostQuery::localeCondition();
+        [$sql, $params] = \App\Models\EntryQuery::localeCondition();
 
         $this->assertStringContainsString("tr.`status` = 'published'", $sql);
         $this->assertStringContainsString('tr.`deleted_at` IS NULL', $sql);
@@ -136,11 +136,11 @@ final class PostTranslationTest extends TestCase
             'locales' => ['ru', 'en'],
         ]);
 
-        $forms = new PostFormService(
+        $forms = new EntryFormService(
             new \App\Http\Request([]),
             static fn (string $key): string => $key
         );
-        $service = new PostAdminService($forms);
+        $service = new EntryAdminService($forms);
 
         $this->expectException(\InvalidArgumentException::class);
         $service->createTranslation(1, 'de', 1);

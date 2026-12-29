@@ -14,7 +14,7 @@ declare(strict_types=1);
  */
 
 $root = dirname(__DIR__);
-$dirs = [$root . '/app', $root . '/db/migrations', $root . '/tests'];
+$dirs = [$root . '/app', $root . '/db/migrations', $root . '/plugins', $root . '/tests'];
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
@@ -56,7 +56,7 @@ foreach ($dirs as $dir) {
 }
 
 if ($violations === []) {
-    echo "OK: SELECT * не найден в app, db/migrations и tests.\n";
+    echo "OK: SELECT * не найден в app, db/migrations, plugins и tests.\n";
     exit(0);
 }
 

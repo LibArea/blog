@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Services\Content\AuthorPosts;
+use App\Services\Content\AuthorEntries;
 use App\Services\Hooks\HookManager;
 use PHPUnit\Framework\TestCase;
 
@@ -29,7 +29,7 @@ final class AuthorPostsTest extends TestCase
             };
         });
 
-        $fetch = AuthorPosts::fetch($hooks, $author);
+        $fetch = AuthorEntries::fetch($hooks, $author);
         $page = $fetch(5, 10);
 
         self::assertSame($author, $seenAuthor);
@@ -42,7 +42,7 @@ final class AuthorPostsTest extends TestCase
         $hooks = new HookManager();
         $hooks->addFilter('author.posts', static fn (): string => 'not a callable');
 
-        $fetch = AuthorPosts::fetch($hooks, ['id' => 1, 'username' => 'bob']);
+        $fetch = AuthorEntries::fetch($hooks, ['id' => 1, 'username' => 'bob']);
 
         self::assertIsCallable($fetch);
     }

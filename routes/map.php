@@ -6,8 +6,8 @@ use App\Controllers\Admin\PluginListController;
 use App\Controllers\Admin\PageController;
 use App\Controllers\Admin\QuestionController;
 use App\Controllers\Admin\DashboardController;
-use App\Controllers\Admin\PostController;
-use App\Controllers\Admin\PostActionsController;
+use App\Controllers\Admin\EntryController;
+use App\Controllers\Admin\EntryActionsController;
 use App\Controllers\Admin\CategoryController;
 use App\Controllers\Admin\TagController;
 use App\Controllers\Admin\TypeRecordsController;
@@ -40,7 +40,7 @@ use App\Controllers\AccessController;
 use App\Controllers\PaymentCheckoutController;
 use App\Controllers\SupportController;
 use App\Controllers\Content\ListingController;
-use App\Controllers\Content\PostController as PublicPostController;
+use App\Controllers\Content\EntryController as PublicPostController;
 use App\Controllers\Content\CommentController as PublicCommentController;
 use App\Controllers\ContactController;
 use App\Controllers\CronController;
@@ -168,25 +168,25 @@ Route::toGroup()
     ->middleware(AdminMiddleware::class);
 
 Route::get('/', null)->controller(DashboardController::class, 'index')->name('admin.dashboard');
-Route::get('/posts', null)->controller(PostController::class, 'index')->name('admin.posts.index');
-Route::get('/posts/create', null)->controller(PostController::class, 'create')->name('admin.posts.create');
-Route::post('/posts', null)->controller(PostController::class, 'store')->name('admin.posts.store');
+Route::get('/posts', null)->controller(EntryController::class, 'index')->name('admin.posts.index');
+Route::get('/posts/create', null)->controller(EntryController::class, 'create')->name('admin.posts.create');
+Route::post('/posts', null)->controller(EntryController::class, 'store')->name('admin.posts.store');
 Route::post('/posts/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check')->name('admin.posts.spellcheck');
-Route::get('/posts/link-preview', null)->controller(PostController::class, 'linkPreview')->name('admin.posts.link-preview');
-Route::get('/posts/embed-preview', null)->controller(PostController::class, 'embedPreview')->name('admin.posts.embed-preview');
-Route::get('/posts/{id}/edit', null)->controller(PostController::class, 'edit')->where(['id' => '[0-9]+'])->name('admin.posts.edit');
-Route::post('/posts/bulk', null)->controller(PostActionsController::class, 'bulk')->name('admin.posts.bulk');
-Route::post('/posts/{id}', null)->controller(PostController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.posts.update');
-Route::post('/posts/{id}/translate', null)->controller(PostController::class, 'translate')->where(['id' => '[0-9]+'])->name('admin.posts.translate');
-Route::post('/posts/{id}/preview-rotate', null)->controller(PostController::class, 'rotatePreview')->where(['id' => '[0-9]+'])->name('admin.posts.preview-rotate');
-Route::post('/posts/{id}/autosave', null)->controller(PostController::class, 'autosave')->where(['id' => '[0-9]+'])->name('admin.posts.autosave');
+Route::get('/posts/link-preview', null)->controller(EntryController::class, 'linkPreview')->name('admin.posts.link-preview');
+Route::get('/posts/embed-preview', null)->controller(EntryController::class, 'embedPreview')->name('admin.posts.embed-preview');
+Route::get('/posts/{id}/edit', null)->controller(EntryController::class, 'edit')->where(['id' => '[0-9]+'])->name('admin.posts.edit');
+Route::post('/posts/bulk', null)->controller(EntryActionsController::class, 'bulk')->name('admin.posts.bulk');
+Route::post('/posts/{id}', null)->controller(EntryController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.posts.update');
+Route::post('/posts/{id}/translate', null)->controller(EntryController::class, 'translate')->where(['id' => '[0-9]+'])->name('admin.posts.translate');
+Route::post('/posts/{id}/preview-rotate', null)->controller(EntryController::class, 'rotatePreview')->where(['id' => '[0-9]+'])->name('admin.posts.preview-rotate');
+Route::post('/posts/{id}/autosave', null)->controller(EntryController::class, 'autosave')->where(['id' => '[0-9]+'])->name('admin.posts.autosave');
 Route::get('/posts/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'revisionPreview')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.preview');
 Route::get('/posts/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'revisionDiff')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.diff');
 Route::post('/posts/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'restoreRevision')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.restore');
-Route::post('/posts/{id}/delete', null)->controller(PostActionsController::class, 'destroy')->where(['id' => '[0-9]+'])->name('admin.posts.delete');
-Route::get('/posts/{id}/markdown', null)->controller(PostActionsController::class, 'exportMarkdown')->where(['id' => '[0-9]+'])->name('admin.posts.markdown');
+Route::post('/posts/{id}/delete', null)->controller(EntryActionsController::class, 'destroy')->where(['id' => '[0-9]+'])->name('admin.posts.delete');
+Route::get('/posts/{id}/markdown', null)->controller(EntryActionsController::class, 'exportMarkdown')->where(['id' => '[0-9]+'])->name('admin.posts.markdown');
 
-Route::post('/posts/{id}/restore', null)->controller(PostActionsController::class, 'restorePost')->where(['id' => '[0-9]+'])->name('admin.posts.restore');
+Route::post('/posts/{id}/restore', null)->controller(EntryActionsController::class, 'restorePost')->where(['id' => '[0-9]+'])->name('admin.posts.restore');
 
 // Универсальная админка для типов из конфига и плагинов.
 Route::get('/type/{type}', null)->controller(TypeRecordsController::class, 'index')->where(['type' => '[a-z0-9._-]+'])->name('admin.type.index');
@@ -293,6 +293,7 @@ Route::get('/pages/{id}/edit', null)->controller(PageController::class, 'pageEdi
 Route::post('/pages/{id}', null)->controller(PageController::class, 'pageUpdate')->where(['id' => '[0-9]+'])->name('admin.pages.update');
 Route::post('/pages/{id}/translate', null)->controller(PageController::class, 'pageTranslate')->where(['id' => '[0-9]+'])->name('admin.pages.translate');
 Route::post('/pages/{id}/delete', null)->controller(PageController::class, 'pageDestroy')->where(['id' => '[0-9]+'])->name('admin.pages.delete');
+Route::post('/pages/{id}/restore', null)->controller(PageController::class, 'pageRestore')->where(['id' => '[0-9]+'])->name('admin.pages.restore');
 Route::get('/content', null)->controller(SystemController::class, 'content')->name('admin.content');
 Route::get('/status', null)->controller(SystemController::class, 'status')->name('admin.status.index');
 Route::post('/status/backup', null)->controller(BackupController::class, 'backupNow')->name('admin.status.backup');
@@ -329,7 +330,9 @@ require __DIR__ . '/plugins.php';
 
 // Read-only API (публичные данные, без сессии и записи).
 Route::get('/api/posts', null)->controller(ApiController::class, 'posts')->name('api.posts');
+Route::get('/api/entries', null)->controller(ApiController::class, 'posts')->name('api.entries');
 Route::get('/api/post/{slug}', null)->controller(ApiController::class, 'post')->name('api.post');
+Route::get('/api/entry/{slug}', null)->controller(ApiController::class, 'post')->name('api.entry');
 Route::get('/api/taxonomies', null)->controller(ApiController::class, 'taxonomies')->name('api.taxonomies');
 
 // Публичные адреса для языков с префиксом (/en, /en/search, /en/{slug}).

@@ -45,7 +45,7 @@ final class CommentBestAnswerTest extends TestCase
     public function testBestForPostsReturnsMarkedIds(): void
     {
         $db = new MockDatabase([
-            'SELECT DISTINCT `post_id`' => [['post_id' => 7], ['post_id' => 9]],
+            'SELECT DISTINCT `entry_id` AS `entry_id`' => [['entry_id' => 7], ['entry_id' => 9]],
         ]);
         Db::setAdapter($db);
 

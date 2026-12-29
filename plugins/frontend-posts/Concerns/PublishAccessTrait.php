@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Plugins\FrontendPosts\Concerns;
 
 use App\Services\Content\ContentAccess;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
 use App\Services\Security\Gate;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
@@ -88,7 +88,7 @@ trait PublishAccessTrait
      */
     private function findEditablePost(int $id, array $user, array $labels): array
     {
-        $post = $this->container->postAdminQuery()->findForEdit($id);
+        $post = $this->container->entryAdminQuery()->findForEdit($id);
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             throw new Http404NotFoundException($labels['errors']['not_found']);
         }
@@ -111,9 +111,9 @@ trait PublishAccessTrait
         return $userId > 0 && ContentAccess::canManage(
             $post,
             $userId,
-            Gate::allows($userId, PostTypes::capability('post'), $user),
+            Gate::allows($userId, EntryTypes::capability('post'), $user),
             Gate::allows($userId, 'content.create', $user),
-            $this->container->postAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId)
+            $this->container->entryAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId)
         );
     }
 }

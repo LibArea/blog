@@ -91,7 +91,25 @@ final class Maintenance
     private function dispatchPlugins(): void
     {
         try {
-            \App\Bootstrap\BaseContainer::instance()->hooks()->doAction(\App\Services\Hooks\Hooks::MAINTENANCE_TICK);
+            // В HTTP-запросе плагины загружает ControllerEvent::before(); в
+            // консоли (php console maintenance) его нет — без явной загрузки
+            // хук maintenance.tick никто не подписывает и очередь стоит.
+            $container = \App\Bootstrap\BaseContainer::instance();
+            $container->plugins()->boot();
+
+            // Вне HTTP маршрутизация ещё не выполнялась, поэтому кэш маршрутов
+            // может отсутствовать или быть устаревшим. Без него route_absolute()
+            // в письмах плагинов падает при первой генерации (HLEB ожидает
+            // готовый Preview-кэш). Строим кэш до фонового события.
+            if (PHP_SAPI === 'cli' && class_exists(\Hleb\Constructor\Actions\UpdateRouteCacheAction::class)) {
+                try {
+                    (new \Hleb\Constructor\Actions\UpdateRouteCacheAction())->run();
+                } catch (\Throwable) {
+                    // Если кэш не обновить, фоновые задачи всё равно должны выполниться.
+                }
+            }
+
+            $container->hooks()->doAction(\App\Services\Hooks\Hooks::MAINTENANCE_TICK);
         } catch (\Throwable) {
             // Плагин не должен ломать обслуживание.
         }
@@ -337,7 +355,7 @@ final class Maintenance
     private function purgeAutosaves(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->postAutosave()->purgeOld(self::AUTOSAVE_DAYS);
+            return \App\Bootstrap\BaseContainer::instance()->entryAutosave()->purgeOld(self::AUTOSAVE_DAYS);
         } catch (Throwable) {
             return 0;
         }

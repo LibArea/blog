@@ -221,7 +221,7 @@ PHP
         $columns = array_keys($data);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $statement = $pdo->prepare(
-            'INSERT INTO posts (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
+            'INSERT INTO entries (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
         );
         $statement->execute(array_values($data));
 

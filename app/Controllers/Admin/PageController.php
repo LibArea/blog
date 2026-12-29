@@ -6,12 +6,13 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Db;
-use App\Services\Admin\PostAdminService;
+use App\Services\Admin\EntryAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\I18n\ContentI18n;
-use App\Services\Content\PostTypes;
+use App\Services\Content\EntryTypes;
+use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
@@ -29,10 +30,10 @@ final class PageController extends Controller
 {
     use AdminHelpers;
 
-    /** Список публичных страниц. */
+    /** Список публичных страниц с пагинацией и корзиной. */
     public function pagesList(): string
     {
-        // Тот же список контента, что у постов и вопросов: тип — параметр.
+        $limit = 50;
         $userId = (int) ($this->container->auth())->id();
         $managesAll = ContentPolicy::canManageType('page', $userId);
         $authorId = $managesAll ? null : $userId;
@@ -40,16 +41,32 @@ final class PageController extends Controller
         $localeFilter = $this->adminLocaleFilter();
         $missing = $localeFilter === 'missing';
         $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
-        [$pages] = $this->container->postAdminQuery()->adminPage('page', '', 'all', 200, 0, $authorId, $sectionIds, $locale, $missing);
+        $params = $this->adminListParams('page', $limit);
+        $query = $params['query'];
+        $status = $params['status'];
+        $deleted = $status === 'deleted';
+
+        if ($deleted) {
+            [$pages, $total] = $this->container->entryAdminQuery()->trashedPage($limit, $params['offset'], $authorId, 'page', $sectionIds, $locale, $missing);
+        } else {
+            [$pages, $total] = $this->container->entryAdminQuery()->adminPage('page', $query, $status, $limit, $params['offset'], $authorId, $sectionIds, $locale, $missing);
+        }
 
         return $this->adminRender('admin/pages/index', [
             'title' => $this->t('admin.pages_title'),
             'active' => 'pages',
             'pages' => $pages,
+            'query' => $query,
+            'status' => $status,
+            'total' => $total,
+            'page' => $params['page'],
+            'last_page' => Paginator::lastPageFor($total, $limit),
+            'hasMore' => count($pages) === $limit,
+            'counts' => $this->container->entryAdminQuery()->adminCounts('page', $authorId, $sectionIds, $locale, $missing),
             'localeFilter' => $localeFilter,
             'contentLocales' => ContentI18n::contentLocales(),
             'translationsEnabled' => ContentI18n::enabled() && count(ContentI18n::contentLocales()) > 1,
-            'translationLocalesByGroup' => $this->container->postAdminQuery()->translationLocalesByGroup($pages, 'page'),
+            'translationLocalesByGroup' => $this->container->entryAdminQuery()->translationLocalesByGroup($pages, 'page'),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -110,12 +127,12 @@ final class PageController extends Controller
         $data = $this->forms()->validatePageData();
 
         $id = Db::transaction(function () use ($data): int {
-            $id = $this->container->post()->createPost(array_merge($data, [
+            $id = $this->container->entry()->createPost(array_merge($data, [
                 'type' => 'page',
                 'author_id' => ($this->container->auth())->id(),
             ]));
-            $this->forms()->syncPageMenu($id, $data, null);
-            $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($this->container->auth())->id());
+            $this->forms()->syncPageMenu($id, $data);
+            $this->container->entryAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($this->container->auth())->id());
 
             return $id;
         });
@@ -133,7 +150,7 @@ final class PageController extends Controller
     /** Форма редактирования страницы. */
     public function pageEdit(int $id): string
     {
-        $page = $this->container->postAdminQuery()->findForEdit($id);
+        $page = $this->container->entryAdminQuery()->findForEdit($id);
 
         if ($page === null || ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -141,12 +158,16 @@ final class PageController extends Controller
 
         $this->authorizePost($page);
 
+        $group = trim((string) ($page['translation_group'] ?? ''));
+        $inMenu = $group !== '' && $this->container->menuItem()->findByGroup($group) !== null;
+
         return $this->adminRender('admin/pages/edit', [
             'title' => $this->t('admin.page_edit_title'),
             'active' => 'pages',
             'page' => $page,
-            'in_menu' => $this->container->menuItem()->findByUrl('/' . (string) $page['slug']) !== null,
-            'preview_url' => $this->container->post()->previewUrl($id),
+            'in_menu' => $inMenu,
+            'autosave' => $this->container->entryAutosave()->get($id, (int) ($this->container->auth())->id()),
+            'preview_url' => $this->container->entry()->previewUrl($id),
             ...$this->contentFormContext($id),
             ...$this->translationContext($page),
         ]);
@@ -159,7 +180,7 @@ final class PageController extends Controller
     /** Обновить страницу. */
     public function pageUpdate(int $id): void
     {
-        $page = $this->container->postAdminQuery()->findForEdit($id);
+        $page = $this->container->entryAdminQuery()->findForEdit($id);
 
         if ($page === null || ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
@@ -171,27 +192,29 @@ final class PageController extends Controller
         $data = $forms->validatePageData($id);
 
         // Если поле редактора вообще не передано, сохраняем прежнее тело.
-        // Пустой ответ и явную очистку разбирает PostFormService.
+        // Пустой ответ и явную очистку разбирает EntryFormService.
         if ($forms->contentState() === 'absent' && (string) ($page['content_json'] ?? '') !== '') {
             $data['content_json'] = $page['content_json'];
         }
 
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
+        $userId = (int) ($this->container->auth())->id();
 
         $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion, $forms): bool {
             $oldSlug = (string) $page['slug'];
-            if (!$this->container->post()->updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
+            if (!$this->container->entry()->updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
             }
-            $this->container->postSlug()->remember($id, $oldSlug, (string) $data['slug'], (string) ($data['locale'] ?? $page['locale'] ?? ''));
-            $forms->syncPageMenu($id, $data, $oldSlug !== $data['slug'] ? $oldSlug : null);
-            $this->container->postAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
+            $this->container->entrySlug()->remember($id, $oldSlug, (string) $data['slug'], (string) ($data['locale'] ?? $page['locale'] ?? ''));
+            $forms->syncPageMenu($id, $data);
+            $this->container->entryAuthor()->sync($id, (array) $this->request()->post('co_authors')->value(), (int) ($page['author_id'] ?? 0));
 
             return true;
         });
 
         if (!$updated) {
+            (new EntryAdminService($forms))->saveConflictAutosave($id, $data, $userId);
             Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
             Redirect::to(route('admin.pages.edit', ['id' => $id]));
 
@@ -215,16 +238,16 @@ final class PageController extends Controller
     /** Сбросить кэш всех переводов страницы. */
     private function invalidatePostGroup(int $id): void
     {
-        $row = $this->container->postAdminQuery()->findForEdit($id);
+        $row = $this->container->entryAdminQuery()->findForEdit($id);
         if ($row !== null) {
-            PageCache::forgetTags(CacheInvalidator::forPostGroup($this->container->postAdminQuery()->translationGroupIds($row)));
+            PageCache::forgetTags(CacheInvalidator::forPostGroup($this->container->entryAdminQuery()->translationGroupIds($row)));
         }
     }
 
     /** Создать черновик перевода страницы (POST). */
     public function pageTranslate(int $id): void
     {
-        $page = $this->container->postAdminQuery()->findForEdit($id);
+        $page = $this->container->entryAdminQuery()->findForEdit($id);
         if ($page === null || (string) ($page['type'] ?? '') !== 'page') {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -240,7 +263,7 @@ final class PageController extends Controller
         }
 
         try {
-            $result = (new PostAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
+            $result = (new EntryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             Redirect::to(route('admin.pages.edit', ['id' => $id]));
@@ -262,18 +285,49 @@ final class PageController extends Controller
 
         $this->authorizeRecordOfType($id, 'page');
 
-        $page = $this->container->postAdminQuery()->findForEdit($id);
+        $page = $this->container->entryAdminQuery()->findForEdit($id);
         if ($page !== null) {
-            $item = $this->container->menuItem()->findByUrl('/' . (string) $page['slug']);
-            if ($item !== null) {
-                $this->container->menuItem()->delete((int) $item['id']);
+            $group = trim((string) ($page['translation_group'] ?? ''));
+            if ($group !== '') {
+                $remaining = array_filter(
+                    $this->container->entryAdminQuery()->translationsForGroup($group, 'page'),
+                    static fn (array $row): bool => (int) ($row['id'] ?? 0) !== $id
+                );
+                if ($remaining === []) {
+                    $item = $this->container->menuItem()->findByGroup($group);
+                    if ($item !== null) {
+                        $this->container->menuItem()->update((int) $item['id'], (string) $item['label'], (string) $item['url'], false);
+                    }
+                }
             }
         }
 
-        $this->container->post()->softDelete($id);
+        $this->container->entry()->softDelete($id);
         Audit::log('page.delete', 'post', $id);
         Session::setFlash('admin', $this->t('admin.page_deleted'));
         Redirect::to(route('admin.pages.index'));
+    }
+
+    /** Восстановить страницу из корзины (POST). */
+    public function pageRestore(int $id): void
+    {
+        $this->authorizeRecordOfType($id, 'page');
+
+        $this->container->entry()->restore($id);
+        $page = $this->container->entryAdminQuery()->findForEdit($id);
+        if ($page !== null) {
+            $group = trim((string) ($page['translation_group'] ?? ''));
+            if ($group !== '') {
+                $item = $this->container->menuItem()->findByGroup($group);
+                if ($item !== null && !(int) $item['is_active']) {
+                    $this->container->menuItem()->update((int) $item['id'], (string) $item['label'], (string) $item['url'], true);
+                }
+            }
+        }
+        $this->invalidatePostGroup($id);
+        Audit::log('page.restore', 'post', $id);
+        Session::setFlash('admin', $this->t('admin.page_restored'));
+        Redirect::to(route('admin.pages.index') . '?status=deleted');
     }
 
 

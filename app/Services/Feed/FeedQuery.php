@@ -29,6 +29,6 @@ final class FeedQuery
         array $extraParams = [],
         string $orderBy = 'p.`is_pinned` DESC, p.`published_at` DESC, p.`id` DESC'
     ): array {
-        return BaseContainer::instance()->postFeedQuery()->page($condition, $limit, $offset, $extraJoins, $extraParams, $orderBy);
+        return BaseContainer::instance()->entryFeedQuery()->page($condition, $limit, $offset, $extraJoins, $extraParams, $orderBy);
     }
 }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Services\Content\PostAccess;
+use App\Services\Content\EntryAccess;
 use App\Models\Session;
 use PHPUnit\Framework\TestCase;
 
@@ -11,7 +11,7 @@ require_once __DIR__ . '/Support/SessionMock.php';
 /**
  * Юнит-тест доступа к парольной записи через Session-mock.
  *
- * PostAccess ходит в сессию через фасад App\Models\Session. Подставляя SessionMock,
+ * EntryAccess ходит в сессию через фасад App\Models\Session. Подставляя SessionMock,
  * проверяем логику разблокировки БЕЗ Hleb2 и настоящей PHP-сессии.
  */
 final class PostAccessSessionTest extends TestCase
@@ -31,7 +31,7 @@ final class PostAccessSessionTest extends TestCase
         Session::setAdapter(new SessionMock());
         $post = $this->passwordPost(1, password_hash('secret', PASSWORD_DEFAULT));
 
-        $this->assertFalse(PostAccess::canView($post, null));
+        $this->assertFalse(EntryAccess::canView($post, null));
     }
 
     public function testUnlockAllowsViewing(): void
@@ -42,9 +42,9 @@ final class PostAccessSessionTest extends TestCase
         $hash = password_hash('secret', PASSWORD_DEFAULT);
         $post = $this->passwordPost(1, $hash);
 
-        PostAccess::unlock($post);
+        EntryAccess::unlock($post);
 
-        $this->assertTrue(PostAccess::canView($post, null));
+        $this->assertTrue(EntryAccess::canView($post, null));
         $this->assertArrayHasKey('post_unlock_1', $mock->dump());
     }
 
@@ -54,10 +54,10 @@ final class PostAccessSessionTest extends TestCase
         Session::setAdapter($mock);
 
         $post = $this->passwordPost(1, password_hash('secret', PASSWORD_DEFAULT));
-        PostAccess::unlock($post);
-        PostAccess::lock(1);
+        EntryAccess::unlock($post);
+        EntryAccess::lock(1);
 
-        $this->assertFalse(PostAccess::canView($post, null));
+        $this->assertFalse(EntryAccess::canView($post, null));
         $this->assertArrayNotHasKey('post_unlock_1', $mock->dump());
     }
 
@@ -70,10 +70,10 @@ final class PostAccessSessionTest extends TestCase
         $postA = $this->passwordPost(5, $hash);
         $postB = $this->passwordPost(6, $hash);
 
-        PostAccess::unlock($postA);
+        EntryAccess::unlock($postA);
 
         // Разблокировка поста 5 не открывает пост 6
-        $this->assertTrue(PostAccess::canView($postA, null));
-        $this->assertFalse(PostAccess::canView($postB, null));
+        $this->assertTrue(EntryAccess::canView($postA, null));
+        $this->assertFalse(EntryAccess::canView($postB, null));
     }
 }

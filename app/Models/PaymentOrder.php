@@ -99,6 +99,54 @@ final class PaymentOrder
         return $row === false ? null : $row;
     }
 
+    /**
+     * Заказ с блокировкой строки на время транзакции (SELECT ... FOR UPDATE).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lockById(int $id): ?array
+    {
+        if ($id < 1) {
+            return null;
+        }
+
+        $row = $this->db->run(
+            "SELECT `id`, `user_id`, `email`, `kind`, `resource_type`, `resource_id`,
+                    `title`, `amount`, `currency`, `status`, `provider`,
+                    `created_at`, `updated_at`, `paid_at`, `cancelled_at`
+             FROM `" . self::TABLE . "`
+             WHERE `id` = ?
+             LIMIT 1 FOR UPDATE",
+            [$id]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
+    /**
+     * Незавершённый заказ на покупку конкретной записи для пользователя.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findPendingPostOrder(int $userId, int $resourceId): ?array
+    {
+        if ($userId < 1 || $resourceId < 1) {
+            return null;
+        }
+
+        $row = $this->db->run(
+            "SELECT `id`, `user_id`, `kind`, `resource_type`, `resource_id`, `title`,
+                    `amount`, `currency`, `status`, `provider`, `created_at`, `updated_at`
+             FROM `" . self::TABLE . "`
+             WHERE `user_id` = ? AND `kind` = ? AND `resource_type` = ? AND `resource_id` = ? AND `status` = ?
+             ORDER BY `id` ASC
+             LIMIT 1",
+            [$userId, self::KIND_POST, AccessGrant::RESOURCE_POST, $resourceId, self::STATUS_PENDING]
+        )->fetch();
+
+        return is_array($row) && $row !== [] ? $row : null;
+    }
+
     public function setProvider(int $id, string $provider): void
     {
         if ($id < 1 || $provider === '') {

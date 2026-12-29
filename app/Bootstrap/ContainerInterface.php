@@ -18,19 +18,19 @@ use App\Models\OAuthIdentity;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\PaymentOrder;
-use App\Models\Post;
-use App\Models\PostAdminQuery;
-use App\Models\PostArchive;
-use App\Models\PostAuthor;
-use App\Models\PostAutosave;
-use App\Models\PostFeedQuery;
-use App\Models\PostMeta;
-use App\Models\PostQuery;
-use App\Models\PostRevision;
-use App\Models\PostSearch;
-use App\Models\PostSlug;
-use App\Models\PostStats;
-use App\Models\PostViewDaily;
+use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryArchive;
+use App\Models\EntryAuthor;
+use App\Models\EntryAutosave;
+use App\Models\EntryFeedQuery;
+use App\Models\EntryMeta;
+use App\Models\EntryQuery;
+use App\Models\EntryRevision;
+use App\Models\EntrySearch;
+use App\Models\EntrySlug;
+use App\Models\EntryStats;
+use App\Models\EntryViewDaily;
 use App\Models\RateLimit;
 use App\Models\Reaction;
 use App\Models\SectionModerator;
@@ -81,25 +81,25 @@ interface ContainerInterface extends CoreContainerInterface
     public function auth(): AuthService;
 
     /** Аналитические сводки по записям (модель с внедрённым Database). */
-    public function postStats(): PostStats;
+    public function entryStats(): EntryStats;
 
     /** История прежних адресов записей (модель с внедрённым Database). */
-    public function postSlug(): PostSlug;
+    public function entrySlug(): EntrySlug;
 
     /** Применённые миграции базы (модель с внедрённым Database). */
     public function migration(): Migration;
 
     /** Выборка страницы пользовательской ленты (модель с внедрённым Database). */
-    public function postFeedQuery(): PostFeedQuery;
+    public function entryFeedQuery(): EntryFeedQuery;
 
     /** Поиск по опубликованным записям (модель с внедрённым Database). */
-    public function postSearch(): PostSearch;
+    public function entrySearch(): EntrySearch;
 
     /** Дневная статистика просмотров (модель с внедрённым Database). */
-    public function postViewDaily(): PostViewDaily;
+    public function entryViewDaily(): EntryViewDaily;
 
     /** Архив, карта сайта и дата обновления публикаций (модель с внедрённым Database). */
-    public function postArchive(): PostArchive;
+    public function entryArchive(): EntryArchive;
 
     /** Счётчик попыток на таблице rate_limits (модель с внедрённым Database). */
     public function rateLimit(): RateLimit;
@@ -120,10 +120,10 @@ interface ContainerInterface extends CoreContainerInterface
     public function accessGrant(): AccessGrant;
 
     /** Автосохранения черновиков редакторов (модель с внедрённым Database). */
-    public function postAutosave(): PostAutosave;
+    public function entryAutosave(): EntryAutosave;
 
     /** История версий записей (модель с внедрённым Database). */
-    public function postRevision(): PostRevision;
+    public function entryRevision(): EntryRevision;
 
     /** Модераторы разделов (модель с внедрённым Database). */
     public function sectionModerator(): SectionModerator;
@@ -135,10 +135,10 @@ interface ContainerInterface extends CoreContainerInterface
     public function paymentOrder(): PaymentOrder;
 
     /** Метаданные записей (модель с внедрённым Database). */
-    public function postMeta(): PostMeta;
+    public function entryMeta(): EntryMeta;
 
     /** Соавторы записей (модель с внедрённым Database). */
-    public function postAuthor(): PostAuthor;
+    public function entryAuthor(): EntryAuthor;
 
     /** Привязки внешних аккаунтов OAuth (модель с внедрённым Database). */
     public function oauthIdentity(): OAuthIdentity;
@@ -171,13 +171,13 @@ interface ContainerInterface extends CoreContainerInterface
     public function user(): User;
 
     /** Записи: создание, изменение, удаление, адреса и токены (модель с внедрённым Database). */
-    public function post(): Post;
+    public function entry(): Entry;
 
     /** Админские выборки записей (модель с внедрённым Database). */
-    public function postAdminQuery(): PostAdminQuery;
+    public function entryAdminQuery(): EntryAdminQuery;
 
     /** Публичные выборки записей: лента, страницы, поиск, архив, похожие (модель с внедрённым Database). */
-    public function postQuery(): PostQuery;
+    public function entryQuery(): EntryQuery;
 
     /** Таксономии: категории и теги (модель с внедрённым Database). */
     public function taxonomy(): Taxonomy;

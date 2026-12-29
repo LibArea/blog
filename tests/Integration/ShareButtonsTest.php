@@ -71,7 +71,7 @@ final class ShareButtonsTest extends TestCase
         $postId = $this->createPost(['title' => 'Пост для шаринга', 'slug' => 'share-post-' . bin2hex(random_bytes(2))]);
 
         $pdo = self::$app->pdo();
-        $row = $pdo->query('SELECT `slug` FROM `posts` WHERE `id` = ' . (int) $postId)->fetch(PDO::FETCH_ASSOC);
+        $row = $pdo->query('SELECT `slug` FROM `entries` WHERE `id` = ' . (int) $postId)->fetch(PDO::FETCH_ASSOC);
         $this->assertNotFalse($row);
         $slug = (string) $row['slug'];
 
@@ -118,7 +118,7 @@ final class ShareButtonsTest extends TestCase
         $columns = array_keys($data);
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $statement = $pdo->prepare(
-            'INSERT INTO posts (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
+            'INSERT INTO entries (`' . implode('`,`', $columns) . '`, created_at, updated_at) VALUES (' . $placeholders . ', NOW(), NOW())'
         );
         $statement->execute(array_values($data));
 

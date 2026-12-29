@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\PostContent;
+use App\Models\EntryContent;
 use App\Services\Content\InlineHtml;
 use PHPUnit\Framework\TestCase;
 
@@ -95,11 +95,11 @@ final class InlineHtmlTest extends TestCase
             ]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $html = PostContent::cardExcerptHtml(['content_json' => $json]);
+        $html = EntryContent::cardExcerptHtml(['content_json' => $json]);
 
         $this->assertSame('<b>EMOM</b> — это <i>Every Minute On the Minute</i>.', $html);
 
         // Для description и API остаётся чистый текст без тегов.
-        $this->assertStringNotContainsString('<b>', PostContent::cardExcerpt(['content_json' => $json]));
+        $this->assertStringNotContainsString('<b>', EntryContent::cardExcerpt(['content_json' => $json]));
     }
 }
