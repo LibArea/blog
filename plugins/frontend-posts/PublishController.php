@@ -234,6 +234,8 @@ final class PublishController extends PluginController
         $input = $this->inputFromRequest();
         if (!$this->canMedia($user)) {
             unset($input['cover_id']);
+        } elseif (array_key_exists('cover_id', $input)) {
+            $input['cover_id'] = $this->allowedCoverId($user, (int) $input['cover_id']);
         }
         $state = $this->formState($input);
         $result = $this->executeSave(
@@ -310,6 +312,8 @@ final class PublishController extends PluginController
         $input = $this->inputFromRequest();
         if (!$this->canMedia($user)) {
             unset($input['cover_id']);
+        } elseif (array_key_exists('cover_id', $input)) {
+            $input['cover_id'] = $this->allowedCoverId($user, (int) $input['cover_id'], $post);
         }
         $state = $this->formState($input);
         $version = $this->request()->post('version')->asPositiveInt();

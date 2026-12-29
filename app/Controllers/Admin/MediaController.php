@@ -14,6 +14,7 @@ use App\Services\Images\ImageProcessor;
 use App\Services\Images\UploadException;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Csrf;
+use App\Services\Security\Gate;
 use Hleb\Base\Controller;
 
 /**
@@ -44,7 +45,10 @@ final class MediaController extends Controller
             'page' => $page,
             'hasMore' => $total > $page * $limit,
             'csrf' => Csrf::token(),
-            'posts' => $this->container->entryAdminQuery()->titlesForSelect(100),
+            'posts' => $this->container->entryAdminQuery()->titlesForSelect(
+                100,
+                Gate::allowsCurrent('content.edit') ? null : (int) ($this->container->auth())->id()
+            ),
         ]);
     }
 
@@ -64,13 +68,17 @@ final class MediaController extends Controller
         $page = $tab === 'all' && $requestedPage > 0 ? $requestedPage : 1;
         $limit = $tab === 'recent' ? 12 : 24;
 
+        $ownerId = Gate::allowsCurrent('media.manage')
+            ? null
+            : (int) ($this->container->auth())->id();
+
         if ($tab === 'recent') {
-            $rows = $this->container->media()->all($limit);
+            $rows = $this->container->media()->all($limit, 0, $ownerId);
             $total = count($rows);
             $pages = 1;
         } else {
-            $rows = $this->container->media()->search($query, $limit, ($page - 1) * $limit);
-            $total = $this->container->media()->countSearch($query);
+            $rows = $this->container->media()->search($query, $limit, ($page - 1) * $limit, $ownerId);
+            $total = $this->container->media()->countSearch($query, $ownerId);
             $pages = Paginator::lastPageFor($total, $limit);
         }
 

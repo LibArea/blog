@@ -100,6 +100,54 @@ trait AdminHelpers
         return ContentPolicy::canManagePost($post, (int) ($this->container->auth())->id());
     }
 
+    /**
+     * Файлы медиа для формы записи: media.manage видит все, остальные — свои.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function mediaListForForm(int $limit = 200): array
+    {
+        $ownerId = \App\Services\Security\Gate::allowsCurrent('media.manage')
+            ? null
+            : (int) ($this->container->auth())->id();
+
+        return $this->container->media()->all($limit, 0, $ownerId);
+    }
+
+    /**
+     * Допустимый cover_id: media.manage — любой файл, media.upload — только
+     * свой, остальным разрешено сохранить уже установленную обложку записи.
+     *
+     * @param array<string, mixed>|null $existing
+     */
+    protected function filterCoverId(?int $coverId, ?array $existing = null): ?int
+    {
+        if ($coverId === null || $coverId < 1) {
+            return null;
+        }
+
+        $media = $this->container->media()->find($coverId);
+        if ($media === null) {
+            return null;
+        }
+
+        if (\App\Services\Security\Gate::allowsCurrent('media.manage')) {
+            return $coverId;
+        }
+
+        $userId = (int) ($this->container->auth())->id();
+        if (\App\Services\Security\Gate::allowsCurrent('media.upload')
+            && (int) ($media['user_id'] ?? 0) === $userId) {
+            return $coverId;
+        }
+
+        if ($existing !== null && (int) ($existing['cover_id'] ?? 0) === $coverId) {
+            return $coverId;
+        }
+
+        return null;
+    }
+
     /** @param array<string, mixed> $post */
     protected function authorizePost(array $post): void
     {

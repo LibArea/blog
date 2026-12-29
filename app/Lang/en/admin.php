@@ -973,6 +973,7 @@ return [
     'admin.cap_comment_moderate' => 'Moderate comments',
     'admin.cap_comment_view_deleted' => 'View deleted comments',
     'admin.cap_media_manage' => 'Media library',
+    'admin.cap_media_upload' => 'Upload images',
     'admin.cap_taxonomy_manage' => 'Categories and tags',
     'admin.cap_user_manage' => 'Users',
     'admin.cap_settings_manage' => 'Settings',

@@ -17,10 +17,13 @@ final class MigratePendingTest extends TestCase
     {
         $this->root = sys_get_temp_dir() . '/migrate-pending-' . bin2hex(random_bytes(4));
         mkdir($this->root . '/plugins/demo/migrations', 0775, true);
+        mkdir($this->root . '/db/migrations', 0775, true);
         file_put_contents(
             $this->root . '/plugins/demo/migrations/Migration_20260101000000_demo.php',
             "<?php\n"
         );
+        file_put_contents($this->root . '/db/migrations/Migration_20261228180000_core.php', "<?php\n");
+        file_put_contents($this->root . '/db/migrations/Migration_20261228190000_next.php', "<?php\n");
     }
 
     protected function tearDown(): void
@@ -35,6 +38,36 @@ final class MigratePendingTest extends TestCase
             }
         }
         @rmdir($this->root);
+    }
+
+    public function testPendingCoreMigrationIsDetected(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE `migrations` (`label` bigint)');
+        $pdo->exec('INSERT INTO `migrations` (`label`) VALUES (20261228180000)');
+
+        $pending = Migrate::pendingCoreLabels($this->root, $pdo);
+
+        $this->assertSame(['20261228190000'], $pending);
+    }
+
+    public function testAppliedCoreMigrationsAreNotPending(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE `migrations` (`label` bigint)');
+        $pdo->exec('INSERT INTO `migrations` (`label`) VALUES (20261228180000), (20261228190000)');
+
+        $this->assertSame([], Migrate::pendingCoreLabels($this->root, $pdo));
+    }
+
+    public function testPendingCoreMigrationsWithoutTableReturnsAllFiles(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+
+        $this->assertSame(
+            ['20261228180000', '20261228190000'],
+            Migrate::pendingCoreLabels($this->root, $pdo)
+        );
     }
 
     public function testPendingPluginMigrationIsDetectedWithoutTable(): void

@@ -154,6 +154,13 @@ final class MediaActionsController extends Controller
             return;
         }
 
+        if (!$this->canManagePost($post)) {
+            $this->container->appSession()->setFlash('admin_error', $this->t('error.403.title'));
+            $this->container->appRedirect()->to(route('admin.media.index'));
+
+            return;
+        }
+
         $this->container->entryAdminQuery()->setCover($postId, $mediaId);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 

@@ -31,7 +31,8 @@ final class MediaController extends Controller
         $t = TranslatorService::instance();
 
         $userId = AuthService::currentId();
-        if ($userId === null || !Gate::allowsCurrent('media.manage')) {
+        if ($userId === null
+            || (!Gate::allowsCurrent('media.manage') && !Gate::allowsCurrent('media.upload'))) {
             return $this->json(['success' => 0, 'message' => $t->t('error.403.title')], 403);
         }
 

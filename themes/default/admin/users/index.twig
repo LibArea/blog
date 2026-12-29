@@ -158,8 +158,9 @@
                     <thead class="table-light">
                         <tr>
                             <th>{{ __('admin.th_role') }}</th>
-                            <th>{{ __('admin.cap_content_create') }}</th>
-                            <th>{{ __('admin.cap_content_edit') }}</th>
+                            {% for cap in managedCaps %}
+                                <th>{{ capLabels[cap]|default(cap)|e('html') }}</th>
+                            {% endfor %}
                         </tr>
                     </thead>
                     <tbody>
@@ -178,7 +179,7 @@
                         {% endfor %}
                         <tr>
                             <td><strong>{{ __('role.admin') }}</strong></td>
-                            <td colspan="2" class="text-secondary small">{{ __('admin.role_caps_admin_all') }}</td>
+                            <td colspan="{{ managedCaps|length }}" class="text-secondary small">{{ __('admin.role_caps_admin_all') }}</td>
                         </tr>
                     </tbody>
                 </table>

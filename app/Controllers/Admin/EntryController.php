@@ -98,7 +98,7 @@ final class EntryController extends Controller
             'post' => null,
             'categories' => $categories,
             'categoriesByLocale' => $categoriesByLocale,
-            'mediaList' => $this->container->media()->all(200),
+            'mediaList' => $this->mediaListForForm(),
             'currentCover' => 0,
             ...$this->contentFormContext(),
             ...$this->translationContext(),
@@ -115,6 +115,7 @@ final class EntryController extends Controller
         }
 
         $data = $this->forms()->validatePostData();
+        $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null);
         $authorId = (int) ($this->container->auth())->id();
 
         $id = (new EntryAdminService($this->forms()))->create($data, $authorId);
@@ -175,7 +176,7 @@ final class EntryController extends Controller
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
-            'mediaList' => $this->container->media()->all(200),
+            'mediaList' => $this->mediaListForForm(),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
             'revisions' => $this->container->entryRevision()->forPost($id, 10),
             'autosave' => $this->container->entryAutosave()->get($id, ($this->container->auth())->id()),
@@ -198,6 +199,7 @@ final class EntryController extends Controller
 
         $forms = $this->forms();
         $data = $forms->validatePostData($id);
+        $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null, $post);
 
         // Если поле редактора вообще не передано, сохраняем прежнее тело.
         // Пустой ответ и явную очистку разбирает EntryFormService.

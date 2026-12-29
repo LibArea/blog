@@ -244,6 +244,12 @@ final class AdminMiddleware extends Middleware
             }
         }
 
+        // Авторам с media.upload доступны только пикер и загрузка в редакторе;
+        // полная библиотека /media и операции с файлами требуют media.manage.
+        if ($adminPath === '/media/picker' || $adminPath === '/media/upload') {
+            return Gate::allows($userId, 'media.manage') || Gate::allows($userId, 'media.upload');
+        }
+
         $capability = self::capabilityForPath($adminPath);
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).

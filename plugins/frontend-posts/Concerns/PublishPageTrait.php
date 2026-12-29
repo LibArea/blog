@@ -223,7 +223,47 @@ trait PublishPageTrait
     {
         $id = (int) ($user['id'] ?? 0);
 
-        return $id > 0 && Gate::allows($id, 'media.manage', $user);
+        return $id > 0
+            && (Gate::allows($id, 'media.manage', $user) || Gate::allows($id, 'media.upload', $user));
+    }
+
+    /**
+     * Допустимый cover_id: media.manage — любой файл, media.upload — свой,
+     * ранее установленная обложка записи сохраняется.
+     *
+     * @param array<string, mixed> $user
+     * @param array<string, mixed>|null $existing
+     */
+    private function allowedCoverId(array $user, int $coverId, ?array $existing = null): int
+    {
+        if ($coverId < 1) {
+            return 0;
+        }
+
+        $userId = (int) ($user['id'] ?? 0);
+        if ($userId < 1) {
+            return 0;
+        }
+
+        if (Gate::allows($userId, 'media.manage', $user)) {
+            return $coverId;
+        }
+
+        $media = $this->container->media()->find($coverId);
+        if ($media === null) {
+            return 0;
+        }
+
+        if (Gate::allows($userId, 'media.upload', $user)
+            && (int) ($media['user_id'] ?? 0) === $userId) {
+            return $coverId;
+        }
+
+        if ($existing !== null && (int) ($existing['cover_id'] ?? 0) === $coverId) {
+            return $coverId;
+        }
+
+        return 0;
     }
 
     /**

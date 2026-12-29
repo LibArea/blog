@@ -16,4 +16,9 @@ final class RoleRegistryTest extends TestCase
     {
         $this->assertSame('Reviewer', RoleRegistry::label('reviewer'));
     }
+
+    public function testMediaUploadIsManagedCapability(): void
+    {
+        $this->assertContains('media.upload', RoleRegistry::MANAGED_CAPS);
+    }
 }

@@ -256,17 +256,23 @@ final class EntryAdminQuery
      *
      * @return array<int, array<string, mixed>>
      */
-    public function titlesForSelect(int $limit = 100): array
+    public function titlesForSelect(int $limit = 100, ?int $authorId = null): array
     {
-        /** @var array<int, array<string, mixed>> $rows */
-        $rows = $this->db->run(
-            "SELECT `id`, `title`, `type`, `status`
+        $sql = "SELECT `id`, `title`, `type`, `status`
              FROM `entries`
-             WHERE `deleted_at` IS NULL
-             ORDER BY `updated_at` DESC, `id` DESC
-             LIMIT ?",
-            [max(1, min(300, $limit))]
-        )->fetchAll();
+             WHERE `deleted_at` IS NULL";
+        $params = [];
+
+        if ($authorId !== null) {
+            $sql .= ' AND `author_id` = ?';
+            $params[] = $authorId;
+        }
+
+        $sql .= ' ORDER BY `updated_at` DESC, `id` DESC LIMIT ?';
+        $params[] = max(1, min(300, $limit));
+
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = $this->db->run($sql, $params)->fetchAll();
 
         return $rows;
     }

@@ -991,7 +991,7 @@ window.MediaPicker.open({
 
 Для загрузки изображений из публичного редактора плагина (без доступа к админке)
 есть `POST /media/upload` с тем же форматом ответа (`success`, `file.id/url/size/name`),
-что и у `/admin/media/upload`. Нужны вход, право `media.manage` и CSRF-токен
+что и у `/admin/media/upload`. Нужны вход, право `media.manage` или `media.upload` и CSRF-токен
 (заголовок `X-CSRF-Token` или поле `csrf`); действует лимит 30 загрузок за 10 минут.
 Общая операция сохранения — `App\Services\Content\MediaUploadService`.
 

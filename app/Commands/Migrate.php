@@ -28,7 +28,7 @@ class Migrate extends Task
     {
         $root = dirname(__DIR__, 2);
 
-        $pending = self::pendingLabels($root . '/db/migrations', $this->appliedLabels());
+        $pending = self::pendingCoreLabels($root, $this->connection());
         $pluginPending = self::pendingPluginLabels($root, $this->connection());
 
         if (($pending !== [] || $pluginPending !== []) && $backup !== 0) {
@@ -76,6 +76,31 @@ class Migrate extends Task
         sort($pending);
 
         return $pending;
+    }
+
+    /**
+     * Метки неприменённых миграций ядра: файлы `db/migrations` против таблицы
+     * `migrations`. Если БД или таблицы ещё нет, считаем неприменёнными все файлы.
+     *
+     * @return list<string>
+     */
+    public static function pendingCoreLabels(string $root, ?\PDO $pdo = null): array
+    {
+        $applied = [];
+
+        if ($pdo !== null) {
+            try {
+                $statement = $pdo->query('SELECT `label` FROM `migrations`');
+                if ($statement !== false) {
+                    $rows = $statement->fetchAll(\PDO::FETCH_COLUMN);
+                    $applied = array_map(static fn ($label): string => (string) $label, (array) $rows);
+                }
+            } catch (\Throwable) {
+                // Таблицы миграций ещё нет — считаем, что не применено ничего.
+            }
+        }
+
+        return self::pendingLabels(rtrim($root, '/\\') . '/db/migrations', $applied);
     }
 
     /**
@@ -139,21 +164,4 @@ class Migrate extends Task
         }
     }
 
-    /** @return list<string> */
-    private function appliedLabels(): array
-    {
-        try {
-            $statement = BackupService::connection()->query('SELECT `label` FROM `migrations`');
-            if ($statement === false) {
-                return [];
-            }
-
-            $rows = $statement->fetchAll(\PDO::FETCH_COLUMN);
-        } catch (\Throwable) {
-            // Схемы ещё нет — считаем, что не применено ничего.
-            return [];
-        }
-
-        return array_map(static fn ($label): string => (string) $label, (array) $rows);
-    }
 }

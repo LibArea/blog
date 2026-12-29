@@ -33,6 +33,15 @@ final class GateRoleCapsTest extends TestCase
         $this->assertNotContains('content.edit', $merged['user']);
     }
 
+    public function testOverrideGrantsMediaUploadCapability(): void
+    {
+        $merged = Gate::merge($this->config(), [
+            'user' => ['media.upload' => true],
+        ]);
+
+        $this->assertContains('media.upload', $merged['user']);
+    }
+
     public function testOverrideRevokesCapability(): void
     {
         $merged = Gate::merge($this->config(), [

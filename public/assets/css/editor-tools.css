@@ -159,6 +159,31 @@
     padding-bottom: 50px;
 }
 
+/* Ядро EditorJS вне @layer задаёт .cdx-input[data-placeholder]:before
+   (display:inline-block; width:0), и это перебивает display:none из @layer
+   vendor — placeholder «Подпись» остаётся поверх введённого текста.
+   Держим его абсолютно позиционированным, чтобы он не увеличивал высоту
+   поля подписи: иначе поле наезжает на фото до клика по нему.
+   Повторяем поведение подписи вне слоя: пусто и без фокуса — показываем,
+   после ввода или в фокусе — скрываем. */
+.cdx-block.image-tool .image-tool__caption[contenteditable][data-placeholder]::before {
+    display: none;
+    content: none;
+    position: absolute !important;
+    top: 10px;
+    left: 12px;
+    width: auto;
+    margin: 0;
+    white-space: nowrap;
+}
+.cdx-block.image-tool .image-tool__caption[contenteditable][data-placeholder]:empty::before {
+    display: block;
+    content: attr(data-placeholder);
+}
+.cdx-block.image-tool .image-tool__caption[contenteditable][data-placeholder]:empty:focus::before {
+    display: none;
+}
+
 /* Блок «Код» в редакторе: выбор языка подсветки над полем ввода. */
 .ce-code.code-lang-tool {
     margin: 0;

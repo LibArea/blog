@@ -47,8 +47,17 @@ final class Media
      *
      * @return array<int, array<string, mixed>>
      */
-    public function all(int $limit = 60, int $offset = 0): array
+    public function all(int $limit = 60, int $offset = 0, ?int $ownerId = null): array
     {
+        if ($ownerId !== null) {
+            $rows = $this->db->run(
+                "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` WHERE `user_id` = ? ORDER BY `id` DESC LIMIT ? OFFSET ?",
+                [$ownerId, $limit, $offset]
+            )->fetchAll();
+
+            return (array) $rows;
+        }
+
         $rows = $this->db->run(
             "SELECT " . self::COLUMNS . " FROM `" . self::TABLE . "` ORDER BY `id` DESC LIMIT ? OFFSET ?",
             [$limit, $offset]
@@ -57,8 +66,15 @@ final class Media
         return (array) $rows;
     }
 
-    public function count(): int
+    public function count(?int $ownerId = null): int
     {
+        if ($ownerId !== null) {
+            return (int) $this->db->run(
+                "SELECT COUNT(*) FROM `" . self::TABLE . "` WHERE `user_id` = ?",
+                [$ownerId]
+            )->fetchColumn();
+        }
+
         return (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "`")->fetchColumn();
     }
 
@@ -67,9 +83,9 @@ final class Media
      *
      * @return array<int, array<string, mixed>>
      */
-    public function search(?string $query, int $limit = 24, int $offset = 0): array
+    public function search(?string $query, int $limit = 24, int $offset = 0, ?int $ownerId = null): array
     {
-        [$where, $params] = self::searchWhere($query);
+        [$where, $params] = self::searchWhere($query, $ownerId);
 
         /** @var array<int, array<string, mixed>> $rows */
         $rows = $this->db->run(
@@ -80,29 +96,35 @@ final class Media
         return $rows;
     }
 
-    public function countSearch(?string $query): int
+    public function countSearch(?string $query, ?int $ownerId = null): int
     {
-        [$where, $params] = self::searchWhere($query);
+        [$where, $params] = self::searchWhere($query, $ownerId);
 
         return (int) $this->db->run("SELECT COUNT(*) FROM `" . self::TABLE . "`" . $where, $params)->fetchColumn();
     }
 
     /**
-     * @return array{0: string, 1: array<int, string>}
+     * @return array{0: string, 1: array<int, string|int>}
      */
-    private static function searchWhere(?string $query): array
+    private static function searchWhere(?string $query, ?int $ownerId = null): array
     {
-        $query = trim((string) $query);
-        if ($query === '') {
-            return ['', []];
+        $where = [];
+        $params = [];
+
+        if ($ownerId !== null) {
+            $where[] = '`user_id` = ?';
+            $params[] = $ownerId;
         }
 
-        $like = '%' . addcslashes($query, "\\%_") . '%';
+        $query = trim((string) $query);
+        if ($query !== '') {
+            $like = '%' . addcslashes($query, "\\%_") . '%';
+            $where[] = "(`path` LIKE ? ESCAPE '\\\\' OR `alt` LIKE ? ESCAPE '\\\\')";
+            $params[] = $like;
+            $params[] = $like;
+        }
 
-        return [
-            " WHERE (`path` LIKE ? ESCAPE '\\\\' OR `alt` LIKE ? ESCAPE '\\\\')",
-            [$like, $like],
-        ];
+        return [$where === [] ? '' : ' WHERE ' . implode(' AND ', $where), $params];
     }
 
     /** @return array<string, mixed>|null */

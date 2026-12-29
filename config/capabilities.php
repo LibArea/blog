@@ -30,7 +30,8 @@ declare(strict_types=1);
  *                        тогда его раздел и записи закрыты им; право должно быть
  *                        объявлено здесь и выдано роли.
  *   page.manage        — создание и ведение страниц сайта (документация); по умолчанию только у admin.
- *   media.manage       — медиатека (загрузка, удаление, alt)
+ *   media.manage       — полная медиатека (все файлы, загрузка, удаление, alt)
+ *   media.upload       — загрузка своих изображений и выбор только своих файлов
  *   taxonomy.manage    — категории и теги
  *   user.manage        — пользователи (роли, баны, удаление)
  *   settings.manage    — настройки сайта
@@ -67,6 +68,7 @@ return [
         'content.create',
         'content.edit',
         'media.manage',
+        'media.upload',
         'taxonomy.manage',
         'menu.manage',
     ],
@@ -78,6 +80,7 @@ return [
         'content.edit',
         'page.manage',
         'media.manage',
+        'media.upload',
         'taxonomy.manage',
         'menu.manage',
         'webmention.moderate',

@@ -133,9 +133,11 @@
                         {% endif %}
                     </div>
                     <div class="d-flex flex-wrap gap-2">
+                        {% if auth.can('media.manage') or auth.can('media.upload') %}
                         <button type="button" class="btn btn-sm btn-outline-primary" id="cover-choose">
                             <i class="bi bi-images me-1"></i>{{ __('admin.cover_choose') }}
                         </button>
+                        {% endif %}
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="cover-clear">
                             <i class="bi bi-x-circle me-1"></i>{{ __('admin.cover_remove') }}
                         </button>
@@ -148,7 +150,7 @@
                             {% endfor %}
                         </select>
                     </noscript>
-                    <div class="form-text">{{ __('admin.post_cover_hint') }} <a href="{{ route('admin.media.index') }}" target="_blank" rel="noopener">{{ __('admin.media') }}</a>.</div>
+                    <div class="form-text">{{ __('admin.post_cover_hint') }}{% if auth.can('media.manage') %} <a href="{{ route('admin.media.index') }}" target="_blank" rel="noopener">{{ __('admin.media') }}</a>{% endif %}.</div>
                 </div>
             </div>
 

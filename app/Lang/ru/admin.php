@@ -973,6 +973,7 @@ return [
     'admin.cap_comment_moderate' => 'Модерировать комментарии',
     'admin.cap_comment_view_deleted' => 'Видеть удалённые комментарии',
     'admin.cap_media_manage' => 'Медиатека',
+    'admin.cap_media_upload' => 'Загружать изображения',
     'admin.cap_taxonomy_manage' => 'Категории и теги',
     'admin.cap_user_manage' => 'Пользователи',
     'admin.cap_settings_manage' => 'Настройки',

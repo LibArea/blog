@@ -713,6 +713,7 @@ php bin/check-db-in-services.php --check   # нет прямого SQL в app/Se
 php bin/check-framework-in-services.php --check  # бизнес-слой без Hleb (классы, Phphleb, HLEB_*, Route::); известный долг — отдельным списком
 php bin/report-framework-surface.php             # отчёт: где Hleb используется, по слоям (--files — список файлов)
 php bin/check-controller-request.php --check     # контроллеры без суперглобалов и дублей CSRF
+php bin/check-migrations.php --check             # все миграции ядра и плагинов применены к БД из .env
 php bin/build-release.php         # архив для установки
 ```
 

@@ -264,7 +264,7 @@ final class Gate
      */
     private static function requiresVerifiedEmail(string $capability): bool
     {
-        if ($capability === 'content.create' || $capability === 'content.edit') {
+        if ($capability === 'content.create' || $capability === 'content.edit' || $capability === 'media.upload') {
             return true;
         }
 

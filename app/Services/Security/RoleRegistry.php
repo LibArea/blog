@@ -21,7 +21,7 @@ final class RoleRegistry
     public const BASE = ['user', 'moderator', 'editor', 'admin'];
 
     /** Права ролей, которыми можно управлять переключателями из админки. */
-    public const MANAGED_CAPS = ['content.create', 'content.edit'];
+    public const MANAGED_CAPS = ['content.create', 'content.edit', 'media.upload'];
 
     private const SLUG_PATTERN = '/^[a-z][a-z0-9_-]{1,31}$/';
     private const MAX_CUSTOM = 30;

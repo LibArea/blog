@@ -79,7 +79,7 @@ final class TypeRecordsController extends Controller
             'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
             'currentCategory' => null,
             'postTags' => [],
-            'mediaList' => $this->container->media()->all(200),
+            'mediaList' => $this->mediaListForForm(),
             'currentCover' => 0,
             ...$this->contentFormContext(),
         ]);
@@ -97,6 +97,7 @@ final class TypeRecordsController extends Controller
         $forms = $this->forms();
         $data = $forms->validateTypedData($type);
         $data = $this->applyModeration($type, $data);
+        $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null);
 
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
@@ -139,7 +140,7 @@ final class TypeRecordsController extends Controller
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
-            'mediaList' => $this->container->media()->all(200),
+            'mediaList' => $this->mediaListForForm(),
             'currentCover' => (int) ($entry['cover_id'] ?? 0),
             'revisions' => $this->container->entryRevision()->forPost($id, 10),
             'autosave' => $this->container->entryAutosave()->get($id, (int) ($this->container->auth())->id()),
@@ -157,6 +158,7 @@ final class TypeRecordsController extends Controller
         $forms = $this->forms();
         $data = $forms->validateTypedData($type, $id);
         $data = $this->applyModeration($type, $data);
+        $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null, $entry);
 
         // Если поле редактора вообще не передано, сохраняем прежнее тело.
         // Пустой ответ и явную очистку разбирает EntryFormService.
