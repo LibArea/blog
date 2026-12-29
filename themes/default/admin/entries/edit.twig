@@ -37,9 +37,9 @@
 <div id="autosave-status" class="text-secondary small mb-2 d-none"></div>
 
 <form id="post-form" method="post"
-      action="{{ post is null ? route('admin.posts.store', {}, 'post') : route('admin.posts.update', {id: post.id}, 'post') }}"
+      action="{{ post is null ? route('admin.entries.store', {}, 'post') : route('admin.entries.update', {id: post.id}, 'post') }}"
       data-unsaved-guard
-      data-autosave-url="{{ post is null ? '' : route('admin.posts.autosave', {id: post.id}, 'post') }}">
+      data-autosave-url="{{ post is null ? '' : route('admin.entries.autosave', {id: post.id}, 'post') }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <input type="hidden" name="version" value="{{ post.version|default(1) }}">
     <input type="hidden" name="content_json" id="content-json" value="">
@@ -56,7 +56,7 @@
                        value="{{ post.slug|default('')|e('html') }}">
             </div>
 
-            {{ do_action('admin.post_edit.toolbar', post is defined ? post : null) }}
+            {{ do_action('admin.entry_edit.toolbar', post is defined ? post : null) }}
 
             <div class="card mb-4">
                 <div class="card-header d-flex flex-wrap gap-2 align-items-center py-2">
@@ -71,7 +71,7 @@
                     </button>
                 </div>
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.posts.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.posts.embed-preview')|e('html') }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}"></div>
                 </div>
             </div>
             <div id="spellcheck-result" class="alert alert-info small d-none" role="status"></div>
@@ -103,7 +103,7 @@
                                     {% set tr = translationsByLocale[code]|default(null) %}
                                     <option value="{{ code|e('html') }}"
                                             {{ contentLocale == code ? 'selected' : '' }}
-                                            data-edit-url="{{ tr is not null and tr.id != post.id ? route('admin.posts.edit', {id: tr.id})|e('html') : '' }}">{{ languages[code]|default(code)|e('html') }}{% if tr is not null and tr.id != post.id and tr.status != 'published' %} ({{ __('admin.translations_draft') }}){% endif %}</option>
+                                            data-edit-url="{{ tr is not null and tr.id != post.id ? route('admin.entries.edit', {id: tr.id})|e('html') : '' }}">{{ languages[code]|default(code)|e('html') }}{% if tr is not null and tr.id != post.id and tr.status != 'published' %} ({{ __('admin.translations_draft') }}){% endif %}</option>
                                 {% endfor %}
                             </select>
                         {% endif %}
@@ -167,7 +167,7 @@
                     <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2 me-1"></i> {{ __('admin.post_save') }}</button>
                     {% if post is not null %}
                         <a href="{{ content_url('/' ~ post.slug, post.locale|default(null))|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-eye me-1"></i> {{ __('admin.post_view') }}</a>
-                        <a href="{{ route('admin.posts.markdown', {id: post.id}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-download me-1"></i> {{ __('admin.post_export_md') }}</a>
+                        <a href="{{ route('admin.entries.markdown', {id: post.id}) }}" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-download me-1"></i> {{ __('admin.post_export_md') }}</a>
                         {% if preview_url is defined and preview_url %}
                             <a href="{{ preview_url|e('html') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm w-100 mt-2"><i class="bi bi-file-earmark-lock me-1"></i> {{ __('admin.preview_link') }}</a>
                             <div class="form-text">{{ __('admin.preview_hint') }}</div>
@@ -265,7 +265,7 @@
                 </div>
             </div>
 
-            {{ do_action('admin.post_edit.box', post is defined ? post : null) }}
+            {{ do_action('admin.entry_edit.box', post is defined ? post : null) }}
 
 
             {% if post is not null %}
@@ -299,12 +299,12 @@
                                         </span>
                                         <div class="d-flex align-items-center gap-2">
                                             <button type="button" class="btn btn-sm btn-link p-0"
-                                                    data-revision-preview="{{ route('admin.posts.revision.preview', {id: post.id, revisionId: rev.id}) }}"
+                                                    data-revision-preview="{{ route('admin.entries.revision.preview', {id: post.id, revisionId: rev.id}) }}"
                                                     data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
                                                 {{ __('admin.revision_view') }}
                                             </button>
                                             <button type="button" class="btn btn-sm btn-link p-0"
-                                                    data-revision-diff="{{ route('admin.posts.revision.diff', {id: post.id, revisionId: rev.id}) }}"
+                                                    data-revision-diff="{{ route('admin.entries.revision.diff', {id: post.id, revisionId: rev.id}) }}"
                                                     data-revision-title="{{ rev.created_at|date('d.m.Y H:i:s') }}">
                                                 {{ __('admin.revision_diff') }}
                                             </button>
@@ -328,7 +328,7 @@
 
 {% if post is not null and preview_url is defined and preview_url %}
     {# Кнопка «Обновить ссылку» в основной форме отправляет эту: вложенные form в HTML не работают. #}
-    <form id="preview-rotate-form" method="post" action="{{ route('admin.posts.preview-rotate', {id: post.id}, 'post')|e('html') }}"
+    <form id="preview-rotate-form" method="post" action="{{ route('admin.entries.preview-rotate', {id: post.id}, 'post')|e('html') }}"
           data-unsaved-guard data-confirm="{{ __('admin.preview_rotate_confirm')|e('html') }}">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     </form>
@@ -344,7 +344,7 @@
 {% if post is not null and revisions is not empty %}
     {% for rev in revisions %}
         <form method="post" id="revision-restore-{{ rev.id }}" class="d-none"
-              action="{{ route('admin.posts.revision.restore', {id: post.id, revisionId: rev.id}, 'post') }}"
+              action="{{ route('admin.entries.revision.restore', {id: post.id, revisionId: rev.id}, 'post') }}"
               data-confirm="{{ __('post.revisions.restore_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
             <input type="hidden" name="version" value="{{ post.version|default(1) }}">
@@ -370,7 +370,7 @@
 </div>
 
 {% if post is not null %}
-<form method="post" action="{{ route('admin.posts.delete', {id: post.id}, 'post') }}" class="mt-3"
+<form method="post" action="{{ route('admin.entries.delete', {id: post.id}, 'post') }}" class="mt-3"
       data-confirm="{{ __('admin.post_delete_move_confirm') }}">
     <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     <button type="submit" class="btn btn-link text-danger p-0"><i class="bi bi-trash me-1"></i> {{ __('admin.post_delete') }}</button>

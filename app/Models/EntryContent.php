@@ -51,11 +51,11 @@ final class EntryContent
      * Рендерит EditorJS-блоки из content_json через EditorJsRenderer.
      * Если JSON отсутствует, возвращает пустую строку.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    public static function contentHtml(array $post): string
+    public static function contentHtml(array $entry): string
     {
-        $raw = $post['content_json'] ?? '';
+        $raw = $entry['content_json'] ?? '';
 
         if (is_string($raw) && trim($raw) !== '' && str_starts_with(ltrim($raw), '{')) {
             return (new EditorJsRenderer())->render($raw);
@@ -71,16 +71,16 @@ final class EntryContent
      * сохранении). Если его нет (например, пост создан до миграции) — считает
      * из content_json фолбэком.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    public static function readingMinutes(array $post): int
+    public static function readingMinutes(array $entry): int
     {
-        $stored = $post['reading_minutes'] ?? null;
+        $stored = $entry['reading_minutes'] ?? null;
         if ($stored !== null && $stored !== '') {
             return max(1, (int) $stored);
         }
 
-        return self::readingForContent((string) ($post['content_json'] ?? ''));
+        return self::readingForContent((string) ($entry['content_json'] ?? ''));
     }
 
     /**
@@ -202,27 +202,27 @@ final class EntryContent
      * Анонс для карточки: использует заданный excerpt, а если его нет —
      * первые символы чистого текста поста, обрезанные по границе слова (~170 знаков).
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @param string|null $plainText уже извлечённый чистый текст content_json (чтобы не разбирать JSON повторно)
      */
-    public static function cardExcerpt(array $post, ?string $plainText = null): string
+    public static function cardExcerpt(array $entry, ?string $plainText = null): string
     {
-        $excerpt = self::cleanText((string) ($post['excerpt'] ?? ''));
+        $excerpt = self::cleanText((string) ($entry['excerpt'] ?? ''));
         if ($excerpt !== '') {
-            return self::filterExcerpt($excerpt, $post);
+            return self::filterExcerpt($excerpt, $entry);
         }
 
-        if (EntryAccess::requiresPurchase($post)) {
+        if (EntryAccess::requiresPurchase($entry)) {
             return '';
         }
 
-        $text = self::cleanText($plainText ?? self::plainText((string) ($post['content_json'] ?? '')));
+        $text = self::cleanText($plainText ?? self::plainText((string) ($entry['content_json'] ?? '')));
         if ($text === '') {
             return '';
         }
 
         if (mb_strlen($text) <= 170) {
-            return self::filterExcerpt($text, $post);
+            return self::filterExcerpt($text, $entry);
         }
 
         $cut = mb_substr($text, 0, 170);
@@ -231,21 +231,21 @@ final class EntryContent
             $cut = mb_substr($cut, 0, $space);
         }
 
-        return self::filterExcerpt(rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…', $post);
+        return self::filterExcerpt(rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…', $entry);
     }
 
     /**
      * Прогнать анонс через фильтр post.excerpt.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    private static function filterExcerpt(string $excerpt, array $post): string
+    private static function filterExcerpt(string $excerpt, array $entry): string
     {
         $hooks = self::hooks();
 
         return $hooks === null
             ? $excerpt
-            : (string) $hooks->applyFilters(Hooks::FILTER_POST_EXCERPT, $excerpt, $post);
+            : (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_EXCERPT, $excerpt, $entry);
     }
 
     /**
@@ -254,15 +254,15 @@ final class EntryContent
      * Для ленты карточек. В description и API уходит чистый текстовый
      * cardExcerpt — там теги не нужны.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @param string|null $plainText уже извлечённый чистый текст content_json (чтобы не разбирать JSON повторно)
      */
-    public static function cardExcerptHtml(array $post, ?string $plainText = null): string
+    public static function cardExcerptHtml(array $entry, ?string $plainText = null): string
     {
-        $excerpt = trim((string) ($post['excerpt'] ?? ''));
+        $excerpt = trim((string) ($entry['excerpt'] ?? ''));
         $source = $excerpt !== ''
             ? $excerpt
-            : ($plainText ?? self::plainText((string) ($post['content_json'] ?? '')));
+            : ($plainText ?? self::plainText((string) ($entry['content_json'] ?? '')));
 
         return InlineHtml::excerpt($source, 170);
     }
@@ -308,19 +308,19 @@ final class EntryContent
      * Также выставляет пометку видимости: парольная запись попадает в ленту
      * всех посетителей, но без анонса и обложки, пока её не открыли (is_locked).
      *
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @param array<string, mixed>|null $viewer null — текущий посетитель
      * @return array<int, array<string, mixed>>
      */
-    public static function decorate(array $posts, ?array $viewer = null): array
+    public static function decorate(array $entries, ?array $viewer = null): array
     {
-        if ($posts === []) {
-            return $posts;
+        if ($entries === []) {
+            return $entries;
         }
 
         $viewer ??= FeedVisibility::viewer();
 
-        $ids = array_map(static fn (array $p): int => (int) $p['id'], $posts);
+        $ids = array_map(static fn (array $p): int => (int) $p['id'], $entries);
         $categories = BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
         $tags = BaseContainer::instance()->taxonomy()->tagsForPosts($ids);
         $comments = BaseContainer::instance()->comment()->countApprovedForPosts($ids);
@@ -329,84 +329,84 @@ final class EntryContent
         $meta = BaseContainer::instance()->entryMeta()->forPosts($ids);
         $coAuthors = BaseContainer::instance()->entryAuthor()->forPosts($ids);
         $authorAvatars = BaseContainer::instance()->userQuery()->avatarPathsForIds(
-            array_map(static fn (array $p): int => (int) ($p['author_id'] ?? 0), $posts)
+            array_map(static fn (array $p): int => (int) ($p['author_id'] ?? 0), $entries)
         );
 
-        foreach ($posts as &$post) {
-            $post['reading'] = self::readingMinutes($post);
-            $post['meta'] = $meta[(int) $post['id']] ?? [];
-            $post['co_authors'] = $coAuthors[(int) $post['id']] ?? [];
-            $post['author_avatar_path'] = $authorAvatars[(int) ($post['author_id'] ?? 0)] ?? null;
+        foreach ($entries as &$entry) {
+            $entry['reading'] = self::readingMinutes($entry);
+            $entry['meta'] = $meta[(int) $entry['id']] ?? [];
+            $entry['co_authors'] = $coAuthors[(int) $entry['id']] ?? [];
+            $entry['author_avatar_path'] = $authorAvatars[(int) ($entry['author_id'] ?? 0)] ?? null;
             // Адрес зависит от типа: у вопроса свой префикс, у записи — корень.
-            $post['type'] = (string) ($post['type'] ?? 'post');
-            $post['url'] = \App\Services\Content\EntryTypes::url((string) $post['type'], (string) $post['slug']);
-            if (array_key_exists('excerpt', $post)) {
-                $post['excerpt'] = self::cleanText((string) $post['excerpt']);
+            $entry['type'] = (string) ($entry['type'] ?? 'post');
+            $entry['url'] = \App\Services\Content\EntryTypes::url((string) $entry['type'], (string) $entry['slug']);
+            if (array_key_exists('excerpt', $entry)) {
+                $entry['excerpt'] = self::cleanText((string) $entry['excerpt']);
             }
-            $category = $categories[(int) $post['id']] ?? null;
-            $post['category_name'] = $category['name'] ?? null;
-            $post['category_slug'] = $category['slug'] ?? null;
-            $post['category_color'] = $category['color'] ?? null;
+            $category = $categories[(int) $entry['id']] ?? null;
+            $entry['category_name'] = $category['name'] ?? null;
+            $entry['category_slug'] = $category['slug'] ?? null;
+            $entry['category_color'] = $category['color'] ?? null;
 
-            $visibility = EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC));
-            $locked = !self::canViewForFeed($post, $visibility, $viewer);
-            $post['visibility'] = $visibility;
-            $post['is_locked'] = $locked;
-            $post['visibility_marker'] = in_array(
+            $visibility = EntryAccess::normalizeVisibility((string) ($entry['visibility'] ?? EntryAccess::PUBLIC));
+            $locked = !self::canViewForFeed($entry, $visibility, $viewer);
+            $entry['visibility'] = $visibility;
+            $entry['is_locked'] = $locked;
+            $entry['visibility_marker'] = in_array(
                 $visibility,
                 [EntryAccess::PASSWORD, EntryAccess::MEMBERS, EntryAccess::PRIVATE],
                 true
             ) ? $visibility : '';
-            $post['visibility_label_key'] = 'post.visibility_' . $visibility;
+            $entry['visibility_label_key'] = 'post.visibility_' . $visibility;
 
             if ($locked) {
                 // Текст и обложка закрытой записи не должны светиться в ленте.
-                $post['excerpt'] = '';
-                $post['cover_image'] = null;
-                $post['card_excerpt'] = '';
-                $post['card_excerpt_html'] = '';
+                $entry['excerpt'] = '';
+                $entry['cover_image'] = null;
+                $entry['card_excerpt'] = '';
+                $entry['card_excerpt_html'] = '';
             } else {
                 // Один разбор content_json на запись: обложка и оба анонса
                 // используют уже декодированные блоки, а не разбирают JSON заново.
-                $needsCover = empty($post['cover_path']) && !EntryAccess::requiresPurchase($post);
+                $needsCover = empty($entry['cover_path']) && !EntryAccess::requiresPurchase($entry);
                 // excerpt выше уже очищен cleanText(), поэтому пустой анонс — пустая строка.
-                $needsPlain = trim((string) ($post['excerpt'] ?? '')) === '';
+                $needsPlain = trim((string) ($entry['excerpt'] ?? '')) === '';
                 $content = ($needsCover || $needsPlain)
-                    ? self::decodeContent(isset($post['content_json']) ? (string) $post['content_json'] : null)
+                    ? self::decodeContent(isset($entry['content_json']) ? (string) $entry['content_json'] : null)
                     : null;
                 $plainText = $needsPlain ? ($content !== null ? self::plainTextFromData($content) : '') : null;
 
-                $post['cover_image'] = !empty($post['cover_path'])
-                    ? $post['cover_path']
-                    : (EntryAccess::requiresPurchase($post) ? null : self::firstContentImageFromData($content));
+                $entry['cover_image'] = !empty($entry['cover_path'])
+                    ? $entry['cover_path']
+                    : (EntryAccess::requiresPurchase($entry) ? null : self::firstContentImageFromData($content));
                 // Короткий анонс для карточек не затирает настоящий excerpt,
                 // который выводится лидом на странице записи.
-                $post['card_excerpt'] = self::cardExcerpt($post, $plainText);
-                $post['card_excerpt_html'] = self::cardExcerptHtml($post, $plainText);
+                $entry['card_excerpt'] = self::cardExcerpt($entry, $plainText);
+                $entry['card_excerpt_html'] = self::cardExcerptHtml($entry, $plainText);
             }
-            $post['tags'] = $tags[(int) $post['id']] ?? [];
-            $post['comments_count'] = $comments[(int) $post['id']] ?? 0;
-            $post['reactions_count'] = array_sum($reactions[(int) $post['id']] ?? []);
+            $entry['tags'] = $tags[(int) $entry['id']] ?? [];
+            $entry['comments_count'] = $comments[(int) $entry['id']] ?? 0;
+            $entry['reactions_count'] = array_sum($reactions[(int) $entry['id']] ?? []);
         }
-        unset($post);
+        unset($entry);
 
-        return $posts;
+        return $entries;
     }
 
     /**
      * Можно ли раскрывать содержимое записи этому зрителю.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @param array<string, mixed>|null $viewer
      */
-    private static function canViewForFeed(array $post, string $visibility, ?array $viewer): bool
+    private static function canViewForFeed(array $entry, string $visibility, ?array $viewer): bool
     {
         if ($visibility === EntryAccess::PUBLIC || $visibility === EntryAccess::UNLISTED) {
             return true;
         }
 
         try {
-            return EntryAccess::canView($post, $viewer);
+            return EntryAccess::canView($entry, $viewer);
         } catch (\Throwable) {
             return false;
         }

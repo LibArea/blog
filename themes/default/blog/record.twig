@@ -33,11 +33,11 @@
     {% block record_cover %}{% endblock %}
     {% block record_toc %}{% endblock %}
 
-    {{ do_action('post.content.before', record is defined ? record : null) }}
+    {{ do_action('entry.content.before', record is defined ? record : null) }}
     {% block record_content %}
         <div class="m-content">{{ content_html|raw }}</div>
     {% endblock %}
-    {{ do_action('post.content.after', record is defined ? record : null) }}
+    {{ do_action('entry.content.after', record is defined ? record : null) }}
 
     {% block record_after %}{% endblock %}
 </article>

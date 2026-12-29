@@ -19,8 +19,6 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: записи — список, создание, правка и автосохранение.
@@ -60,7 +58,7 @@ final class EntryController extends Controller
         }
         unset($scheduledRow);
 
-        return $this->adminRender('admin/posts/index', [
+        return $this->adminRender('admin/entries/index', [
             'title' => $this->t('admin.posts_title'),
             'active' => 'posts',
             'posts' => $posts,
@@ -94,7 +92,7 @@ final class EntryController extends Controller
         }
         $categories = $categoriesByLocale[ContentI18n::defaultLocale()] ?? [];
 
-        return $this->adminRender('admin/posts/edit', [
+        return $this->adminRender('admin/entries/edit', [
             'title' => $this->t('admin.post_new_title'),
             'active' => 'posts',
             'post' => null,
@@ -112,7 +110,7 @@ final class EntryController extends Controller
     {
         $this->authorizeCreate('post');
 
-        if (!$this->allowCreateRate('post', route('admin.posts.create'))) {
+        if (!$this->allowCreateRate('post', route('admin.entries.create'))) {
             return;
         }
 
@@ -123,9 +121,9 @@ final class EntryController extends Controller
 
         EntrySaveEvents::dispatch($id, $data, true, webmention: true);
 
-        Session::setFlash('admin', $this->t('admin.post_created'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
-        Redirect::to(route('admin.posts.edit', ['id' => $id]));
+        $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
     }
 
     /** Форма редактирования поста. */
@@ -140,7 +138,7 @@ final class EntryController extends Controller
         $type = (string) ($post['type'] ?? '');
         if ($type !== 'post') {
             $this->authorizePost($post);
-            Redirect::to(match ($type) {
+            $this->container->appRedirect()->to(match ($type) {
                 'page' => route('admin.pages.edit', ['id' => $id]),
                 default => route('admin.type.edit', ['type' => $type, 'id' => $id]),
             });
@@ -170,7 +168,7 @@ final class EntryController extends Controller
             }
         }
 
-        return $this->adminRender('admin/posts/edit', [
+        return $this->adminRender('admin/entries/edit', [
             'title' => $this->t('admin.post_edit_title'),
             'active' => 'posts',
             'post' => $post,
@@ -218,8 +216,8 @@ final class EntryController extends Controller
             // Присланный вариант сохраняем в автосохранении этого редактора,
             // чтобы его можно было сравнить с новой версией и восстановить.
             $service->saveConflictAutosave($id, $data, $userId);
-            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
 
             return;
         }
@@ -235,9 +233,9 @@ final class EntryController extends Controller
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
         }
-        Session::setFlash('admin', $savedMessage);
+        $this->container->appSession()->setFlash('admin', $savedMessage);
         $forms->flashSchedule($data);
-        Redirect::to(route('admin.posts.edit', ['id' => $id]));
+        $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
     }
 
     /** Создать черновик перевода записи (POST). */
@@ -252,8 +250,8 @@ final class EntryController extends Controller
 
         $locale = trim((string) $this->request()->post('locale')->asString());
         if (!\App\Services\I18n\ContentI18n::enabled()) {
-            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
-            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translations_disabled'));
+            $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
 
             return;
         }
@@ -261,8 +259,8 @@ final class EntryController extends Controller
         try {
             $result = (new EntryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
-            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
-            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
 
             return;
         }
@@ -271,8 +269,8 @@ final class EntryController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
         Audit::log('post.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
-        Session::setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
-        Redirect::to(route('admin.posts.edit', ['id' => $result['id']]));
+        $this->container->appSession()->setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
+        $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $result['id']]));
     }
 
     /** Автосохранение черновика из редактора (JSON). */
@@ -304,15 +302,15 @@ final class EntryController extends Controller
 
         $this->container->entry()->rotatePreviewToken($id);
         Audit::log('post.preview_rotate', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.preview_rotated'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.preview_rotated'));
 
         $type = (string) ($post['type'] ?? 'post');
         if ($type === 'post') {
-            Redirect::to(route('admin.posts.edit', ['id' => $id]));
+            $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
         } elseif ($type === 'page') {
-            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+            $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
         } else {
-            Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
+            $this->container->appRedirect()->to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
         }
     }
 
@@ -342,7 +340,7 @@ final class EntryController extends Controller
         );
     }
 
-    /** GET /admin/posts/embed-preview?url=... — параметры iframe для блока «Встройка» (JSON). */
+    /** GET /admin/entries/embed-preview?url=... — параметры iframe для блока «Встройка» (JSON). */
     public function embedPreview(): void
     {
         $this->authorizeCreate('post');

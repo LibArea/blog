@@ -47,7 +47,7 @@
 
             <div class="card mb-4">
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.posts.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.posts.embed-preview')|e('html') }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}"></div>
                 </div>
             </div>
 
@@ -234,7 +234,7 @@
 
 {% if post is not null and preview_url is defined and preview_url %}
     {# Кнопка «Обновить ссылку» в основной форме отправляет эту: вложенные form в HTML не работают. #}
-    <form id="preview-rotate-form" method="post" action="{{ route('admin.posts.preview-rotate', {id: post.id}, 'post')|e('html') }}"
+    <form id="preview-rotate-form" method="post" action="{{ route('admin.entries.preview-rotate', {id: post.id}, 'post')|e('html') }}"
           data-unsaved-guard data-confirm="{{ __('admin.preview_rotate_confirm')|e('html') }}">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
     </form>

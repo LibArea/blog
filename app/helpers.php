@@ -10,8 +10,6 @@
 declare(strict_types=1);
 
 use App\Bootstrap\BaseContainer;
-use App\Models\RuntimeConfig;
-use App\Models\UrlRouter;
 use App\Repositories\SettingsLocator;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
@@ -38,7 +36,7 @@ if (!function_exists('app_name')) {
      */
     function app_name(): string
     {
-        $name = setting('site.name', RuntimeConfig::main('app.name'));
+        $name = setting('site.name', BaseContainer::instance()->runtimeConfig()->main('app.name'));
         if (is_string($name) && trim($name) !== '') {
             return $name;
         }
@@ -73,7 +71,7 @@ if (!function_exists('route')) {
      */
     function route(string $name, array $params = [], string $method = 'get'): string
     {
-        return UrlRouter::route($name, $params, $method);
+        return BaseContainer::instance()->urlRouter()->route($name, $params, $method);
     }
 }
 
@@ -136,13 +134,13 @@ if (!function_exists('new_post_url')) {
 
             if ($user !== null && $userId > 0 && ContentPolicy::canCreateType('post', $userId, $user)) {
                 try {
-                    $url = route('admin.posts.create');
+                    $url = route('admin.entries.create');
                 } catch (\Throwable) {
-                    $url = '/admin/posts/create';
+                    $url = '/admin/entries/create';
                 }
             }
 
-            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_POST_NEW_URL, $url);
+            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_ENTRY_NEW_URL, $url);
 
             return is_string($filtered) ? $filtered : $url;
         } catch (\Throwable) {
@@ -174,7 +172,7 @@ if (!function_exists('post_edit_url')) {
                     if ($user !== null && $userId > 0 && ContentPolicy::canManagePost($post, $userId, $user)) {
                         $type = (string) ($post['type'] ?? 'post');
                         $url = match ($type) {
-                            'post' => '/admin/posts/' . $postId . '/edit',
+                            'post' => '/admin/entries/' . $postId . '/edit',
                             'page' => '/admin/pages/' . $postId . '/edit',
                             default => '/admin/type/' . rawurlencode($type) . '/' . $postId . '/edit',
                         };
@@ -186,7 +184,7 @@ if (!function_exists('post_edit_url')) {
         }
 
         try {
-            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_POST_EDIT_URL, $url, $post);
+            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_ENTRY_EDIT_URL, $url, $post);
 
             return is_string($filtered) ? $filtered : $url;
         } catch (\Throwable) {

@@ -10,7 +10,7 @@ final class ThemeTemplatePolicyTest extends TestCase
     public function testAdminTemplatesAreProtected(): void
     {
         $this->assertTrue(ThemeTemplatePolicy::isProtected('admin/layout.twig'));
-        $this->assertTrue(ThemeTemplatePolicy::isProtected('admin/posts/index.twig'));
+        $this->assertTrue(ThemeTemplatePolicy::isProtected('admin/entries/index.twig'));
         $this->assertTrue(ThemeTemplatePolicy::isProtected('/admin/layout.twig'));
     }
 

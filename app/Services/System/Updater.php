@@ -572,13 +572,30 @@ final class Updater
 
     private function removeTree(string $path): void
     {
-        if (is_link($path) || is_file($path)) {
-            @unlink($path);
+        // На Windows файл или каталог может недолго удерживаться системой
+        // (антивирус, индексатор) сразу после записи/закрытия: несколько
+        // коротких повторов надёжнее одного молчаливого @unlink/@rmdir.
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            if ($this->removeTreeOnce($path)) {
+                return;
+            }
+            clearstatcache(true, $path);
+            usleep(10000 * ($attempt + 1));
+        }
+    }
 
-            return;
+    private function removeTreeOnce(string $path): bool
+    {
+        if (is_link($path) || is_file($path)) {
+            if (@unlink($path)) {
+                return true;
+            }
+            clearstatcache(true, $path);
+
+            return !file_exists($path) && !is_link($path);
         }
         if (!is_dir($path)) {
-            return;
+            return true;
         }
 
         // scandir() закрывает дескриптор каталога перед возвратом; это важно
@@ -587,10 +604,17 @@ final class Updater
             if ($entry === '.' || $entry === '..') {
                 continue;
             }
-            $this->removeTree($path . DIRECTORY_SEPARATOR . $entry);
+            if (!$this->removeTreeOnce($path . DIRECTORY_SEPARATOR . $entry)) {
+                return false;
+            }
         }
 
-        @rmdir($path);
+        if (@rmdir($path)) {
+            return true;
+        }
+        clearstatcache(true, $path);
+
+        return !is_dir($path);
     }
 
     private function resetOpCache(): void

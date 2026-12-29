@@ -17,8 +17,6 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\SectionModerators;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Общие сценарии админки категорий и тегов: список, форма, сохранение,
@@ -119,8 +117,8 @@ trait TermAdminHelpers
         $this->forgetTermPages($type, null, $data['slug'], $termId);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $termId, $type, 'created');
 
-        Session::setFlash('admin', $this->t('admin.term_created'));
-        Redirect::to($this->adminLocaleUrl($base, $data['locale']));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.term_created'));
+        $this->container->appRedirect()->to($this->adminLocaleUrl($base, $data['locale']));
     }
 
     /** Обновить термин. */
@@ -162,8 +160,8 @@ trait TermAdminHelpers
         $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug'], $id);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $id, $type, 'updated');
 
-        Session::setFlash('admin', $this->t('admin.term_saved'));
-        Redirect::to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.term_saved'));
+        $this->container->appRedirect()->to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
     }
 
     /** Удалить термин. */
@@ -178,10 +176,10 @@ trait TermAdminHelpers
             $this->container->taxonomy()->deleteTerm($id);
             $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), null, $id, $group);
             $this->container->hooks()->doAction(Hooks::TERM_DELETED, $id, $type);
-            Session::setFlash('admin', $this->t('admin.term_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.term_deleted'));
         }
 
-        Redirect::to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
+        $this->container->appRedirect()->to($this->adminLocaleUrl($base, (string) ($term['locale'] ?? '')));
     }
 
     /**
@@ -197,8 +195,8 @@ trait TermAdminHelpers
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
             $size = @getimagesize((string) ($file['tmp_name'] ?? ''));
             if ($size === false || (int) $size[0] < 96 || (int) $size[1] < 96) {
-                Session::setFlash('admin_error', $this->t('admin.tax_logo_too_small'));
-                Redirect::to($formPath);
+                $this->container->appSession()->setFlash('admin_error', $this->t('admin.tax_logo_too_small'));
+                $this->container->appRedirect()->to($formPath);
 
                 return $existing === '' ? null : $existing;
             }
@@ -206,8 +204,8 @@ trait TermAdminHelpers
             try {
                 $image = (new ImageProcessor())->storeUpload($file, 'uploads/taxonomies');
             } catch (\Throwable $e) {
-                Session::setFlash('admin_error', $e->getMessage());
-                Redirect::to($formPath);
+                $this->container->appSession()->setFlash('admin_error', $e->getMessage());
+                $this->container->appRedirect()->to($formPath);
 
                 return $existing === '' ? null : $existing;
             }
@@ -299,16 +297,16 @@ trait TermAdminHelpers
         }
         $back = $this->termEditUrl($type, $id);
         if (!ContentI18n::enabled()) {
-            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translations_disabled'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
         if ($locale === null || !in_array($locale, ContentI18n::contentLocales(), true)) {
-            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -316,8 +314,8 @@ trait TermAdminHelpers
         $group = $this->container->taxonomy()->ensureTranslationGroup($id);
         $existing = $this->container->taxonomy()->translationInGroup($group, $type, $locale);
         if ($existing !== null) {
-            Session::setFlash('admin', $this->t('admin.translation_exists'));
-            Redirect::to($this->termEditUrl($type, (int) $existing['id']));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.translation_exists'));
+            $this->container->appRedirect()->to($this->termEditUrl($type, (int) $existing['id']));
 
             return;
         }
@@ -336,9 +334,9 @@ trait TermAdminHelpers
         Audit::log('taxonomy.translate', 'taxonomy', $newId, ['source_id' => $id, 'locale' => $locale]);
         $this->forgetTermPages($type, (string) $term['slug'], (string) $term['slug'], $newId, $group);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $newId, $type, 'created');
-        Session::setFlash('admin', $this->t('admin.translation_created'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.translation_created'));
         // `?new=1` — форма открытия подсказкой о скопированных полях и фокусом на названии.
-        Redirect::to($this->termEditUrl($type, $newId) . '?new=1');
+        $this->container->appRedirect()->to($this->termEditUrl($type, $newId) . '?new=1');
     }
 
     /**
@@ -372,14 +370,14 @@ trait TermAdminHelpers
         }
 
         if (mb_strlen($name) < 2) {
-            Session::setFlash('admin_error', $this->t('admin.name_min_length'));
-            Redirect::to($formPath);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.name_min_length'));
+            $this->container->appRedirect()->to($formPath);
         }
 
         $slug = Entry::makeSlug($slug !== '' ? $slug : $name);
         if ($this->container->taxonomy()->slugExists($slug, $id, $locale, $type)) {
-            Session::setFlash('admin_error', $this->t('admin.slug_taken'));
-            Redirect::to($formPath);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.slug_taken'));
+            $this->container->appRedirect()->to($formPath);
         }
 
         return [

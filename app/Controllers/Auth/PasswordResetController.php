@@ -14,8 +14,6 @@ use App\Services\Security\PasswordPolicy;
 use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Восстановление пароля: запрос ссылки и установка нового пароля.
@@ -37,8 +35,8 @@ final class PasswordResetController extends Controller
             'hide_sidebar' => true,
             'title' => $this->t('auth.title.forgot'),
             'csrf' => Csrf::token(),
-            'error' => Session::getFlash('form'),
-            'success' => Session::getFlash('form_success'),
+            'error' => $this->container->appSession()->getFlash('form'),
+            'success' => $this->container->appSession()->getFlash('form_success'),
         ]);
     }
 
@@ -80,8 +78,8 @@ final class PasswordResetController extends Controller
             Mailer::send($email, $this->t('auth.reset_mail_subject'), $body);
         }
 
-        Session::setFlash('form_success', $this->t('auth.reset_sent_hint'));
-        Redirect::to(route('forgot'));
+        $this->container->appSession()->setFlash('form_success', $this->t('auth.reset_sent_hint'));
+        $this->container->appRedirect()->to(route('forgot'));
     }
 
     /**
@@ -110,7 +108,7 @@ final class PasswordResetController extends Controller
             'csrf' => Csrf::token(),
             'token' => $token,
             'invalid' => false,
-            'error' => Session::getFlash('form'),
+            'error' => $this->container->appSession()->getFlash('form'),
         ]);
     }
 
@@ -146,7 +144,7 @@ final class PasswordResetController extends Controller
         $this->container->user()->clearPasswordResets((string) $email);
         $this->container->user()->setActive((int) $user['id'], true);
 
-        Session::setFlash('form_success', $this->t('auth.password_updated'));
-        Redirect::to(route('login'));
+        $this->container->appSession()->setFlash('form_success', $this->t('auth.password_updated'));
+        $this->container->appRedirect()->to(route('login'));
     }
 }

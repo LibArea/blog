@@ -22,7 +22,7 @@ final class Settings
      * @deprecated Используйте SettingsSchema::defaults().
      */
     public const DEFAULTS = [
-        'plugins.require_signature' => '0',
+        'plugins.require_signature' => '1',
         'plugins.trusted_keys' => '',
         'site.name' => 'Мой блог',
         'site.logo' => '',

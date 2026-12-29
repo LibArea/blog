@@ -10,8 +10,6 @@ use App\Services\Security\Audit;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: права ролей и пользовательские роли.
@@ -52,8 +50,8 @@ final class RoleController extends Controller
         $this->container->typedSettings()->set(Gate::OVERRIDES_KEY, json_encode($overrides, JSON_UNESCAPED_UNICODE) ?: '{}');
         Gate::clearCache();
         Audit::log('user.role_caps', 'settings', null, $overrides);
-        Session::setFlash('admin', $this->t('admin.role_caps_saved'));
-        Redirect::to(route('admin.users.index') . '#role-caps');
+        $this->container->appSession()->setFlash('admin', $this->t('admin.role_caps_saved'));
+        $this->container->appRedirect()->to(route('admin.users.index') . '#role-caps');
     }
 
     /** Создать или обновить пользовательскую роль. */
@@ -72,12 +70,12 @@ final class RoleController extends Controller
 
         if (RoleRegistry::saveCustom($slug, $name, $caps)) {
             Audit::log('role.save', 'settings', null, ['slug' => $slug, 'capabilities' => $caps]);
-            Session::setFlash('admin', $this->t('admin.role_saved'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.role_saved'));
         } else {
-            Session::setFlash('admin_error', $this->t('admin.role_bad'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_bad'));
         }
 
-        Redirect::to(route('admin.users.index') . '#custom-roles');
+        $this->container->appRedirect()->to(route('admin.users.index') . '#custom-roles');
     }
 
     /** Удалить пользовательскую роль без назначенных пользователей. */
@@ -85,14 +83,14 @@ final class RoleController extends Controller
     {
         $slug = trim((string) $this->request()->post('slug')->asString());
         if (!isset(RoleRegistry::custom()[$slug])) {
-            Session::setFlash('admin_error', $this->t('admin.role_bad'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_bad'));
         } elseif (RoleRegistry::usersCount($slug) > 0) {
-            Session::setFlash('admin_error', $this->t('admin.role_in_use'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_in_use'));
         } elseif (RoleRegistry::deleteCustom($slug)) {
             Audit::log('role.delete', 'settings', null, ['slug' => $slug]);
-            Session::setFlash('admin', $this->t('admin.role_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.role_deleted'));
         }
 
-        Redirect::to(route('admin.users.index') . '#custom-roles');
+        $this->container->appRedirect()->to(route('admin.users.index') . '#custom-roles');
     }
 }

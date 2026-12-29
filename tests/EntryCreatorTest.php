@@ -12,7 +12,7 @@ require_once __DIR__ . '/Support/MockDatabase.php';
 /**
  * Проверки EntryCreator без базы: коды ошибок валидации до обращения к БД.
  */
-final class PostCreatorTest extends TestCase
+final class EntryCreatorTest extends TestCase
 {
     public function testEmptyTitleAndContentReturnCodes(): void
     {

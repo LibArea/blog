@@ -209,7 +209,7 @@
 Записи проверяются отдельно от разделов: `AdminHelpers::authorizePost($post)`
 для загруженной записи и `authorizeRecord($id)` (тип и автор по id через
 `EntryAdminQuery::accessRow()`). Это закрывает подмену id: открыть вопрос
-через `/admin/posts/{id}` нельзя.
+через `/admin/entries/{id}` нельзя.
 
 ### Соавторы
 
@@ -393,7 +393,7 @@ Slug записи уникален в пределах `(locale, slug)`, тер�
 
 `Services\Seo\YandexSpeller` проксирует проверку орфографии через
 `speller.yandex.net`; `SpellerController` принимает текст из редактора
-(`POST /admin/posts/spellcheck`), а кнопка в шаблоне записи показывает список
+(`POST /admin/entries/spellcheck`), а кнопка в шаблоне записи показывает список
 ошибок и вариантов.
 
 ## Приватность записей и доступ к сайту
@@ -653,7 +653,7 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
   `installed.lock` входит в архив всегда и восстанавливается вместе с базой.
   Внешние копии в S3: `Services\Backup\S3Storage` + минимальный `S3\S3Client`
   (подпись AWS Signature V4 через cURL, без внешних библиотек).
-- Общая CSP (`App\Services\Security\Csp`), транзакции (`Db::transaction`), общий список полей
+- Общая CSP (`App\Services\Security\Csp`), транзакции через `App\Contracts\Database::transaction()`, общий список полей
   (`EntrySelect`), константы хуков (`Hooks`), рендер и санитайзер EditorJS разбиты на классы
   по типам блоков.
 - Бизнес-слой отвязан от Hleb2: интерфейсы `Database`, `Session`, `Request`, `RuntimeConfig`,
@@ -662,7 +662,40 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 
 ## Технический долг и план
 
-Открытых пунктов технического долга нет.
+Технический долг не блокирует выпуск 0.9.x, но требует плановой чистки к 1.0:
+
+- **Переходные фасады закрыты для прикладного кода.** Контроллеры, сервисы,
+  middleware, событие контроллера, хелперы и Twig-расширение работают через
+  контракты `App\Contracts\{Database,Session,Redirect,RuntimeConfig,UrlRouter}`
+  (`database()`, `appSession()`, `appRedirect()`, `runtimeConfig()`, `urlRouter()`).
+  Статические классы `App\Models\*` и вызовы `Db::` остались только в точке
+  сборки `ContainerFactory`, адаптерах и юнит-подменах; новый код получает
+  зависимости через конструктор и не должен возвращать вызовы фасадов.
+- **Имена `post` вокруг общего хранилища `entries`.** Тип записи `post` —
+  полноценный тип наряду с `page`, `question` и типами плагинов; публичные
+  страницы записей открываются по `/{slug}` (и `/{locale}/{slug}`), поэтому
+  `post` в индексируемых URL нет. Админские маршруты и имена переведены на
+  `/admin/entries` и `admin.entries.*` без редиректов со старых путей; хуки
+  работают через канонические `entry.*`, `admin.entry_edit.*`, `author.entries`,
+  legacy-алиасы `post.*` удалены. Константы `Hooks::ENTRY_*`/`FILTER_ENTRY_*`
+  канонические, старые `Hooks::POST_*`/`FILTER_POST_*` остались только
+  PHP-алиасами для плагинов. Совместимыми остаются API-алиасы `/api/entries`,
+  `/api/entry/{slug}` при старых `/api/posts`, `/api/post/{slug}`,
+  `target_type = 'post'` и ключ экспорта `posts`. Внутренние имена, охватывающие
+  все записи, переведены на `entries`: `Media::usedInEntries()`,
+  `Dashboard::recentEntries()`, шаблоны `admin/entries/*`, локальные `$entries`;
+  старые `usedInPosts()`, `recentPosts()` и ключи шаблонов
+  `posts`/`recent_posts` оставлены совместимыми обёртками.
+- **`LegacyDataMigrator`.** Сознательный legacy-слой для переноса старых
+  JSON-настроек при обновлении очень старых установок; новый код не должен
+  опираться на него, удалять его до прекращения поддержки таких обновлений
+  нельзя.
+- **Крупные классы.** `Taxonomy`, `RestoreService`, `ContentImport`, `PageCache`
+  и `Comment` — первые кандидаты на распил после стабилизации, не перед 1.0.
+- **Тесты и CI.** CI проверяет PHP 8.2/8.3, MySQL 8.0 и MariaDB 10.5, PHPStan,
+  переводы, SQL-колонки, слои, контроллеры, CS Fixer, PHPUnit и синтаксис JS.
+  Браузерных/E2E-сценариев для админки пока нет; их стоит добавить отдельным
+  этапом. Установка из релизного архива и обновление проверяются вручную.
 
 Полноценные ревизии для вопросов не планируются: в админке вопросов меняется
 только ответ, а изменение фиксируется в журнале аудита (`question.answer`).
@@ -675,6 +708,7 @@ php vendor/bin/phpunit            # юнит- и интеграционные т
                                   # первый стенд за прогон ставится через bin/install.php, остальные — копия шаблонной БД
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
+php bin/check-sql-columns.php --check      # нет SELECT * в app, migrations, plugins и tests
 php bin/check-db-in-services.php --check   # нет прямого SQL в app/Services и app/Models (кроме Db.php и HlebDatabaseAdapter.php)
 php bin/check-framework-in-services.php --check  # бизнес-слой без Hleb (классы, Phphleb, HLEB_*, Route::); известный долг — отдельным списком
 php bin/report-framework-surface.php             # отчёт: где Hleb используется, по слоям (--files — список файлов)

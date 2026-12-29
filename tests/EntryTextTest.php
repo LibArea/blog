@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 use App\Models\EntryContent;
 
-final class PostTextTest extends TestCase
+final class EntryTextTest extends TestCase
 {
     private function content(): string
     {

@@ -32,10 +32,10 @@ final class Plugin extends AbstractPlugin
     public function register(): void
     {
         $this->addAction(Hooks::HEAD_END, $this->styles(...));
-        $this->addAction(Hooks::ADMIN_POST_EDIT_BOX, $this->fieldsBox(...));
+        $this->addAction(Hooks::ADMIN_ENTRY_EDIT_BOX, $this->fieldsBox(...));
         $this->addAction('frontend_posts.form.fields', $this->frontendFields(...));
-        $this->addAction(Hooks::POST_SAVED, $this->save(...));
-        $this->addAction(Hooks::POST_CONTENT_AFTER, $this->afterContent(...));
+        $this->addAction(Hooks::ENTRY_SAVED, $this->save(...));
+        $this->addAction(Hooks::ENTRY_CONTENT_AFTER, $this->afterContent(...));
         $this->addFilter('shortcode.series', $this->shortcode(...));
     }
 

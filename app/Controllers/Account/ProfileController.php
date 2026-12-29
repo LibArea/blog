@@ -24,8 +24,6 @@ use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Log;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Кабинет: профиль, пароль, аватар и видимость страницы автора.
@@ -110,12 +108,12 @@ final class ProfileController extends Controller
         $removed = $this->container->oauthIdentity()->unlink((int) $user['id'], $provider);
         if ($removed > 0) {
             Audit::log('auth.oauth_unlink', 'user', (int) $user['id'], ['provider' => $provider]);
-            Session::setFlash('account_success', $this->t('oauth.unlinked'));
+            $this->container->appSession()->setFlash('account_success', $this->t('oauth.unlinked'));
         } else {
-            Session::setFlash('account_error', $this->t('oauth.error_not_linked'));
+            $this->container->appSession()->setFlash('account_error', $this->t('oauth.error_not_linked'));
         }
 
-        Redirect::to(route('account.index'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /**
@@ -128,9 +126,9 @@ final class ProfileController extends Controller
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
         $this->container->user()->setShowAuthorPage((int) $user['id'], $show);
         Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
-        Session::setFlash('account_success', $this->t('auth.author_page_saved'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.author_page_saved'));
 
-        Redirect::to(route('account.index'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /**
@@ -207,9 +205,9 @@ final class ProfileController extends Controller
 
         Audit::log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
 
-        Session::set('user_name', $form->username());
-        Session::setFlash('account_success', $this->t('auth.profile_saved'));
-        Redirect::to(route('account.index'));
+        $this->container->appSession()->set('user_name', $form->username());
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.profile_saved'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /**
@@ -236,8 +234,8 @@ final class ProfileController extends Controller
         $this->container->user()->setPassword((int) $user['id'], $form->password());
         $this->service()->rememberPasswordHash((int) $user['id']);
         Audit::log('user.password', 'user', (int) $user['id']);
-        Session::setFlash('account_success', $this->t('auth.password_changed'));
-        Redirect::to(route('account.index'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.password_changed'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /** Загрузить аватар из профиля (POST, multipart). */
@@ -282,8 +280,8 @@ final class ProfileController extends Controller
         }
         $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $mediaId, $image);
         Audit::log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
-        Session::setFlash('account_success', $this->t('auth.avatar_saved'));
-        Redirect::to(route('account.index'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.avatar_saved'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /** Снять аватар (POST). */
@@ -299,8 +297,8 @@ final class ProfileController extends Controller
         }
 
         Audit::log('user.avatar_removed', 'user', (int) $user['id']);
-        Session::setFlash('account_success', $this->t('auth.avatar_removed'));
-        Redirect::to(route('account.index'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.avatar_removed'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /** Удалить медиафайл аватара, если он больше нигде не используется. */
@@ -312,7 +310,7 @@ final class ProfileController extends Controller
         }
 
         $path = (string) ($item['path'] ?? '');
-        if ($this->container->media()->usedInPosts($mediaId, $path) > 0) {
+        if ($this->container->media()->usedInEntries($mediaId, $path) > 0) {
             return;
         }
 

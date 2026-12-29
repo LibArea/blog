@@ -19,8 +19,6 @@ use App\Services\Security\Gate;
 use App\Services\Security\Throttle;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Общие помощники контроллеров админки: перевод, JSON, рендер.
@@ -48,7 +46,7 @@ trait AdminHelpers
      *
      * Раздел админки закрыт правом типа ещё в AdminMiddleware, но действие
      * с конкретной записью нужно проверять отдельно: иначе редактор с правом
-     * на вопросы мог бы открыть `/admin/posts/{id}` с id вопроса.
+     * на вопросы мог бы открыть `/admin/entries/{id}` с id вопроса.
      */
     protected function authorizeType(string $type): void
     {
@@ -83,8 +81,8 @@ trait AdminHelpers
             return true;
         }
 
-        Session::setFlash('admin_error', $this->t('admin.create_rate_limited'));
-        Redirect::to($back);
+        $this->container->appSession()->setFlash('admin_error', $this->t('admin.create_rate_limited'));
+        $this->container->appRedirect()->to($back);
 
         return false;
     }

@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Bootstrap\Services\RequestIdInterface;
+use App\Contracts\Database;
+use App\Contracts\Redirect as RedirectContract;
 use App\Contracts\Request as RequestContract;
+use App\Contracts\RuntimeConfig as RuntimeConfigContract;
+use App\Contracts\Session as SessionContract;
+use App\Contracts\UrlRouter;
 use App\Models\AccessGrant;
 use App\Models\AuditLog;
 use App\Models\Comment;
@@ -76,6 +81,21 @@ interface ContainerInterface extends CoreContainerInterface
 
     /** Запрос приложения без привязки к Hleb (контракт App\Contracts\Request). */
     public function appRequest(): RequestContract;
+
+    /** Доступ к БД через контракт Database. */
+    public function database(): Database;
+
+    /** Сессия через контракт Session. */
+    public function appSession(): SessionContract;
+
+    /** HTTP-редирект через контракт Redirect. */
+    public function appRedirect(): RedirectContract;
+
+    /** Конфигурация выполнения через контракт RuntimeConfig. */
+    public function runtimeConfig(): RuntimeConfigContract;
+
+    /** Генератор адресов по маршрутам без привязки к Hleb. */
+    public function urlRouter(): UrlRouter;
 
     /** Сервис аутентификации: один экземпляр на запрос. */
     public function auth(): AuthService;

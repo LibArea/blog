@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\Db;
 use App\Models\Entry;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -39,7 +38,7 @@ final class EntryPersistence
     ): int {
         $fields['author_id'] = $authorId;
 
-        $id = (int) Db::transaction(function () use ($fields, $authorId, $categoryId, $tags, $coAuthorIds, $taxonomyLocale, $afterCreate): int {
+        $id = (int) BaseContainer::instance()->database()->transaction(function () use ($fields, $authorId, $categoryId, $tags, $coAuthorIds, $taxonomyLocale, $afterCreate): int {
             $id = BaseContainer::instance()->entry()->createPost($fields);
 
             EntryTaxonomies::sync($id, $categoryId, $tags, $taxonomyLocale);
@@ -81,7 +80,7 @@ final class EntryPersistence
         ?string $taxonomyLocale = null,
         ?\Closure $beforeSnapshot = null
     ): bool {
-        $updated = (bool) Db::transaction(function () use ($id, $fields, $expectedVersion, $oldSlug, $locale, $categoryId, $tags, $coAuthorIds, $ownerId, $userId, $taxonomyLocale, $beforeSnapshot): bool {
+        $updated = (bool) BaseContainer::instance()->database()->transaction(function () use ($id, $fields, $expectedVersion, $oldSlug, $locale, $categoryId, $tags, $coAuthorIds, $ownerId, $userId, $taxonomyLocale, $beforeSnapshot): bool {
             if (!BaseContainer::instance()->entry()->updatePost($id, $fields, $expectedVersion)) {
                 return false;
             }

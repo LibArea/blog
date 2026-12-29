@@ -10,8 +10,6 @@ use App\Services\Http\BinaryResponse;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка записей: массовые действия, удаление, восстановление и экспорт.
@@ -37,8 +35,8 @@ final class EntryActionsController extends Controller
         }));
 
         if ($ids === []) {
-            Session::setFlash('admin_error', $this->t('admin.no_posts_selected'));
-            Redirect::to(route('admin.posts.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.no_posts_selected'));
+            $this->container->appRedirect()->to(route('admin.entries.index'));
         }
 
         $done = 0;
@@ -46,23 +44,23 @@ final class EntryActionsController extends Controller
         if (in_array($action, ['publish', 'draft'], true)) {
             $done = $this->container->entry()->setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
             Audit::log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
-            Session::setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
         } elseif ($action === 'trash') {
             foreach ($ids as $id) {
                 if ($this->container->entry()->softDelete($id)) {
                     $done++;
-                    $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::POST_DELETED, $id);
+                    $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::ENTRY_DELETED, $id);
                 }
             }
             Audit::log('post.bulk_trash', 'post', null, ['ids' => $ids]);
-            Session::setFlash('admin', $this->t('admin.bulk_trashed', ['count' => $done]));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.bulk_trashed', ['count' => $done]));
         } else {
-            Session::setFlash('admin_error', $this->t('admin.unknown_action'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.unknown_action'));
         }
 
         $back = trim((string) $this->request()->post('back')->asString());
 
-        Redirect::to($back !== '' && str_starts_with($back, route('admin.dashboard')) ? $back : route('admin.posts.index'));
+        $this->container->appRedirect()->to($back !== '' && str_starts_with($back, route('admin.dashboard')) ? $back : route('admin.entries.index'));
     }
 
     /** Мягкое удаление поста (POST). */
@@ -71,12 +69,12 @@ final class EntryActionsController extends Controller
         $this->authorizeRecordOfType($id, 'post');
 
         if ($this->container->entry()->softDelete($id)) {
-            $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::POST_DELETED, $id);
+            $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::ENTRY_DELETED, $id);
         }
 
         Audit::log('post.delete', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.post_moved_trash'));
-        Redirect::to(route('admin.dashboard'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.post_moved_trash'));
+        $this->container->appRedirect()->to(route('admin.dashboard'));
     }
 
     /** Восстановить мягко удалённый пост (POST). */
@@ -86,8 +84,8 @@ final class EntryActionsController extends Controller
 
         $this->container->entry()->restore($id);
         Audit::log('post.restore', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to(route('admin.posts.index') . '?status=deleted');
+        $this->container->appSession()->setFlash('admin', $this->t('admin.post_restored'));
+        $this->container->appRedirect()->to(route('admin.entries.index') . '?status=deleted');
     }
 
     /** Экспорт записи в Markdown (GET). */

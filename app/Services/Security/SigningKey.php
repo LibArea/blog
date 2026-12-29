@@ -147,7 +147,7 @@ final class SigningKey
 
         error_log($message);
 
-        $logDir = dirname(__DIR__, 3) . '/storage/logs';
+        $logDir = (string) (getenv('APP_LOG_DIR') ?: dirname(__DIR__, 3) . '/storage/logs');
         if (is_dir($logDir) && is_writable($logDir)) {
             @file_put_contents(
                 $logDir . '/app.log',

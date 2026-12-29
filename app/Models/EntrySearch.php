@@ -76,13 +76,13 @@ final class EntrySearch
             [...$params, $limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = (new EntryQuery($this->db))->countPage($where, $params);
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /**

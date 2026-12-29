@@ -19,4 +19,11 @@ final class HlebUrlRouterAdapter implements UrlRouterContract
     {
         return HlebRouter::url($name, $params, true, strtolower($method));
     }
+
+    public function warmCache(): void
+    {
+        if (class_exists(\Hleb\Constructor\Actions\UpdateRouteCacheAction::class)) {
+            (new \Hleb\Constructor\Actions\UpdateRouteCacheAction())->run();
+        }
+    }
 }

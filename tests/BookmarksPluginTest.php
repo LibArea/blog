@@ -58,12 +58,12 @@ final class BookmarksPluginTest extends TestCase
         $routes = (string) file_get_contents($root . '/routes.php');
 
         foreach ([
-            'Hooks::POST_CARD_AFTER',
-            'Hooks::POST_ACTIONS',
+            'Hooks::ENTRY_CARD_AFTER',
+            'Hooks::ENTRY_ACTIONS',
             'Hooks::AUTH_ACCOUNT_SECTIONS',
             'Hooks::FILTER_USER_MENU_ITEMS',
             'Hooks::HEAD_END',
-            'Hooks::POST_DELETED',
+            'Hooks::ENTRY_DELETED',
             'PluginAssets::url',
         ] as $needle) {
             $this->assertStringContainsString($needle, $plugin, $needle);

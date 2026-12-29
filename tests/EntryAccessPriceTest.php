@@ -12,7 +12,7 @@ require_once __DIR__ . '/Support/MockDatabase.php';
 /**
  * Платный доступ: разбор цены, проверка покупки и выдача доступа.
  */
-final class PostAccessPriceTest extends TestCase
+final class EntryAccessPriceTest extends TestCase
 {
     protected function tearDown(): void
     {

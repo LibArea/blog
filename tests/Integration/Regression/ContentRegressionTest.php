@@ -137,14 +137,14 @@ final class ContentRegressionTest extends ReviewTestCase
     public function testEditorCanRecoverAutosavedTitleAndExcerpt(): void
     {
         $id = $this->publish();
-        $r = $this->admin->post("/admin/posts/$id/autosave", [
+        $r = $this->admin->post("/admin/entries/$id/autosave", [
             'csrf' => $this->admin->csrfCookie(),
             'title' => 'MyDraftHeading',
             'excerpt' => 'MyDraftLead',
             'content_json' => $this->content('MyDraftBody'),
         ]);
         self::assertSame(1, json_decode($r['body'], true)['ok'] ?? null);
-        $html = $this->admin->get("/admin/posts/$id/edit")['body'];
+        $html = $this->admin->get("/admin/entries/$id/edit")['body'];
         self::assertStringContainsString('MyDraftBody', $html);
         self::assertTrue(
             str_contains($html, 'MyDraftHeading') && str_contains($html, 'MyDraftLead'),

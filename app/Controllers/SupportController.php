@@ -17,7 +17,6 @@ use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
 
 /**
  * Поддержка проекта: приём платежа из шорткода `[donate]` и страница «спасибо».
@@ -104,7 +103,7 @@ final class SupportController extends Controller
             $this->failAndBack('gateway_failed', $back);
         }
 
-        Redirect::to($confirmationUrl);
+        $this->container->appRedirect()->to($confirmationUrl);
     }
 
     /** GET /support/return?order={id} — возврат с оплаты и статус доната. */
@@ -227,7 +226,7 @@ final class SupportController extends Controller
     private function failAndBack(string $error, string $back): never
     {
         $separator = str_contains($back, '?') ? '&' : '?';
-        Redirect::to($back . $separator . 'support_error=' . rawurlencode($error));
+        $this->container->appRedirect()->to($back . $separator . 'support_error=' . rawurlencode($error));
 
         throw new \RuntimeException('Редирект не выполнен.');
     }

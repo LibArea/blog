@@ -17,7 +17,7 @@ use App\Services\Hooks\HookManager;
  *   {
  *       public function register(): void
  *       {
- *           $this->addFilter('post.content', fn (string $html, array $post) => $html . '<p>+</p>');
+ *           $this->addFilter('entry.content', fn (string $html, array $post) => $html . '<p>+</p>');
  *           $this->addAction('footer.end', fn () => print '<div>Привет</div>');
  *       }
  *   }

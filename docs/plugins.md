@@ -164,7 +164,7 @@ final class Plugin extends AbstractPlugin
 use App\Services\Hooks\Hooks;
 
 $this->addAction(Hooks::HEAD_END, $this->styles(...));
-$this->addFilter(Hooks::FILTER_POST_CONTENT, $this->mark(...));
+$this->addFilter(Hooks::FILTER_ENTRY_CONTENT, $this->mark(...));
 ```
 
 Строковые имена по-прежнему работают — константы равны ровно тем именам, что в
@@ -259,7 +259,7 @@ public function register(): void
     $this->addAction(Hooks::FOOTER_LINKS, static function (): void {
         echo '<a href="/catalog">Каталог</a>';
     });
-    $this->addAction(Hooks::POST_CARD_AFTER, static function (array $post): void {
+    $this->addAction(Hooks::ENTRY_CARD_AFTER, static function (array $post): void {
         echo '<a class="card-extra-link" href="/catalog?from=' . (int) $post['id'] . '">В каталоге</a>';
     });
 }

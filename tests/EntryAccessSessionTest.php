@@ -14,7 +14,7 @@ require_once __DIR__ . '/Support/SessionMock.php';
  * EntryAccess ходит в сессию через фасад App\Models\Session. Подставляя SessionMock,
  * проверяем логику разблокировки БЕЗ Hleb2 и настоящей PHP-сессии.
  */
-final class PostAccessSessionTest extends TestCase
+final class EntryAccessSessionTest extends TestCase
 {
     protected function tearDown(): void
     {

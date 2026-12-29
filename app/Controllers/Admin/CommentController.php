@@ -13,8 +13,6 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: список комментариев, модерация, правка текста, удаление.
@@ -53,7 +51,7 @@ final class CommentController extends Controller
     public function commentsDeleted(): string
     {
         if (!Gate::allowsCurrent('comment.view_deleted')) {
-            Redirect::to(route('admin.comments.index'));
+            $this->container->appRedirect()->to(route('admin.comments.index'));
         }
 
         $page = $this->pageNumber();
@@ -75,7 +73,7 @@ final class CommentController extends Controller
     public function commentRestore(): void
     {
         if (!Gate::allowsCurrent('comment.view_deleted')) {
-            Redirect::to(route('admin.comments.index'));
+            $this->container->appRedirect()->to(route('admin.comments.index'));
         }
 
 
@@ -84,10 +82,10 @@ final class CommentController extends Controller
         if ($id > 0) {
             $this->container->comment()->restore($id);
             Audit::log('comment.restore', 'comment', $id);
-            Session::setFlash('admin', $this->t('admin.comment_restored'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.comment_restored'));
         }
 
-        Redirect::to(route('admin.comments.deleted'));
+        $this->container->appRedirect()->to(route('admin.comments.deleted'));
     }
 
     /** Изменить статус комментария (approve/pending/spam). */
@@ -120,10 +118,10 @@ final class CommentController extends Controller
 
             $this->container->hooks()->doAction(Hooks::COMMENT_STATUS_CHANGED, $id, $status);
 
-            Session::setFlash('admin', $this->t('admin.comment_status_updated'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.comment_status_updated'));
         }
 
-        Redirect::to(route('admin.comments.index'));
+        $this->container->appRedirect()->to(route('admin.comments.index'));
     }
 
 
@@ -149,21 +147,21 @@ final class CommentController extends Controller
         $content = trim((string) $this->request()->post('content')->asString());
 
         if ($id <= 0) {
-            Redirect::to($back);
+            $this->container->appRedirect()->to($back);
         }
 
         $minLength = $this->container->typedSettings()->number('comments.min_length', 1, 500);
         if (mb_strlen($content) < $minLength) {
-            Session::setFlash('admin_error', $this->t('admin.comment_edit_short'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.comment_edit_short'));
+            $this->container->appRedirect()->to($back);
         }
 
         if ($this->container->comment()->update($id, $content)) {
             Audit::log('comment.update', 'comment', $id);
-            Session::setFlash('admin', $this->t('admin.comment_edited'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.comment_edited'));
         }
 
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
 
@@ -178,9 +176,9 @@ final class CommentController extends Controller
             $this->container->comment()->delete($id);
             Audit::log('comment.delete', 'comment', $id);
             $this->container->hooks()->doAction(Hooks::COMMENT_DELETED, $id, 'admin');
-            Session::setFlash('admin', $this->t('admin.comment_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.comment_deleted'));
         }
 
-        Redirect::to(route('admin.comments.index'));
+        $this->container->appRedirect()->to(route('admin.comments.index'));
     }
 }

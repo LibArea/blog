@@ -50,7 +50,7 @@ final class KarmaPluginTest extends TestCase
         $this->assertInstanceOf(AbstractPlugin::class, $plugin);
         $this->assertTrue($hooks->hasAction(Hooks::REACTION_TOGGLED));
         $this->assertTrue($hooks->hasAction(Hooks::HEAD_END));
-        $this->assertTrue($hooks->hasAction(Hooks::POST_CARD_AFTER));
+        $this->assertTrue($hooks->hasAction(Hooks::ENTRY_CARD_AFTER));
         $this->assertTrue($hooks->hasAction(Hooks::AUTHOR_PROFILE_CARD));
         $this->assertTrue($hooks->hasAction(Hooks::HEADER_ACTIONS));
         $this->assertInstanceOf(Plugins\Karma\KarmaFeed::class, FeedRegistry::get('karma'));

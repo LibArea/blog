@@ -9,7 +9,7 @@ use App\Services\EditorJs\EntryLinkResolver;
 use App\Services\I18n\ContentLocale;
 use PHPUnit\Framework\TestCase;
 
-final class PostLinkResolverTest extends TestCase
+final class EntryLinkResolverTest extends TestCase
 {
     protected function tearDown(): void
     {

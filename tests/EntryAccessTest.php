@@ -6,7 +6,7 @@ use App\Services\Content\EntryAccess;
 use PHPUnit\Framework\TestCase;
 
 /** Видимость записи: нормализация, проверка доступа и пароль. */
-final class PostAccessTest extends TestCase
+final class EntryAccessTest extends TestCase
 {
     public function testNormalizeVisibilityFallsBackToPublic(): void
     {

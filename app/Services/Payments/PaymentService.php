@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use App\Models\AccessGrant;
-use App\Models\Db;
 use App\Models\Payment;
 use App\Bootstrap\BaseContainer;
 use App\Models\PaymentOrder;
@@ -65,7 +64,7 @@ final class PaymentService
 
         $currency = EntryAccess::currency($post);
 
-        return Db::transaction(function () use ($userId, $postId, $price, $currency, $post): array {
+        return BaseContainer::instance()->database()->transaction(function () use ($userId, $postId, $price, $currency, $post): array {
             $orders = BaseContainer::instance()->paymentOrder();
             $pending = $orders->findPendingPostOrder($userId, $postId);
             if ($pending !== null) {
@@ -230,7 +229,7 @@ final class PaymentService
             return $this->completeResult(false, 'order_not_payable', false, $orderId);
         }
 
-        return Db::transaction(function () use (
+        return BaseContainer::instance()->database()->transaction(function () use (
             $orderId,
             $provider,
             $providerPaymentId,
@@ -339,7 +338,7 @@ final class PaymentService
         ?string $eventId = null,
         string $payload = ''
     ): array {
-        return Db::transaction(function () use ($provider, $providerPaymentId, $eventId, $payload): array {
+        return BaseContainer::instance()->database()->transaction(function () use ($provider, $providerPaymentId, $eventId, $payload): array {
             $payment = BaseContainer::instance()->payment()->lockByProvider($provider, $providerPaymentId);
             if ($payment === null) {
                 return $this->cancelResult(false, 'payment_not_found');

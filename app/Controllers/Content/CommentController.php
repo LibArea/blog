@@ -31,8 +31,6 @@ use App\Services\Seo\ListingSchema;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Комментарии на странице записи: отправка, правка и удаление.
@@ -64,12 +62,12 @@ final class CommentController extends Controller
         $back = EntryTypes::url((string) $result['type'], (string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
-            Session::setFlash('comment_error', (string) $result['error']);
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('comment_error', (string) $result['error']);
+            $this->container->appRedirect()->to($back);
         }
 
         if ($result['status'] === 'ok') {
-            Session::setFlash(
+            $this->container->appSession()->setFlash(
                 'comment_success',
                 $this->t($result['moderation'] ? 'comment.done_pending' : 'comment.done_published')
             );
@@ -77,7 +75,7 @@ final class CommentController extends Controller
             $this->invalidateAfterComment((int) $result['entry_id'], (string) $result['type']);
         }
 
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
     /**
@@ -113,15 +111,15 @@ final class CommentController extends Controller
         $user = $auth->check() ? $auth->user() : null;
 
         if ($user === null) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return;
         }
 
         $comment = $this->container->comment()->find($id);
         if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
-            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to(content_route('homepage'));
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.edit_not_found'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
@@ -131,19 +129,19 @@ final class CommentController extends Controller
 
         $rootId = $this->container->comment()->rootId($id);
         if ($rootId < 1) {
-            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.edit_not_found'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         $subscribed = $this->container->subscription()->toggle((int) $user['id'], Subscription::COMMENT_THREAD, $rootId);
-        Session::setFlash(
+        $this->container->appSession()->setFlash(
             'comment_success',
             $this->t($subscribed ? 'comment.follow_ok' : 'comment.unfollow_ok')
         );
 
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
     /**
@@ -160,23 +158,23 @@ final class CommentController extends Controller
         $viewer = $auth->check() ? $auth->user() : null;
 
         if ($viewer === null) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return;
         }
 
         $comment = $this->container->comment()->find($id);
         if ($comment === null || !empty($comment['deleted_at']) || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
-            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to(content_route('homepage'));
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.edit_not_found'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
 
         $post = $this->container->entryQuery()->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
         if (!is_array($post)) {
-            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to(content_route('homepage'));
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.edit_not_found'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
@@ -184,8 +182,8 @@ final class CommentController extends Controller
         $back = $this->commentBackUrl($comment);
         $type = (string) ($post['type'] ?? 'post');
         if (!EntryTypes::hasBestAnswer($type)) {
-            Session::setFlash('comment_error', $this->t('comment.best_denied'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.best_denied'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -194,8 +192,8 @@ final class CommentController extends Controller
         $authorEmail = $emailMeta !== '' ? (string) $this->container->entryMeta()->get((int) $post['id'], $emailMeta, '') : '';
         $policy = new CommentPolicy($viewer);
         if (!$policy->canMarkBest($post, $authorEmail)) {
-            Session::setFlash('comment_error', $this->t('comment.best_denied'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.best_denied'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -212,7 +210,7 @@ final class CommentController extends Controller
         $terms = $this->container->taxonomy()->forPostAllTypes($postId);
         PageCache::forgetTags(CacheInvalidator::forComment($postId, $terms, $type));
 
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
     /**
@@ -227,15 +225,15 @@ final class CommentController extends Controller
         $viewer = $auth->check() ? $auth->user() : null;
 
         if ($viewer === null) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return;
         }
 
         $comment = $this->container->comment()->find($id);
         if ($comment === null || !empty($comment['deleted_at'])) {
-            Session::setFlash('comment_error', $this->t('comment.edit_not_found'));
-            Redirect::to(content_route('homepage'));
+            $this->container->appSession()->setFlash('comment_error', $this->t('comment.edit_not_found'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
@@ -256,11 +254,11 @@ final class CommentController extends Controller
         }
 
         if ($result['status'] === 'error') {
-            Session::setFlash('comment_error', $this->t((string) ($result['error'] ?? 'error.action_failed')));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('comment_error', $this->t((string) ($result['error'] ?? 'error.action_failed')));
+            $this->container->appRedirect()->to($back);
         }
 
-        Session::setFlash(
+        $this->container->appSession()->setFlash(
             'comment_success',
             $this->t($action === 'delete' ? 'comment.delete_ok' : 'comment.edit_ok')
         );
@@ -271,7 +269,7 @@ final class CommentController extends Controller
             $this->invalidateAfterComment((int) ($post['id'] ?? 0), (string) ($post['type'] ?? ''));
         }
 
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
     /**

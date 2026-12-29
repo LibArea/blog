@@ -1,6 +1,6 @@
 <article class="tt-row{{ post.cover_image ? '' : ' tt-row--no-thumb' }}">
     <div class="tt-row__body">
-        {{ do_action('post.card.before', post) }}
+        {{ do_action('entry.card.before', post) }}
         <div class="tt-row__meta">
             {% if post.published_at %}
                 <time datetime="{{ post.published_at|date('c') }}">{{ date_relative(post.published_at, true) }}</time>
@@ -42,7 +42,7 @@
                     {% endfor %}
                 </span>
             {% endif %}
-            {% set card_actions = do_action('post.card.after', post) %}
+            {% set card_actions = do_action('entry.card.after', post) %}
             {% if card_actions %}
                 <span class="tt-row__actions">{{ card_actions|raw }}</span>
             {% endif %}

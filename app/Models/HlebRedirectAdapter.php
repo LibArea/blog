@@ -12,8 +12,8 @@ use Hleb\Static\Redirect as HlebRedirect;
  */
 final class HlebRedirectAdapter implements RedirectContract
 {
-    public function to(string $url): void
+    public function to(string $url, int $code = 302): void
     {
-        HlebRedirect::to($url);
+        HlebRedirect::to($url, $code);
     }
 }

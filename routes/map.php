@@ -168,25 +168,25 @@ Route::toGroup()
     ->middleware(AdminMiddleware::class);
 
 Route::get('/', null)->controller(DashboardController::class, 'index')->name('admin.dashboard');
-Route::get('/posts', null)->controller(EntryController::class, 'index')->name('admin.posts.index');
-Route::get('/posts/create', null)->controller(EntryController::class, 'create')->name('admin.posts.create');
-Route::post('/posts', null)->controller(EntryController::class, 'store')->name('admin.posts.store');
-Route::post('/posts/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check')->name('admin.posts.spellcheck');
-Route::get('/posts/link-preview', null)->controller(EntryController::class, 'linkPreview')->name('admin.posts.link-preview');
-Route::get('/posts/embed-preview', null)->controller(EntryController::class, 'embedPreview')->name('admin.posts.embed-preview');
-Route::get('/posts/{id}/edit', null)->controller(EntryController::class, 'edit')->where(['id' => '[0-9]+'])->name('admin.posts.edit');
-Route::post('/posts/bulk', null)->controller(EntryActionsController::class, 'bulk')->name('admin.posts.bulk');
-Route::post('/posts/{id}', null)->controller(EntryController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.posts.update');
-Route::post('/posts/{id}/translate', null)->controller(EntryController::class, 'translate')->where(['id' => '[0-9]+'])->name('admin.posts.translate');
-Route::post('/posts/{id}/preview-rotate', null)->controller(EntryController::class, 'rotatePreview')->where(['id' => '[0-9]+'])->name('admin.posts.preview-rotate');
-Route::post('/posts/{id}/autosave', null)->controller(EntryController::class, 'autosave')->where(['id' => '[0-9]+'])->name('admin.posts.autosave');
-Route::get('/posts/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'revisionPreview')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.preview');
-Route::get('/posts/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'revisionDiff')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.diff');
-Route::post('/posts/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'restoreRevision')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.posts.revision.restore');
-Route::post('/posts/{id}/delete', null)->controller(EntryActionsController::class, 'destroy')->where(['id' => '[0-9]+'])->name('admin.posts.delete');
-Route::get('/posts/{id}/markdown', null)->controller(EntryActionsController::class, 'exportMarkdown')->where(['id' => '[0-9]+'])->name('admin.posts.markdown');
+Route::get('/entries', null)->controller(EntryController::class, 'index')->name('admin.entries.index');
+Route::get('/entries/create', null)->controller(EntryController::class, 'create')->name('admin.entries.create');
+Route::post('/entries', null)->controller(EntryController::class, 'store')->name('admin.entries.store');
+Route::post('/entries/spellcheck', null)->controller(\App\Controllers\Admin\SpellerController::class, 'check')->name('admin.entries.spellcheck');
+Route::get('/entries/link-preview', null)->controller(EntryController::class, 'linkPreview')->name('admin.entries.link-preview');
+Route::get('/entries/embed-preview', null)->controller(EntryController::class, 'embedPreview')->name('admin.entries.embed-preview');
+Route::get('/entries/{id}/edit', null)->controller(EntryController::class, 'edit')->where(['id' => '[0-9]+'])->name('admin.entries.edit');
+Route::post('/entries/bulk', null)->controller(EntryActionsController::class, 'bulk')->name('admin.entries.bulk');
+Route::post('/entries/{id}', null)->controller(EntryController::class, 'update')->where(['id' => '[0-9]+'])->name('admin.entries.update');
+Route::post('/entries/{id}/translate', null)->controller(EntryController::class, 'translate')->where(['id' => '[0-9]+'])->name('admin.entries.translate');
+Route::post('/entries/{id}/preview-rotate', null)->controller(EntryController::class, 'rotatePreview')->where(['id' => '[0-9]+'])->name('admin.entries.preview-rotate');
+Route::post('/entries/{id}/autosave', null)->controller(EntryController::class, 'autosave')->where(['id' => '[0-9]+'])->name('admin.entries.autosave');
+Route::get('/entries/{id}/revisions/{revisionId}/preview', null)->controller(RevisionController::class, 'revisionPreview')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.entries.revision.preview');
+Route::get('/entries/{id}/revisions/{revisionId}/diff', null)->controller(RevisionController::class, 'revisionDiff')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.entries.revision.diff');
+Route::post('/entries/{id}/revisions/{revisionId}/restore', null)->controller(RevisionController::class, 'restoreRevision')->where(['id' => '[0-9]+', 'revisionId' => '[0-9]+'])->name('admin.entries.revision.restore');
+Route::post('/entries/{id}/delete', null)->controller(EntryActionsController::class, 'destroy')->where(['id' => '[0-9]+'])->name('admin.entries.delete');
+Route::get('/entries/{id}/markdown', null)->controller(EntryActionsController::class, 'exportMarkdown')->where(['id' => '[0-9]+'])->name('admin.entries.markdown');
 
-Route::post('/posts/{id}/restore', null)->controller(EntryActionsController::class, 'restorePost')->where(['id' => '[0-9]+'])->name('admin.posts.restore');
+Route::post('/entries/{id}/restore', null)->controller(EntryActionsController::class, 'restorePost')->where(['id' => '[0-9]+'])->name('admin.entries.restore');
 
 // Универсальная админка для типов из конфига и плагинов.
 Route::get('/type/{type}', null)->controller(TypeRecordsController::class, 'index')->where(['type' => '[a-z0-9._-]+'])->name('admin.type.index');

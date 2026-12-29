@@ -12,8 +12,6 @@ use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Кабинет: мои комментарии — список, правка и удаление своих записей.
@@ -77,8 +75,8 @@ final class CommentsController extends Controller
             $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), route('account.comments'));
         }
 
-        Session::setFlash('account_success', $this->t('auth.comment_updated'));
-        Redirect::to(route('account.comments'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.comment_updated'));
+        $this->container->appRedirect()->to(route('account.comments'));
     }
 
     /** Удалить свой комментарий (POST). */
@@ -101,8 +99,8 @@ final class CommentsController extends Controller
             $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), route('account.comments'));
         }
 
-        Session::setFlash('account_success', $this->t('auth.comment_deleted'));
-        Redirect::to(route('account.comments'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.comment_deleted'));
+        $this->container->appRedirect()->to(route('account.comments'));
     }
 
     /** Можно ли ещё править комментарий по времени создания.

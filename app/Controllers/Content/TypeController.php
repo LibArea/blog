@@ -18,7 +18,6 @@ use App\Services\Pagination\Paginator;
 use App\Services\Content\Shortcodes;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
 
 /**
  * Публичные страницы типа записи, объявленного плагином.
@@ -54,7 +53,7 @@ abstract class TypeController extends Controller
         $viewer = FeedVisibility::viewer();
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TYPE);
 
-        [$pager, $posts] = Paginator::load(
+        [$pager, $entries] = Paginator::load(
             $page,
             $perPage,
             fn (int $limit, int $offset): array => [
@@ -63,8 +62,8 @@ abstract class TypeController extends Controller
             ]
         );
 
-        $posts = EntryContent::decorate($posts, $viewer);
-        $this->protectListing($posts, $viewer);
+        $entries = EntryContent::decorate($entries, $viewer);
+        $this->protectListing($entries, $viewer);
         PageCache::addTag(CacheTags::listingType($type));
         $title = $this->label($type);
 
@@ -72,7 +71,7 @@ abstract class TypeController extends Controller
             'title' => $title,
             'seo' => ['title' => $title],
             'type' => $type,
-            'posts' => $posts,
+            'posts' => $entries,
             'pager' => $pager->toArray(),
         ]);
     }
@@ -83,36 +82,36 @@ abstract class TypeController extends Controller
         $type = $this->type();
         $template = $this->template($type);
 
-        $post = $this->container->entryQuery()->findPublishedByType($type, $slug);
-        if ($post === null) {
+        $entry = $this->container->entryQuery()->findPublishedByType($type, $slug);
+        if ($entry === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        if (EntryQuery::isFallbackLocale($post)) {
-            Redirect::to(EntryTypes::url($type, (string) $post['slug'], (string) ($post['locale'] ?? '')), 301);
+        if (EntryQuery::isFallbackLocale($entry)) {
+            $this->container->appRedirect()->to(EntryTypes::url($type, (string) $entry['slug'], (string) ($entry['locale'] ?? '')), 301);
         }
 
-        $post = EntryContent::decorate([$post])[0];
-        PageCache::addTag(CacheTags::post((int) $post['id']));
+        $entry = EntryContent::decorate([$entry])[0];
+        PageCache::addTag(CacheTags::post((int) $entry['id']));
         $hooks = $this->container->hooks();
 
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, EntryContent::contentHtml($post), $post),
-            $post
+            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, EntryContent::contentHtml($entry), $entry),
+            $entry
         );
 
-        $title = (string) $hooks->applyFilters(Hooks::FILTER_POST_TITLE, (string) $post['title'], $post);
+        $title = (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_TITLE, (string) $entry['title'], $entry);
 
         return $this->container->viewFinder()->render($template, [
             'title' => $title,
             'seo' => [
                 'title' => $title,
-                'description' => (string) EntryContent::cardExcerpt($post),
+                'description' => (string) EntryContent::cardExcerpt($entry),
             ],
             'type' => $type,
-            'post' => $post,
+            'post' => $entry,
             'content_html' => $content,
-            'fields' => $this->container->entryMeta()->all((int) $post['id']),
+            'fields' => $this->container->entryMeta()->all((int) $entry['id']),
         ]);
     }
 

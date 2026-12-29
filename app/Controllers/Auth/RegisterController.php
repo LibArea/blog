@@ -15,8 +15,6 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Регистрация и подтверждение email.
@@ -42,18 +40,18 @@ final class RegisterController extends Controller
         FrontSession::start();
 
         if (!$this->registrationEnabled()) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
         }
 
         if ($this->service()->check()) {
-            Redirect::to(route('account.index'));
+            $this->container->appRedirect()->to(route('account.index'));
         }
 
         return $this->container->viewFinder()->render('auth/register', [
             'hide_sidebar' => true,
             'title' => $this->t('auth.title.register'),
             'csrf' => Csrf::token(),
-            'error' => Session::getFlash('form'),
+            'error' => $this->container->appSession()->getFlash('form'),
         ]);
     }
 
@@ -104,9 +102,9 @@ final class RegisterController extends Controller
 
         $this->container->hooks()->doAction(Hooks::USER_REGISTERED, $id, $form->email(), $form->username());
 
-        Session::setFlash('account_success', $this->t('auth.verify_sent'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.verify_sent'));
 
-        Redirect::to(route('account.index'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /**
@@ -120,17 +118,17 @@ final class RegisterController extends Controller
         }
 
         if ($this->container->user()->isEmailVerified($user)) {
-            Session::setFlash('account_success', $this->t('auth.verify_already'));
-            Redirect::to($this->service()->check() ? route('account.index') : route('login'));
+            $this->container->appSession()->setFlash('account_success', $this->t('auth.verify_already'));
+            $this->container->appRedirect()->to($this->service()->check() ? route('account.index') : route('login'));
         }
 
         if ($this->container->user()->verifyEmailToken($id, $token)) {
-            Session::setFlash('account_success', $this->t('auth.verify_done'));
+            $this->container->appSession()->setFlash('account_success', $this->t('auth.verify_done'));
         } else {
-            Session::setFlash('account_error', $this->t('auth.verify_invalid'));
+            $this->container->appSession()->setFlash('account_error', $this->t('auth.verify_invalid'));
         }
 
-        Redirect::to($this->service()->check() ? route('account.index') : route('login'));
+        $this->container->appRedirect()->to($this->service()->check() ? route('account.index') : route('login'));
     }
 
     /** Отправить письмо подтверждения повторно (POST). */
@@ -148,7 +146,7 @@ final class RegisterController extends Controller
 
         $token = $this->container->user()->issueEmailVerification((int) $user['id']);
         (new AccountMailer())->sendVerification((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
-        Session::setFlash('account_success', $this->t('auth.verify_sent'));
-        Redirect::to(route('account.index'));
+        $this->container->appSession()->setFlash('account_success', $this->t('auth.verify_sent'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 }

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * по флагам. Если добавление типа потребует правок в контроллерах,
  * этот тест — первое место, где расхождение станет видно.
  */
-final class PostTypeContractTest extends TestCase
+final class EntryTypeContractTest extends TestCase
 {
     protected function tearDown(): void
     {

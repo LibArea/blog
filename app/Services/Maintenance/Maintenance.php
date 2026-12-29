@@ -101,9 +101,9 @@ final class Maintenance
             // может отсутствовать или быть устаревшим. Без него route_absolute()
             // в письмах плагинов падает при первой генерации (HLEB ожидает
             // готовый Preview-кэш). Строим кэш до фонового события.
-            if (PHP_SAPI === 'cli' && class_exists(\Hleb\Constructor\Actions\UpdateRouteCacheAction::class)) {
+            if (PHP_SAPI === 'cli') {
                 try {
-                    (new \Hleb\Constructor\Actions\UpdateRouteCacheAction())->run();
+                    $container->urlRouter()->warmCache();
                 } catch (\Throwable) {
                     // Если кэш не обновить, фоновые задачи всё равно должны выполниться.
                 }

@@ -10,8 +10,6 @@ use App\Services\Seo\IndexNow;
 use App\Services\Seo\YandexWebmaster;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: SEO-действия — Яндекс Вебмастер и ручной пинг IndexNow.
@@ -100,7 +98,7 @@ final class SeoIndexingController extends Controller
         }
 
         Audit::log('settings.indexing', 'settings', null, ['action' => $action, 'ok' => $ok]);
-        Session::setFlash($ok ? 'admin' : 'admin_error', $message);
-        Redirect::to(route('admin.settings.index') . '?tab=seo');
+        $this->container->appSession()->setFlash($ok ? 'admin' : 'admin_error', $message);
+        $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=seo');
     }
 }

@@ -6,8 +6,6 @@ namespace App\Services\Admin;
 
 use App\Bootstrap\BaseContainer;
 use App\Contracts\Request;
-use App\Models\Redirect;
-use App\Models\Session;
 use App\Services\Content\EditorJsSanitizer;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryTaxonomies;
@@ -56,8 +54,8 @@ final class EntryFormService
     public function validatePostData(?int $id = null): array
     {
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
-            Session::setFlash('admin_error', ($this->t)('error.session_expired'));
-            Redirect::to(route('admin.dashboard'));
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('error.session_expired'));
+            BaseContainer::instance()->appRedirect()->to(route('admin.dashboard'));
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
@@ -66,15 +64,15 @@ final class EntryFormService
         $status = $this->rawPost('status');
         $contentJson = $this->contentJson();
         if ($this->contentError !== null) {
-            $this->failContent($title, $id, $id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
+            $this->failContent($title, $id, $id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id]));
         }
         $tagsRaw = trim($this->rawPost('tags'));
         $categoryId = $this->request->post('category_id')->asPositiveInt();
         $coverId = $this->request->post('cover_id')->asPositiveInt();
 
         if ($title === '') {
-            Session::setFlash('admin_error', ($this->t)('admin.title_required'));
-            Redirect::to($id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.title_required'));
+            BaseContainer::instance()->appRedirect()->to($id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id]));
         }
 
         $locale = $this->localeValue($id);
@@ -87,13 +85,13 @@ final class EntryFormService
         $publishedAt = $this->publishedAt($status);
         $visibility = $this->visibilityFields(
             $id,
-            $id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id])
+            $id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id])
         );
 
         $price = EntryAccess::parsePriceInput($this->rawPost('price'));
         if ($price === null || ($price > 0 && $price < EntryAccess::MIN_PRICE)) {
-            Session::setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
-            Redirect::to($id === null ? route('admin.posts.create') : route('admin.posts.edit', ['id' => $id]));
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
+            BaseContainer::instance()->appRedirect()->to($id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id]));
             throw new \RuntimeException('Редирект не выполнен.');
         }
         $currency = EntryAccess::normalizeCurrency($this->rawPost('currency'));
@@ -189,8 +187,8 @@ final class EntryFormService
         }
 
         if ($hash === null) {
-            Session::setFlash('admin_error', ($this->t)('admin.post_password_required'));
-            Redirect::to($back);
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.post_password_required'));
+            BaseContainer::instance()->appRedirect()->to($back);
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
@@ -235,15 +233,15 @@ final class EntryFormService
     public function validatePageData(?int $id = null): array
     {
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
-            Session::setFlash('admin_error', ($this->t)('error.session_expired'));
-            Redirect::to(route('admin.pages.index'));
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('error.session_expired'));
+            BaseContainer::instance()->appRedirect()->to(route('admin.pages.index'));
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $title = trim($this->rawPost('title'));
         if ($title === '') {
-            Session::setFlash('admin_error', ($this->t)('admin.page_need_title'));
-            Redirect::to($id === null ? route('admin.pages.create') : route('admin.pages.edit', ['id' => $id]));
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.page_need_title'));
+            BaseContainer::instance()->appRedirect()->to($id === null ? route('admin.pages.create') : route('admin.pages.edit', ['id' => $id]));
         }
 
         $locale = $this->localeValue($id);
@@ -302,15 +300,15 @@ final class EntryFormService
             : route('admin.type.edit', ['type' => $type, 'id' => $id]);
 
         if (!Csrf::validate($this->request->post('csrf')->asString())) {
-            Session::setFlash('admin_error', ($this->t)('error.session_expired'));
-            Redirect::to($back);
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('error.session_expired'));
+            BaseContainer::instance()->appRedirect()->to($back);
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
         $title = trim($this->rawPost('title'));
         if ($title === '') {
-            Session::setFlash('admin_error', ($this->t)('admin.title_required'));
-            Redirect::to($back);
+            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.title_required'));
+            BaseContainer::instance()->appRedirect()->to($back);
             throw new \RuntimeException('Редирект не выполнен.');
         }
 
@@ -407,7 +405,7 @@ final class EntryFormService
             return;
         }
 
-        Session::setFlash('admin', ($this->t)('admin.post_scheduled_flash', [
+        BaseContainer::instance()->appSession()->setFlash('admin', ($this->t)('admin.post_scheduled_flash', [
             'datetime' => date('d.m.Y H:i', $timestamp),
         ]));
     }
@@ -551,8 +549,8 @@ final class EntryFormService
             default => 'admin.content_invalid',
         };
 
-        Session::setFlash('admin_error', ($this->t)($key));
-        Redirect::to($back);
+        BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)($key));
+        BaseContainer::instance()->appRedirect()->to($back);
         throw new \RuntimeException('Редирект не выполнен.');
     }
 

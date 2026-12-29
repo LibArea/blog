@@ -1,5 +1,5 @@
 <article class="post hentry t11-entry">
-    {{ do_action('post.card.before', post) }}
+    {{ do_action('entry.card.before', post) }}
     <header class="entry-header">
         <h1 class="entry-title">
             <a href="{{ post.url|e('html') }}" rel="bookmark">{{ post.title|highlight(highlight_query|default('')) }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}
@@ -51,7 +51,7 @@
             <span class="comments-link"><a href="{{ post.url|e('html') }}#comments">{{ n('post.comments', post.comments_count) }}</a></span>
         {% endif %}
     </footer>
-    {% set card_actions = do_action('post.card.after', post) %}
+    {% set card_actions = do_action('entry.card.after', post) %}
     {% if card_actions %}
         <div class="t11-entry-actions">{{ card_actions|raw }}</div>
     {% endif %}

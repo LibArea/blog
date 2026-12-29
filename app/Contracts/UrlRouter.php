@@ -20,4 +20,7 @@ interface UrlRouter
      * @param string $method HTTP-метод маршрута (get, post, ...)
      */
     public function route(string $name, array $params = [], string $method = 'get'): string;
+
+    /** Прогреть кэш маршрутов перед работой вне HTTP-запроса. */
+    public function warmCache(): void;
 }

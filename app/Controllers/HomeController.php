@@ -13,7 +13,6 @@ use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
-use Hleb\Static\Redirect;
 use Hleb\Static\Request;
 use App\Models\EntryContent;
 use App\Services\Feed\FeedRegistry;
@@ -42,7 +41,7 @@ class HomeController extends Controller
         $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
         $provider = FeedRegistry::get($sort);
         if ($provider instanceof ViewerAwareFeed && !$provider->isAvailableFor($viewer)) {
-            Redirect::to(\App\Services\Http\Url::content('/'));
+            $this->container->appRedirect()->to(\App\Services\Http\Url::content('/'));
         }
         if ($provider === null) {
             $default = FeedRegistry::default();
@@ -54,7 +53,7 @@ class HomeController extends Controller
             $provider = FeedRegistry::get($defaultId) ?? $default;
         }
 
-        [$pager, $posts] = Paginator::load(
+        [$pager, $entries] = Paginator::load(
             $page,
             $perPage,
             static fn (int $limit, int $offset): array => $provider->page($limit, $offset)
@@ -69,20 +68,20 @@ class HomeController extends Controller
             $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
         }
 
-        $posts = EntryContent::decorate($posts, $viewer);
+        $entries = EntryContent::decorate($entries, $viewer);
 
         // Темам с полными записями в ленте нужен готовый HTML — считаем его
         // один раз здесь, а не в шаблоне. У закрытых записей текста нет.
-        foreach ($posts as &$post) {
-            $post['content_html'] = empty($post['is_locked']) ? EntryContent::contentHtml($post) : '';
+        foreach ($entries as &$entry) {
+            $entry['content_html'] = empty($entry['is_locked']) ? EntryContent::contentHtml($entry) : '';
         }
-        unset($post);
+        unset($entry);
 
-        $this->protectListing($posts, $viewer);
+        $this->protectListing($entries, $viewer);
 
         return $this->container->viewFinder()->render('index', [
             'title' => app_name(),
-            'posts' => $posts,
+            'posts' => $entries,
             'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY),
             'pager' => $pager->toArray(),
             'feeds' => $feeds,
@@ -125,10 +124,10 @@ class HomeController extends Controller
         $base = \App\Services\Http\Url::base();
         $referer = Request::getSingleHeader('Referer')->asString();
         if ($referer !== null && $referer !== '' && str_starts_with($referer, $base)) {
-            Redirect::to($referer);
+            $this->container->appRedirect()->to($referer);
         }
 
-        Redirect::to(content_route('homepage'));
+        $this->container->appRedirect()->to(content_route('homepage'));
 
         exit;
     }

@@ -218,7 +218,7 @@ final class Media
         )->fetchColumn();
     }
 
-    public function usedInPosts(int $id, string $path): int
+    public function usedInEntries(int $id, string $path): int
     {
         $path = trim($path);
         if ($path === '') {
@@ -233,5 +233,11 @@ final class Media
                AND (`cover_id` = ? OR `content_json` LIKE ? ESCAPE '\\\\')",
             [$id, $like]
         )->fetchColumn();
+    }
+
+    /** Совместимость: прежнее имя usedInEntries(). */
+    public function usedInPosts(int $id, string $path): int
+    {
+        return $this->usedInEntries($id, $path);
     }
 }

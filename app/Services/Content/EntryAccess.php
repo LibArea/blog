@@ -6,7 +6,6 @@ namespace App\Services\Content;
 
 use App\Bootstrap\BaseContainer;
 use App\Models\AccessGrant;
-use App\Models\Session;
 use App\Services\Security\ContentPolicy;
 
 /**
@@ -134,7 +133,7 @@ final class EntryAccess
 
             $hash = (string) ($post['password_hash'] ?? '');
             $id = (int) ($post['id'] ?? 0);
-            $stored = Session::get('post_unlock_' . $id);
+            $stored = BaseContainer::instance()->appSession()->get('post_unlock_' . $id);
 
             return $id > 0 && $hash !== '' && is_string($stored)
                 && hash_equals(self::token($hash), $stored);
@@ -208,14 +207,14 @@ final class EntryAccess
         $id = (int) ($post['id'] ?? 0);
         $hash = (string) ($post['password_hash'] ?? '');
         if ($id > 0 && $hash !== '') {
-            Session::set('post_unlock_' . $id, self::token($hash));
+            BaseContainer::instance()->appSession()->set('post_unlock_' . $id, self::token($hash));
         }
     }
 
     public static function lock(int $postId): void
     {
         if ($postId > 0) {
-            Session::set('post_unlock_' . $postId, null);
+            BaseContainer::instance()->appSession()->set('post_unlock_' . $postId, null);
         }
     }
 

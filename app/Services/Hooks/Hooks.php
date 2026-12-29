@@ -45,7 +45,7 @@ final class Hooks
     public const PLUGIN_DEACTIVATED = 'plugin.deactivated';
 
     /** После сохранения записи: (int $id, array $data, bool $isNew). */
-    public const POST_SAVED = 'entry.saved';
+    public const ENTRY_SAVED = 'entry.saved';
 
     /** После создания комментария: (int $postId, string $content). */
     public const COMMENT_CREATED = 'comment.created';
@@ -64,7 +64,7 @@ final class Hooks
     public const ADMIN_FOOTER = 'admin.footer';
 
     /** Панель редактора записи: (array $post|null). */
-    public const ADMIN_POST_EDIT_TOOLBAR = 'admin.entry_edit.toolbar';
+    public const ADMIN_ENTRY_EDIT_TOOLBAR = 'admin.entry_edit.toolbar';
 
     /** Действия в строке плагина в списке: (string $slug). */
     public const ADMIN_PLUGINS_CARD_ACTIONS = 'admin.plugins.card_actions';
@@ -76,7 +76,7 @@ final class Hooks
     public const ADMIN_NAV_END = 'admin.nav.end';
 
     /** Форма записи, после карточки SEO: (array $post|null). */
-    public const ADMIN_POST_EDIT_BOX = 'admin.entry_edit.box';
+    public const ADMIN_ENTRY_EDIT_BOX = 'admin.entry_edit.box';
 
     /** После загрузки файла в медиатеку: (int $id, array $image). */
     public const MEDIA_UPLOADED = 'media.uploaded';
@@ -85,19 +85,19 @@ final class Hooks
     public const MEDIA_DELETED = 'media.deleted';
 
     /** Перед содержимым записи на странице поста: (array $post). */
-    public const POST_CONTENT_BEFORE = 'entry.content.before';
+    public const ENTRY_CONTENT_BEFORE = 'entry.content.before';
 
     /** После содержимого записи на странице поста: (array $post). */
-    public const POST_CONTENT_AFTER = 'entry.content.after';
+    public const ENTRY_CONTENT_AFTER = 'entry.content.after';
 
     /** Действия на строке реакций под записью (справа, компактно): (array $post). */
-    public const POST_ACTIONS = 'entry.actions';
+    public const ENTRY_ACTIONS = 'entry.actions';
 
     /** Перед карточкой записи в ленте/списке: (array $post). */
-    public const POST_CARD_BEFORE = 'entry.card.before';
+    public const ENTRY_CARD_BEFORE = 'entry.card.before';
 
     /** После карточки записи в ленте/списке: (array $post). */
-    public const POST_CARD_AFTER = 'entry.card.after';
+    public const ENTRY_CARD_AFTER = 'entry.card.after';
 
     /** Перед шапкой страницы-списка: (array $context), type = home|category|tag|archive|search|categories|author. */
     public const LISTING_HEADER_BEFORE = 'listing.header.before';
@@ -118,7 +118,7 @@ final class Hooks
     public const AUTHOR_PROFILE_AFTER = 'author.profile.after';
 
     /** Запись удалена в админке: (int $id). */
-    public const POST_DELETED = 'entry.deleted';
+    public const ENTRY_DELETED = 'entry.deleted';
 
     /** Регистрация читателя: (int $id, string $email, string $username). */
     public const USER_REGISTERED = 'user.registered';
@@ -162,13 +162,13 @@ final class Hooks
     // ----------------------------------------------------------------- Фильтры
 
     /** Готовый HTML записи: (string $html, array $post). */
-    public const FILTER_POST_CONTENT = 'entry.content';
+    public const FILTER_ENTRY_CONTENT = 'entry.content';
 
     /** Заголовок записи: (string $title, array $post). */
-    public const FILTER_POST_TITLE = 'entry.title';
+    public const FILTER_ENTRY_TITLE = 'entry.title';
 
     /** Анонс записи: (string $text, array $post). */
-    public const FILTER_POST_EXCERPT = 'entry.excerpt';
+    public const FILTER_ENTRY_EXCERPT = 'entry.excerpt';
 
     /** meta description страницы: (string $text, array $context). */
     public const FILTER_SEO_DESCRIPTION = 'seo.description';
@@ -193,13 +193,13 @@ final class Hooks
      * Адрес кнопки «Новая запись» в шапке публичных тем: (string $url).
      * Пустая строка скрывает кнопку; плагин может подставить свой редактор.
      */
-    public const FILTER_POST_NEW_URL = 'entry.new_url';
+    public const FILTER_ENTRY_NEW_URL = 'entry.new_url';
 
     /**
      * Адрес ссылки «Редактировать» на странице полной записи: (string $url, array $post).
      * Пустая строка скрывает ссылку; плагин может вести в свой редактор.
      */
-    public const FILTER_POST_EDIT_URL = 'entry.edit_url';
+    public const FILTER_ENTRY_EDIT_URL = 'entry.edit_url';
 
     /** Ошибки полей регистрации: (array $errors, RequestInterface $request). */
     public const FILTER_AUTH_REGISTER_ERRORS = 'auth.register.errors';
@@ -208,7 +208,7 @@ final class Hooks
     public const FILTER_AUTH_PROFILE_ERRORS = 'auth.profile.errors';
 
     /** Выборка записей на странице автора: (callable $fetch, array $author). */
-    public const FILTER_AUTHOR_POSTS = 'author.entries';
+    public const FILTER_AUTHOR_ENTRIES = 'author.entries';
 
     /**
      * Условие выборки записей в публичных лентах и списках:
@@ -243,4 +243,21 @@ final class Hooks
 
     /** Префикс динамических фильтров шорткодов: shortcode.{name}. */
     public const SHORTCODE_PREFIX = 'shortcode.';
+
+    // Совместимость со старыми именами констант; значения канонические entry.*.
+    public const POST_SAVED = self::ENTRY_SAVED;
+    public const POST_DELETED = self::ENTRY_DELETED;
+    public const POST_CONTENT_BEFORE = self::ENTRY_CONTENT_BEFORE;
+    public const POST_CONTENT_AFTER = self::ENTRY_CONTENT_AFTER;
+    public const POST_ACTIONS = self::ENTRY_ACTIONS;
+    public const POST_CARD_BEFORE = self::ENTRY_CARD_BEFORE;
+    public const POST_CARD_AFTER = self::ENTRY_CARD_AFTER;
+    public const ADMIN_POST_EDIT_TOOLBAR = self::ADMIN_ENTRY_EDIT_TOOLBAR;
+    public const ADMIN_POST_EDIT_BOX = self::ADMIN_ENTRY_EDIT_BOX;
+    public const FILTER_POST_CONTENT = self::FILTER_ENTRY_CONTENT;
+    public const FILTER_POST_TITLE = self::FILTER_ENTRY_TITLE;
+    public const FILTER_POST_EXCERPT = self::FILTER_ENTRY_EXCERPT;
+    public const FILTER_POST_NEW_URL = self::FILTER_ENTRY_NEW_URL;
+    public const FILTER_POST_EDIT_URL = self::FILTER_ENTRY_EDIT_URL;
+    public const FILTER_AUTHOR_POSTS = self::FILTER_AUTHOR_ENTRIES;
 }

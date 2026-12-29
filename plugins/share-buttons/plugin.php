@@ -25,7 +25,7 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addAction(Hooks::POST_CONTENT_AFTER, $this->shareBlock(...));
+        $this->addAction(Hooks::ENTRY_CONTENT_AFTER, $this->shareBlock(...));
         $this->addAction(Hooks::HEAD_END, $this->styles(...));
         $this->addAction(Hooks::FOOTER_END, $this->scripts(...));
     }

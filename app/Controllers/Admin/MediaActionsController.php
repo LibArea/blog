@@ -10,8 +10,6 @@ use App\Services\Hooks\Hooks;
 use App\Services\Images\ImageProcessor;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: действия с файлами медиатеки — удаление, alt, массовое удаление,
@@ -30,22 +28,22 @@ final class MediaActionsController extends Controller
 
         if ($item !== null) {
             if (!$this->canManageMedia($item)) {
-                Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-                Redirect::to(route('admin.media.index'));
+                $this->container->appSession()->setFlash('admin_error', $this->t('admin.media_not_owner'));
+                $this->container->appRedirect()->to(route('admin.media.index'));
 
                 return;
             }
 
             if ($this->container->media()->usedAsAvatar($id) > 0) {
-                Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
-                Redirect::to(route('admin.media.index'));
+                $this->container->appSession()->setFlash('admin_error', $this->t('admin.file_is_avatar'));
+                $this->container->appRedirect()->to(route('admin.media.index'));
 
                 return;
             }
 
-            if ($this->container->media()->usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
-                Session::setFlash('admin_error', $this->t('admin.file_in_use'));
-                Redirect::to(route('admin.media.index'));
+            if ($this->container->media()->usedInEntries($id, (string) ($item['path'] ?? '')) > 0) {
+                $this->container->appSession()->setFlash('admin_error', $this->t('admin.file_in_use'));
+                $this->container->appRedirect()->to(route('admin.media.index'));
 
                 return;
             }
@@ -54,10 +52,10 @@ final class MediaActionsController extends Controller
             $this->container->media()->delete($id);
             Audit::log('media.delete', 'media', $id);
             $this->container->hooks()->doAction(Hooks::MEDIA_DELETED, $id, (string) ($item['path'] ?? ''));
-            Session::setFlash('admin', $this->t('admin.file_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.file_deleted'));
         }
 
-        Redirect::to(route('admin.media.index'));
+        $this->container->appRedirect()->to(route('admin.media.index'));
     }
 
     /** Обновить alt-текст медиафайла. */
@@ -68,24 +66,24 @@ final class MediaActionsController extends Controller
         $item = $id > 0 ? $this->container->media()->find($id) : null;
 
         if ($item === null) {
-            Redirect::to(route('admin.media.index'));
+            $this->container->appRedirect()->to(route('admin.media.index'));
 
             return;
         }
 
         if (!$this->canManageMedia($item)) {
-            Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-            Redirect::to(route('admin.media.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.media_not_owner'));
+            $this->container->appRedirect()->to(route('admin.media.index'));
 
             return;
         }
 
         if ($this->container->media()->updateAlt($id, $alt)) {
             Audit::log('media.alt', 'media', $id);
-            Session::setFlash('admin', $this->t('admin.media_alt_saved'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.media_alt_saved'));
         }
 
-        Redirect::to(route('admin.media.index'));
+        $this->container->appRedirect()->to(route('admin.media.index'));
     }
 
     /** Удалить несколько медиафайлов сразу (используемые пропускаются). */
@@ -108,11 +106,11 @@ final class MediaActionsController extends Controller
                 continue;
             }
             if ($this->container->media()->usedAsAvatar($id) > 0) {
-                Session::setFlash('admin_error', $this->t('admin.file_is_avatar'));
-                Redirect::to(route('admin.media.index'));
+                $this->container->appSession()->setFlash('admin_error', $this->t('admin.file_is_avatar'));
+                $this->container->appRedirect()->to(route('admin.media.index'));
             }
 
-            if ($this->container->media()->usedInPosts($id, (string) ($item['path'] ?? '')) > 0) {
+            if ($this->container->media()->usedInEntries($id, (string) ($item['path'] ?? '')) > 0) {
                 $skipped++;
                 continue;
             }
@@ -123,14 +121,14 @@ final class MediaActionsController extends Controller
 
         if ($deleted > 0) {
             Audit::log('media.bulk_delete', 'media', 0, ['deleted' => $deleted, 'skipped' => $skipped]);
-            Session::setFlash('admin', $this->t('admin.media_bulk_deleted', ['count' => $deleted]));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.media_bulk_deleted', ['count' => $deleted]));
         }
 
         if ($skipped > 0) {
-            Session::setFlash('admin_error', $this->t('admin.media_bulk_skipped', ['count' => $skipped]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.media_bulk_skipped', ['count' => $skipped]));
         }
 
-        Redirect::to(route('admin.media.index'));
+        $this->container->appRedirect()->to(route('admin.media.index'));
     }
 
     /** Назначить медиафайл обложкой записи. */
@@ -143,15 +141,15 @@ final class MediaActionsController extends Controller
         $post = $postId > 0 ? $this->container->entryAdminQuery()->findById($postId) : null;
 
         if ($media === null || $post === null) {
-            Session::setFlash('admin_error', $this->t('error.404.title'));
-            Redirect::to(route('admin.media.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('error.404.title'));
+            $this->container->appRedirect()->to(route('admin.media.index'));
 
             return;
         }
 
         if (!$this->canManageMedia($media)) {
-            Session::setFlash('admin_error', $this->t('admin.media_not_owner'));
-            Redirect::to(route('admin.media.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.media_not_owner'));
+            $this->container->appRedirect()->to(route('admin.media.index'));
 
             return;
         }
@@ -159,7 +157,7 @@ final class MediaActionsController extends Controller
         $this->container->entryAdminQuery()->setCover($postId, $mediaId);
         Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
-        Session::setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));
-        Redirect::to(route('admin.media.index'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));
+        $this->container->appRedirect()->to(route('admin.media.index'));
     }
 }

@@ -8,7 +8,7 @@
     </div>
     <div class="d-flex flex-wrap gap-2">
         {% if can_create_type('post') %}
-            <a href="{{ route('admin.posts.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
+            <a href="{{ route('admin.entries.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>{{ __('dashboard.quick_new_post') }}</a>
         {% endif %}
         {% if can_create_type('page') %}
             <a href="{{ route('admin.pages.create') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-richtext me-1"></i>{{ __('dashboard.quick_new_page') }}</a>
@@ -42,7 +42,7 @@
 <div class="row g-3 mb-4">
     {% if can_create_type('post') %}
     <div class="col-6 col-lg-3">
-        <a href="{{ route('admin.posts.index') }}" class="dash-stat dash-stat--indigo text-decoration-none">
+        <a href="{{ route('admin.entries.index') }}" class="dash-stat dash-stat--indigo text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-file-earmark-text"></i></div>
             <div class="dash-stat__value">{{ summary.posts.all }}</div>
             <div class="dash-stat__label">{{ __('dashboard.posts') }}</div>
@@ -56,7 +56,7 @@
 
     {% if can_create_type('post') %}
     <div class="col-6 col-lg-3">
-        <a href="{{ route('admin.posts.index') }}" class="dash-stat dash-stat--sky text-decoration-none">
+        <a href="{{ route('admin.entries.index') }}" class="dash-stat dash-stat--sky text-decoration-none">
             <div class="dash-stat__icon"><i class="bi bi-eye"></i></div>
             <div class="dash-stat__value">{{ summary.views.total }}</div>
             <div class="dash-stat__label">{{ __('dashboard.views') }}</div>
@@ -251,11 +251,11 @@
         <div class="card h-100">
             <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">{{ __('dashboard.recent_posts') }}</span>
-                <a href="{{ route('admin.posts.index') }}" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
+                <a href="{{ route('admin.entries.index') }}" class="small text-decoration-none">{{ __('dashboard.view_all') }}</a>
             </div>
             <div class="list-group list-group-flush">
-                {% for p in recent_posts %}
-                    <a href="{{ p.admin_url|default('/admin/posts/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action d-flex justify-content-between gap-2">
+                {% for p in recent_entries|default(recent_posts) %}
+                    <a href="{{ p.admin_url|default('/admin/entries/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action d-flex justify-content-between gap-2">
                         <span class="text-truncate small">{{ p.title|e('html') }}</span>
                         <span class="badge text-bg-{{ p.status == 'published' ? 'success' : 'secondary' }} align-self-start">{{ p.status|e('html') }}</span>
                     </a>
@@ -273,7 +273,7 @@
             <div class="card-header bg-transparent fw-semibold">{{ __('dashboard.scheduled') }}</div>
             <div class="list-group list-group-flush">
                 {% for p in scheduled %}
-                    <a href="{{ p.admin_url|default('/admin/posts/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action">
+                    <a href="{{ p.admin_url|default('/admin/entries/' ~ p.id ~ '/edit')|e('html') }}" class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between gap-2">
                             <span class="text-truncate small">{{ p.title|e('html') }}</span>
                             <span class="small text-secondary text-nowrap">{{ p.published_at|date_locale('short_time') }}</span>

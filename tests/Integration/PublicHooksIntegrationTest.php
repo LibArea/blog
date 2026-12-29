@@ -163,10 +163,10 @@ final class Plugin extends AbstractPlugin
         $this->addAction('footer.links', static function (): void {
             echo '<a href="/hook-footer" data-hook="footer.links">footer</a>';
         });
-        $this->addAction('post.card.before', static function (array $post): void {
+        $this->addAction('entry.card.before', static function (array $post): void {
             echo '<span data-hook="post.card.before">' . (int) ($post['id'] ?? 0) . '</span>';
         });
-        $this->addAction('post.card.after', static function (array $post): void {
+        $this->addAction('entry.card.after', static function (array $post): void {
             echo '<span data-hook="post.card.after">' . (int) ($post['id'] ?? 0) . '</span>';
         });
         $this->addAction('listing.header.before', static function (array $context): void {

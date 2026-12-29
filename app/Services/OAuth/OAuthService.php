@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Services\OAuth;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\Db;
-use App\Models\Session;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\AuthService;
 use App\Services\Hooks\Hooks;
@@ -41,7 +39,7 @@ final class OAuthService
         $state = bin2hex(random_bytes(16));
         $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
 
-        Session::set(self::PENDING_KEY, [
+        BaseContainer::instance()->appSession()->set(self::PENDING_KEY, [
             'provider' => $providerId,
             'state' => $state,
             'verifier' => $verifier,
@@ -73,9 +71,9 @@ final class OAuthService
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
         $provider = OAuthRegistry::get($providerId);
 
-        $pending = Session::get(self::PENDING_KEY);
+        $pending = BaseContainer::instance()->appSession()->get(self::PENDING_KEY);
         $pending = is_array($pending) ? $pending : null;
-        Session::set(self::PENDING_KEY, null);
+        BaseContainer::instance()->appSession()->set(self::PENDING_KEY, null);
 
         $linkMode = $pending !== null && (int) ($pending['link_user_id'] ?? 0) > 0;
         $errorRedirect = $linkMode ? route('account.index') : route('login');
@@ -128,7 +126,7 @@ final class OAuthService
      */
     public static function attachPending(array $user): void
     {
-        $pending = Session::get(self::PENDING_LINK_KEY);
+        $pending = BaseContainer::instance()->appSession()->get(self::PENDING_LINK_KEY);
         if (!is_array($pending)) {
             return;
         }
@@ -140,7 +138,7 @@ final class OAuthService
 
         $ts = (int) ($pending['ts'] ?? 0);
         if ($ts < time() - self::LINK_TTL) {
-            Session::set(self::PENDING_LINK_KEY, null);
+            BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
 
             return;
         }
@@ -155,15 +153,15 @@ final class OAuthService
         $userEmail = mb_strtolower(trim((string) ($user['email'] ?? '')));
 
         if ($providerId === '' || $providerUserId === '' || $email === '' || $userEmail !== $email) {
-            Session::set(self::PENDING_LINK_KEY, null);
+            BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
 
             return;
         }
 
-        Session::set(self::PENDING_LINK_KEY, null);
+        BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
 
         if (BaseContainer::instance()->oauthIdentity()->link($userId, $providerId, $providerUserId, $email)) {
-            Session::setFlash('account_success', TranslatorService::instance()->t('oauth.linked'));
+            BaseContainer::instance()->appSession()->setFlash('account_success', TranslatorService::instance()->t('oauth.linked'));
         }
     }
 
@@ -257,7 +255,7 @@ final class OAuthService
         $user = BaseContainer::instance()->userQuery()->findByEmail($email);
         if ($user !== null) {
             if (!$identity['email_verified']) {
-                Session::set(self::PENDING_LINK_KEY, [
+                BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, [
                     'provider' => $providerId,
                     'provider_user_id' => $identity['id'],
                     'email' => $email,
@@ -301,7 +299,7 @@ final class OAuthService
         $password = password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT) ?: '';
 
         try {
-            $userId = (int) Db::transaction(static function () use ($username, $email, $password, $providerId, $identity, $provider): int {
+            $userId = (int) BaseContainer::instance()->database()->transaction(static function () use ($username, $email, $password, $providerId, $identity, $provider): int {
                 $id = BaseContainer::instance()->user()->create([
                     'username' => $username,
                     'email' => $email,
@@ -363,7 +361,7 @@ final class OAuthService
 
         $auth = BaseContainer::instance()->auth();
         if ($auth->totpRequiredFor($user)) {
-            Session::set(AuthService::SESSION_PENDING_2FA, $userId);
+            BaseContainer::instance()->appSession()->set(AuthService::SESSION_PENDING_2FA, $userId);
 
             return self::result('need_2fa', route('login.2fa'), '', '');
         }

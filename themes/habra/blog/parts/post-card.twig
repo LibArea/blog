@@ -1,5 +1,5 @@
 <article class="h-post" id="post_{{ post.id }}">
-    {{ do_action('post.card.before', post) }}
+    {{ do_action('entry.card.before', post) }}
     <h2 class="h-post-title">
         {% if post.category_name %}
             <a class="h-post-cat{% if post.category_color %} h-cat-{{ post.category_color }}{% endif %}" href="{{ content_url('/category/' ~ (post.category_slug|e('html')))|e('html') }}">{{ post.category_name|e('html') }}</a>
@@ -46,7 +46,7 @@
                 <span class="h-post-foot__cell h-post-foot__rating">{% include 'blog/parts/icon.twig' with {name: 'like'} only %} {{ post.reactions_count }}</span>
             {% endif %}
         </footer>
-        {% set card_actions = do_action('post.card.after', post) %}
+        {% set card_actions = do_action('entry.card.after', post) %}
         {% if card_actions %}
             <div class="h-post-foot__actions">{{ card_actions|raw }}</div>
         {% endif %}

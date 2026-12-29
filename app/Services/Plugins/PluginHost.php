@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
+use App\Bootstrap\BaseContainer;
 use App\Contracts\Request;
-use App\Models\Redirect;
-use App\Models\Session;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Csrf;
@@ -17,8 +16,7 @@ use App\Services\Security\Gate;
  *
  * Права, CSRF, flash-сообщения, редиректы и переводы: вся логика здесь,
  * а PluginController — тонкая обёртка-наследник Hleb-контроллера, которая
- * делегирует сюда. Редирект и сессия идут через фасады App\Models\Redirect
- * и App\Models\Session, то есть Hleb по-прежнему выполняет работу.
+ * делегирует сюда. Редирект и сессия идут через контракты контейнера.
  */
 final class PluginHost
 {
@@ -100,8 +98,8 @@ final class PluginHost
             return true;
         }
 
-        Session::setFlash($flashKey, $message ?? TranslatorService::instance()->t('error.session_short'));
-        Redirect::to($redirect);
+        BaseContainer::instance()->appSession()->setFlash($flashKey, $message ?? TranslatorService::instance()->t('error.session_short'));
+        BaseContainer::instance()->appRedirect()->to($redirect);
 
         return false;
     }
@@ -141,19 +139,19 @@ final class PluginHost
     /** Редирект на внутренний адрес. */
     public function redirect(string $path): void
     {
-        Redirect::to($path);
+        BaseContainer::instance()->appRedirect()->to($path);
     }
 
     /** Записать сообщение во flash-память (например, перед редиректом). */
     public function flash(string $key, string $message): void
     {
-        Session::setFlash($key, $message);
+        BaseContainer::instance()->appSession()->setFlash($key, $message);
     }
 
     /** Прочитать flash-сообщение как строку или null, если его нет. */
     public function flashed(string $key): ?string
     {
-        $value = Session::getFlash($key);
+        $value = BaseContainer::instance()->appSession()->getFlash($key);
 
         return is_string($value) && $value !== '' ? $value : null;
     }

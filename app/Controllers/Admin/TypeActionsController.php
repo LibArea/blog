@@ -9,8 +9,6 @@ use App\Controllers\Admin\Concerns\TypeRecordHelpers;
 use App\Services\Security\Audit;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Универсальная админка типов: действия с существующей записью — удаление,
@@ -26,8 +24,8 @@ final class TypeActionsController extends Controller
         $post = $this->find($type, $id);
         $this->authorizePost($post);
         $this->container->entry()->softDelete($id);
-        Session::setFlash('admin', $this->t('admin.type_deleted'));
-        Redirect::to(route('admin.type.index', ['type' => $type]));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.type_deleted'));
+        $this->container->appRedirect()->to(route('admin.type.index', ['type' => $type]));
     }
 
     public function restore(string $type, int $id): void
@@ -38,8 +36,8 @@ final class TypeActionsController extends Controller
         }
         $this->authorizePost($row);
         $this->container->entry()->restore($id);
-        Session::setFlash('admin', $this->t('admin.post_restored'));
-        Redirect::to(route('admin.type.index', ['type' => $type]) . '?status=deleted');
+        $this->container->appSession()->setFlash('admin', $this->t('admin.post_restored'));
+        $this->container->appRedirect()->to(route('admin.type.index', ['type' => $type]) . '?status=deleted');
     }
 
     /** Опубликовать запись из очереди модерации. */
@@ -65,14 +63,14 @@ final class TypeActionsController extends Controller
         $changed = $this->container->entry()->moderate($id, $status, $expectedVersion);
 
         if (!$changed) {
-            Session::setFlash('admin_error', $this->t('admin.moderation_conflict'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.moderation_conflict'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         Audit::log($status === 'published' ? 'post.approve' : 'post.reject', 'post', $id);
-        Session::setFlash('admin', $this->t($messageKey));
-        Redirect::to($back);
+        $this->container->appSession()->setFlash('admin', $this->t($messageKey));
+        $this->container->appRedirect()->to($back);
     }
 }

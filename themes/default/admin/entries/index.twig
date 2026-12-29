@@ -20,12 +20,12 @@
     <div class="card mb-3">
         <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
             <span>{{ __('admin.scheduled_upcoming') }}</span>
-            <a href="{{ route('admin.posts.index') }}?status=scheduled{{ queryParam }}{{ localeParam }}" class="small link-secondary text-decoration-none">{{ __('admin.scheduled_all') }}</a>
+            <a href="{{ route('admin.entries.index') }}?status=scheduled{{ queryParam }}{{ localeParam }}" class="small link-secondary text-decoration-none">{{ __('admin.scheduled_all') }}</a>
         </div>
         <ul class="list-unstyled small mb-0 px-3 py-2">
             {% for item in scheduledUpcoming %}
                 <li class="d-flex justify-content-between align-items-center gap-2 py-1 border-bottom">
-                    <a href="{{ item.admin_url|default('/admin/posts/' ~ item.id ~ '/edit')|e('html') }}" class="text-decoration-none">{{ item.title|e('html') }}</a>
+                    <a href="{{ item.admin_url|default('/admin/entries/' ~ item.id ~ '/edit')|e('html') }}" class="text-decoration-none">{{ item.title|e('html') }}</a>
                     <span class="text-secondary text-nowrap">{{ item.published_at|date_locale('short_time') }}</span>
                 </li>
             {% endfor %}
@@ -35,25 +35,25 @@
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
     <ul class="nav nav-pills flex-wrap gap-1">
         <li class="nav-item"><a class="nav-link {{ status == 'all' ? 'active' : 'bg-body-secondary' }}"
-                                href="{{ route('admin.posts.index') }}?status=all{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
+                                href="{{ route('admin.entries.index') }}?status=all{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_all', {count: counts.all}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'published' ? 'active' : 'bg-body-secondary' }}"
-                                href="{{ route('admin.posts.index') }}?status=published{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
+                                href="{{ route('admin.entries.index') }}?status=published{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_published', {count: counts.published}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'scheduled' ? 'active' : 'bg-body-secondary' }}"
-                                href="{{ route('admin.posts.index') }}?status=scheduled{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_scheduled', {count: counts.scheduled|default(0)}) }}</a></li>
+                                href="{{ route('admin.entries.index') }}?status=scheduled{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_scheduled', {count: counts.scheduled|default(0)}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'draft' ? 'active' : 'bg-body-secondary' }}"
-                                href="{{ route('admin.posts.index') }}?status=draft{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
+                                href="{{ route('admin.entries.index') }}?status=draft{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_drafts', {count: counts.draft}) }}</a></li>
         <li class="nav-item"><a class="nav-link {{ status == 'deleted' ? 'active' : 'bg-body-secondary' }}"
-                                href="{{ route('admin.posts.index') }}?status=deleted{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_deleted', {count: counts.deleted|default(0)}) }}</a></li>
+                                href="{{ route('admin.entries.index') }}?status=deleted{{ queryParam }}{{ localeParam }}">{{ __('admin.posts_deleted', {count: counts.deleted|default(0)}) }}</a></li>
     </ul>
 
     {% if status != 'deleted' %}
-    <form method="get" action="{{ route('admin.posts.index') }}" class="d-flex gap-2">
+    <form method="get" action="{{ route('admin.entries.index') }}" class="d-flex gap-2">
         {% if status != 'all' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
         {% if localeFilter %}<input type="hidden" name="locale" value="{{ localeFilter|e('html') }}">{% endif %}
         <input type="search" name="q" value="{{ query|e('html') }}" class="form-control form-control-sm"
                placeholder="{{ __('admin.posts_search_placeholder') }}" aria-label="{{ __('admin.posts_search_aria') }}">
         <button class="btn btn-outline-secondary btn-sm" type="submit">{{ __('admin.search') }}</button>
-        {% if query %}<a href="{{ route('admin.posts.index') }}{% if status != 'all' or localeFilter %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and localeFilter %}&{% endif %}{% if localeFilter %}locale={{ localeFilter|url_encode }}{% endif %}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
+        {% if query %}<a href="{{ route('admin.entries.index') }}{% if status != 'all' or localeFilter %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and localeFilter %}&{% endif %}{% if localeFilter %}locale={{ localeFilter|url_encode }}{% endif %}{% endif %}" class="btn btn-link btn-sm">{{ __('admin.reset') }}</a>{% endif %}
     </form>
     {% endif %}
 </div>
@@ -62,13 +62,13 @@
 <div class="d-flex flex-wrap align-items-center gap-1 mb-3 small">
     <span class="text-secondary me-1">{{ __('admin.filter_locale') }}</span>
     <a class="btn btn-sm {{ localeFilter == 'all' ? 'btn-secondary' : 'btn-outline-secondary' }}"
-       href="{{ route('admin.posts.index') }}?locale=all{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.locale_all') }}</a>
+       href="{{ route('admin.entries.index') }}?locale=all{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.locale_all') }}</a>
     {% for code in contentLocales %}
         <a class="btn btn-sm {{ localeFilter == code ? 'btn-secondary' : 'btn-outline-secondary' }}"
-           href="{{ route('admin.posts.index') }}?locale={{ code|url_encode }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ languages[code]|default(code|upper)|e('html') }}</a>
+           href="{{ route('admin.entries.index') }}?locale={{ code|url_encode }}{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ languages[code]|default(code|upper)|e('html') }}</a>
     {% endfor %}
     <a class="btn btn-sm {{ localeFilter == 'missing' ? 'btn-secondary' : 'btn-outline-secondary' }}"
-       href="{{ route('admin.posts.index') }}?locale=missing{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.translations_filter_missing') }}</a>
+       href="{{ route('admin.entries.index') }}?locale=missing{% if status != 'all' %}&status={{ status }}{% endif %}{% if query %}&q={{ query|url_encode }}{% endif %}">{{ __('admin.translations_filter_missing') }}</a>
 </div>
 {% endif %}
 
@@ -106,7 +106,7 @@
                                 <td><span class="badge text-bg-secondary">{{ post.status|e('html') }}</span></td>
                                 <td class="text-secondary small">{{ post.deleted_at ? post.deleted_at|date_locale('short_time') : '' }}</td>
                                 <td class="text-end">
-                                    <form method="post" action="{{ route('admin.posts.restore', {id: post.id}, 'post') }}" class="d-inline">
+                                    <form method="post" action="{{ route('admin.entries.restore', {id: post.id}, 'post') }}" class="d-inline">
                                         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
                                         <button type="submit" class="btn btn-sm btn-outline-success" title="{{ __('admin.restore') }}">
                                             <i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('admin.restore') }}
@@ -124,11 +124,11 @@
             <nav class="mt-3">
                 <ul class="pagination justify-content-center mb-0">
                     <li class="page-item {{ page <= 1 ? 'disabled' : '' }}">
-                    <a class="page-link" href="{{ route('admin.posts.index') }}?status=deleted&page={{ page - 1 }}{{ queryParam }}{{ localeParam }}">{{ __('pager.prev') }}</a>
+                    <a class="page-link" href="{{ route('admin.entries.index') }}?status=deleted&page={{ page - 1 }}{{ queryParam }}{{ localeParam }}">{{ __('pager.prev') }}</a>
                 </li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: page, last_page: last_page}) }}</span></li>
                 <li class="page-item {{ not hasMore ? 'disabled' : '' }}">
-                    <a class="page-link" href="{{ route('admin.posts.index') }}?status=deleted&page={{ page + 1 }}{{ queryParam }}{{ localeParam }}">{{ __('pager.next') }}</a>
+                    <a class="page-link" href="{{ route('admin.entries.index') }}?status=deleted&page={{ page + 1 }}{{ queryParam }}{{ localeParam }}">{{ __('pager.next') }}</a>
                     </li>
                 </ul>
             </nav>
@@ -137,9 +137,9 @@
         <div class="alert alert-secondary">{{ __('admin.posts_deleted_empty') }}</div>
     {% endif %}
 {% elseif posts %}
-    <form method="post" action="{{ route('admin.posts.bulk', {}, 'post') }}" id="posts-bulk">
+    <form method="post" action="{{ route('admin.entries.bulk', {}, 'post') }}" id="posts-bulk">
         <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
-        <input type="hidden" name="back" value="/admin/posts{% if status != 'all' or query or localeFilter %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and (query or localeFilter) %}&{% endif %}{% if query %}q={{ query|url_encode }}{% endif %}{% if query and localeFilter %}&{% endif %}{% if localeFilter %}locale={{ localeFilter|url_encode }}{% endif %}{% endif %}">
+        <input type="hidden" name="back" value="/admin/entries{% if status != 'all' or query or localeFilter %}?{% if status != 'all' %}status={{ status }}{% endif %}{% if status != 'all' and (query or localeFilter) %}&{% endif %}{% if query %}q={{ query|url_encode }}{% endif %}{% if query and localeFilter %}&{% endif %}{% if localeFilter %}locale={{ localeFilter|url_encode }}{% endif %}{% endif %}">
 
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
             <label class="form-check-label small text-secondary" for="posts-select-all">
@@ -177,7 +177,7 @@
                                            name="ids[]" value="{{ post.id }}" aria-label="{{ __('admin.select_post') }}">
                                 </td>
                                 <td>
-                                    <a href="{{ route('admin.posts.edit', {id: post.id}) }}" class="fw-semibold text-decoration-none">{{ post.title|e('html') }}</a>
+                                    <a href="{{ route('admin.entries.edit', {id: post.id}) }}" class="fw-semibold text-decoration-none">{{ post.title|e('html') }}</a>
                                     <div class="text-secondary small">{{ post.slug|e('html') }} <span class="badge text-bg-light border ms-1">{{ languages[post.locale]|default(post.locale|upper)|e('html') }}</span>
                                         {% if translationsEnabled is defined and translationsEnabled %}
                                             {% set rowLocales = post.translation_group ? translationLocalesByGroup[post.translation_group]|default([]) : [] %}
@@ -219,7 +219,7 @@
                                     {% if post.published_at %}{{ post.published_at|date_locale('short_time') }}{% else %}<span class="text-warning">—</span>{% endif %}
                                 </td>
                                 <td class="text-end">
-                                    <a href="{{ route('admin.posts.edit', {id: post.id}) }}" class="btn btn-sm btn-link p-0 me-2" title="{{ __('admin.edit') }}">
+                                    <a href="{{ route('admin.entries.edit', {id: post.id}) }}" class="btn btn-sm btn-link p-0 me-2" title="{{ __('admin.edit') }}">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
                                     <button type="submit" form="post-delete-{{ post.id }}" class="btn btn-sm btn-link text-danger p-0" title="{{ __('admin.delete') }}">
@@ -236,7 +236,7 @@
 
     {# Отдельные формы удаления — вне формы массовых действий, чтобы не вкладывать формы. #}
     {% for post in posts %}
-        <form method="post" action="{{ route('admin.posts.delete', {id: post.id}, 'post') }}" id="post-delete-{{ post.id }}" class="d-none"
+        <form method="post" action="{{ route('admin.entries.delete', {id: post.id}, 'post') }}" id="post-delete-{{ post.id }}" class="d-none"
               data-confirm="{{ __('admin.delete_post_confirm') }}">
             <input type="hidden" name="csrf" value="{{ csrf|e('html') }}">
         </form>
@@ -246,11 +246,11 @@
         <nav class="mt-3">
             <ul class="pagination justify-content-center mb-0">
                 <li class="page-item {{ page <= 1 ? 'disabled' : '' }}">
-                    <a class="page-link" href="{{ route('admin.posts.index') }}?page={{ page - 1 }}&status={{ status }}{{ queryParam }}{{ localeParam }}">{{ __('pager.prev') }}</a>
+                    <a class="page-link" href="{{ route('admin.entries.index') }}?page={{ page - 1 }}&status={{ status }}{{ queryParam }}{{ localeParam }}">{{ __('pager.prev') }}</a>
                 </li>
                 <li class="page-item disabled"><span class="page-link">{{ __('admin.page', {page: page, last_page: last_page}) }}</span></li>
                 <li class="page-item {{ not hasMore ? 'disabled' : '' }}">
-                    <a class="page-link" href="{{ route('admin.posts.index') }}?page={{ page + 1 }}&status={{ status }}{{ queryParam }}{{ localeParam }}">{{ __('pager.next') }}</a>
+                    <a class="page-link" href="{{ route('admin.entries.index') }}?page={{ page + 1 }}&status={{ status }}{{ queryParam }}{{ localeParam }}">{{ __('pager.next') }}</a>
                 </li>
             </ul>
         </nav>
@@ -258,9 +258,9 @@
 {% else %}
     <div class="alert alert-info">
         {% if query or status != 'all' %}
-            {{ __('admin.no_results') }} <a href="{{ route('admin.posts.index') }}" class="alert-link">{{ __('admin.reset_filters') }}</a>.
+            {{ __('admin.no_results') }} <a href="{{ route('admin.entries.index') }}" class="alert-link">{{ __('admin.reset_filters') }}</a>.
         {% else %}
-            {{ __('admin.no_posts') }} <a href="{{ route('admin.posts.create') }}" class="alert-link">{{ __('admin.create_first_post') }}</a>.
+            {{ __('admin.no_posts') }} <a href="{{ route('admin.entries.create') }}" class="alert-link">{{ __('admin.create_first_post') }}</a>.
         {% endif %}
     </div>
 {% endif %}

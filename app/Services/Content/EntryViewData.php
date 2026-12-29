@@ -37,10 +37,10 @@ final class EntryViewData
         $postType = (string) ($post['type'] ?? 'post');
 
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_POST_CONTENT, EntryContent::contentHtml($post), $post),
+            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, EntryContent::contentHtml($post), $post),
             $post
         );
-        $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_POST_TITLE, (string) $post['title'], $post);
+        $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_TITLE, (string) $post['title'], $post);
 
         $rawContent = (string) ($post['content_json'] ?? '');
         $renderer = new EditorJsRenderer();

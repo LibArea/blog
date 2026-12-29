@@ -21,7 +21,7 @@
         </aside>
     {% endif %}
 
-    {% set post_actions = do_action('post.actions', post is defined ? post : null) %}
+    {% set post_actions = do_action('entry.actions', post is defined ? post : null) %}
     <div class="j-post-actions">
         {% include 'blog/parts/reactions.twig' with {
             'reactions_type': 'post',

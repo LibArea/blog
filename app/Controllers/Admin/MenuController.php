@@ -9,8 +9,6 @@ use App\Models\MenuItem;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: пункты меню сайта.
@@ -47,14 +45,14 @@ final class MenuController extends Controller
         $url = mb_substr(trim((string) $this->request()->post('url')->asString()), 0, 255);
 
         if ($label === '') {
-            Session::setFlash('admin_error', $this->t('admin.menu_label_required'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.menu_label_required'));
         } else {
             $id = $this->container->menuItem()->create($label, MenuItem::safeUrl($url));
             Audit::log('menu.create', 'menu', $id, ['label' => $label, 'url' => $url]);
-            Session::setFlash('admin', $this->t('admin.menu_added'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.menu_added'));
         }
 
-        Redirect::to(route('admin.menu.index'));
+        $this->container->appRedirect()->to(route('admin.menu.index'));
     }
 
 
@@ -73,16 +71,16 @@ final class MenuController extends Controller
         $active = trim((string) $this->request()->post('is_active')->asString()) === '1';
 
         if ($item === null) {
-            Session::setFlash('admin_error', $this->t('admin.menu_item_not_found'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.menu_item_not_found'));
         } elseif ($label === '') {
-            Session::setFlash('admin_error', $this->t('admin.menu_label_empty'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.menu_label_empty'));
         } else {
             $this->container->menuItem()->update($id, $label, MenuItem::safeUrl($url), $active);
             Audit::log('menu.update', 'menu', $id, ['label' => $label, 'active' => $active]);
-            Session::setFlash('admin', $this->t('admin.menu_saved'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.menu_saved'));
         }
 
-        Redirect::to(route('admin.menu.index'));
+        $this->container->appRedirect()->to(route('admin.menu.index'));
     }
 
 
@@ -97,9 +95,9 @@ final class MenuController extends Controller
 
         $this->container->menuItem()->delete($id);
         Audit::log('menu.delete', 'menu', $id);
-        Session::setFlash('admin', $this->t('admin.menu_deleted'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.menu_deleted'));
 
-        Redirect::to(route('admin.menu.index'));
+        $this->container->appRedirect()->to(route('admin.menu.index'));
     }
 
 
@@ -115,6 +113,6 @@ final class MenuController extends Controller
         $direction = trim((string) $this->request()->post('direction')->asString()) === 'up' ? -1 : 1;
         $this->container->menuItem()->move($id, $direction);
 
-        Redirect::to(route('admin.menu.index'));
+        $this->container->appRedirect()->to(route('admin.menu.index'));
     }
 }

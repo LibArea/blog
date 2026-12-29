@@ -307,13 +307,13 @@ final class SeriesService
             $positions[$postId] = max(1, (int) ($row['position'] ?? 1));
         }
 
-        $posts = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedByIds($ids);
-        foreach ($posts as &$post) {
-            $post['series_order'] = $positions[(int) ($post['id'] ?? 0)] ?? 0;
+        $entries = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedByIds($ids);
+        foreach ($entries as &$entry) {
+            $entry['series_order'] = $positions[(int) ($entry['id'] ?? 0)] ?? 0;
         }
-        unset($post);
+        unset($entry);
 
-        usort($posts, static function (array $a, array $b): int {
+        usort($entries, static function (array $a, array $b): int {
             return [
                 (int) ($a['series_order'] ?? 0),
                 (string) ($a['published_at'] ?? ''),
@@ -325,7 +325,7 @@ final class SeriesService
             ];
         });
 
-        return $posts;
+        return $entries;
     }
 
     /** Название серии по slug. */

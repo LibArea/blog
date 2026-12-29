@@ -11,8 +11,6 @@ use App\Controllers\Concerns\Translates;
 use App\Services\Security\Csrf;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Уведомления на сайте: список и отметка «прочитано».
@@ -54,7 +52,7 @@ final class NotificationsController extends Controller
             $this->container->notification()->markRead((int) $user['id'], $id);
         }
 
-        Redirect::to(route('notifications.index'));
+        $this->container->appRedirect()->to(route('notifications.index'));
     }
 
     /**
@@ -68,7 +66,7 @@ final class NotificationsController extends Controller
         $notification = $this->container->notification()->findForUser($userId, $id);
 
         if ($notification === null) {
-            Redirect::to(route('notifications.index'));
+            $this->container->appRedirect()->to(route('notifications.index'));
         }
 
         $this->container->notification()->markRead($userId, $id);
@@ -82,14 +80,14 @@ final class NotificationsController extends Controller
                 && ($publishedAt === false || $publishedAt <= time());
 
             if (!$available) {
-                Session::setFlash('account_error', $this->t('notify.target_missing'));
-                Redirect::to(route('notifications.index'));
+                $this->container->appSession()->setFlash('account_error', $this->t('notify.target_missing'));
+                $this->container->appRedirect()->to(route('notifications.index'));
 
                 return;
             }
         }
 
-        Redirect::to(Notification::safeUrl((string) ($notification['url'] ?? '')));
+        $this->container->appRedirect()->to(Notification::safeUrl((string) ($notification['url'] ?? '')));
     }
 
     /** Отметить всё прочитанным (POST). */
@@ -99,8 +97,8 @@ final class NotificationsController extends Controller
 
 
         $this->container->notification()->markAllRead((int) $user['id']);
-        Session::setFlash('account_success', $this->t('notify.marked_read'));
-        Redirect::to(route('notifications.index'));
+        $this->container->appSession()->setFlash('account_success', $this->t('notify.marked_read'));
+        $this->container->appRedirect()->to(route('notifications.index'));
     }
 
     /**
@@ -111,7 +109,7 @@ final class NotificationsController extends Controller
         $user = ($this->container->auth())->user();
 
         if ($user === null) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             throw new \RuntimeException('Требуется авторизация.');
         }

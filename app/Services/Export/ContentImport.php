@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Models\Db;
+use App\Bootstrap\BaseContainer;
 use App\Models\Entry;
 use App\Models\EntryMeta;
 use App\Services\Content\EntryAccess;
@@ -53,15 +53,15 @@ final class ContentImport
         }
 
         $json = $data['json'];
-        $posts = is_array($json['entries'] ?? $json['posts'] ?? null) ? ($json['entries'] ?? $json['posts']) : [];
-        if ($posts === []) {
+        $entries = is_array($json['entries'] ?? $json['posts'] ?? null) ? ($json['entries'] ?? $json['posts']) : [];
+        if ($entries === []) {
             return ['ok' => false, 'error' => 'export.import_empty'];
         }
 
         $warnings = [];
 
         try {
-            $result = Db::transaction(function () use ($json, $fallbackAuthor, $preserveRoles, &$warnings): array {
+            $result = BaseContainer::instance()->database()->transaction(function () use ($json, $fallbackAuthor, $preserveRoles, &$warnings): array {
                 return $this->importAll($json, $fallbackAuthor, $preserveRoles, $warnings);
             });
         } catch (\Throwable) {
@@ -99,7 +99,7 @@ final class ContentImport
         $users = is_array($json['users'] ?? null) ? $json['users'] : [];
         $media = is_array($json['media'] ?? null) ? $json['media'] : [];
         $terms = is_array($json['terms'] ?? null) ? $json['terms'] : [];
-        $posts = is_array($json['entries'] ?? $json['posts'] ?? null) ? ($json['entries'] ?? $json['posts']) : [];
+        $entries = is_array($json['entries'] ?? $json['posts'] ?? null) ? ($json['entries'] ?? $json['posts']) : [];
         $postMeta = is_array($json['entry_meta'] ?? $json['post_meta'] ?? null) ? ($json['entry_meta'] ?? $json['post_meta']) : [];
         $postAuthors = is_array($json['entry_authors'] ?? $json['post_authors'] ?? null) ? ($json['entry_authors'] ?? $json['post_authors']) : [];
         $links = is_array($json['entry_terms'] ?? $json['post_terms'] ?? null) ? ($json['entry_terms'] ?? $json['post_terms']) : [];
@@ -119,7 +119,7 @@ final class ContentImport
         $termCount = $this->importTerms($terms, $skipped, $termMap);
 
         // 4. Записи и страницы.
-        [$postMap, $postsCount, $pagesCount] = $this->importPosts($posts, $userMap, $mediaMap, $fallbackAuthor, $warnings, $skipped);
+        [$postMap, $postsCount, $pagesCount] = $this->importPosts($entries, $userMap, $mediaMap, $fallbackAuthor, $warnings, $skipped);
 
         // 4б. Метаданные и соавторы записей (пересчёт post_id и user_id).
         $this->importPostMeta($postMeta, $postMap);
@@ -305,21 +305,21 @@ final class ContentImport
     }
 
     /**
-     * @param array<int, mixed> $posts
+     * @param array<int, mixed> $entries
      * @param array<int, int> $userMap
      * @param array<int, int> $mediaMap
      * @param list<string> $warnings
      * @return array{0: array<int, int>, 1: int, 2: int} карта старых id, число записей и число страниц
      */
-    private function importPosts(array $posts, array $userMap, array $mediaMap, int $fallbackAuthor, array &$warnings, int &$skipped): array
+    private function importPosts(array $entries, array $userMap, array $mediaMap, int $fallbackAuthor, array &$warnings, int &$skipped): array
     {
         $postMap = [];
         $groupMap = [];
         $postsCount = 0;
         $pagesCount = 0;
 
-        foreach ($posts as $post) {
-            $oldId = (int) ($post['id'] ?? 0);
+        foreach ($entries as $entry) {
+            $oldId = (int) ($entry['id'] ?? 0);
             if ($oldId <= 0) {
                 $skipped++;
 
@@ -327,7 +327,7 @@ final class ContentImport
             }
 
             // Тип переносим как есть; неизвестный пропускаем, а не превращаем в статью.
-            $type = (string) ($post['type'] ?? 'post');
+            $type = (string) ($entry['type'] ?? 'post');
             if (!EntryTypes::exists($type)) {
                 $skipped++;
                 $warnings[] = 'export.import_unknown_type';
@@ -335,11 +335,11 @@ final class ContentImport
                 continue;
             }
 
-            $status = in_array(($post['status'] ?? 'draft'), ['draft', 'published', 'pending', 'trash'], true)
-                ? (string) $post['status']
+            $status = in_array(($entry['status'] ?? 'draft'), ['draft', 'published', 'pending', 'trash'], true)
+                ? (string) $entry['status']
                 : 'draft';
 
-            $visibility = self::importedVisibility($post);
+            $visibility = self::importedVisibility($entry);
             if ($visibility['warning'] !== null) {
                 $warnings[] = $visibility['warning'];
                 if ($status !== 'trash') {
@@ -347,7 +347,7 @@ final class ContentImport
                 }
             }
 
-            $pricing = self::importedPrice($post);
+            $pricing = self::importedPrice($entry);
             if ($pricing['warning'] !== null) {
                 $warnings[] = $pricing['warning'];
                 if ($status !== 'trash') {
@@ -355,15 +355,15 @@ final class ContentImport
                 }
             }
 
-            $title = (string) ($post['title'] ?? '');
-            $locale = self::importedLocale($post);
-            $oldGroup = trim((string) ($post['translation_group'] ?? ''));
+            $title = (string) ($entry['title'] ?? '');
+            $locale = self::importedLocale($entry);
+            $oldGroup = trim((string) ($entry['translation_group'] ?? ''));
             $translationGroup = null;
             if ($oldGroup !== '') {
                 $translationGroup = $groupMap[$oldGroup] ??= Entry::newTranslationGroup();
             }
-            $slug = $this->uniqueSlug((string) ($post['slug'] ?? ''), $title, $locale);
-            $contentJson = $post['content_json'] ?? null;
+            $slug = $this->uniqueSlug((string) ($entry['slug'] ?? ''), $title, $locale);
+            $contentJson = $entry['content_json'] ?? null;
 
             $postMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->entry()->importCreate([
                 'type' => $type,
@@ -375,19 +375,19 @@ final class ContentImport
                 'currency' => $pricing['currency'],
                 'title' => $title,
                 'slug' => $slug,
-                'excerpt' => (string) ($post['excerpt'] ?? ''),
+                'excerpt' => (string) ($entry['excerpt'] ?? ''),
                 'content_json' => $contentJson,
-                'cover_id' => $mediaMap[(int) ($post['cover_id'] ?? 0)] ?? null,
-                'author_id' => $userMap[(int) ($post['author_id'] ?? 0)] ?? ($fallbackAuthor > 0 ? $fallbackAuthor : null),
-                'seo_title' => $post['seo_title'] ?? null,
-                'seo_description' => $post['seo_description'] ?? null,
-                'in_sitemap' => (int) ($post['in_sitemap'] ?? 1),
-                'is_pinned' => (int) ($post['is_pinned'] ?? 0),
-                'comments_closed' => (int) ($post['comments_closed'] ?? 0),
-                'published_at' => $post['published_at'] ?? null,
-                'created_at' => (string) ($post['created_at'] ?? date('Y-m-d H:i:s')),
-                'updated_at' => (string) ($post['updated_at'] ?? date('Y-m-d H:i:s')),
-                'deleted_at' => $post['deleted_at'] ?? null,
+                'cover_id' => $mediaMap[(int) ($entry['cover_id'] ?? 0)] ?? null,
+                'author_id' => $userMap[(int) ($entry['author_id'] ?? 0)] ?? ($fallbackAuthor > 0 ? $fallbackAuthor : null),
+                'seo_title' => $entry['seo_title'] ?? null,
+                'seo_description' => $entry['seo_description'] ?? null,
+                'in_sitemap' => (int) ($entry['in_sitemap'] ?? 1),
+                'is_pinned' => (int) ($entry['is_pinned'] ?? 0),
+                'comments_closed' => (int) ($entry['comments_closed'] ?? 0),
+                'published_at' => $entry['published_at'] ?? null,
+                'created_at' => (string) ($entry['created_at'] ?? date('Y-m-d H:i:s')),
+                'updated_at' => (string) ($entry['updated_at'] ?? date('Y-m-d H:i:s')),
+                'deleted_at' => $entry['deleted_at'] ?? null,
             ]);
 
             if ($type === 'page') {
@@ -600,16 +600,16 @@ final class ContentImport
      * и остаётся черновиком до проверки. Старый архив без поля visibility считается
      * публичным (до появления режимов видимости записи были только публичными).
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @return array{visibility: string, warning: string|null}
      */
-    public static function importedVisibility(array $post): array
+    public static function importedVisibility(array $entry): array
     {
-        if (!array_key_exists('visibility', $post)) {
+        if (!array_key_exists('visibility', $entry)) {
             return ['visibility' => EntryAccess::PUBLIC, 'warning' => null];
         }
 
-        $raw = $post['visibility'];
+        $raw = $entry['visibility'];
         $visibility = is_string($raw) ? strtolower(trim($raw)) : '';
 
         if (!in_array($visibility, EntryAccess::VISIBILITIES, true)) {
@@ -626,11 +626,11 @@ final class ContentImport
     /**
      * Язык записи из экспорта; у старых архивов без поля — язык по умолчанию.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    public static function importedLocale(array $post): string
+    public static function importedLocale(array $entry): string
     {
-        return Locales::canonical((string) ($post['locale'] ?? '')) ?? ContentI18n::defaultLocale();
+        return Locales::canonical((string) ($entry['locale'] ?? '')) ?? ContentI18n::defaultLocale();
     }
 
     /**
@@ -638,17 +638,17 @@ final class ContentImport
      * значения некорректны, стоимость восстановить нельзя: запись переносится
      * бесплатной черновиком с предупреждением, чтобы её проверили вручную.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @return array{price: int, currency: string, warning: string|null}
      */
-    public static function importedPrice(array $post): array
+    public static function importedPrice(array $entry): array
     {
-        if (!array_key_exists('price', $post) && !array_key_exists('currency', $post)) {
+        if (!array_key_exists('price', $entry) && !array_key_exists('currency', $entry)) {
             return ['price' => 0, 'currency' => 'RUB', 'warning' => 'export.import_price_unknown_draft'];
         }
 
-        $rawPrice = $post['price'] ?? null;
-        $rawCurrency = $post['currency'] ?? null;
+        $rawPrice = $entry['price'] ?? null;
+        $rawCurrency = $entry['currency'] ?? null;
         $currency = is_string($rawCurrency) ? strtoupper(trim($rawCurrency)) : '';
 
         $price = null;

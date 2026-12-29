@@ -11,8 +11,6 @@ use App\Services\Content\EntryTypes;
 use App\Services\Plugins\PluginText;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: список плагинов, включение и выключение.
@@ -53,11 +51,11 @@ final class PluginListController extends Controller
         $file = $this->request()->getFiles('plugin_zip');
         $result = $this->service()->install(is_array($file) ? $file : []);
 
-        Session::setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
+        $this->container->appSession()->setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
         if ($result['ok'] && isset($result['warning'])) {
-            Session::setFlash('admin_error', $result['warning']);
+            $this->container->appSession()->setFlash('admin_error', $result['warning']);
         }
-        Redirect::to(route('admin.plugins.index'));
+        $this->container->appRedirect()->to(route('admin.plugins.index'));
     }
 
     /** Удалить плагин с диска (POST). */
@@ -85,9 +83,9 @@ final class PluginListController extends Controller
     private function flashAndRedirect(array $result): void
     {
         if ($result['message'] !== '') {
-            Session::setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
+            $this->container->appSession()->setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
         }
-        Redirect::to(route('admin.plugins.index'));
+        $this->container->appRedirect()->to(route('admin.plugins.index'));
     }
 
     private function service(): PluginAdminService

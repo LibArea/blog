@@ -197,12 +197,12 @@ final class UserContentController extends PluginController
      */
     private function postsForList(array $rows, bool $frontendActive): array
     {
-        $posts = [];
+        $entries = [];
 
         foreach ($rows as $row) {
             $status = (string) ($row['status'] ?? 'draft');
             $id = (int) ($row['id'] ?? 0);
-            $posts[] = [
+            $entries[] = [
                 'id' => $id,
                 'title' => (string) ($row['title'] ?? ''),
                 'slug' => (string) ($row['slug'] ?? ''),
@@ -221,7 +221,7 @@ final class UserContentController extends PluginController
             ];
         }
 
-        return $posts;
+        return $entries;
     }
 
     private function editUrl(int $id, bool $frontendActive): string
@@ -230,7 +230,7 @@ final class UserContentController extends PluginController
             return route('plugin.frontend-posts.edit', ['id' => $id]);
         }
 
-        return route('admin.posts.edit', ['id' => $id]);
+        return route('admin.entries.edit', ['id' => $id]);
     }
 
     /** @param array<string, mixed> $row */

@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Bootstrap\Services\RequestIdInterface;
+use App\Contracts\Database;
+use App\Contracts\Redirect as RedirectContract;
 use App\Contracts\Request as RequestContract;
+use App\Contracts\RuntimeConfig as RuntimeConfigContract;
+use App\Contracts\Session as SessionContract;
+use App\Contracts\UrlRouter;
 use App\Models\AccessGrant;
 use App\Models\AuditLog;
 use App\Models\Comment;
@@ -169,6 +174,31 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     final public function appRequest(): RequestContract
     {
         return $this->get(RequestContract::class);
+    }
+
+    final public function database(): Database
+    {
+        return $this->get(Database::class);
+    }
+
+    final public function appSession(): SessionContract
+    {
+        return $this->get(SessionContract::class);
+    }
+
+    final public function appRedirect(): RedirectContract
+    {
+        return $this->get(RedirectContract::class);
+    }
+
+    final public function runtimeConfig(): RuntimeConfigContract
+    {
+        return $this->get(RuntimeConfigContract::class);
+    }
+
+    final public function urlRouter(): UrlRouter
+    {
+        return $this->get(UrlRouter::class);
     }
 
     /** Сервис аутентификации: один экземпляр на запрос. */

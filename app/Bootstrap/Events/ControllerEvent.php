@@ -19,9 +19,7 @@ use App\Services\Security\ResponseHeaders;
 use App\Services\I18n\TranslatorService;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
-use Hleb\Static\Redirect;
 use Hleb\Static\Response;
-use Hleb\Static\Session;
 
 #[Dependency]
 final class ControllerEvent extends Event
@@ -63,10 +61,10 @@ final class ControllerEvent extends Event
         );
 
         // IndexNow: уведомляем Яндекс и Bing при изменении опубликованных записей.
-        $this->container->hooks()->addAction(Hooks::POST_SAVED, static function (int $id, array $data = [], bool $isNew = false): void {
+        $this->container->hooks()->addAction(Hooks::ENTRY_SAVED, static function (int $id, array $data = [], bool $isNew = false): void {
             IndexNow::notifyPostSaved($id);
         });
-        $this->container->hooks()->addAction(Hooks::POST_DELETED, static function (int $id): void {
+        $this->container->hooks()->addAction(Hooks::ENTRY_DELETED, static function (int $id): void {
             IndexNow::notifyPostDeleted($id);
         });
 
@@ -81,7 +79,7 @@ final class ControllerEvent extends Event
         });
 
         if ($this->maintenanceBlocked()) {
-            \Hleb\Static\Redirect::to(route('maintenance'));
+            $this->container->appRedirect()->to(route('maintenance'));
         }
 
         if ($this->enforceSiteAccess()) {
@@ -108,7 +106,7 @@ final class ControllerEvent extends Event
     {
         $message = TranslatorService::instance()->t('error.session_short');
 
-        Session::setFlash('admin_error', $message);
+        $this->container->appSession()->setFlash('admin_error', $message);
 
         if ($csrf->isAjaxRequest()) {
             Response::setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -122,7 +120,7 @@ final class ControllerEvent extends Event
             return;
         }
 
-        Redirect::to($csrf->returnPath());
+        $this->container->appRedirect()->to($csrf->returnPath());
     }
     /**
      * После вызова контроллера: заголовки безопасности и сохранение
@@ -310,7 +308,7 @@ final class ControllerEvent extends Event
             return true;
         }
 
-        Redirect::to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? route('site.access') : route('login'));
+        $this->container->appRedirect()->to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? route('site.access') : route('login'));
 
         return true;
     }

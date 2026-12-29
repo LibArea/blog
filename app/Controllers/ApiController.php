@@ -53,18 +53,18 @@ final class ApiController extends Controller
         $limit = Paginator::clampLimit((int) ($this->request()->get('limit')?->asPositiveInt() ?? 20), 20, self::MAX_LIMIT);
         $offset = ($page - 1) * $limit;
 
-        [$posts, $total] = $this->container->entryQuery()->latestPublishedPage($limit, $offset);
+        [$entries, $total] = $this->container->entryQuery()->latestPublishedPage($limit, $offset);
 
         $items = [];
-        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
+        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $entries);
         $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
         $categoriesMap = $this->container->taxonomy()->categoryForPosts($ids);
 
-        foreach ($posts as $post) {
+        foreach ($entries as $entry) {
             $items[] = $this->postSummary(
-                $post,
-                $tagsMap[(int) ($post['id'] ?? 0)] ?? [],
-                $categoriesMap[(int) ($post['id'] ?? 0)] ?? null
+                $entry,
+                $tagsMap[(int) ($entry['id'] ?? 0)] ?? [],
+                $categoriesMap[(int) ($entry['id'] ?? 0)] ?? null
             );
         }
 
@@ -87,16 +87,16 @@ final class ApiController extends Controller
             return $this->error(429, 'Too many requests');
         }
 
-        $post = $this->container->entryQuery()->findBySlug($slug);
-        if ($post === null) {
+        $entry = $this->container->entryQuery()->findBySlug($slug);
+        if ($entry === null) {
             throw new Http404NotFoundException();
         }
 
-        $tags = $this->container->taxonomy()->tagsForPosts([(int) $post['id']])[(int) $post['id']] ?? [];
-        $category = $this->container->taxonomy()->categoryForPosts([(int) $post['id']])[(int) $post['id']] ?? null;
+        $tags = $this->container->taxonomy()->tagsForPosts([(int) $entry['id']])[(int) $entry['id']] ?? [];
+        $category = $this->container->taxonomy()->categoryForPosts([(int) $entry['id']])[(int) $entry['id']] ?? null;
 
         return $this->json([
-            'data' => $this->postDetail($post, $tags, $category),
+            'data' => $this->postDetail($entry, $tags, $category),
         ]);
     }
 
@@ -126,42 +126,42 @@ final class ApiController extends Controller
     /**
      * Краткое представление поста для списка.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @param array<int, array<string, mixed>> $tags
      * @param array{name: string, slug: string}|null $category
      * @return array<string, mixed>
      */
-    private function postSummary(array $post, array $tags, ?array $category = null): array
+    private function postSummary(array $entry, array $tags, ?array $category = null): array
     {
         return [
-            'id' => (int) ($post['id'] ?? 0),
-            'slug' => (string) ($post['slug'] ?? ''),
-            'title' => (string) ($post['title'] ?? ''),
-            'url' => Url::absolute(Url::post((string) ($post['slug'] ?? ''))),
-            'excerpt' => EntryContent::cardExcerpt($post),
-            'cover' => $this->coverUrl($post),
-            'published_at' => $this->iso((string) ($post['published_at'] ?? '')),
+            'id' => (int) ($entry['id'] ?? 0),
+            'slug' => (string) ($entry['slug'] ?? ''),
+            'title' => (string) ($entry['title'] ?? ''),
+            'url' => Url::absolute(Url::post((string) ($entry['slug'] ?? ''))),
+            'excerpt' => EntryContent::cardExcerpt($entry),
+            'cover' => $this->coverUrl($entry),
+            'published_at' => $this->iso((string) ($entry['published_at'] ?? '')),
             'category' => $category,
             'tags' => array_map(static fn (array $t): string => (string) ($t['name'] ?? ''), $tags),
-            'reading_minutes' => EntryContent::readingMinutes($post),
-            'is_paid' => EntryAccess::requiresPurchase($post),
+            'reading_minutes' => EntryContent::readingMinutes($entry),
+            'is_paid' => EntryAccess::requiresPurchase($entry),
         ];
     }
 
     /**
      * Полное представление поста с HTML-контентом.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @param array<int, array<string, mixed>> $tags
      * @param array{name: string, slug: string}|null $category
      * @return array<string, mixed>
      */
-    private function postDetail(array $post, array $tags, ?array $category = null): array
+    private function postDetail(array $entry, array $tags, ?array $category = null): array
     {
-        $summary = $this->postSummary($post, $tags, $category);
+        $summary = $this->postSummary($entry, $tags, $category);
 
         return $summary + [
-            'content_html' => EntryAccess::requiresPurchase($post) ? '' : EntryContent::contentHtml($post),
+            'content_html' => EntryAccess::requiresPurchase($entry) ? '' : EntryContent::contentHtml($entry),
         ];
     }
 
@@ -181,11 +181,11 @@ final class ApiController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    private function coverUrl(array $post): ?string
+    private function coverUrl(array $entry): ?string
     {
-        $cover = $post['cover_path'] ?? null;
+        $cover = $entry['cover_path'] ?? null;
         if (is_string($cover) && $cover !== '') {
             return Url::absolute($cover);
         }

@@ -18,8 +18,6 @@ use App\Services\Security\RoleRegistry;
 use App\Services\Security\SectionModerators;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: пользователи — список, редактирование, роли, блокировки, удаление.
@@ -128,8 +126,8 @@ final class UserController extends Controller
     {
         $user = $this->container->userQuery()->findById($id);
         if ($user === null) {
-            Session::setFlash('admin_error', $this->t('admin.user_not_found'));
-            Redirect::to(route('admin.users.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_not_found'));
+            $this->container->appRedirect()->to(route('admin.users.index'));
 
             return;
         }
@@ -144,40 +142,40 @@ final class UserController extends Controller
         $profileInput = (array) $this->request()->post('profile')->value();
         $profileErrors = ProfileFields::validate($profileInput);
         if ($profileErrors !== []) {
-            Session::setFlash('admin_error', implode(' ', array_map(fn (string $key): string => $this->t($key), $profileErrors)));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', implode(' ', array_map(fn (string $key): string => $this->t($key), $profileErrors)));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         if (mb_strlen($username) < 2) {
-            Session::setFlash('admin_error', $this->t('admin.invalid_username'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.invalid_username'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Session::setFlash('admin_error', $this->t('admin.invalid_email'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.invalid_email'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
         if ($this->container->userQuery()->emailExists($email, $id)) {
-            Session::setFlash('admin_error', $this->t('auth.email_exists'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('auth.email_exists'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
         $otherWithUsername = $this->container->userQuery()->findByUsername($username);
         if ($otherWithUsername !== null && (int) $otherWithUsername['id'] !== $id) {
-            Session::setFlash('admin_error', $this->t('admin.username_taken'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.username_taken'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
         if (!RoleRegistry::exists($role)) {
-            Session::setFlash('admin_error', $this->t('admin.unknown_role'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.unknown_role'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -186,21 +184,21 @@ final class UserController extends Controller
         $currentRole = $this->container->user()->role($user);
 
         if (!RoleRegistry::canUserAssignRole($me, $currentRole, $role)) {
-            Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_forbidden'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         if ($this->container->user()->role($user) === 'admin' && $role !== 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
-            Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
         if ($id === $me && $role !== $currentRole) {
-            Session::setFlash('admin_error', $this->t('admin.user_role_self'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_self'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -224,8 +222,8 @@ final class UserController extends Controller
             'email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0,
             'section_moderators' => $selectedSections,
         ]);
-        Session::setFlash('admin', $this->t('admin.user_updated'));
-        Redirect::to(route('admin.users.index'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.user_updated'));
+        $this->container->appRedirect()->to(route('admin.users.index'));
     }
 
     /** Сменить роль пользователя. */
@@ -236,21 +234,21 @@ final class UserController extends Controller
         $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
-            Session::setFlash('admin_error', $this->t('admin.user_not_found'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_not_found'));
         } elseif ($id === $me) {
-            Session::setFlash('admin_error', $this->t('admin.user_role_self'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_self'));
         } elseif (!in_array($role, User::ROLES, true)) {
-            Session::setFlash('admin_error', $this->t('admin.unknown_role'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.unknown_role'));
         } elseif (!RoleRegistry::canUserAssignRole($me, $this->container->user()->role($user), $role)) {
-            Session::setFlash('admin_error', $this->t('admin.user_role_forbidden'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_forbidden'));
         } elseif ($this->container->user()->role($user) === 'admin' && $role !== 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
-            Session::setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
         } elseif ($this->container->user()->setRole($id, $role)) {
             Audit::log('user.role', 'user', $id, ['role' => $role]);
-            Session::setFlash('admin', $this->t('admin.role_updated'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.role_updated'));
         }
 
-        Redirect::to(route('admin.users.index'));
+        $this->container->appRedirect()->to(route('admin.users.index'));
     }
 
     /** Забанить пользователя (срок в днях, 0 — бессрочно). */
@@ -258,8 +256,8 @@ final class UserController extends Controller
     {
         $rawDays = trim((string) $this->request()->post('days')->asString());
         if ($rawDays !== '' && (!ctype_digit($rawDays) || (int) $rawDays > 3650)) {
-            Session::setFlash('admin_error', $this->t('admin.invalid_ban_days'));
-            Redirect::to(route('admin.users.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.invalid_ban_days'));
+            $this->container->appRedirect()->to(route('admin.users.index'));
         }
 
         $days = (int) $rawDays;
@@ -268,19 +266,19 @@ final class UserController extends Controller
         $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
-            Session::setFlash('admin_error', $this->t('admin.user_not_found'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_not_found'));
         } elseif ($id === $me) {
-            Session::setFlash('admin_error', $this->t('admin.cannot_ban_self'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_ban_self'));
         } elseif ($this->container->user()->role($user) === 'admin') {
-            Session::setFlash('admin_error', $this->t('admin.cannot_ban_admin'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_ban_admin'));
         } else {
             $until = $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null;
             $this->container->user()->ban($id, $reason !== '' ? $reason : null, $until, $me);
             Audit::log('user.ban', 'user', $id, ['days' => $days, 'reason' => $reason]);
-            Session::setFlash('admin', $this->t('admin.user_banned'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.user_banned'));
         }
 
-        Redirect::to(route('admin.users.index'));
+        $this->container->appRedirect()->to(route('admin.users.index'));
     }
 
     /** Снять бан. */
@@ -288,9 +286,9 @@ final class UserController extends Controller
     {
         $this->container->user()->unban($id, (int) ($this->container->auth())->id());
         Audit::log('user.unban', 'user', $id);
-        Session::setFlash('admin', $this->t('admin.ban_lifted'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.ban_lifted'));
 
-        Redirect::to(route('admin.users.index'));
+        $this->container->appRedirect()->to(route('admin.users.index'));
     }
 
     /** Удалить (скрыть) пользователя. */
@@ -300,17 +298,17 @@ final class UserController extends Controller
         $user = $this->container->userQuery()->findById($id);
 
         if ($user === null) {
-            Session::setFlash('admin_error', $this->t('admin.user_not_found'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_not_found'));
         } elseif ($id === $me) {
-            Session::setFlash('admin_error', $this->t('admin.cannot_delete_self'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_delete_self'));
         } elseif ($this->container->user()->role($user) === 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
-            Session::setFlash('admin_error', $this->t('admin.cannot_delete_last_admin'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_delete_last_admin'));
         } else {
             $this->container->user()->delete($id, $me);
             Audit::log('user.delete', 'user', $id);
-            Session::setFlash('admin', $this->t('admin.user_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.user_deleted'));
         }
 
-        Redirect::to(route('admin.users.index'));
+        $this->container->appRedirect()->to(route('admin.users.index'));
     }
 }

@@ -13,7 +13,7 @@ return array(
   'plugins.require_signature' =>
   array(
     'type' => 'bool',
-    'default' => '0',
+    'default' => '1',
   ),
   'plugins.trusted_keys' =>
   array(

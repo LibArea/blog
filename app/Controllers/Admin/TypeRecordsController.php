@@ -16,8 +16,6 @@ use App\Services\Pagination\Paginator;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Универсальная админка для типов, объявленных плагином или конфигом:
@@ -43,9 +41,9 @@ final class TypeRecordsController extends Controller
         $sectionIds = $params['sectionIds'];
 
         if ($status === 'deleted') {
-            [$posts, $total] = $this->container->entryAdminQuery()->trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
+            [$entries, $total] = $this->container->entryAdminQuery()->trashedPage(self::LIMIT, $params['offset'], $authorId, $type, $sectionIds);
         } else {
-            [$posts, $total] = $this->container->entryAdminQuery()->adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
+            [$entries, $total] = $this->container->entryAdminQuery()->adminPage($type, $query, $status, self::LIMIT, $params['offset'], $authorId, $sectionIds);
         }
 
         return $this->adminRender('admin/type/index', [
@@ -53,7 +51,7 @@ final class TypeRecordsController extends Controller
             'active' => $this->adminActive($type),
             'type' => $type,
             'typeConfig' => $config,
-            'posts' => $posts,
+            'posts' => $entries,
             'query' => $query,
             'status' => $status,
             'counts' => $this->container->entryAdminQuery()->adminCounts($type, $authorId, $sectionIds),
@@ -108,18 +106,18 @@ final class TypeRecordsController extends Controller
         });
 
         EntrySaveEvents::dispatch($id, $data, true);
-        Session::setFlash('admin', $this->t('admin.type_created'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.type_created'));
         $forms->flashSchedule($data);
-        Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
+        $this->container->appRedirect()->to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
     }
 
     public function edit(string $type, int $id): string
     {
         $config = $this->type($type);
-        $post = $this->find($type, $id);
-        $this->authorizePost($post);
+        $entry = $this->find($type, $id);
+        $this->authorizePost($entry);
 
-        $allCategories = $this->container->taxonomy()->all(Taxonomy::CATEGORY, (string) ($post['locale'] ?? ''));
+        $allCategories = $this->container->taxonomy()->all(Taxonomy::CATEGORY, (string) ($entry['locale'] ?? ''));
         $postTaxIds = $this->forms()->postTaxonomyIds($id);
         $currentCategory = null;
         foreach ($allCategories as $cat) {
@@ -135,14 +133,14 @@ final class TypeRecordsController extends Controller
             'backUrl' => $this->adminBackUrl($type),
             'type' => $type,
             'typeConfig' => $config,
-            'post' => $post,
+            'post' => $entry,
             'fieldDefs' => EntryTypes::fields($type),
             'fieldValues' => TypeFields::values($type, $id),
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
             'mediaList' => $this->container->media()->all(200),
-            'currentCover' => (int) ($post['cover_id'] ?? 0),
+            'currentCover' => (int) ($entry['cover_id'] ?? 0),
             'revisions' => $this->container->entryRevision()->forPost($id, 10),
             'autosave' => $this->container->entryAutosave()->get($id, (int) ($this->container->auth())->id()),
             'preview_url' => $this->container->entry()->previewUrl($id),
@@ -153,8 +151,8 @@ final class TypeRecordsController extends Controller
     public function update(string $type, int $id): void
     {
         $this->type($type);
-        $post = $this->find($type, $id);
-        $this->authorizePost($post);
+        $entry = $this->find($type, $id);
+        $this->authorizePost($entry);
 
         $forms = $this->forms();
         $data = $forms->validateTypedData($type, $id);
@@ -162,8 +160,8 @@ final class TypeRecordsController extends Controller
 
         // Если поле редактора вообще не передано, сохраняем прежнее тело.
         // Пустой ответ и явную очистку разбирает EntryFormService.
-        if ($forms->contentState() === 'absent' && (string) ($post['content_json'] ?? '') !== '') {
-            $data['content_json'] = $post['content_json'];
+        if ($forms->contentState() === 'absent' && (string) ($entry['content_json'] ?? '') !== '') {
+            $data['content_json'] = $entry['content_json'];
         }
 
         $versionField = trim((string) $this->request()->post('version')->asString());
@@ -174,10 +172,10 @@ final class TypeRecordsController extends Controller
 
         $updated = $service->update(
             $id,
-            $post,
+            $entry,
             $data + [
-                'is_pinned' => (int) ($post['is_pinned'] ?? 0),
-                'comments_closed' => (int) ($post['comments_closed'] ?? 0),
+                'is_pinned' => (int) ($entry['is_pinned'] ?? 0),
+                'comments_closed' => (int) ($entry['comments_closed'] ?? 0),
             ],
             $expectedVersion,
             $userId,
@@ -190,8 +188,8 @@ final class TypeRecordsController extends Controller
             // Присланный вариант сохраняем в автосохранении этого редактора,
             // чтобы его можно было сравнить с новой версией и восстановить.
             $service->saveConflictAutosave($id, $data, $userId);
-            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            $this->container->appRedirect()->to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
 
             return;
         }
@@ -204,9 +202,9 @@ final class TypeRecordsController extends Controller
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
         }
-        Session::setFlash('admin', $savedMessage);
+        $this->container->appSession()->setFlash('admin', $savedMessage);
         $forms->flashSchedule($data);
-        Redirect::to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
+        $this->container->appRedirect()->to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
     }
 
     /** Автосохранение черновика из редактора (JSON). */

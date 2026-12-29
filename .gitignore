@@ -64,6 +64,10 @@ auth.json
 # phpstan и отчёты
 /tmp/
 /coverage/
+# локальные SQL-дампы и резервные копии дампов
+/*.sql
+/*.sql.bak*
+
 # служебное OSPanel и Mercurial
 /.osp
 /.hgignore

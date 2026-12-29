@@ -49,12 +49,12 @@ final class KarmaFeed implements FeedProvider
             [$limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = \App\Bootstrap\BaseContainer::instance()->entryQuery()->countPage(PublishedScope::where());
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 }

@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Право на раздел админки берётся из типа записи, а не из константы.
  *
- * Тип может объявить своё право — тогда `/admin/posts`, `/admin/pages`
+ * Тип может объявить своё право — тогда `/admin/entries`, `/admin/pages`
  * и `/admin/questions` закрываются им же.
  */
 final class AdminTypePathCapabilityTest extends TestCase
@@ -22,8 +22,8 @@ final class AdminTypePathCapabilityTest extends TestCase
 
     public function testContentSectionsUseTypeCapability(): void
     {
-        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts'));
-        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/posts/26/edit'));
+        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/entries'));
+        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/entries/26/edit'));
         $this->assertSame(EntryTypes::capability('page'), AdminMiddleware::capabilityForPath('/pages/create'));
         $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/questions'));
         $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/type/question/27/edit'));
@@ -53,7 +53,7 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('settings.manage', AdminMiddleware::capabilityForPath('/posts/1/edit'));
+        $this->assertSame('settings.manage', AdminMiddleware::capabilityForPath('/entries/1/edit'));
     }
 
     public function testCustomTypeAdminUrlUsesItsOwnCapability(): void
@@ -97,7 +97,7 @@ final class AdminTypePathCapabilityTest extends TestCase
                 'route' => '/{slug}',
                 'template' => 'blog/post',
                 'capability' => 'content.edit',
-                'admin_url' => '/admin/posts',
+                'admin_url' => '/admin/entries',
             ]),
             'review' => EntryTypes::normalizeType('review', [
                 'label' => 'Отзывы',
@@ -108,7 +108,7 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/posts'));
+        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/entries'));
         $this->assertSame('media.manage', AdminMiddleware::capabilityForPath('/media'));
         $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews'));
     }

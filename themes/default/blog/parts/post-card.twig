@@ -1,5 +1,5 @@
 <article class="m-post-item">
-    {{ do_action('post.card.before', post) }}
+    {{ do_action('entry.card.before', post) }}
     <h2 class="m-post-item-title">
         <a href="{{ post.url|e('html') }}">{{ post.title|e('html') }}</a>{% include 'blog/parts/type-badge.twig' with {post: post} %}{% include 'blog/parts/best-answer-marker.twig' with {post: post} %}{% include 'blog/parts/visibility.twig' with {post: post} only %}{% if post.is_pinned == 1 %}<span class="m-pinned" role="img" title="{{ __('post.pinned') }}" aria-label="{{ __('post.pinned') }}">{% include 'blog/parts/icon.twig' with {name: 'pin'} only %}</span>{% endif %}
     </h2>
@@ -20,7 +20,7 @@
     {% if post.card_excerpt_html %}
         <p class="m-post-item-excerpt">{{ post.card_excerpt_html|raw }}</p>
     {% endif %}
-    {% set card_actions = do_action('post.card.after', post) %}
+    {% set card_actions = do_action('entry.card.after', post) %}
     <div class="m-post-item-actions">
         <a class="m-readmore" href="{{ post.url|e('html') }}">{{ __('post.read_arrow') }}</a>
         {% if card_actions %}

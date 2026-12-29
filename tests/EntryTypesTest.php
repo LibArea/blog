@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Реестр типов: ядро спрашивает «что это за тип», а не перебирает 'post'/'page'.
  */
-final class PostTypesTest extends TestCase
+final class EntryTypesTest extends TestCase
 {
     protected function tearDown(): void
     {

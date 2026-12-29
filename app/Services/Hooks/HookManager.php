@@ -15,24 +15,8 @@ namespace App\Services\Hooks;
  */
 final class HookManager
 {
-    /** Канонические имена хуков; старые post.* и admin.post_edit.* работают как алиасы. */
-    private const ALIASES = [
-        'admin.post_edit.' => 'admin.entry_edit.',
-        'author.posts' => 'author.entries',
-        'post.' => 'entry.',
-    ];
-
     public static function canonicalName(string $hook): string
     {
-        foreach (self::ALIASES as $legacy => $canonical) {
-            if ($hook === $legacy) {
-                return $canonical;
-            }
-            if (str_starts_with($hook, $legacy) && str_ends_with($legacy, '.')) {
-                return $canonical . substr($hook, strlen($legacy));
-            }
-        }
-
         return $hook;
     }
     /** @var array<string, array<int, array{priority:int, callback:callable}>> Действия. */

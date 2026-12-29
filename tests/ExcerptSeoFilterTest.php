@@ -45,7 +45,7 @@ final class ExcerptSeoFilterTest extends TestCase
     public function testPostExcerptFilterChangesCardExcerpt(): void
     {
         $hooks = new HookManager();
-        $hooks->addFilter('post.excerpt', static fn (string $value, array $post): string => $value . ' — ' . (string) $post['title']);
+        $hooks->addFilter('entry.excerpt', static fn (string $value, array $post): string => $value . ' — ' . (string) $post['title']);
         EntryContent::useHooks($hooks);
 
         $excerpt = EntryContent::cardExcerpt([
@@ -60,7 +60,7 @@ final class ExcerptSeoFilterTest extends TestCase
     public function testPostExcerptFilterAppliesToGeneratedText(): void
     {
         $hooks = new HookManager();
-        $hooks->addFilter('post.excerpt', static fn (string $value): string => '[' . $value . ']');
+        $hooks->addFilter('entry.excerpt', static fn (string $value): string => '[' . $value . ']');
         EntryContent::useHooks($hooks);
 
         $excerpt = EntryContent::cardExcerpt([

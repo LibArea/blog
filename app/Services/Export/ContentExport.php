@@ -43,7 +43,7 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-        $posts = \App\Bootstrap\BaseContainer::instance()->entry()->allForExport();
+        $entries = \App\Bootstrap\BaseContainer::instance()->entry()->allForExport();
         $terms = \App\Bootstrap\BaseContainer::instance()->taxonomy()->allForExport();
         $links = \App\Bootstrap\BaseContainer::instance()->taxonomy()->relationshipsForExport();
         $comments = \App\Bootstrap\BaseContainer::instance()->comment()->allForExport();
@@ -94,8 +94,8 @@ final class ContentExport
                 'schema' => Version::schema(),
                 'exported_at' => date('c'),
                 'counts' => [
-                    'posts' => count(array_filter($posts, static fn (array $p): bool => ($p['type'] ?? 'post') === 'post')),
-                    'pages' => count(array_filter($posts, static fn (array $p): bool => ($p['type'] ?? '') === 'page')),
+                    'posts' => count(array_filter($entries, static fn (array $p): bool => ($p['type'] ?? 'post') === 'post')),
+                    'pages' => count(array_filter($entries, static fn (array $p): bool => ($p['type'] ?? '') === 'page')),
                     'comments' => count($comments),
                     'users' => count($users),
                     'taxonomies' => count($terms),
@@ -104,8 +104,8 @@ final class ContentExport
                 'omitted_settings' => $omitted,
                 'notes' => 'Секреты (пароли, TOTP, токены) в экспорт не включены. Пароли пользователей не переносятся: после импорта их нужно задать заново.',
             ],
-            'posts' => $posts,
-            'entries' => $posts,
+            'posts' => $entries,
+            'entries' => $entries,
             'terms' => $terms,
             'post_terms' => $termsByPost,
             'entry_terms' => $termsByPost,
@@ -130,9 +130,9 @@ final class ContentExport
             $markdown = new EntryMarkdown();
             $used = [];
 
-            foreach ($posts as $post) {
-                $slug = trim((string) ($post['slug'] ?? ''));
-                $base = $slug !== '' ? $slug : 'item-' . $post['id'];
+            foreach ($entries as $entry) {
+                $slug = trim((string) ($entry['slug'] ?? ''));
+                $base = $slug !== '' ? $slug : 'item-' . $entry['id'];
                 // Одинаковые слаги теоретически возможны между постами и страницами.
                 $name = $base;
                 $suffix = 1;
@@ -142,10 +142,10 @@ final class ContentExport
                 }
                 $used[$name] = true;
 
-                $folder = ($post['type'] ?? 'post') === 'page' ? 'pages' : 'posts';
+                $folder = ($entry['type'] ?? 'post') === 'page' ? 'pages' : 'posts';
                 $archive->addFromString(
                     $folder . '/' . $name . '.md',
-                    $markdown->render($post, $termsByPost[(int) $post['id']] ?? [])
+                    $markdown->render($entry, $termsByPost[(int) $entry['id']] ?? [])
                 );
             }
 

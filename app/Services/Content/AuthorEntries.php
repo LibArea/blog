@@ -29,7 +29,7 @@ final class AuthorEntries
         $default = static fn (int $limit, int $offset): array
             => \App\Bootstrap\BaseContainer::instance()->entryQuery()->latestByAuthorPage((int) $author['id'], $limit, $offset, $condition);
 
-        $filtered = $hooks->applyFilters(Hooks::FILTER_AUTHOR_POSTS, $default, $author);
+        $filtered = $hooks->applyFilters(Hooks::FILTER_AUTHOR_ENTRIES, $default, $author);
 
         if (is_callable($filtered)) {
             /** @var callable(int, int): array{0: array<int, array<string, mixed>>, 1: int} $filtered */

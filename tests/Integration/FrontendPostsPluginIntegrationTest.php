@@ -141,7 +141,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
         $this->assertStringContainsString('href="/publish"', $home);
         $this->assertStringContainsString('aria-label="Новый пост"', $home);
-        $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
+        $this->assertStringNotContainsString('href="/admin/entries/create"', $home);
     }
 
     public function testGuestHomeHasNoNewPostLink(): void
@@ -151,7 +151,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
 
         $this->assertStringNotContainsString('href="/publish"', $home);
         $this->assertStringNotContainsString('aria-label="Новый пост"', $home);
-        $this->assertStringNotContainsString('href="/admin/posts/create"', $home);
+        $this->assertStringNotContainsString('href="/admin/entries/create"', $home);
     }
 
     public function testGuestSeesLoginInvitationInsteadOfForm(): void
@@ -299,7 +299,7 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $public['body']);
         $this->assertStringContainsString('Текст статьи', $public['body']);
         $this->assertStringContainsString('href="/publish/edit/' . (int) $post['id'] . '"', $public['body']);
-        $this->assertStringNotContainsString('href="/admin/posts/' . (int) $post['id'] . '/edit"', $public['body']);
+        $this->assertStringNotContainsString('href="/admin/entries/' . (int) $post['id'] . '/edit"', $public['body']);
 
         $home = $this->client->get('/?sort=latest');
         $this->assertSame(200, $home['status']);
@@ -504,9 +504,9 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         $this->assertSame('USD', $saved['currency']);
 
         // Явный price=0 в админке по-прежнему снимает плату.
-        $adminPage = $this->client->get('/admin/posts/' . $id . '/edit');
+        $adminPage = $this->client->get('/admin/entries/' . $id . '/edit');
         $adminVersion = (int) $pdo->query('SELECT version FROM entries WHERE id = ' . $id)->fetchColumn();
-        $adminUpdate = $this->client->post('/admin/posts/' . $id, [
+        $adminUpdate = $this->client->post('/admin/entries/' . $id, [
             'csrf' => $this->client->csrf($adminPage['body']),
             'version' => (string) $adminVersion,
             'title' => 'Платная запись после правки',

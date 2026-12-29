@@ -21,8 +21,6 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use App\Services\Seo\IndexNow;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: страница настроек сайта, их сохранение и тест почты.
@@ -37,11 +35,11 @@ final class SettingsController extends Controller
     {
         // Оформление переехало на отдельную страницу.
         if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'captcha') {
-            Redirect::to(route('admin.settings.index') . '?tab=antispam');
+            $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=antispam');
         }
 
         if ((string) ($this->request()->get('tab')?->asString() ?: '') === 'design') {
-            Redirect::to(route('admin.themes.index') . '#design');
+            $this->container->appRedirect()->to(route('admin.themes.index') . '#design');
         }
 
         $settings = $this->container->typedSettings();
@@ -192,8 +190,8 @@ final class SettingsController extends Controller
         $back = route('admin.settings.index') . (self::isTab((string) $result['section']) ? '?tab=' . $result['section'] : '');
 
         if ($result['status'] === 'error') {
-            Session::setFlash('admin_error', (string) $result['error']);
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', (string) $result['error']);
+            $this->container->appRedirect()->to($back);
         }
 
         $this->container->typedSettings()->setMany($result['values']);
@@ -210,8 +208,8 @@ final class SettingsController extends Controller
 
         Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
         $this->container->hooks()->doAction(Hooks::SETTINGS_SAVED, $result['values'], $result['section']);
-        Session::setFlash('admin', $this->t('admin.settings_saved'));
-        Redirect::to($back);
+        $this->container->appSession()->setFlash('admin', $this->t('admin.settings_saved'));
+        $this->container->appRedirect()->to($back);
     }
 
     /** Проверка почты: отправить тестовое письмо на указанный адрес. */
@@ -223,13 +221,13 @@ final class SettingsController extends Controller
         }
 
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            Session::setFlash('admin_error', $this->t('admin.invalid_test_email'));
-            Redirect::to(route('admin.settings.index') . '?tab=mail');
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.invalid_test_email'));
+            $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=mail');
         }
 
         if (!\App\Services\Mail\Mailer::configured()) {
-            Session::setFlash('admin_error', $this->t('admin.mail_not_configured'));
-            Redirect::to(route('admin.settings.index') . '?tab=mail');
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.mail_not_configured'));
+            $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=mail');
         }
 
         $ok = \App\Services\Mail\Mailer::send(
@@ -238,11 +236,11 @@ final class SettingsController extends Controller
             $this->t('admin.mail_test_body', ['site' => htmlspecialchars($this->container->typedSettings()->value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')])
         );
 
-        Session::setFlash(
+        $this->container->appSession()->setFlash(
             $ok ? 'admin' : 'admin_error',
             $ok ? $this->t('admin.mail_test_sent', ['email' => $to]) : $this->t('admin.mail_test_failed')
         );
 
-        Redirect::to(route('admin.settings.index') . '?tab=mail');
+        $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=mail');
     }
 }

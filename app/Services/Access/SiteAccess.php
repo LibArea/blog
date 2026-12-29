@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Access;
 
-use App\Models\Session;
+use App\Bootstrap\BaseContainer;
 
 /**
  * Режим доступа ко всему публичному сайту: open, members или password.
@@ -105,7 +105,7 @@ final class SiteAccess
             return false;
         }
 
-        $stored = (string) Session::get(self::SESSION_KEY);
+        $stored = (string) BaseContainer::instance()->appSession()->get(self::SESSION_KEY);
 
         return $stored !== '' && hash_equals(self::token(), $stored);
     }
@@ -120,7 +120,7 @@ final class SiteAccess
     public static function unlock(): void
     {
         if (self::passwordHash() !== '') {
-            Session::set(self::SESSION_KEY, self::token());
+            BaseContainer::instance()->appSession()->set(self::SESSION_KEY, self::token());
         }
     }
 

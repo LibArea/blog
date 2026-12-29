@@ -25,7 +25,7 @@
                 'reactions_enabled': reactions_enabled|default(false)
             } only %}
         {% endif %}
-        {% set post_actions = do_action('post.actions', record) %}
+        {% set post_actions = do_action('entry.actions', record) %}
         {% if post_actions %}
             <div class="h-post-actions__aside">{{ post_actions|raw }}</div>
         {% endif %}

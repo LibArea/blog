@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\Db;
+use App\Bootstrap\BaseContainer;
 use App\Services\EditorJsRenderer;
 use App\Services\I18n\TranslatorService;
 use App\Services\RevisionDiff;
@@ -114,7 +114,7 @@ final class RevisionAdminService
     {
         // Снимок текущего состояния и откат — в одной транзакции с проверкой версии:
         // устаревшая вкладка не должна отменить уже сделанное изменение.
-        $restored = (bool) Db::transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
+        $restored = (bool) BaseContainer::instance()->database()->transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
             $current = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
             if ($current === null) {
                 return false;

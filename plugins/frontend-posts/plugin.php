@@ -22,9 +22,9 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addFilter(Hooks::FILTER_POST_NEW_URL, $this->newPostUrl(...));
-        $this->addFilter(Hooks::FILTER_POST_EDIT_URL, $this->postEditUrl(...));
-        $this->addAction(Hooks::POST_CARD_AFTER, $this->cardEditLink(...));
+        $this->addFilter(Hooks::FILTER_ENTRY_NEW_URL, $this->newPostUrl(...));
+        $this->addFilter(Hooks::FILTER_ENTRY_EDIT_URL, $this->postEditUrl(...));
+        $this->addAction(Hooks::ENTRY_CARD_AFTER, $this->cardEditLink(...));
     }
 
     /**

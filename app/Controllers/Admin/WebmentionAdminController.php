@@ -8,8 +8,6 @@ use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: список входящих Webmention, модерация, удаление.
@@ -46,10 +44,10 @@ final class WebmentionAdminController extends Controller
 
         if ($id > 0 && $this->container->webmention()->setStatus($id, $status)) {
             Audit::log('webmention.status', 'webmention', $id, ['status' => $status]);
-            Session::setFlash('admin', $this->t('admin.webmention_status_updated'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.webmention_status_updated'));
         }
 
-        Redirect::to(route('admin.webmentions.index'));
+        $this->container->appRedirect()->to(route('admin.webmentions.index'));
     }
 
     /** Удалить упоминание. */
@@ -61,9 +59,9 @@ final class WebmentionAdminController extends Controller
         if ($id > 0) {
             $this->container->webmention()->delete($id);
             Audit::log('webmention.delete', 'webmention', $id);
-            Session::setFlash('admin', $this->t('admin.webmention_deleted'));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.webmention_deleted'));
         }
 
-        Redirect::to(route('admin.webmentions.index'));
+        $this->container->appRedirect()->to(route('admin.webmentions.index'));
     }
 }

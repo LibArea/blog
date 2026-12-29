@@ -120,7 +120,7 @@ $hooks->addFilter('embed.rules', static function (array $rules): array {
 - Адрес `iframe` собирается только из шаблона правила; подставленные значения
   кодируются, а домен результата сверяется с `hosts`.
 - Хосты правил добавляются в CSP `frame-src` в `ResponseHeaders`.
-- В редакторе превью запрашивает серверный эндпоинт (`/admin/posts/embed-preview`
+- В редакторе превью запрашивает серверный эндпоинт (`/admin/entries/embed-preview`
   или `/publish/embed-preview` с проверкой прав), сам редактор правила не знает.
 
 ## Файлы

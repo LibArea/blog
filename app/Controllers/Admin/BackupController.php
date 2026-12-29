@@ -11,8 +11,6 @@ use App\Services\Export\ContentExport;
 use App\Services\Http\BinaryResponse;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: резервные копии, восстановление и экспорт контента.
@@ -31,18 +29,18 @@ final class BackupController extends Controller
         if ($result['ok']) {
             $name = basename($result['path']);
             if (($result['s3_error'] ?? null) !== null) {
-                Session::setFlash('admin_error', $this->t('status.backup_s3_partial', [
+                $this->container->appSession()->setFlash('admin_error', $this->t('status.backup_s3_partial', [
                     'name' => $name,
                     'error' => $result['s3_error'],
                 ]));
             } else {
-                Session::setFlash('admin', $this->t('status.backup_created', ['name' => $name]));
+                $this->container->appSession()->setFlash('admin', $this->t('status.backup_created', ['name' => $name]));
             }
         } else {
-            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.backup_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to(route('admin.status.index'));
+        $this->container->appRedirect()->to(route('admin.status.index'));
     }
 
     /** Повторно отправить уже созданный локальный архив в S3 (POST). */
@@ -57,14 +55,14 @@ final class BackupController extends Controller
             if (($result['error'] ?? '') !== '') {
                 $message .= ' ' . $result['error'];
             }
-            Session::setFlash('admin', $message);
+            $this->container->appSession()->setFlash('admin', $message);
         } else {
-            Session::setFlash('admin_error', $this->t('status.backup_s3_send_failed', [
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.backup_s3_send_failed', [
                 'error' => (string) ($result['error'] ?? ''),
             ]));
         }
 
-        Redirect::to(route('admin.status.index'));
+        $this->container->appRedirect()->to(route('admin.status.index'));
     }
 
     /** Скачать готовый архив (GET). */
@@ -102,17 +100,17 @@ final class BackupController extends Controller
         $result = (new RestoreService(dirname(__DIR__, 3)))->restore($file);
 
         if ($result['ok']) {
-            Session::setFlash('admin', $this->t('status.restore_done', [
+            $this->container->appSession()->setFlash('admin', $this->t('status.restore_done', [
                 'name' => $result['file'],
                 'statements' => $result['statements'],
                 'uploads' => $result['uploads'],
                 'safety' => $result['safety'],
             ]));
         } else {
-            Session::setFlash('admin_error', $this->t('status.restore_failed', ['error' => $result['error']]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.restore_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to(route('admin.status.index'));
+        $this->container->appRedirect()->to(route('admin.status.index'));
     }
 
     /**
@@ -126,8 +124,8 @@ final class BackupController extends Controller
         $result = (new ContentExport(dirname(__DIR__, 3)))->build();
 
         if (!$result['ok']) {
-            Session::setFlash('admin_error', $this->t('status.export_failed', ['error' => $result['error']]));
-            Redirect::to(route('admin.status.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.export_failed', ['error' => $result['error']]));
+            $this->container->appRedirect()->to(route('admin.status.index'));
 
             return '';
         }

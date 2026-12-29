@@ -25,17 +25,23 @@ final class UrlRouterTest extends TestCase
     public function testRouteDelegatesToAdapter(): void
     {
         $calls = [];
-        $mock = new class ($calls) implements UrlRouterContract {
-            /** @param array<int, array{0:string, 1:array<string, scalar>, 2:string}> $calls */
-            public function __construct(private array &$calls)
+        $mock = new class (static function (string $name, array $params, string $method) use (&$calls): void {
+            $calls[] = [$name, $params, $method];
+        }) implements UrlRouterContract {
+            /** @param \Closure(string, array<string, scalar>, string): void $record */
+            public function __construct(private \Closure $record)
             {
             }
 
             public function route(string $name, array $params = [], string $method = 'get'): string
             {
-                $this->calls[] = [$name, $params, $method];
+                ($this->record)($name, $params, $method);
 
                 return '/mock/' . $name;
+            }
+
+            public function warmCache(): void
+            {
             }
         };
 
@@ -53,6 +59,10 @@ final class UrlRouterTest extends TestCase
             public function route(string $name, array $params = [], string $method = 'get'): string
             {
                 return '/mock';
+            }
+
+            public function warmCache(): void
+            {
             }
         };
 

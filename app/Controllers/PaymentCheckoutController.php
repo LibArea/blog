@@ -20,8 +20,6 @@ use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Покупка платной записи и страница статуса заказа.
@@ -55,8 +53,8 @@ final class PaymentCheckoutController extends Controller
 
         $userId = (int) ($this->container->auth())->id();
         if ($userId < 1) {
-            Session::setFlash('payment_error', $this->errorMessage('auth_required'));
-            Redirect::to(route('login'));
+            $this->container->appSession()->setFlash('payment_error', $this->errorMessage('auth_required'));
+            $this->container->appRedirect()->to(route('login'));
 
             return;
         }
@@ -96,7 +94,7 @@ final class PaymentCheckoutController extends Controller
                 && in_array($existingScheme, ['http', 'https'], true)
                 && filter_var($existingUrl, FILTER_VALIDATE_URL) !== false
             ) {
-                Redirect::to($existingUrl);
+                $this->container->appRedirect()->to($existingUrl);
 
                 return;
             }
@@ -134,7 +132,7 @@ final class PaymentCheckoutController extends Controller
             $this->failAndBack('gateway_failed', $back);
         }
 
-        Redirect::to($confirmationUrl);
+        $this->container->appRedirect()->to($confirmationUrl);
     }
 
     /**
@@ -157,40 +155,40 @@ final class PaymentCheckoutController extends Controller
         }
 
         if ($invId < 1) {
-            Redirect::to(content_route('homepage'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
 
         $order = $this->container->paymentOrder()->find($invId);
         if ($order === null) {
-            Redirect::to(content_route('homepage'));
+            $this->container->appRedirect()->to(content_route('homepage'));
 
             return;
         }
 
         $kind = (string) ($order['kind'] ?? '');
         if ($kind === PaymentOrder::KIND_DONATION) {
-            Redirect::to(route('support.return') . '?order=' . $invId);
+            $this->container->appRedirect()->to(route('support.return') . '?order=' . $invId);
 
             return;
         }
 
         $userId = (int) $this->container->auth()->id();
         if ($userId < 1) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return;
         }
 
         if ((int) ($order['user_id'] ?? 0) === $userId) {
-            Redirect::to(route('pay.order', ['id' => $invId]));
+            $this->container->appRedirect()->to(route('pay.order', ['id' => $invId]));
 
             return;
         }
 
         // Чужой заказ: не раскрываем его существование и данные.
-        Redirect::to(content_route('homepage'));
+        $this->container->appRedirect()->to(content_route('homepage'));
     }
 
     /** Страница статуса заказа (GET /pay/order/{id}). */
@@ -201,8 +199,8 @@ final class PaymentCheckoutController extends Controller
 
         $userId = (int) ($this->container->auth())->id();
         if ($userId < 1) {
-            Session::setFlash('payment_error', $this->errorMessage('auth_required'));
-            Redirect::to(route('login'));
+            $this->container->appSession()->setFlash('payment_error', $this->errorMessage('auth_required'));
+            $this->container->appRedirect()->to(route('login'));
         }
 
         $order = $this->container->paymentOrder()->find($id);
@@ -239,7 +237,7 @@ final class PaymentCheckoutController extends Controller
             ],
             'order' => $order,
             'post_url' => $postUrl,
-            'error' => Session::getFlash('payment_error'),
+            'error' => $this->container->appSession()->getFlash('payment_error'),
         ]);
     }
 
@@ -320,8 +318,8 @@ final class PaymentCheckoutController extends Controller
 
     private function failAndBack(string $error, string $back): never
     {
-        Session::setFlash('payment_error', $this->errorMessage($error));
-        Redirect::to($back);
+        $this->container->appSession()->setFlash('payment_error', $this->errorMessage($error));
+        $this->container->appRedirect()->to($back);
 
         throw new \RuntimeException('Редирект не выполнен.');
     }

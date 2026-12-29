@@ -80,6 +80,11 @@ require_once dirname(__DIR__) . '/app/helpers.php';
 // Стабильный ключ подписи: токены не должны зависеть от окружения машины.
 putenv('APP_KEY=test-signing-key-0123456789abcdef0123456789abcdef');
 
+// Тестовые логи пишем во временный каталог, а не в storage/logs проекта.
+$testLogDir = sys_get_temp_dir() . '/myblog-hleb2-tests/logs';
+@mkdir($testLogDir, 0775, true);
+putenv('APP_LOG_DIR=' . $testLogDir);
+
 // Локаль без обращения к базе и заголовкам браузера.
 $_COOKIE['lang'] = 'ru';
 $_SERVER['HTTP_HOST'] = 'myblog-hleb2.local';

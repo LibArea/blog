@@ -12,7 +12,7 @@ require_once __DIR__ . '/Support/MockDatabase.php';
 /**
  * Списки админки учитывают разделы, где пользователь — модератор.
  */
-final class PostAdminQuerySectionTest extends TestCase
+final class EntryAdminQuerySectionTest extends TestCase
 {
     protected function tearDown(): void
     {

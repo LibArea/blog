@@ -150,45 +150,45 @@ final class SeoController extends Controller
 
         $site = (string) $this->container->typedSettings()->value('site.name');
         $description = (string) $this->container->typedSettings()->value('site.description');
-        $posts = $this->container->entryQuery()->latestPublished(20);
+        $entries = $this->container->entryQuery()->latestPublished(20);
 
         $items = [];
-        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $posts);
+        $ids = array_map(static fn (array $p): int => (int) ($p['id'] ?? 0), $entries);
         $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
 
-        foreach ($posts as $post) {
+        foreach ($entries as $entry) {
             $url = Url::absolute(\App\Services\Content\EntryTypes::url(
-                (string) ($post['type'] ?? 'post'),
-                (string) $post['slug'],
-                isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
+                (string) ($entry['type'] ?? 'post'),
+                (string) $entry['slug'],
+                isset($entry['locale']) && (string) $entry['locale'] !== '' ? (string) $entry['locale'] : null
             ));
 
             $item = [
                 'id' => $url,
                 'url' => $url,
-                'title' => (string) $post['title'],
-                'content_html' => $this->contentHtmlOrTeaser($post),
-                'date_published' => $this->iso((string) ($post['published_at'] ?? '')),
+                'title' => (string) $entry['title'],
+                'content_html' => $this->contentHtmlOrTeaser($entry),
+                'date_published' => $this->iso((string) ($entry['published_at'] ?? '')),
             ];
 
-            $modified = (string) ($post['updated_at'] ?? '');
-            if ($modified !== '' && $modified !== (string) ($post['published_at'] ?? '')) {
+            $modified = (string) ($entry['updated_at'] ?? '');
+            if ($modified !== '' && $modified !== (string) ($entry['published_at'] ?? '')) {
                 $item['date_modified'] = $this->iso($modified);
             }
 
-            $tags = $tagsMap[(int) ($post['id'] ?? 0)] ?? [];
+            $tags = $tagsMap[(int) ($entry['id'] ?? 0)] ?? [];
             if ($tags !== []) {
                 $item['tags'] = array_column($tags, 'name');
             }
 
-            if (!empty($post['cover_path'])) {
-                $imageUrl = Url::absolute((string) $post['cover_path']);
+            if (!empty($entry['cover_path'])) {
+                $imageUrl = Url::absolute((string) $entry['cover_path']);
                 $item['image'] = $imageUrl;
                 $item['attachments'][] = [
                     'url' => $imageUrl,
-                    'mime_type' => $this->mimeFromPath((string) $post['cover_path']),
+                    'mime_type' => $this->mimeFromPath((string) $entry['cover_path']),
                     'size_in_bytes' => null,
-                    'title' => (string) $post['title'],
+                    'title' => (string) $entry['title'],
                 ];
             }
 
@@ -213,10 +213,10 @@ final class SeoController extends Controller
 
     /** Общая генерация RSS-канала.
      *
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @param array{title:string, link:string, description:string, self:string} $meta
      */
-    private function rssChannel(array $posts, array $meta): string
+    private function rssChannel(array $entries, array $meta): string
     {
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
             . '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">'
@@ -228,8 +228,8 @@ final class SeoController extends Controller
             . '<lastBuildDate>' . date(DATE_RSS) . '</lastBuildDate>'
             . '<atom:link href="' . $this->e((string) $meta['self']) . '" rel="self" type="application/rss+xml"/>';
 
-        foreach ($posts as $post) {
-            $xml .= $this->rssItem($post);
+        foreach ($entries as $entry) {
+            $xml .= $this->rssItem($entry);
         }
 
         return $xml . '</channel></rss>';
@@ -237,54 +237,54 @@ final class SeoController extends Controller
 
     /** Один <item> RSS.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    private function rssItem(array $post): string
+    private function rssItem(array $entry): string
     {
         $link = Url::absolute(\App\Services\Content\EntryTypes::url(
-            (string) ($post['type'] ?? 'post'),
-            (string) $post['slug'],
-            isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null
+            (string) ($entry['type'] ?? 'post'),
+            (string) $entry['slug'],
+            isset($entry['locale']) && (string) $entry['locale'] !== '' ? (string) $entry['locale'] : null
         ));
 
-        $published = strtotime((string) ($post['published_at'] ?? 'now'));
+        $published = strtotime((string) ($entry['published_at'] ?? 'now'));
         $pubDate = date(DATE_RSS, $published === false ? time() : $published);
 
         $item = '<item>'
-            . '<title>' . $this->e((string) $post['title']) . '</title>'
+            . '<title>' . $this->e((string) $entry['title']) . '</title>'
             . '<link>' . $this->e($link) . '</link>'
             . '<guid isPermaLink="true">' . $this->e($link) . '</guid>'
             . '<pubDate>' . $pubDate . '</pubDate>';
 
-        if (!empty($post['cover_path'])) {
-            $imageUrl = Url::absolute((string) $post['cover_path']);
-            $mime = $this->mimeFromPath((string) $post['cover_path']);
-            $size = (int) ($post['cover_bytes'] ?? 0);
+        if (!empty($entry['cover_path'])) {
+            $imageUrl = Url::absolute((string) $entry['cover_path']);
+            $mime = $this->mimeFromPath((string) $entry['cover_path']);
+            $size = (int) ($entry['cover_bytes'] ?? 0);
             if ($size > 0) {
                 $item .= '<enclosure url="' . $this->e($imageUrl) . '" type="' . $mime . '" length="' . $size . '"/>';
             }
             $item .= '<media:content url="' . $this->e($imageUrl) . '" medium="image">'
-                . '<media:title>' . $this->e((string) $post['title']) . '</media:title>'
+                . '<media:title>' . $this->e((string) $entry['title']) . '</media:title>'
                 . '</media:content>';
         }
 
-        return $item . '<description>' . $this->cdata($this->contentHtmlOrTeaser($post)) . '</description></item>';
+        return $item . '<description>' . $this->cdata($this->contentHtmlOrTeaser($entry)) . '</description></item>';
     }
 
     /** Полный HTML поста либо анонс, если контента нет.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    private function contentHtmlOrTeaser(array $post): string
+    private function contentHtmlOrTeaser(array $entry): string
     {
-        if (!EntryAccess::requiresPurchase($post)) {
-            $fullHtml = EntryContent::contentHtml($post);
+        if (!EntryAccess::requiresPurchase($entry)) {
+            $fullHtml = EntryContent::contentHtml($entry);
             if ($fullHtml !== '') {
                 return $fullHtml;
             }
         }
 
-        $teaser = (string) ($post['excerpt'] ?? '');
+        $teaser = (string) ($entry['excerpt'] ?? '');
 
         return $teaser !== '' ? ('<p>' . $this->e($teaser) . '</p>') : '';
     }

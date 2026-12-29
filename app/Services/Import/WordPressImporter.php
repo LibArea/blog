@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\Comment;
-use App\Models\Db;
 use App\Models\Entry;
 
 /**
@@ -79,7 +79,7 @@ final class WordPressImporter
             $beforeComments = $this->importedComments;
 
             try {
-                Db::transaction(function () use ($item, &$stats): void {
+                BaseContainer::instance()->database()->transaction(function () use ($item, &$stats): void {
                     $postId = $this->importPost($item, $stats);
                     if ($postId !== null) {
                         $stats['comments'] += $this->importComments($postId, $item['comments'] ?? []);

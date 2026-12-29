@@ -6,7 +6,6 @@ namespace App\Services\Auth;
 
 use App\Services\Hooks\Hooks;
 use App\Bootstrap\BaseContainer;
-use App\Models\Session;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Gate;
 
@@ -82,7 +81,7 @@ final class AuthService
 
     public function id(): ?int
     {
-        $id = Session::get(self::SESSION_ID);
+        $id = BaseContainer::instance()->appSession()->get(self::SESSION_ID);
 
         return $id === null ? null : (int) $id;
     }
@@ -110,7 +109,7 @@ final class AuthService
         }
 
         $fingerprint = self::passwordFingerprint($user);
-        $stored = (string) Session::get(self::SESSION_PASSWORD);
+        $stored = (string) BaseContainer::instance()->appSession()->get(self::SESSION_PASSWORD);
 
         if ($stored !== '' && !hash_equals($stored, $fingerprint)) {
             // Пароль сменили (например, через сброс) — прежняя сессия недействительна.
@@ -121,7 +120,7 @@ final class AuthService
 
         if ($stored === '') {
             // Сессия выдана до появления отпечатка: принимаем и запоминаем.
-            Session::set(self::SESSION_PASSWORD, $fingerprint);
+            BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, $fingerprint);
         }
 
         return self::$current = $user;
@@ -132,7 +131,7 @@ final class AuthService
     {
         $user = BaseContainer::instance()->userQuery()->findById($userId);
         if ($user !== null) {
-            Session::set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
+            BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
         }
     }
 
@@ -191,7 +190,7 @@ final class AuthService
     {
         // Запомнить выбор на случай двухшагового входа (2FA): флаг переживает
         // шаги, т.к. применяется в login().
-        Session::set(self::SESSION_REMEMBER, $remember);
+        BaseContainer::instance()->appSession()->set(self::SESSION_REMEMBER, $remember);
 
         $user = BaseContainer::instance()->userQuery()->findByEmail($email);
 
@@ -233,7 +232,7 @@ final class AuthService
         // 2FA: если пользователь обязан/захочет ввести код — не входим сразу,
         // а запоминаем и ждём второй шаг.
         if ($this->totpRequiredFor($user)) {
-            Session::set(self::SESSION_PENDING_2FA, (int) $user['id']);
+            BaseContainer::instance()->appSession()->set(self::SESSION_PENDING_2FA, (int) $user['id']);
 
             return ['ok' => false, 'need_2fa' => true];
         }
@@ -322,7 +321,7 @@ final class AuthService
      */
     public function completeTwoFactor(string $code): array
     {
-        $id = (int) Session::get(self::SESSION_PENDING_2FA);
+        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_PENDING_2FA);
         if ($id <= 0) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
@@ -367,14 +366,14 @@ final class AuthService
     /** Есть ли ожидающий второй шаг. */
     public function hasPendingTwoFactor(): bool
     {
-        $id = (int) Session::get(self::SESSION_PENDING_2FA);
+        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_PENDING_2FA);
 
         return $id > 0;
     }
 
     private function clearPending(): void
     {
-        Session::set(self::SESSION_PENDING_2FA, null);
+        BaseContainer::instance()->appSession()->set(self::SESSION_PENDING_2FA, null);
     }
 
     /**
@@ -388,16 +387,16 @@ final class AuthService
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
-        Session::set(self::SESSION_ID, (int) $user['id']);
-        Session::set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
-        Session::set('user_name', (string) $user['username']);
-        Session::set('user_role', BaseContainer::instance()->user()->role($user));
-        Session::set('is_banned', BaseContainer::instance()->userQuery()->isBanned((int) $user['id']));
+        BaseContainer::instance()->appSession()->set(self::SESSION_ID, (int) $user['id']);
+        BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
+        BaseContainer::instance()->appSession()->set('user_name', (string) $user['username']);
+        BaseContainer::instance()->appSession()->set('user_role', BaseContainer::instance()->user()->role($user));
+        BaseContainer::instance()->appSession()->set('is_banned', BaseContainer::instance()->userQuery()->isBanned((int) $user['id']));
 
         // «Запомнить меня»: делаем cookie сессии долгоживущей (переживает
         // закрытие браузера). Флаг мог быть проставлен первым шагом входа.
-        if (Session::get(self::SESSION_REMEMBER)) {
-            Session::set(self::SESSION_REMEMBER, null);
+        if (BaseContainer::instance()->appSession()->get(self::SESSION_REMEMBER)) {
+            BaseContainer::instance()->appSession()->set(self::SESSION_REMEMBER, null);
             $this->persistSessionCookie(self::REMEMBER_SECONDS);
         } else {
             // Галочку сняли — снимаем и прошлый долгий вход, иначе сессия
@@ -479,10 +478,10 @@ final class AuthService
     public function logout(): void
     {
         // Id нужен плагинам уже после очистки сессии, поэтому запоминаем заранее.
-        $id = (int) Session::get(self::SESSION_ID);
+        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_ID);
 
         $this->clearRememberFlag();
-        Session::clear();
+        BaseContainer::instance()->appSession()->clear();
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
             $this->persistSessionCookie(0);

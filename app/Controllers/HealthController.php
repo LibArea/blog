@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Bootstrap\Env;
-use App\Models\Db;
 use App\Services\Cache\PageCache;
 use App\Services\Filesystem\PublicPath;
 use Hleb\Base\Controller;
@@ -60,7 +59,7 @@ final class HealthController extends Controller
     {
         try {
             // Не только соединение: ключевая таблица должна существовать.
-            return Db::hasTable('users');
+            return $this->container->database()->hasTable('users');
         } catch (\Throwable) {
             return false;
         }

@@ -16,5 +16,5 @@ interface Redirect
     /**
      * Перенаправить клиента на $url.
      */
-    public function to(string $url): void;
+    public function to(string $url, int $code = 302): void;
 }

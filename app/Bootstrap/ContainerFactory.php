@@ -57,6 +57,7 @@ use App\Models\UserQuery;
 use App\Models\Webmention;
 use App\Repositories\DbSettingsRepository;
 use App\Repositories\RuntimeDatabaseAdapter;
+use App\Repositories\RuntimeSessionAdapter;
 use App\Services\Auth\AuthService;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
@@ -116,8 +117,8 @@ final class ContainerFactory extends BaseContainerFactory
             // Контракты-обёртки над Hleb: те же адаптеры, что и за статическими фасадами.
             // Доступны из контейнера и для внедрения через конструктор.
             // Тот же адаптер, что и у фасада Db, — точки подмены в тестах продолжают работать.
-            Database::class => Db::adapter(),
-            Session::class => new HlebSessionAdapter(),
+            Database::class => new RuntimeDatabaseAdapter(),
+            Session::class => new RuntimeSessionAdapter(),
             Redirect::class => new HlebRedirectAdapter(),
             RuntimeConfig::class => new HlebConfigAdapter(),
             UrlRouter::class => new HlebUrlRouterAdapter(),

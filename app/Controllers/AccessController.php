@@ -10,8 +10,6 @@ use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Страница входа по общему паролю для закрытого сайта (режим password).
@@ -25,7 +23,7 @@ final class AccessController extends Controller
         FrontSession::start();
 
         if (SiteAccess::mode() !== SiteAccess::MODE_PASSWORD || SiteAccess::unlocked()) {
-            Redirect::to(content_route('homepage'));
+            $this->container->appRedirect()->to(content_route('homepage'));
         }
 
         return $this->container->viewFinder()->render('auth/access', [
@@ -36,7 +34,7 @@ final class AccessController extends Controller
                 'robots' => 'noindex, nofollow',
             ],
             'csrf' => Csrf::token(),
-            'error' => Session::getFlash('access_error'),
+            'error' => $this->container->appSession()->getFlash('access_error'),
         ]);
     }
 
@@ -47,19 +45,19 @@ final class AccessController extends Controller
 
         $throttleKey = 'site_access:' . Throttle::ip();
         if (!Throttle::attempt($throttleKey, 10, 600)) {
-            Session::setFlash('access_error', $this->t('access.too_many'));
-            Redirect::to(route('site.access'));
+            $this->container->appSession()->setFlash('access_error', $this->t('access.too_many'));
+            $this->container->appRedirect()->to(route('site.access'));
         }
 
         $password = (string) ($this->request()->post('password')->asString() ?? '');
 
         if (!SiteAccess::verifyPassword($password)) {
-            Session::setFlash('access_error', $this->t('access.wrong'));
-            Redirect::to(route('site.access'));
+            $this->container->appSession()->setFlash('access_error', $this->t('access.wrong'));
+            $this->container->appRedirect()->to(route('site.access'));
         }
 
         Throttle::clear($throttleKey);
         SiteAccess::unlock();
-        Redirect::to(content_route('homepage'));
+        $this->container->appRedirect()->to(content_route('homepage'));
     }
 }

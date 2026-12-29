@@ -20,8 +20,6 @@ use App\Services\System\Updater;
 use App\Services\System\Version;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: состояние сайта, миграции схемы, кэш, cron, журнал, контент-аудит,
@@ -101,8 +99,8 @@ final class SystemController extends Controller
         // Как и консольная миграция: сначала страховочная копия.
         $backup = (new BackupService($root))->create(9999);
         if (!$backup['ok']) {
-            Session::setFlash('admin_error', $this->t('status.backup_failed', ['error' => $backup['error']]));
-            Redirect::to(route('admin.status.schema'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.backup_failed', ['error' => $backup['error']]));
+            $this->container->appRedirect()->to(route('admin.status.schema'));
 
             return;
         }
@@ -114,11 +112,11 @@ final class SystemController extends Controller
             'output' => $result['output'],
         ]);
 
-        Session::setFlash(
+        $this->container->appSession()->setFlash(
             $result['ok'] ? 'admin' : 'admin_error',
             $result['output'] !== '' ? $result['output'] : $this->t('status.schema_nothing')
         );
-        Redirect::to(route('admin.status.schema'));
+        $this->container->appRedirect()->to(route('admin.status.schema'));
     }
 
     /** Очистить файловый кэш (POST). */
@@ -134,12 +132,12 @@ final class SystemController extends Controller
             'dirs' => $result['dirs'],
         ]);
 
-        Session::setFlash('admin', $this->t('status.cache_cleared', [
+        $this->container->appSession()->setFlash('admin', $this->t('status.cache_cleared', [
             'files' => $result['files'],
             'mb' => number_format($result['bytes'] / 1048576, 1, '.', ' '),
         ]));
 
-        Redirect::to($redirect);
+        $this->container->appRedirect()->to($redirect);
     }
 
     /**
@@ -167,14 +165,14 @@ final class SystemController extends Controller
             'outbox' => $report['outbox'],
         ]);
 
-        Session::setFlash('admin', $this->t('status.cron_test_done', [
+        $this->container->appSession()->setFlash('admin', $this->t('status.cron_test_done', [
             'backup' => $backup,
             'sent' => $mentions['sent'],
             'errors' => $mentions['errors'],
             'outbox' => $report['outbox'],
         ]));
 
-        Redirect::to(route('admin.status.index'));
+        $this->container->appRedirect()->to(route('admin.status.index'));
     }
 
     /** Журнал действий в админке. */
@@ -215,15 +213,15 @@ final class SystemController extends Controller
         if (!is_array($file)
             || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
             || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) {
-            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to(route('admin.status.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.update_upload_failed'));
+            $this->container->appRedirect()->to(route('admin.status.index'));
 
             return;
         }
 
         if (strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION)) !== 'zip') {
-            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to(route('admin.status.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.update_upload_failed'));
+            $this->container->appRedirect()->to(route('admin.status.index'));
 
             return;
         }
@@ -233,8 +231,8 @@ final class SystemController extends Controller
             if (is_string($tmp)) {
                 @unlink($tmp);
             }
-            Session::setFlash('admin_error', $this->t('status.update_upload_failed'));
-            Redirect::to(route('admin.status.index'));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.update_upload_failed'));
+            $this->container->appRedirect()->to(route('admin.status.index'));
 
             return;
         }
@@ -254,7 +252,7 @@ final class SystemController extends Controller
         ]);
 
         if ($result['ok']) {
-            Session::setFlash('admin', $this->t('status.update_done', [
+            $this->container->appSession()->setFlash('admin', $this->t('status.update_done', [
                 'from' => $result['from'],
                 'to' => $result['to'],
                 'files' => (string) $result['files'],
@@ -262,10 +260,10 @@ final class SystemController extends Controller
                 'migrations' => $result['migrations'] !== '' ? $result['migrations'] : '—',
             ]));
         } else {
-            Session::setFlash('admin_error', $this->t('status.update_failed', ['error' => $result['error']]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('status.update_failed', ['error' => $result['error']]));
         }
 
-        Redirect::to(route('admin.status.index'));
+        $this->container->appRedirect()->to(route('admin.status.index'));
     }
 
     /** Картинка-превью темы для выбора оформления (GET). */

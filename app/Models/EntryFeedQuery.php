@@ -51,15 +51,15 @@ final class EntryFeedQuery
             [...$params, $limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = (int) $this->db->run(
                 'SELECT COUNT(*) ' . $joins . ' WHERE ' . $where,
                 $params
             )->fetchColumn();
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 }

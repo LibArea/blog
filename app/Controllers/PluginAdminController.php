@@ -12,8 +12,6 @@ use Hleb\Base\Controller;
 use Hleb\Http403ForbiddenException;
 use Hleb\Http404NotFoundException;
 use App\Services\Security\Csrf;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Настройки плагина в админке.
@@ -70,8 +68,8 @@ use Hleb\Static\Session;
 
         if ($this->request()->post('action')->asString() === 'reset') {
             $store->reset();
-            Session::setFlash('admin', $this->t('admin.plugin_settings_reset', ['name' => $displayName]));
-            Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
+            $this->container->appSession()->setFlash('admin', $this->t('admin.plugin_settings_reset', ['name' => $displayName]));
+            $this->container->appRedirect()->to(route('admin.plugins.show', ['slug' => $slug]));
         }
 
         $input = [];
@@ -80,8 +78,8 @@ use Hleb\Static\Session;
         }
 
         $store->save($input);
-        Session::setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => $displayName]));
-        Redirect::to(route('admin.plugins.show', ['slug' => $slug]));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.plugin_settings_saved', ['name' => $displayName]));
+        $this->container->appRedirect()->to(route('admin.plugins.show', ['slug' => $slug]));
     }
 
     /**

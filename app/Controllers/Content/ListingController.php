@@ -31,8 +31,6 @@ use App\Services\Profile\ProfileFields;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Публичные листинги: категории, теги, автор, поиск, архив.
@@ -88,7 +86,7 @@ final class ListingController extends Controller
         }
 
         if (Taxonomy::isFallbackLocale($term)) {
-            Redirect::to(\App\Services\Http\Url::term($taxonomy, $slug, (string) ($term['locale'] ?? '')), 301);
+            $this->container->appRedirect()->to(\App\Services\Http\Url::term($taxonomy, $slug, (string) ($term['locale'] ?? '')), 301);
         }
 
         $isCategory = $taxonomy === Taxonomy::CATEGORY;
@@ -100,17 +98,17 @@ final class ListingController extends Controller
             $isCategory ? FeedVisibility::SCOPE_CATEGORY : FeedVisibility::SCOPE_TAG
         );
 
-        [$pager, $posts] = Paginator::load(
+        [$pager, $entries] = Paginator::load(
             $page,
             $perPage,
             fn (int $limit, int $offset): array
                 => $this->container->taxonomy()->postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
         );
 
-        $posts = EntryContent::decorate($posts, $viewer);
+        $entries = EntryContent::decorate($entries, $viewer);
         $page = $pager->page();
         $total = $pager->total();
-        $this->protectListing($posts, $viewer);
+        $this->protectListing($entries, $viewer);
 
         $seo = $isCategory
             ? ListingSeo::category($term, $total, $page)
@@ -118,8 +116,8 @@ final class ListingController extends Controller
         PageCache::addTag(CacheTags::term((int) $term['id']));
 
         $listing = $isCategory
-            ? ListingSchema::category($term, $seo, $this->publicPosts($posts), $page)
-            : ListingSchema::tag($term, $seo, $this->publicPosts($posts), $page);
+            ? ListingSchema::category($term, $seo, $this->publicPosts($entries), $page)
+            : ListingSchema::tag($term, $seo, $this->publicPosts($entries), $page);
         $termKey = $isCategory ? 'category' : 'tag';
         $template = $isCategory ? 'blog/category' : 'blog/tag';
 
@@ -128,7 +126,7 @@ final class ListingController extends Controller
             'seo' => $seo,
             'listing' => $listing,
             $termKey => $term,
-            'posts' => $posts,
+            'posts' => $entries,
             'pager' => $pager->toArray(),
         ]);
     }
@@ -155,7 +153,7 @@ final class ListingController extends Controller
         $requestPath = rawurldecode($this->request()->getUri()->getPath());
         $canonicalPath = rawurldecode((string) parse_url($canonical, PHP_URL_PATH));
         if ($requestPath !== $canonicalPath) {
-            Redirect::to($canonical . $this->authorRedirectQuery(), 301);
+            $this->container->appRedirect()->to($canonical . $this->authorRedirectQuery(), 301);
         }
 
         $perPage = $this->postsPerPage();
@@ -191,12 +189,12 @@ final class ListingController extends Controller
                 fn (int $limit, int $offset): array
                     => [$this->container->comment()->approvedForUser($authorId, $limit, $offset), $commentsCount]
             );
-            $posts = [];
+            $entries = [];
             $total = $commentsCount;
         } else {
             // Пагинатор сам клампит страницу за пределами списка и перезапрашивает
             // строки с корректным offset — раньше этот блок повторялся руками.
-            [$pager, $posts] = Paginator::load(
+            [$pager, $entries] = Paginator::load(
                 $page,
                 $perPage,
                 AuthorEntries::fetch($this->container->hooks(), $author)
@@ -206,10 +204,10 @@ final class ListingController extends Controller
         }
 
         $viewer = FeedVisibility::viewer();
-        $posts = EntryContent::decorate($posts, $viewer);
+        $entries = EntryContent::decorate($entries, $viewer);
         $page = $pager->page();
         $total = $pager->total();
-        $this->protectListing($posts, $viewer);
+        $this->protectListing($entries, $viewer);
 
         $avatarPath = $this->container->userQuery()->avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
@@ -219,10 +217,10 @@ final class ListingController extends Controller
             'hide_sidebar' => true,
             'title' => (string) ($author['username'] ?? ''),
             'seo' => $seo,
-            'listing' => ListingSchema::author($seo, $this->publicPosts($posts), $author, $page, $avatarPath),
+            'listing' => ListingSchema::author($seo, $this->publicPosts($entries), $author, $page, $avatarPath),
             'author' => $author,
             'author_fields' => ProfileFields::publicFields($authorId),
-            'posts' => $posts,
+            'posts' => $entries,
             'comments' => $comments,
             'avatar_path' => $avatarPath,
             'pager' => $pager->toArray(),
@@ -291,9 +289,9 @@ final class ListingController extends Controller
         $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
 
         if ($year !== null && $month !== null) {
-            $posts = EntryContent::decorate($this->container->entryQuery()->byYearMonth($year, $month, $condition), $viewer);
-            $this->protectListing($posts, $viewer);
-            $seo = ListingSeo::archiveMonth($year, $month, count($posts));
+            $entries = EntryContent::decorate($this->container->entryQuery()->byYearMonth($year, $month, $condition), $viewer);
+            $this->protectListing($entries, $viewer);
+            $seo = ListingSeo::archiveMonth($year, $month, count($entries));
 
             return $this->container->viewFinder()->render('blog/archive', [
                 'title' => $this->t('archive.page_title', [
@@ -301,8 +299,8 @@ final class ListingController extends Controller
                     'month' => \str_pad((string) $month, 2, '0', STR_PAD_LEFT),
                 ]),
                 'seo' => $seo,
-                'listing' => ListingSchema::archiveMonth($seo, $this->publicPosts($posts), $year, $month),
-                'posts' => $posts,
+                'listing' => ListingSchema::archiveMonth($seo, $this->publicPosts($entries), $year, $month),
+                'posts' => $entries,
                 'year' => $year,
                 'month' => $month,
                 'months' => $this->container->entryQuery()->archiveMonths($condition),

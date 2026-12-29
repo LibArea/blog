@@ -20,16 +20,16 @@ final class ListingSchema
      *
      * @param array<string, mixed> $term
      * @param array{title: string, description: string} $seo
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @return array<string, mixed>
      */
-    public static function category(array $term, array $seo, array $posts, int $page = 1): array
+    public static function category(array $term, array $seo, array $entries, int $page = 1): array
     {
         $slug = (string) ($term['slug'] ?? '');
         $termPath = '/category/' . rawurlencode($slug);
         $path = Url::content($termPath);
 
-        return self::build($seo, $path, self::postItems($posts), [
+        return self::build($seo, $path, self::postItems($entries), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb(self::t('categories.title'), Url::content(route('categories'))),
             self::crumb((string) ($term['name'] ?? ''), $path),
@@ -41,15 +41,15 @@ final class ListingSchema
      *
      * @param array<string, mixed> $term
      * @param array{title: string, description: string} $seo
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @return array<string, mixed>
      */
-    public static function tag(array $term, array $seo, array $posts, int $page = 1): array
+    public static function tag(array $term, array $seo, array $entries, int $page = 1): array
     {
         $slug = (string) ($term['slug'] ?? '');
         $path = Url::content(route('tag.show', ['slug' => rawurlencode($slug)]));
 
-        return self::build($seo, $path, self::postItems($posts), [
+        return self::build($seo, $path, self::postItems($entries), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb((string) ($term['name'] ?? ''), $path),
         ], $page);
@@ -59,15 +59,15 @@ final class ListingSchema
      * Архив за конкретный месяц.
      *
      * @param array{title: string, description: string} $seo
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @return array<string, mixed>
      */
-    public static function archiveMonth(array $seo, array $posts, int $year, int $month): array
+    public static function archiveMonth(array $seo, array $entries, int $year, int $month): array
     {
         $label = str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.' . $year;
         $path = Url::content(route('archive.show', ['year' => $year, 'month' => $month]));
 
-        return self::build($seo, $path, self::postItems($posts), [
+        return self::build($seo, $path, self::postItems($entries), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb(self::t('archive.title'), Url::content(route('archive'))),
             self::crumb($label, $path),
@@ -120,16 +120,16 @@ final class ListingSchema
      * Страница автора: ProfilePage с Person и списком его записей.
      *
      * @param array{title: string, description: string} $seo
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @param array<string, mixed> $author
      * @return array<string, mixed>
      */
-    public static function author(array $seo, array $posts, array $author, int $page = 1, ?string $avatarPath = null): array
+    public static function author(array $seo, array $entries, array $author, int $page = 1, ?string $avatarPath = null): array
     {
         $username = (string) ($author['username'] ?? '');
         $path = Url::author($username);
 
-        $listing = self::build($seo, $path, self::postItems($posts), [
+        $listing = self::build($seo, $path, self::postItems($entries), [
             self::crumb(self::t('crumbs.home'), Url::content('/')),
             self::crumb($username, $path),
         ], $page);
@@ -166,20 +166,20 @@ final class ListingSchema
     }
 
     /**
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      * @return array<int, array{name: string, url: string}>
      */
-    private static function postItems(array $posts): array
+    private static function postItems(array $entries): array
     {
         $items = [];
-        foreach ($posts as $post) {
-            $slug = trim((string) ($post['slug'] ?? ''));
+        foreach ($entries as $entry) {
+            $slug = trim((string) ($entry['slug'] ?? ''));
             if ($slug === '') {
                 continue;
             }
 
             $items[] = [
-                'name' => (string) ($post['title'] ?? ''),
+                'name' => (string) ($entry['title'] ?? ''),
                 'url' => Url::absolute(Url::post($slug)),
             ];
         }

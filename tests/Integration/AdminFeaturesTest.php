@@ -70,7 +70,7 @@ final class AdminFeaturesTest extends TestCase
 
     public function testAdminPagesOpen(): void
     {
-        foreach (['/admin', '/admin/posts', '/admin/status', '/admin/media', '/admin/tags', '/admin/comments'] as $path) {
+        foreach (['/admin', '/admin/entries', '/admin/status', '/admin/media', '/admin/tags', '/admin/comments'] as $path) {
             $this->assertSame(200, $this->client->get($path)['status'], $path);
         }
     }
@@ -385,7 +385,7 @@ final class AdminFeaturesTest extends TestCase
         ]);
 
         try {
-            $response = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('/' . $slug));
+            $response = $this->client->get('/admin/entries/link-preview?url=' . rawurlencode('/' . $slug));
             $this->assertSame(200, $response['status']);
             $data = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
 
@@ -395,12 +395,12 @@ final class AdminFeaturesTest extends TestCase
             $this->assertSame('/' . $slug, $data['post']['url'] ?? null);
             $this->assertSame('Короткий анонс для карточки', $data['post']['excerpt'] ?? null);
 
-            $draft = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('/' . $draftSlug));
+            $draft = $this->client->get('/admin/entries/link-preview?url=' . rawurlencode('/' . $draftSlug));
             $draftData = json_decode($draft['body'], true, 512, JSON_THROW_ON_ERROR);
             $this->assertFalse($draftData['ok'] ?? true);
             $this->assertSame('not_found', $draftData['error'] ?? null);
 
-            $external = $this->client->get('/admin/posts/link-preview?url=' . rawurlencode('https://evil.example/' . $slug));
+            $external = $this->client->get('/admin/entries/link-preview?url=' . rawurlencode('https://evil.example/' . $slug));
             $externalData = json_decode($external['body'], true, 512, JSON_THROW_ON_ERROR);
             $this->assertFalse($externalData['ok'] ?? true);
 
@@ -476,10 +476,10 @@ final class AdminFeaturesTest extends TestCase
             'published_at' => date('Y-m-d H:i:s', time() + 2 * 86400),
         ]);
 
-        $scheduled = $this->client->get('/admin/posts?status=scheduled')['body'];
+        $scheduled = $this->client->get('/admin/entries?status=scheduled')['body'];
         $this->assertStringContainsString('Будущая публикация', $scheduled);
 
-        $published = $this->client->get('/admin/posts?status=published')['body'];
+        $published = $this->client->get('/admin/entries?status=published')['body'];
         $this->assertStringNotContainsString('Будущая публикация', $published);
 
         $dashboard = $this->client->get('/admin')['body'];
@@ -657,7 +657,7 @@ final class Plugin extends AbstractPlugin
 {
     public function register(): void
     {
-        $this->addAction("post.content.after", function (): void {
+        $this->addAction("entry.content.after", function (): void {
             echo "<div id=\"hooks-demo-marker\">HOOK_WORKS</div>";
         });
     }
@@ -853,7 +853,7 @@ final class Plugin extends AbstractPlugin
             ->execute([$postId, $content]);
         $revisionId = (int) $pdo->lastInsertId();
 
-        $response = $this->client->get('/admin/posts/' . $postId . '/revisions/' . $revisionId . '/diff');
+        $response = $this->client->get('/admin/entries/' . $postId . '/revisions/' . $revisionId . '/diff');
 
         $this->assertSame(200, $response['status']);
         $this->assertStringContainsString('Прежний заголовок', $response['body']);
@@ -936,7 +936,7 @@ final class Plugin extends AbstractPlugin
     {
         $postId = $this->createPost(['title' => 'Экспорт в Markdown', 'slug' => 'eksport-markdown']);
 
-        $response = $this->client->get('/admin/posts/' . $postId . '/markdown');
+        $response = $this->client->get('/admin/entries/' . $postId . '/markdown');
 
         $this->assertSame(200, $response['status']);
         $this->assertStringContainsString('title: "Экспорт в Markdown"', $response['body']);
@@ -1497,10 +1497,10 @@ final class Plugin extends AbstractPlugin
         $pdo = self::$app->pdo();
         $pdo->exec("DELETE FROM entries WHERE slug = 'it-transaction-post'");
 
-        $create = $this->client->get('/admin/posts/create');
+        $create = $this->client->get('/admin/entries/create');
         $this->assertSame(200, $create['status']);
 
-        $result = $this->client->request('/admin/posts', [
+        $result = $this->client->request('/admin/entries', [
             'csrf' => $this->client->csrf($create['body']),
             'title' => 'Транзакционный пост',
             'slug' => 'it-transaction-post',
@@ -1513,7 +1513,7 @@ final class Plugin extends AbstractPlugin
         ], false);
 
         $this->assertSame(302, $result['status']);
-        $this->assertMatchesRegularExpression('#/admin/posts/\d+/edit$#', $result['location']);
+        $this->assertMatchesRegularExpression('#/admin/entries/\d+/edit$#', $result['location']);
 
         $row = $pdo->query("SELECT id, title, status FROM entries WHERE slug = 'it-transaction-post'")->fetch();
         $this->assertNotFalse($row, 'Пост должен сохраниться после COMMIT');
@@ -1999,11 +1999,11 @@ final class Plugin extends AbstractPlugin
         )->execute(['{"blocks":[]}', $adminId]);
         $postId = (int) $pdo->lastInsertId();
 
-        $page = $this->client->get('/admin/posts/' . $postId . '/edit');
+        $page = $this->client->get('/admin/entries/' . $postId . '/edit');
         $this->assertSame(200, $page['status']);
         $csrf = $this->client->csrf($page['body']);
 
-        $saved = $this->client->post('/admin/posts/' . $postId, [
+        $saved = $this->client->post('/admin/entries/' . $postId, [
             'csrf' => $csrf,
             'version' => 1,
             'title' => 'Версия 2',
@@ -2022,7 +2022,7 @@ final class Plugin extends AbstractPlugin
         $this->assertSame('save', $revision);
 
         // Вторая вкладка отправила устаревшую версию — сохранение отклонено.
-        $stale = $this->client->post('/admin/posts/' . $postId, [
+        $stale = $this->client->post('/admin/entries/' . $postId, [
             'csrf' => $csrf,
             'version' => 1,
             'title' => 'Версия 3',
@@ -2054,12 +2054,12 @@ final class Plugin extends AbstractPlugin
         $postId = (int) $pdo->lastInsertId();
 
         try {
-            $page = $this->client->get('/admin/posts/' . $postId . '/edit');
+            $page = $this->client->get('/admin/entries/' . $postId . '/edit');
             $this->assertSame(200, $page['status']);
             $csrf = $this->client->csrf($page['body']);
 
             // Поле присутствует, но пустое — сбой сериализации, а не очистка.
-            $blank = $this->client->post('/admin/posts/' . $postId, [
+            $blank = $this->client->post('/admin/entries/' . $postId, [
                 'csrf' => $csrf,
                 'version' => 1,
                 'title' => 'Новый заголовок при сбое',
@@ -2077,7 +2077,7 @@ final class Plugin extends AbstractPlugin
             $this->assertSame(1, (int) $row['version']);
 
             // Поле отсутствует — прежнее тело сохраняется, как в старой форме.
-            $absent = $this->client->post('/admin/posts/' . $postId, [
+            $absent = $this->client->post('/admin/entries/' . $postId, [
                 'csrf' => $csrf,
                 'version' => 1,
                 'title' => 'Заголовок без поля',
@@ -2092,7 +2092,7 @@ final class Plugin extends AbstractPlugin
             $this->assertSame(2, (int) $row['version']);
 
             // Корректный пустой список блоков — осознанная очистка.
-            $cleared = $this->client->post('/admin/posts/' . $postId, [
+            $cleared = $this->client->post('/admin/entries/' . $postId, [
                 'csrf' => $csrf,
                 'version' => 2,
                 'title' => 'Заголовок после очистки',
@@ -2119,10 +2119,10 @@ final class Plugin extends AbstractPlugin
         $pdo = self::$app->pdo();
         $pdo->exec("DELETE FROM entries WHERE slug = 'created-revision-post'");
 
-        $page = $this->client->get('/admin/posts/create');
+        $page = $this->client->get('/admin/entries/create');
         $csrf = $this->client->csrf($page['body']);
 
-        $created = $this->client->request('/admin/posts', [
+        $created = $this->client->request('/admin/entries', [
             'csrf' => $csrf,
             'title' => 'Созданная запись',
             'slug' => 'created-revision-post',
@@ -2132,9 +2132,9 @@ final class Plugin extends AbstractPlugin
         ], false);
 
         $this->assertSame(302, $created['status']);
-        $this->assertMatchesRegularExpression('#^/admin/posts/(\d+)/edit$#', $created['location']);
+        $this->assertMatchesRegularExpression('#^/admin/entries/(\d+)/edit$#', $created['location']);
 
-        $newId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $created['location']);
+        $newId = (int) preg_replace('#^/admin/entries/(\d+)/edit$#', '$1', $created['location']);
         $reason = $pdo->query('SELECT reason FROM entry_revisions WHERE entry_id = ' . $newId . ' ORDER BY id ASC LIMIT 1')->fetchColumn();
         $this->assertSame('create', $reason);
 
@@ -2352,8 +2352,8 @@ final class Plugin extends AbstractPlugin
         $newSlug = 'slug-new-' . $suffix;
         $pdo->exec("DELETE FROM entries WHERE slug IN ('$oldSlug', '$newSlug')");
 
-        $csrf = $this->client->csrf($this->client->get('/admin/posts/create')['body']);
-        $created = $this->client->request('/admin/posts', [
+        $csrf = $this->client->csrf($this->client->get('/admin/entries/create')['body']);
+        $created = $this->client->request('/admin/entries', [
             'csrf' => $csrf,
             'title' => 'Старый адрес',
             'slug' => $oldSlug,
@@ -2362,11 +2362,11 @@ final class Plugin extends AbstractPlugin
             'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
         ], false);
         $this->assertSame(302, $created['status']);
-        $postId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $created['location']);
+        $postId = (int) preg_replace('#^/admin/entries/(\d+)/edit$#', '$1', $created['location']);
 
-        $edit = $this->client->get('/admin/posts/' . $postId . '/edit');
+        $edit = $this->client->get('/admin/entries/' . $postId . '/edit');
         $this->assertSame(200, $edit['status']);
-        $renamed = $this->client->post('/admin/posts/' . $postId, [
+        $renamed = $this->client->post('/admin/entries/' . $postId, [
             'csrf' => $this->client->csrf($edit['body']),
             'version' => '1',
             'title' => 'Новый адрес',
@@ -2390,8 +2390,8 @@ final class Plugin extends AbstractPlugin
         $this->assertSame(200, $this->client->get('/' . $newSlug)['status']);
 
         // Новый пост не занимает прежний адрес — получает суффикс.
-        $create = $this->client->request('/admin/posts', [
-            'csrf' => $this->client->csrf($this->client->get('/admin/posts/create')['body']),
+        $create = $this->client->request('/admin/entries', [
+            'csrf' => $this->client->csrf($this->client->get('/admin/entries/create')['body']),
             'title' => 'Ещё один пост',
             'slug' => $oldSlug,
             'status' => 'draft',
@@ -2399,7 +2399,7 @@ final class Plugin extends AbstractPlugin
             'content_json' => '{"time":0,"blocks":[{"type":"paragraph","data":{"text":"Текст"}}],"version":"1"}',
         ], false);
         $this->assertSame(302, $create['status']);
-        $secondId = (int) preg_replace('#^/admin/posts/(\d+)/edit$#', '$1', $create['location']);
+        $secondId = (int) preg_replace('#^/admin/entries/(\d+)/edit$#', '$1', $create['location']);
         $secondSlug = (string) $pdo->query('SELECT slug FROM entries WHERE id = ' . $secondId)->fetchColumn();
         $this->assertNotSame($oldSlug, $secondSlug);
 
@@ -2870,9 +2870,9 @@ final class Plugin extends AbstractPlugin
         file_put_contents($controlMeta, '{}');
 
         try {
-            $edit = $this->client->get('/admin/posts/' . $postId . '/edit');
+            $edit = $this->client->get('/admin/entries/' . $postId . '/edit');
             $csrf = $this->client->csrf($edit['body']);
-            $saved = $this->client->post('/admin/posts/' . $postId . '/autosave', [
+            $saved = $this->client->post('/admin/entries/' . $postId . '/autosave', [
                 'csrf' => $csrf,
                 'title' => 'Черновик',
                 'excerpt' => '',

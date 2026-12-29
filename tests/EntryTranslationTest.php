@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
 
-final class PostTranslationTest extends TestCase
+final class EntryTranslationTest extends TestCase
 {
     protected function tearDown(): void
     {

@@ -95,8 +95,8 @@ final class PublicHooksTemplateTest extends TestCase
         foreach ($cards as $theme => $files) {
             foreach ($files as $file) {
                 $html = (string) file_get_contents($root . '/' . $theme . '/' . $file);
-                $this->assertStringContainsString("do_action('post.card.before',", $html, $theme . '/' . $file);
-                $this->assertStringContainsString("do_action('post.card.after',", $html, $theme . '/' . $file);
+                $this->assertStringContainsString("do_action('entry.card.before',", $html, $theme . '/' . $file);
+                $this->assertStringContainsString("do_action('entry.card.after',", $html, $theme . '/' . $file);
             }
         }
 

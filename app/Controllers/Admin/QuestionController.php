@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Db;
 use App\Models\EntryContent;
 use App\Services\Security\ContentPolicy;
 use App\Services\Pagination\Paginator;
@@ -13,8 +12,6 @@ use App\Services\Security\Audit;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка вопросов: очередь на проверку и публикация.
@@ -103,9 +100,9 @@ final class QuestionController extends Controller
 
         $this->container->entry()->setStatusMany([$id], 'published');
         Audit::log('question.approve', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_approved'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.question_approved'));
 
-        Redirect::to(route('admin.questions.index'));
+        $this->container->appRedirect()->to(route('admin.questions.index'));
     }
 
     /** Снять с публикации и вернуть в черновики. */
@@ -116,9 +113,9 @@ final class QuestionController extends Controller
 
         $this->container->entryAdminQuery()->setQuestionStatusDraft($id);
         Audit::log('question.reject', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_rejected'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.question_rejected'));
 
-        Redirect::to(route('admin.questions.index'));
+        $this->container->appRedirect()->to(route('admin.questions.index'));
     }
 
     /** Удалить вопрос в корзину. */
@@ -129,9 +126,9 @@ final class QuestionController extends Controller
 
         $this->container->entry()->softDelete($id);
         Audit::log('question.delete', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_deleted'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.question_deleted'));
 
-        Redirect::to(route('admin.questions.index'));
+        $this->container->appRedirect()->to(route('admin.questions.index'));
     }
 
     /** Вернуть вопрос из корзины. */
@@ -142,9 +139,9 @@ final class QuestionController extends Controller
 
         $this->container->entry()->restore($id);
         Audit::log('question.restore', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_restored'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.question_restored'));
 
-        Redirect::to(route('admin.questions.index') . '?deleted=1');
+        $this->container->appRedirect()->to(route('admin.questions.index') . '?deleted=1');
     }
 
     /**
@@ -159,7 +156,7 @@ final class QuestionController extends Controller
 
         // Блокируем строку и проверяем состояние корзины заново в транзакции:
         // устаревшая форма не должна удалить метаданные уже восстановленного вопроса.
-        $deleted = Db::transaction(function () use ($id): bool {
+        $deleted = $this->container->database()->transaction(function () use ($id): bool {
             $row = $this->container->entryAdminQuery()->lockRow($id);
             if (!is_array($row) || (string) ($row['type'] ?? '') !== 'question' || ($row['deleted_at'] ?? null) === null) {
                 return false;
@@ -173,16 +170,16 @@ final class QuestionController extends Controller
         });
 
         if (!$deleted) {
-            Session::setFlash('admin_error', $this->t('admin.question_purge_failed'));
-            Redirect::to(route('admin.questions.index') . '?deleted=1');
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.question_purge_failed'));
+            $this->container->appRedirect()->to(route('admin.questions.index') . '?deleted=1');
 
             return;
         }
 
         Audit::log('question.purge', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.question_purged'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.question_purged'));
 
-        Redirect::to(route('admin.questions.index') . '?deleted=1');
+        $this->container->appRedirect()->to(route('admin.questions.index') . '?deleted=1');
     }
 
     /** Проверка: запись существует и это действительно вопрос. */

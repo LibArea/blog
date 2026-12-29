@@ -10,8 +10,6 @@ use App\Services\Auth\AuthService;
 use App\Services\Http\BinaryResponse;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: история версий — предпросмотр, сравнение, откат.
@@ -58,7 +56,7 @@ final class RevisionController extends Controller
 
     public function restoreRevision(int $id, int $revisionId): void
     {
-        $this->restore($id, $revisionId, null, route('admin.posts.edit', ['id' => $id]));
+        $this->restore($id, $revisionId, null, route('admin.entries.edit', ['id' => $id]));
     }
 
     /** Откат к версии записи произвольного типа (/admin/type/{type}/...). */
@@ -71,8 +69,8 @@ final class RevisionController extends Controller
     {
         $found = $this->service()->find($id, $revisionId, $type);
         if ($found === null) {
-            Session::setFlash('admin_error', $this->t('admin.revision_not_found'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.revision_not_found'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
@@ -84,18 +82,18 @@ final class RevisionController extends Controller
         $userId = (int) ($this->container->auth())->id();
 
         if (!$this->service()->restore($id, $found['revision'], $userId, $expectedVersion)) {
-            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to($back);
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            $this->container->appRedirect()->to($back);
 
             return;
         }
 
         $restoredTs = strtotime((string) ($found['revision']['created_at'] ?? ''));
 
-        Session::setFlash('admin', $this->t('admin.revision_restored', [
+        $this->container->appSession()->setFlash('admin', $this->t('admin.revision_restored', [
             'datetime' => date('d.m.Y H:i', $restoredTs === false ? time() : $restoredTs),
         ]));
-        Redirect::to($back);
+        $this->container->appRedirect()->to($back);
     }
 
     /**

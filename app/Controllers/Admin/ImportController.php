@@ -11,8 +11,6 @@ use App\Services\Import\WordPressWxr;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
 use Hleb\Static\Log;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: импорт из WordPress (WXR) и из архива «Экспорт контента».
@@ -45,8 +43,8 @@ final class ImportController extends Controller
             $preserveRoles
         );
 
-        Session::setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
-        Redirect::to(route('admin.import.index'));
+        $this->container->appSession()->setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
+        $this->container->appRedirect()->to(route('admin.import.index'));
     }
 
     /** Загрузить WXR и выполнить импорт (POST). */
@@ -55,7 +53,7 @@ final class ImportController extends Controller
         $file = $this->request()->getFiles('wxr');
         $adminId = (int) (($this->container->auth())->user()['id'] ?? 0);
         if ($adminId <= 0) {
-            Redirect::to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
         }
 
         $result = $this->service()->importWordPress(
@@ -68,18 +66,18 @@ final class ImportController extends Controller
             if (isset($result['log'])) {
                 Log::error($result['log']['message'], $result['log']['context']);
             }
-            Session::setFlash('admin_error', $result['message']);
-            Redirect::to(route('admin.import.index'));
+            $this->container->appSession()->setFlash('admin_error', $result['message']);
+            $this->container->appRedirect()->to(route('admin.import.index'));
 
             return;
         }
 
-        Session::setFlash('admin', $result['message']);
+        $this->container->appSession()->setFlash('admin', $result['message']);
         if ($result['errors'] !== '') {
-            Session::setFlash('admin_error', $result['errors']);
+            $this->container->appSession()->setFlash('admin_error', $result['errors']);
         }
 
-        Redirect::to(route('admin.import.index'));
+        $this->container->appRedirect()->to(route('admin.import.index'));
     }
 
     private function service(): ImportAdminService

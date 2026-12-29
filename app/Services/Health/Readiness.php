@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Health;
 
+use App\Bootstrap\BaseContainer;
 use App\Bootstrap\Env;
-use App\Models\Db;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
 use Throwable;
@@ -104,7 +104,7 @@ final class Readiness
     {
         try {
             foreach (['users', 'settings', 'entries'] as $table) {
-                if (!Db::hasTable($table)) {
+                if (!BaseContainer::instance()->database()->hasTable($table)) {
                     return false;
                 }
             }

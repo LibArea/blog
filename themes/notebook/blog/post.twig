@@ -52,9 +52,9 @@
         </nav>
     {% endif %}
 
-    {{ do_action('post.content.before', post is defined ? post : null) }}
+    {{ do_action('entry.content.before', post is defined ? post : null) }}
     <div class="entry-content">{{ content_html|raw }}</div>
-    {{ do_action('post.content.after', post is defined ? post : null) }}
+    {{ do_action('entry.content.after', post is defined ? post : null) }}
 
     <footer class="entry-meta">
         {% if tags %}
@@ -68,7 +68,7 @@
 
 {% include 'blog/parts/back-to-top.twig' %}
 
-{% set post_actions = do_action('post.actions', post is defined ? post : null) %}
+{% set post_actions = do_action('entry.actions', post is defined ? post : null) %}
 <div class="entry-actions">
     {% include 'blog/parts/reactions.twig' with {
         'reactions_type': 'post',

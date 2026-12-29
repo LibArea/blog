@@ -19,7 +19,7 @@ final class AuthorPostsTest extends TestCase
         $seenAuthor = null;
         $seenArgs = null;
 
-        $hooks->addFilter('author.posts', static function (callable $default, array $seen) use (&$seenAuthor, &$seenArgs): callable {
+        $hooks->addFilter('author.entries', static function (callable $default, array $seen) use (&$seenAuthor, &$seenArgs): callable {
             $seenAuthor = $seen;
 
             return static function (int $limit, int $offset) use (&$seenArgs): array {
@@ -40,7 +40,7 @@ final class AuthorPostsTest extends TestCase
     public function testNonCallableFilterFallsBackToDefault(): void
     {
         $hooks = new HookManager();
-        $hooks->addFilter('author.posts', static fn (): string => 'not a callable');
+        $hooks->addFilter('author.entries', static fn (): string => 'not a callable');
 
         $fetch = AuthorEntries::fetch($hooks, ['id' => 1, 'username' => 'bob']);
 

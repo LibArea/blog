@@ -9,8 +9,6 @@ use App\Services\Security\Audit;
 use App\Services\Pagination\Paginator;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Сообщения с формы обратной связи (админка).
@@ -53,7 +51,7 @@ final class MessageController extends Controller
         $this->container->contactMessage()->markRead($id);
         Audit::log('contact.read', 'contact_message', $id);
 
-        Redirect::to(route('admin.messages.index'));
+        $this->container->appRedirect()->to(route('admin.messages.index'));
     }
 
     public function readAll(): void
@@ -62,8 +60,8 @@ final class MessageController extends Controller
         $count = $this->container->contactMessage()->markAllRead();
         Audit::log('contact.read_all', 'contact_message', null, ['count' => $count]);
 
-        Session::setFlash('admin', $this->t('admin.messages_all_read', ['count' => $count]));
-        Redirect::to(route('admin.messages.index'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.messages_all_read', ['count' => $count]));
+        $this->container->appRedirect()->to(route('admin.messages.index'));
     }
 
     public function delete(): void
@@ -79,6 +77,6 @@ final class MessageController extends Controller
         $this->container->contactMessage()->delete($id);
         Audit::log('contact.delete', 'contact_message', $id);
 
-        Redirect::to(route('admin.messages.index'));
+        $this->container->appRedirect()->to(route('admin.messages.index'));
     }
 }

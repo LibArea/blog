@@ -16,8 +16,8 @@
         {% endif %}
     </header>
 
-    {{ do_action('post.content.before', page) }}
+    {{ do_action('entry.content.before', page) }}
     <div class="article-content">{{ content_html|raw }}</div>
-    {{ do_action('post.content.after', page) }}
+    {{ do_action('entry.content.after', page) }}
 </article>
 {% endblock %}

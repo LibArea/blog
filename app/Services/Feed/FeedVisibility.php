@@ -105,12 +105,12 @@ final class FeedVisibility
      * Есть ли среди записей непубличные (кроме парольных) — такие списки
      * зависят от зрителя и не должны индексироваться.
      *
-     * @param array<int, array<string, mixed>> $posts
+     * @param array<int, array<string, mixed>> $entries
      */
-    public static function hasRestricted(array $posts): bool
+    public static function hasRestricted(array $entries): bool
     {
-        foreach ($posts as $post) {
-            $visibility = EntryAccess::normalizeVisibility((string) ($post['visibility'] ?? EntryAccess::PUBLIC));
+        foreach ($entries as $entry) {
+            $visibility = EntryAccess::normalizeVisibility((string) ($entry['visibility'] ?? EntryAccess::PUBLIC));
             if (!in_array($visibility, [EntryAccess::PUBLIC, EntryAccess::UNLISTED, EntryAccess::PASSWORD], true)) {
                 return true;
             }

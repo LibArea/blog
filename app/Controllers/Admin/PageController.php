@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\Db;
 use App\Services\Admin\EntryAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
@@ -19,8 +18,6 @@ use App\Services\Security\Gate;
 use App\Services\Security\ContentPolicy;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: публичные страницы — список, создание, правка, удаление,
@@ -126,7 +123,7 @@ final class PageController extends Controller
 
         $data = $this->forms()->validatePageData();
 
-        $id = Db::transaction(function () use ($data): int {
+        $id = $this->container->database()->transaction(function () use ($data): int {
             $id = $this->container->entry()->createPost(array_merge($data, [
                 'type' => 'page',
                 'author_id' => ($this->container->auth())->id(),
@@ -139,8 +136,8 @@ final class PageController extends Controller
 
         $this->invalidatePostGroup($id);
         Audit::log('page.create', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.page_created'));
-        Redirect::to(route('admin.pages.edit', ['id' => $id]));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.page_created'));
+        $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
     }
 
 
@@ -201,7 +198,7 @@ final class PageController extends Controller
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
 
-        $updated = Db::transaction(function () use ($id, $data, $page, $expectedVersion, $forms): bool {
+        $updated = $this->container->database()->transaction(function () use ($id, $data, $page, $expectedVersion, $forms): bool {
             $oldSlug = (string) $page['slug'];
             if (!$this->container->entry()->updatePost($id, array_merge($data, ['type' => 'page']), $expectedVersion)) {
                 return false;
@@ -215,8 +212,8 @@ final class PageController extends Controller
 
         if (!$updated) {
             (new EntryAdminService($forms))->saveConflictAutosave($id, $data, $userId);
-            Session::setFlash('admin_error', $this->t('admin.post_version_conflict'));
-            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
+            $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
 
             return;
         }
@@ -227,8 +224,8 @@ final class PageController extends Controller
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
         }
-        Session::setFlash('admin', $savedMessage);
-        Redirect::to(route('admin.pages.edit', ['id' => $id]));
+        $this->container->appSession()->setFlash('admin', $savedMessage);
+        $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
     }
 
 
@@ -256,8 +253,8 @@ final class PageController extends Controller
 
         $locale = trim((string) $this->request()->post('locale')->asString());
         if (!ContentI18n::enabled()) {
-            Session::setFlash('admin_error', $this->t('admin.translations_disabled'));
-            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translations_disabled'));
+            $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
 
             return;
         }
@@ -265,8 +262,8 @@ final class PageController extends Controller
         try {
             $result = (new EntryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
-            Session::setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
-            Redirect::to(route('admin.pages.edit', ['id' => $id]));
+            $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
+            $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
 
             return;
         }
@@ -275,8 +272,8 @@ final class PageController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
         Audit::log('page.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
-        Session::setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
-        Redirect::to(route('admin.pages.edit', ['id' => $result['id']]));
+        $this->container->appSession()->setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
+        $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $result['id']]));
     }
 
     /** Удалить страницу (в корзину). */
@@ -304,8 +301,8 @@ final class PageController extends Controller
 
         $this->container->entry()->softDelete($id);
         Audit::log('page.delete', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.page_deleted'));
-        Redirect::to(route('admin.pages.index'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.page_deleted'));
+        $this->container->appRedirect()->to(route('admin.pages.index'));
     }
 
     /** Восстановить страницу из корзины (POST). */
@@ -326,8 +323,8 @@ final class PageController extends Controller
         }
         $this->invalidatePostGroup($id);
         Audit::log('page.restore', 'post', $id);
-        Session::setFlash('admin', $this->t('admin.page_restored'));
-        Redirect::to(route('admin.pages.index') . '?status=deleted');
+        $this->container->appSession()->setFlash('admin', $this->t('admin.page_restored'));
+        $this->container->appRedirect()->to(route('admin.pages.index') . '?status=deleted');
     }
 
 

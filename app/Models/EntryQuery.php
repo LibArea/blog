@@ -70,15 +70,15 @@ final class EntryQuery
     /**
      * Запись найдена через fallback и относится к другому языку, чем запрошен.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      */
-    public static function isFallbackLocale(array $post): bool
+    public static function isFallbackLocale(array $entry): bool
     {
         if (!\App\Services\I18n\ContentI18n::enabled()) {
             return false;
         }
 
-        return \App\Services\I18n\ContentLocale::isFallbackLocale(isset($post['locale']) ? (string) $post['locale'] : null);
+        return \App\Services\I18n\ContentLocale::isFallbackLocale(isset($entry['locale']) ? (string) $entry['locale'] : null);
     }
 
     /**
@@ -213,14 +213,14 @@ final class EntryQuery
     /**
      * Опубликованные переводы той же группы (для hreflang и блока переводов).
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @return array<int, array<string, mixed>>
      */
-    public function translationsForPost(array $post): array
+    public function translationsForPost(array $entry): array
     {
-        $group = trim((string) ($post['translation_group'] ?? ''));
-        $type = (string) ($post['type'] ?? '');
-        $locale = (string) ($post['locale'] ?? '');
+        $group = trim((string) ($entry['translation_group'] ?? ''));
+        $type = (string) ($entry['type'] ?? '');
+        $locale = (string) ($entry['locale'] ?? '');
         if ($group === '' || $type === '' || !\App\Services\I18n\ContentI18n::isTranslatableType($type)) {
             return [];
         }
@@ -244,13 +244,13 @@ final class EntryQuery
         }
         if ($locale !== '' && !isset($result[$locale])) {
             $result[$locale] = [
-                'id' => (int) ($post['id'] ?? 0),
+                'id' => (int) ($entry['id'] ?? 0),
                 'locale' => $locale,
-                'slug' => (string) ($post['slug'] ?? ''),
+                'slug' => (string) ($entry['slug'] ?? ''),
                 'type' => $type,
-                'title' => (string) ($post['title'] ?? ''),
-                'status' => (string) ($post['status'] ?? ''),
-                'published_at' => $post['published_at'] ?? null,
+                'title' => (string) ($entry['title'] ?? ''),
+                'status' => (string) ($entry['status'] ?? ''),
+                'published_at' => $entry['published_at'] ?? null,
             ];
         }
 
@@ -382,13 +382,13 @@ final class EntryQuery
             [...$params, $limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = $this->countPage($where, $params);
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /**
@@ -418,13 +418,13 @@ final class EntryQuery
             [...$params, $limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = $this->countPage($where, $params);
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /**
@@ -453,16 +453,16 @@ final class EntryQuery
             [...$conditionParams, $authorId, $authorId, $limit, $offset]
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = $this->countPage(
                 $where . " AND (p.`author_id` = ? OR EXISTS (SELECT 1 FROM `entry_authors` pa WHERE pa.`entry_id` = p.`id` AND pa.`user_id` = ?))",
                 [...$conditionParams, $authorId, $authorId]
             );
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /**

@@ -1,5 +1,5 @@
 <li class="postlist-item">
-    {{ do_action('post.card.before', post) }}
+    {{ do_action('entry.card.before', post) }}
     {% if post.published_at %}
         <time class="postlist-date" datetime="{{ post.published_at|date('c') }}">{{ post.published_at|date('d.m') }}</time>
     {% else %}
@@ -11,5 +11,5 @@
             <a class="post-tag" href="{{ content_url('/tag/' ~ (post.tags|first.slug|e('html')))|e('html') }}">{{ post.tags|first.name|e('html') }}</a>
         {% endif %}
     </span>
-    {{ do_action('post.card.after', post) }}
+    {{ do_action('entry.card.after', post) }}
 </li>

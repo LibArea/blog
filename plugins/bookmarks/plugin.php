@@ -38,11 +38,11 @@ final class Plugin extends AbstractPlugin
     public function register(): void
     {
         $this->addAction(Hooks::HEAD_END, $this->assets(...));
-        $this->addAction(Hooks::POST_CARD_AFTER, $this->cardButton(...));
-        $this->addAction(Hooks::POST_ACTIONS, $this->contentButton(...));
+        $this->addAction(Hooks::ENTRY_CARD_AFTER, $this->cardButton(...));
+        $this->addAction(Hooks::ENTRY_ACTIONS, $this->contentButton(...));
         $this->addAction(Hooks::AUTH_ACCOUNT_SECTIONS, $this->accountSection(...));
         $this->addFilter(Hooks::FILTER_USER_MENU_ITEMS, $this->userMenuItems(...));
-        $this->addAction(Hooks::POST_DELETED, $this->forgetPost(...));
+        $this->addAction(Hooks::ENTRY_DELETED, $this->forgetPost(...));
     }
 
     /** Стили и скрипт плагина. */

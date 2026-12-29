@@ -89,7 +89,7 @@ final class WordPressWxr
             }
         }
 
-        $posts = [];
+        $entries = [];
         foreach ($xp->query('/rss/channel/item') ?: [] as $item) {
             $type = trim((string) $xp->evaluate('string(wp:post_type)', $item));
             if (!in_array($type, ['post', 'page'], true)) {
@@ -134,7 +134,7 @@ final class WordPressWxr
                 ];
             }
 
-            $posts[] = [
+            $entries[] = [
                 'wp_id' => (int) $xp->evaluate('string(wp:post_id)', $item),
                 'type' => $type,
                 'status' => trim((string) $xp->evaluate('string(wp:status)', $item)),
@@ -156,7 +156,7 @@ final class WordPressWxr
             'site' => $site,
             'categories' => $categories,
             'tags' => $tags,
-            'posts' => $posts,
+            'posts' => $entries,
         ];
     }
 }

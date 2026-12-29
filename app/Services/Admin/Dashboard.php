@@ -171,13 +171,23 @@ final class Dashboard
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function recentPosts(int $limit = 5): array
+    public function recentEntries(int $limit = 5): array
     {
         return $this->withAdminUrl($this->stats->recentForAdmin(max(1, $limit), $this->authorId));
     }
 
     /**
-     * Ссылка на редактор записи по её типу: /admin/posts, /admin/pages,
+     * Совместимость: прежнее имя recentEntries().
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function recentPosts(int $limit = 5): array
+    {
+        return $this->recentEntries($limit);
+    }
+
+    /**
+     * Ссылка на редактор записи по её типу: /admin/entries, /admin/pages,
      * /admin/type/{type} и т. п. Раздел статей не должен открывать чужой тип.
      *
      * @param array<int, array<string, mixed>> $rows

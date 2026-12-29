@@ -426,18 +426,18 @@ final class Taxonomy
         )->fetchAll();
 
         $total = 0;
-        $posts = [];
+        $entries = [];
         foreach ((array) $rows as $row) {
             if ($total === 0) {
                 $total = (int) ($row['total'] ?? 0);
             }
             unset($row['total']);
-            $posts[] = $row;
+            $entries[] = $row;
         }
 
         // Страница за пределами выдачи: COUNT(*) OVER () вернуть нечего,
         // считаем общее число отдельно, иначе пагинация схлопывается в одну страницу.
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = (int) $this->db->run(
                 "SELECT COUNT(*) FROM `entries` p
                  JOIN `term_relationships` tr ON tr.`entry_id` = p.`id`
@@ -448,7 +448,7 @@ final class Taxonomy
             )->fetchColumn();
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /**

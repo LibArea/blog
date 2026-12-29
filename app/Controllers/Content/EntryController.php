@@ -29,8 +29,6 @@ use App\Services\Seo\ListingSchema;
 use App\Services\Seo\ListingSeo;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Публичная запись: страница типа с корневым адресом, страница-страница и превью черновика.
@@ -61,7 +59,7 @@ final class EntryController extends Controller
             $type = (string) ($post['type'] ?? '');
 
             if (EntryQuery::isFallbackLocale($post)) {
-                Redirect::to(EntryTypes::url(
+                $this->container->appRedirect()->to(EntryTypes::url(
                     $type,
                     (string) ($post['slug'] ?? $slug),
                     (string) ($post['locale'] ?? '')
@@ -87,7 +85,7 @@ final class EntryController extends Controller
         if ($moved !== null) {
             $route = (string) (EntryTypes::routable()[$moved['type']]['route'] ?? '');
             if ($route === '/{slug}') {
-                Redirect::to(EntryTypes::url($moved['type'], $moved['slug']), 301);
+                $this->container->appRedirect()->to(EntryTypes::url($moved['type'], $moved['slug']), 301);
             }
         }
 
@@ -222,7 +220,7 @@ final class EntryController extends Controller
             'is_logged_in' => $viewer !== null,
             'gateway_label' => $gateway?->label(),
             'csrf' => Csrf::token(),
-            'error' => Session::getFlash('payment_error'),
+            'error' => $this->container->appSession()->getFlash('payment_error'),
         ]);
     }
 
@@ -253,7 +251,7 @@ final class EntryController extends Controller
             ],
             'post' => $post,
             'action' => EntryTypes::url($type, $slug) . '/unlock',
-            'error' => Session::getFlash('post_password_error'),
+            'error' => $this->container->appSession()->getFlash('post_password_error'),
         ]);
     }
 
@@ -282,12 +280,12 @@ final class EntryController extends Controller
         $password = (string) ($this->request()->post('password')->asString() ?? '');
 
         if (!EntryAccess::verifyPassword($target, $password)) {
-            Session::setFlash('post_password_error', $this->t('post.password_wrong'));
-            Redirect::to($url);
+            $this->container->appSession()->setFlash('post_password_error', $this->t('post.password_wrong'));
+            $this->container->appRedirect()->to($url);
         }
 
         EntryAccess::unlock($target);
-        Redirect::to($url);
+        $this->container->appRedirect()->to($url);
     }
 
     /**
@@ -302,7 +300,7 @@ final class EntryController extends Controller
             $found = $this->container->entryQuery()->findPublishedAnyVisibility($type, $slug);
             if ($found !== null) {
                 EntryAccess::lock((int) ($found['id'] ?? 0));
-                Redirect::to(EntryTypes::url($type, (string) ($found['slug'] ?? $slug)));
+                $this->container->appRedirect()->to(EntryTypes::url($type, (string) ($found['slug'] ?? $slug)));
             }
         }
 

@@ -13,7 +13,7 @@ use Hleb\Base\Controller;
 
 /**
  * Главная страница админки: сводка, активность, ожидающие модерации
- * и состояние системы. Список записей переехал в /admin/posts.
+ * и состояние системы. Список записей переехал в /admin/entries.
  */
 final class DashboardController extends Controller
 {
@@ -32,7 +32,8 @@ final class DashboardController extends Controller
             'summary' => $service->summary(),
             'activity' => $service->activity(),
             'recent_comments' => $service->recentComments(5),
-            'recent_posts' => $service->recentPosts(5),
+            'recent_entries' => $service->recentEntries(5),
+            'recent_posts' => $service->recentEntries(5),
             'recent_messages' => $service->recentMessages(4),
             'scheduled' => $service->scheduled(7, 4),
             'system' => $service->system(),

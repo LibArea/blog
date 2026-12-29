@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Models\Db;
+use App\Bootstrap\BaseContainer;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Content\EntryPersistence;
@@ -89,7 +89,7 @@ final class EntryAdminService
             throw new \InvalidArgumentException('unsupported_locale');
         }
 
-        $result = (array) Db::transaction(function () use ($sourceId, $canonical, $userId): array {
+        $result = (array) BaseContainer::instance()->database()->transaction(function () use ($sourceId, $canonical, $userId): array {
             $source = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($sourceId);
             if ($source === null) {
                 return ['id' => 0, 'created' => false];

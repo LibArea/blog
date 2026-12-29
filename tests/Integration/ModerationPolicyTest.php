@@ -382,13 +382,13 @@ final class ModerationPolicyTest extends TestCase
 
         $client = $this->client($moderatorEmail);
 
-        $list = $client->get('/admin/posts');
+        $list = $client->get('/admin/entries');
         $this->assertSame(200, $list['status']);
         $this->assertStringContainsString('Видимая запись раздела A', $list['body']);
         $this->assertStringNotContainsString('Скрытая запись раздела B', $list['body']);
 
-        $this->assertSame(200, $client->get('/admin/posts/' . $postA . '/edit')['status']);
-        $this->assertSame(403, $client->get('/admin/posts/' . $postB . '/edit')['status']);
+        $this->assertSame(200, $client->get('/admin/entries/' . $postA . '/edit')['status']);
+        $this->assertSame(403, $client->get('/admin/entries/' . $postB . '/edit')['status']);
         $this->assertSame(403, $client->get('/admin/settings')['status']);
     }
 

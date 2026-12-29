@@ -9,8 +9,6 @@ use App\Services\Admin\ThemeAdminService;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
 use Hleb\Static\Log;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: список тем, установка из ZIP, настройки дизайна и удаление.
@@ -55,8 +53,8 @@ final class ThemeController extends Controller
             Log::error($result['log']['message'], $result['log']['context']);
         }
 
-        Session::setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
-        Redirect::to(route('admin.themes.index') . '#design');
+        $this->container->appSession()->setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
+        $this->container->appRedirect()->to(route('admin.themes.index') . '#design');
     }
 
     /** Сбросить оформление к значениям по умолчанию (POST). */
@@ -82,8 +80,8 @@ final class ThemeController extends Controller
     /** @param array{ok: bool, message: string} $result */
     private function flashAndRedirect(array $result, string $fragment = ''): void
     {
-        Session::setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
-        Redirect::to(route('admin.themes.index') . $fragment);
+        $this->container->appSession()->setFlash($result['ok'] ? 'admin' : 'admin_error', $result['message']);
+        $this->container->appRedirect()->to(route('admin.themes.index') . $fragment);
     }
 
     private function service(): ThemeAdminService

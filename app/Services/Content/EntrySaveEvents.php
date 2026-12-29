@@ -24,7 +24,7 @@ final class EntrySaveEvents
      */
     public static function dispatch(int $id, array $data, bool $created, bool $webmention = false): void
     {
-        BaseContainer::instance()->hooks()->doAction(Hooks::POST_SAVED, $id, $data, $created);
+        BaseContainer::instance()->hooks()->doAction(Hooks::ENTRY_SAVED, $id, $data, $created);
 
         if ($webmention && ($data['status'] ?? '') === 'published') {
             $row = BaseContainer::instance()->entryAdminQuery()->findById($id);

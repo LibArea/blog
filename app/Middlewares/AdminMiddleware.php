@@ -10,7 +10,6 @@ use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
 use Hleb\Base\Middleware;
 use Hleb\Http403ForbiddenException;
-use Hleb\Static\Redirect;
 
 /**
  * Доступ в админ-панель.
@@ -34,8 +33,8 @@ final class AdminMiddleware extends Middleware
      * Разделы контента сюда не входят: их право берётся из объявления типа
      * (`TYPE_PATHS`), чтобы тип мог требовать своё право.
      *
-     * Ключ — префикс пути (без /admin). Порядок важен: `/posts` проверится
-     * раньше `/posts/revisions`.
+     * Ключ — префикс пути (без /admin). Порядок важен: `/entries` проверится
+     * раньше `/entries/revisions`.
      *
      * @var array<string, string>
      */
@@ -68,7 +67,7 @@ final class AdminMiddleware extends Middleware
      * @var array<string, string>
      */
     private const TYPE_PATHS = [
-        '/posts' => 'post',
+        '/entries' => 'post',
         '/pages' => 'page',
         '/questions' => 'question',
     ];
@@ -81,14 +80,14 @@ final class AdminMiddleware extends Middleware
         $auth = BaseContainer::instance()->auth();
 
         if (!$auth->check()) {
-            Redirect::to(route('login'));
+            BaseContainer::instance()->appRedirect()->to(route('login'));
 
             return false;
         }
 
         $id = $auth->id();
         if ($id === null) {
-            Redirect::to(route('login'));
+            BaseContainer::instance()->appRedirect()->to(route('login'));
 
             return false;
         }
@@ -109,7 +108,7 @@ final class AdminMiddleware extends Middleware
                 throw new Http403ForbiddenException('Доступ запрещён');
             }
 
-            Redirect::to($target ?? route('admin.comments.index'));
+            BaseContainer::instance()->appRedirect()->to($target ?? route('admin.comments.index'));
 
             return false;
         }
@@ -195,7 +194,7 @@ final class AdminMiddleware extends Middleware
         // Модератор раздела попадает в общий список записей: контроллер
         // отфильтрует его по модерируемым категориям и своим записям.
         if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
-            return '/admin/posts';
+            return '/admin/entries';
         }
 
         // Право content.create уже проверено выше на встроенных разделах:
@@ -223,7 +222,7 @@ final class AdminMiddleware extends Middleware
     private function pathAllowed(string $adminPath, int $userId): bool
     {
         // Главная панели — обзор: её видят все роли, у которых есть хоть один
-        // административный раздел. Список записей живёт отдельно, в /admin/posts.
+        // административный раздел. Список записей живёт отдельно, в /admin/entries.
         if ($adminPath === '/') {
             return $this->anyAdminRight($userId);
         }

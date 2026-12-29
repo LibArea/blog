@@ -21,9 +21,7 @@ use App\Services\Security\SpamChecker;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
-use Hleb\Static\Redirect;
 use Hleb\Static\Request;
-use Hleb\Static\Session;
 
 /**
  * Вопросы: публичный тип записей `question`.
@@ -61,7 +59,7 @@ final class QuestionsController extends Controller
 
         $page = $this->pageNumber();
 
-        [$pager, $posts] = Paginator::load(
+        [$pager, $entries] = Paginator::load(
             $page,
             self::PER_PAGE,
             fn (int $limit, int $offset): array => [
@@ -70,17 +68,17 @@ final class QuestionsController extends Controller
             ]
         );
 
-        $posts = EntryContent::decorate($posts);
+        $entries = EntryContent::decorate($entries);
         $bestPosts = $this->container->comment()->bestForPosts(array_map(
             static fn (array $p): int => (int) ($p['id'] ?? 0),
-            $posts
+            $entries
         ));
         // Темы с полными записями в ленте (notebook) ждут готовый HTML.
-        foreach ($posts as &$post) {
-            $post['has_best_answer'] = isset($bestPosts[(int) ($post['id'] ?? 0)]);
-            $post['content_html'] = empty($post['is_locked']) ? EntryContent::contentHtml($post) : '';
+        foreach ($entries as &$entry) {
+            $entry['has_best_answer'] = isset($bestPosts[(int) ($entry['id'] ?? 0)]);
+            $entry['content_html'] = empty($entry['is_locked']) ? EntryContent::contentHtml($entry) : '';
         }
-        unset($post);
+        unset($entry);
         PageCache::addTag(CacheTags::QUESTIONS);
 
         return $this->container->viewFinder()->render('questions/index', [
@@ -89,7 +87,7 @@ final class QuestionsController extends Controller
                 'title' => $this->t('questions.title'),
                 'description' => $this->t('questions.meta_description'),
             ],
-            'posts' => $posts,
+            'posts' => $entries,
             'pager' => $pager->toArray(),
         ]);
     }
@@ -105,7 +103,7 @@ final class QuestionsController extends Controller
         }
 
         if (EntryQuery::isFallbackLocale($question)) {
-            Redirect::to(EntryTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
+            $this->container->appRedirect()->to(EntryTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
         }
 
         $question = EntryContent::decorate([$question])[0];
@@ -164,11 +162,11 @@ final class QuestionsController extends Controller
 
         $honeypot = trim((string) $request->post('website')->asString());
         if ($honeypot !== '') {
-            Redirect::to(content_route('questions.ask') . '?sent=1');
+            $this->container->appRedirect()->to(content_route('questions.ask') . '?sent=1');
         }
 
         if (!Throttle::attempt('questions:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
-            Redirect::to(content_route('questions.ask') . '?error=too_many');
+            $this->container->appRedirect()->to(content_route('questions.ask') . '?error=too_many');
             return;
         }
 
@@ -182,18 +180,18 @@ final class QuestionsController extends Controller
 
         if ($user === null) {
             if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                Redirect::to(content_route('questions.ask') . '?error=contacts');
+                $this->container->appRedirect()->to(content_route('questions.ask') . '?error=contacts');
                 return;
             }
         }
         if (mb_strlen($title) < 5 || mb_strlen($text) < self::MIN_LENGTH) {
-            Redirect::to(content_route('questions.ask') . '?error=short');
+            $this->container->appRedirect()->to(content_route('questions.ask') . '?error=short');
             return;
         }
 
         if ($user === null && Captcha::enabledFor('questions')
             && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
-            Redirect::to(content_route('questions.ask') . '?error=captcha');
+            $this->container->appRedirect()->to(content_route('questions.ask') . '?error=captcha');
             return;
         }
 
@@ -210,7 +208,7 @@ final class QuestionsController extends Controller
 
         if ($spam['verdict'] === SpamChecker::SPAM) {
             // Спам не сохраняем и не подсказываем боту, что его поймали.
-            Redirect::to(content_route('questions.ask') . '?sent=1');
+            $this->container->appRedirect()->to(content_route('questions.ask') . '?sent=1');
             return;
         }
 
@@ -239,9 +237,9 @@ final class QuestionsController extends Controller
 
         (new Notify())->questionPending($id, $title);
 
-        Session::setFlash('questions', $this->t('questions.thanks'));
+        $this->container->appSession()->setFlash('questions', $this->t('questions.thanks'));
 
-        Redirect::to(content_route('questions.ask') . '?sent=1');
+        $this->container->appRedirect()->to(content_route('questions.ask') . '?sent=1');
     }
 
     /** Публичный список и страницы вопросов существуют только при включённой публичности. */

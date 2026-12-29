@@ -70,6 +70,7 @@ final class UpdaterTest extends TestCase
         $method = new \ReflectionMethod(Updater::class, 'cleanupUpdateArtifacts');
         $method->setAccessible(true);
         $method->invoke(new Updater($this->root), $updates . '/stage-test', $updates . '/rollback-test', true);
+        clearstatcache(true, $updates . '/stage-test');
 
         self::assertDirectoryDoesNotExist($updates . '/stage-test');
         self::assertFileExists($updates . '/rollback-test/app/old.php');

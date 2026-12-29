@@ -1,5 +1,5 @@
 <li class="j-card{{ post.cover_image ? '' : ' j-card-no-thumb' }}">
-    {{ do_action('post.card.before', post) }}
+    {{ do_action('entry.card.before', post) }}
     {% if post.cover_image %}
         <a class="j-card-thumb" href="{{ post.url|e('html') }}" tabindex="-1" aria-hidden="true">
             {% set thumbSize = image_size(post.cover_image, 640) %}<img src="{{ image_path(post.cover_image, 640) }}"
@@ -21,7 +21,7 @@
             <p class="j-card-excerpt">{{ post.card_excerpt_html|raw }}</p>
         {% endif %}
     </div>
-    {% set card_actions = do_action('post.card.after', post) %}
+    {% set card_actions = do_action('entry.card.after', post) %}
     {% if card_actions %}
         <div class="j-card-actions">{{ card_actions|raw }}</div>
     {% endif %}

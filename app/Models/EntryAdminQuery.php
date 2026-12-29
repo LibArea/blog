@@ -187,18 +187,18 @@ final class EntryAdminQuery
     /**
      * Id всех записей той же группы переводов, включая текущую.
      *
-     * @param array<string, mixed> $post
+     * @param array<string, mixed> $entry
      * @return list<int>
      */
-    public function translationGroupIds(array $post): array
+    public function translationGroupIds(array $entry): array
     {
-        $id = (int) ($post['id'] ?? 0);
+        $id = (int) ($entry['id'] ?? 0);
         if ($id < 1) {
             return [];
         }
 
-        $type = (string) ($post['type'] ?? '');
-        $group = trim((string) ($post['translation_group'] ?? ''));
+        $type = (string) ($entry['type'] ?? '');
+        $group = trim((string) ($entry['translation_group'] ?? ''));
         if ($group === '' || $type === '') {
             return [$id];
         }
@@ -294,17 +294,17 @@ final class EntryAdminQuery
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
         // Пустая страница за пределами выдачи: COUNT(*) OVER () не с чем вернуть.
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = (int) $this->db->run(
                 "SELECT COUNT(*) FROM `entries` p $where",
                 $params
             )->fetchColumn();
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /** Счётчики по статусам — для вкладок списка.
@@ -451,13 +451,13 @@ final class EntryAdminQuery
             array_merge($params, [$limit, $offset])
         )->fetchAll();
 
-        [$posts, $total] = PageRows::split((array) $rows);
+        [$entries, $total] = PageRows::split((array) $rows);
 
-        if ($posts === [] && $offset > 0) {
+        if ($entries === [] && $offset > 0) {
             $total = $this->countTrashed($type, $authorId, $sectionIds, $locale, $missingTranslation);
         }
 
-        return [$posts, $total];
+        return [$entries, $total];
     }
 
     /** @param list<int> $sectionIds разделы, где пользователь — модератор */

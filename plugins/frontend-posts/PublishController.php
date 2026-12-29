@@ -356,7 +356,7 @@ final class PublishController extends PluginController
 
         $this->container->entry()->softDelete($id);
         Audit::log('post.delete', 'post', $id);
-        $this->container->hooks()->doAction(Hooks::POST_DELETED, $id);
+        $this->container->hooks()->doAction(Hooks::ENTRY_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
         $this->redirect(route('plugin.frontend-posts.index'));
 

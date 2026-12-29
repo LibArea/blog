@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Возможности типа записи: значения из конфига и переопределение из админки.
  */
-final class PostTypeCapabilityTest extends TestCase
+final class EntryTypeCapabilityTest extends TestCase
 {
     protected function tearDown(): void
     {

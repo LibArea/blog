@@ -29,7 +29,7 @@ final class Plugin extends AbstractPlugin
     {
         $this->addAction(Hooks::REACTION_TOGGLED, $this->onReactionToggled(...));
         $this->addAction(Hooks::HEAD_END, $this->styles(...));
-        $this->addAction(Hooks::POST_CARD_AFTER, $this->cardBadge(...));
+        $this->addAction(Hooks::ENTRY_CARD_AFTER, $this->cardBadge(...));
         $this->addAction(Hooks::AUTHOR_PROFILE_CARD, $this->profileBadge(...));
         $this->addAction(Hooks::HEADER_ACTIONS, $this->headerBadge(...));
 

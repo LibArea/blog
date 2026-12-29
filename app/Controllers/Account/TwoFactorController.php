@@ -12,8 +12,6 @@ use App\Services\Security\Csrf;
 use App\Services\Security\QrCodeSvg;
 use App\Services\Security\Totp;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Настройка второго фактора из кабинета: включение, подтверждение, отключение.
@@ -32,14 +30,14 @@ final class TwoFactorController extends Controller
     {
         $user = $this->requireUser();
         if (!$this->service()->totpAllowedFor($user)) {
-            Redirect::to(route('account.index'));
+            $this->container->appRedirect()->to(route('account.index'));
         }
 
         $secret = Totp::generateSecret();
         $recovery = Totp::generateRecoveryCodes();
 
-        Session::set('totp_setup_secret', $secret);
-        Session::set('totp_setup_recovery', array_column($recovery, 'plain'));
+        $this->container->appSession()->set('totp_setup_secret', $secret);
+        $this->container->appSession()->set('totp_setup_recovery', array_column($recovery, 'plain'));
 
         $siteName = (string) $this->container->typedSettings()->value('site.name');
         $label = (string) ($user['username'] ?? 'admin');
@@ -54,7 +52,7 @@ final class TwoFactorController extends Controller
             'otpauth' => $otpauth,
             'qr_data_uri' => QrCodeSvg::dataUri($otpauth),
             'recovery' => array_column($recovery, 'plain'),
-            'error' => Session::getFlash('form'),
+            'error' => $this->container->appSession()->getFlash('form'),
         ]);
     }
 
@@ -65,12 +63,12 @@ final class TwoFactorController extends Controller
     {
 
         $user = $this->requireUser();
-        $secret = (string) Session::get('totp_setup_secret');
-        $recoveryPlain = Session::get('totp_setup_recovery');
+        $secret = (string) $this->container->appSession()->get('totp_setup_secret');
+        $recoveryPlain = $this->container->appSession()->get('totp_setup_recovery');
         $code = trim((string) $this->request()->post('code')->asString());
 
         if ($secret === '' || !is_array($recoveryPlain) || $recoveryPlain === []) {
-            Redirect::to(route('account.index'));
+            $this->container->appRedirect()->to(route('account.index'));
         }
 
         // Смена второго фактора из захваченной сессии невозможна без пароля.
@@ -90,12 +88,12 @@ final class TwoFactorController extends Controller
 
         $this->container->user()->enableTotp((int) $user['id'], $secret, $hashes);
 
-        Session::set('totp_setup_secret', null);
-        Session::set('totp_setup_recovery', null);
+        $this->container->appSession()->set('totp_setup_secret', null);
+        $this->container->appSession()->set('totp_setup_recovery', null);
         Audit::log('auth.totp_enabled', 'user', (int) $user['id']);
-        Session::setFlash('form_success', $this->t('auth.totp_enabled_ok'));
+        $this->container->appSession()->setFlash('form_success', $this->t('auth.totp_enabled_ok'));
 
-        Redirect::to(route('account.index'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 
     /**
@@ -111,7 +109,7 @@ final class TwoFactorController extends Controller
 
         $user = $this->requireUser();
         if (!$this->container->user()->totpEnabled($user)) {
-            Redirect::to(route('account.index'));
+            $this->container->appRedirect()->to(route('account.index'));
         }
 
         // Одного кода мало: отключение из чужой сессии требует и пароля.
@@ -142,8 +140,8 @@ final class TwoFactorController extends Controller
 
         $this->container->user()->disableTotp((int) $user['id']);
         Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
-        Session::setFlash('form_success', $this->t('auth.totp_disabled_ok'));
+        $this->container->appSession()->setFlash('form_success', $this->t('auth.totp_disabled_ok'));
 
-        Redirect::to(route('account.index'));
+        $this->container->appRedirect()->to(route('account.index'));
     }
 }

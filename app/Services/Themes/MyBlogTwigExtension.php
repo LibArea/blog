@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Themes;
 
 use App\Bootstrap\BaseContainer;
-use App\Models\RuntimeConfig;
-use App\Models\Session;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EntryTypes;
 use App\Services\I18n\ContentLocale;
@@ -33,7 +31,7 @@ use Twig\TwigFunction;
  *   auth.check() / auth.id() / auth.isAdmin() / auth.isModerator()
  *   get_flash('key')                  — флеш-сообщение
  *   do_action('footer.end')           — выполнить действие (хук-точка расширения)
- *   apply_filters('post.title', ...)  — прогнать значение через фильтры
+ *   apply_filters('entry.title', ...)  — прогнать значение через фильтры
  */
 final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInterface
 {
@@ -174,7 +172,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
 
         return [
             new TwigFunction('setting', static fn (string $key, mixed $default = null) => $settings->get($key, $default)),
-            new TwigFunction('config', static fn (string $key, mixed $default = null) => RuntimeConfig::main($key) ?? $default),
+            new TwigFunction('config', static fn (string $key, mixed $default = null) => BaseContainer::instance()->runtimeConfig()->main($key) ?? $default),
             new TwigFunction('app_name', static fn (): string => app_name()),
             new TwigFunction('registration_enabled', static fn () => $settings->bool('site.registration_enabled')),
             // Доступные провайдеры внешнего входа: id и переведённое название.
@@ -356,7 +354,7 @@ final class MyBlogTwigExtension extends AbstractExtension implements GlobalsInte
             new TwigFunction('canonical_url', static fn () => \App\Services\Http\Url::canonical()),
             new TwigFunction('captcha_enabled', static fn (string $form = 'register') => \App\Services\Security\Captcha::enabledFor($form)),
             new TwigFunction('captcha_widget', static fn (string $form = 'register') => \App\Services\Security\Captcha::widget($form), ['is_safe' => ['html']]),
-            new TwigFunction('get_flash', static fn (string $key, $default = null) => Session::getFlash($key, $default)),
+            new TwigFunction('get_flash', static fn (string $key, $default = null) => BaseContainer::instance()->appSession()->getFlash($key, $default)),
             new TwigFunction('csrf_token', static fn (): string => \App\Services\Security\Csrf::token()),
             // Локализованная дата: date_locale(post.published_at, 'long').
             // Дизайн-токены темы из theme.json (акцент, цвета, радиус, шрифт).

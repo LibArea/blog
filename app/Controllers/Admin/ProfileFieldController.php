@@ -8,8 +8,6 @@ use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
-use Hleb\Static\Redirect;
-use Hleb\Static\Session;
 
 /**
  * Админка: дополнительные поля профиля — список, сохранение и удаление.
@@ -43,20 +41,20 @@ final class ProfileFieldController extends Controller
             'public' => $this->request()->post('public')->asString() === '1',
         ]);
 
-        Session::setFlash(
+        $this->container->appSession()->setFlash(
             $error === '' ? 'admin' : 'admin_error',
             $this->t($error === '' ? 'admin.profile_field_saved' : $error)
         );
 
-        Redirect::to(route('admin.users.profile-fields.index'));
+        $this->container->appRedirect()->to(route('admin.users.profile-fields.index'));
     }
 
     /** Удалить поле профиля и его значения (POST). */
     public function profileFieldDelete(): void
     {
         ProfileFields::remove(trim((string) $this->request()->post('key')->asString()));
-        Session::setFlash('admin', $this->t('admin.profile_field_deleted'));
+        $this->container->appSession()->setFlash('admin', $this->t('admin.profile_field_deleted'));
 
-        Redirect::to(route('admin.users.profile-fields.index'));
+        $this->container->appRedirect()->to(route('admin.users.profile-fields.index'));
     }
 }

@@ -359,7 +359,7 @@ final class EntryTypes
     public static function adminRecordUrl(string $type, int $id): string
     {
         return match ($type) {
-            'post' => route('admin.posts.edit', ['id' => $id]),
+            'post' => route('admin.entries.edit', ['id' => $id]),
             'page' => route('admin.pages.edit', ['id' => $id]),
             'question' => route('admin.questions.index'),
             default => route('admin.type.edit', ['type' => $type, 'id' => $id]),
