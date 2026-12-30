@@ -92,7 +92,7 @@ final class NewsletterMailer
             $unsub = route_absolute('plugin.newsletter.unsubscribe') . '?token=' . rawurlencode($token);
             $footer .= ' <a href="' . self::e($unsub) . '" style="color:#6b7280">' . self::e($this->t('mail_unsubscribe')) . '</a>';
             $headers[] = 'List-Unsubscribe: <' . $unsub . '>';
-            $headers[] = 'List-Unsubscribe-Entry: List-Unsubscribe=One-Click';
+            $headers[] = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click';
         }
         $body .= '<p style="font-size:12px;line-height:1.5;color:#6b7280;margin:22px 0 0;padding-top:14px;border-top:1px solid #e5e7eb">' . $footer . '</p>';
 

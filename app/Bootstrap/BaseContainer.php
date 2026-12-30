@@ -46,7 +46,13 @@ use App\Models\UserMeta;
 use App\Models\UserQuery;
 use App\Models\Webmention;
 use App\Services\Auth\AuthService;
+use App\Services\Content\EntryCreator;
+use App\Services\Content\EntryPersistence;
+use App\Services\Content\EntrySaveEvents;
+use App\Services\Content\EntryTaxonomies;
+use App\Services\Content\EntryUpdater;
 use App\Services\Hooks\HookManager;
+use App\Services\Webmention\WebmentionOutgoingService;
 use App\Services\Plugins\PluginManager;
 use App\Services\Settings\TypedSettings;
 use App\Services\Themes\ThemeManager;
@@ -409,6 +415,48 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     final public function taxonomy(): Taxonomy
     {
         return $this->get(Taxonomy::class);
+    }
+
+    /** Синхронизация рубрик и тегов записи с внедрённой Taxonomy. */
+    final public function entryTaxonomies(): EntryTaxonomies
+    {
+        return new EntryTaxonomies($this->taxonomy());
+    }
+
+    /** Общий конвейер сохранения записи с зависимостями через конструктор. */
+    final public function entryPersistence(): EntryPersistence
+    {
+        return new EntryPersistence(
+            $this->database(),
+            $this->entry(),
+            $this->entryAdminQuery(),
+            $this->entryAuthor(),
+            $this->entryRevision(),
+            $this->entrySlug(),
+            $this->entryTaxonomies(),
+        );
+    }
+
+    /** События сохранения записи с зависимостями через конструктор. */
+    final public function entrySaveEvents(): EntrySaveEvents
+    {
+        return new EntrySaveEvents(
+            $this->hooks(),
+            $this->entryAdminQuery(),
+            new WebmentionOutgoingService(),
+        );
+    }
+
+    /** Создание записи через конвейер сохранения. */
+    final public function entryCreator(): EntryCreator
+    {
+        return new EntryCreator($this->entryPersistence(), $this->entrySaveEvents());
+    }
+
+    /** Обновление записи через конвейер сохранения. */
+    final public function entryUpdater(): EntryUpdater
+    {
+        return new EntryUpdater($this->entryAdminQuery(), $this->entryPersistence(), $this->entrySaveEvents());
     }
 
     // ... //

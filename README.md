@@ -529,7 +529,10 @@ Readiness is checked by `php console doctor` or the “Status” page in the adm
 ## Tests and checks
 
 ```bash
-composer test             # PHPUnit
+composer test             # PHPUnit unit tests (alias for test:unit)
+composer test:unit        # PHPUnit unit tests, no database
+composer test:integration # PHPUnit integration tests, requires TEST_DB_*
+composer test:all         # all PHPUnit suites
 composer stan             # PHPStan, level 8
 composer lint             # php-cs-fixer, dry run
 composer db-layer         # no SQL in app/Services
@@ -545,10 +548,9 @@ server on a separate database: the project is copied to a temporary directory, t
 of a run is installed via `bin/install.php`, and later stands receive a copy of its template
 database without rerunning migrations; then login and dashboard, admin access, the API, backups
 and secrets, section moderation and the moderation queue, themes, hooks, the `frontend-posts`
-and `share-buttons` plugins and `/healthz` are checked. A local MySQL is required; the tests are
-skipped without it.
-Settings come from `.env` and can be overridden with `TEST_DB_HOST`, `TEST_DB_PORT`,
-`TEST_DB_USER`, `TEST_DB_PASS`.
+and `share-buttons` plugins and `/healthz` are checked. Integration tests require an explicit
+`TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER` and `TEST_DB_PASS`; the working `.env` is never
+used as a fallback. Without `TEST_DB_HOST`, or when MySQL is unavailable, the tests are skipped.
 
 ## Publishing the repository
 

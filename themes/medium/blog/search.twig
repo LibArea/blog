@@ -13,6 +13,6 @@
 {% if query %}
     <p class="note">{{ __('search.found', {count: pager.total}) }}</p>
     {% include 'blog/parts/postlist.twig' with {posts: results, empty_text: __('search.empty'), highlight_query: query} only %}
-    {% include 'blog/parts/pager.twig' with {pager: pager, base: '/search?q=' ~ query|url_encode} only %}
+    {% include '@shared/blog/parts/pager.twig' with {pager: pager, base: '/search?q=' ~ query|url_encode} only %}
 {% endif %}
 {% endblock %}

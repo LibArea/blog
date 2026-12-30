@@ -244,8 +244,8 @@ final class BackupService
             . ';port=' . (getenv('DB_PORT') ?: '3306')
             . ';dbname=' . (getenv('DB_NAME') ?: '')
             . ';charset=utf8mb4',
-            (string) (getenv('DB_USER') ?: ''),
-            (string) (getenv('DB_PASS') ?: ''),
+            (string) (getenv('DB_USER') === false ? '' : getenv('DB_USER')),
+            (string) (getenv('DB_PASS') === false ? '' : getenv('DB_PASS')),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
     }
@@ -416,7 +416,9 @@ final class BackupService
         }
 
         $suffix = static function (string $file): int {
-            return preg_match('/-(\d+)\.tar\.gz$/', basename($file), $m) === 1 ? (int) $m[1] : 0;
+            return preg_match('/^backup-\d{8}-\d{6}-(\d+)\.tar\.gz$/', basename($file), $m) === 1
+                ? (int) $m[1]
+                : 1;
         };
 
         usort($backups, static function (string $a, string $b) use ($suffix): int {

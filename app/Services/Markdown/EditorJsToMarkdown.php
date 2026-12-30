@@ -152,13 +152,15 @@ final class EditorJsToMarkdown
     {
         $code = (string) ($data['code'] ?? '');
         $lines = explode("\n", $code);
-        $longest = 2;
+        $longest = 0;
         foreach ($lines as $line) {
-            if (preg_match('/^`{3,}/', ltrim($line))) {
-                $longest = max($longest, strlen(ltrim($line)) - 1);
+            if (preg_match_all('/`+/', $line, $matches) > 0) {
+                foreach ($matches[0] as $run) {
+                    $longest = max($longest, strlen((string) $run));
+                }
             }
         }
-        $fence = str_repeat('`', $longest);
+        $fence = str_repeat('`', max(3, $longest + 1));
 
         $language = strtolower(trim((string) ($data['language'] ?? '')));
         if (preg_match('/^[a-z0-9_+#.-]{1,20}$/', $language) !== 1) {

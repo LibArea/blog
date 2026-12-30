@@ -46,6 +46,11 @@ use App\Models\UserMeta;
 use App\Models\UserQuery;
 use App\Models\Webmention;
 use App\Services\Auth\AuthService;
+use App\Services\Content\EntryCreator;
+use App\Services\Content\EntryPersistence;
+use App\Services\Content\EntrySaveEvents;
+use App\Services\Content\EntryTaxonomies;
+use App\Services\Content\EntryUpdater;
 use App\Services\Hooks\HookManager;
 use App\Services\Plugins\PluginManager;
 use App\Services\Settings\TypedSettings;
@@ -201,6 +206,21 @@ interface ContainerInterface extends CoreContainerInterface
 
     /** Таксономии: категории и теги (модель с внедрённым Database). */
     public function taxonomy(): Taxonomy;
+
+    /** Синхронизация рубрик и тегов записи с внедрённой Taxonomy. */
+    public function entryTaxonomies(): EntryTaxonomies;
+
+    /** Общий конвейер сохранения записи с зависимостями через конструктор. */
+    public function entryPersistence(): EntryPersistence;
+
+    /** События сохранения записи с зависимостями через конструктор. */
+    public function entrySaveEvents(): EntrySaveEvents;
+
+    /** Создание записи через конвейер сохранения. */
+    public function entryCreator(): EntryCreator;
+
+    /** Обновление записи через конвейер сохранения. */
+    public function entryUpdater(): EntryUpdater;
 
     // ... //
 }

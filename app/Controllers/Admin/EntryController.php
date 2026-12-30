@@ -120,9 +120,9 @@ final class EntryController extends Controller
         $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null);
         $authorId = (int) ($this->container->auth())->id();
 
-        $id = (new EntryAdminService($this->forms()))->create($data, $authorId);
+        $id = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->create($data, $authorId);
 
-        EntrySaveEvents::dispatch($id, $data, true, webmention: true);
+        $this->container->entrySaveEvents()->dispatch($id, $data, true, webmention: true);
 
         $this->container->appSession()->setFlash('admin', $this->t('admin.post_created'));
         $this->forms()->flashSchedule($data);
@@ -213,7 +213,7 @@ final class EntryController extends Controller
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
-        $service = new EntryAdminService($forms);
+        $service = new EntryAdminService($forms, $this->container->entryPersistence());
 
         $updated = $service->update($id, $post, $data, $expectedVersion, $userId);
 
@@ -230,7 +230,7 @@ final class EntryController extends Controller
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
         $this->container->entryAutosave()->clear($id, $userId);
 
-        EntrySaveEvents::dispatch($id, $data, false, webmention: true);
+        $this->container->entrySaveEvents()->dispatch($id, $data, false, webmention: true);
 
         Audit::log('post.update', 'post', $id);
 
@@ -262,7 +262,7 @@ final class EntryController extends Controller
         }
 
         try {
-            $result = (new EntryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
+            $result = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));

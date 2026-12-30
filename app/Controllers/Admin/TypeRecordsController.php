@@ -102,11 +102,11 @@ final class TypeRecordsController extends Controller
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
 
-        $id = (new EntryAdminService($forms))->create($data, $userId, static function (int $id) use ($type, $postData): void {
+        $id = (new EntryAdminService($forms, $this->container->entryPersistence()))->create($data, $userId, static function (int $id) use ($type, $postData): void {
             TypeFields::save($type, $id, $postData);
         });
 
-        EntrySaveEvents::dispatch($id, $data, true);
+        $this->container->entrySaveEvents()->dispatch($id, $data, true);
         $this->container->appSession()->setFlash('admin', $this->t('admin.type_created'));
         $forms->flashSchedule($data);
         $this->container->appRedirect()->to(route('admin.type.edit', ['type' => $type, 'id' => $id]));
@@ -170,7 +170,7 @@ final class TypeRecordsController extends Controller
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
-        $service = new EntryAdminService($forms);
+        $service = new EntryAdminService($forms, $this->container->entryPersistence());
 
         $updated = $service->update(
             $id,
@@ -199,7 +199,7 @@ final class TypeRecordsController extends Controller
         // Очищаем только черновик этого редактора — чужие автосохранения не трогаем.
         $this->container->entryAutosave()->clear($id, $userId);
 
-        EntrySaveEvents::dispatch($id, $data, false);
+        $this->container->entrySaveEvents()->dispatch($id, $data, false);
         $savedMessage = $this->t('admin.type_saved');
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');

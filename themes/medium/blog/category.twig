@@ -7,5 +7,5 @@
 {{ do_action('listing.header.after', {'type': 'category', 'title': title|default(''), 'category': category|default(null)}) }}
 
 {% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('category.empty')} only %}
-{% include 'blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}
+{% include '@shared/blog/parts/pager.twig' with {pager: pager, base: '/category/' ~ category.slug} only %}
 {% endblock %}

@@ -174,8 +174,8 @@ final class PaymentOrder
             "UPDATE `" . self::TABLE . "`
              SET `status` = ?, `provider` = COALESCE(?, `provider`),
                  `paid_at` = NOW(), `updated_at` = NOW()
-             WHERE `id` = ? AND `status` = ?",
-            [self::STATUS_PAID, $provider, $id, self::STATUS_PENDING]
+             WHERE `id` = ? AND `status` IN (?, ?)",
+            [self::STATUS_PAID, $provider, $id, self::STATUS_PENDING, self::STATUS_CANCELLED]
         );
 
         return $statement->rowCount() > 0;

@@ -137,9 +137,10 @@ final class FrontendPostsPluginTest extends TestCase
         $creator = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryCreator.php');
         $updater = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryUpdater.php');
         $persistence = (string) file_get_contents(dirname(__DIR__) . '/app/Services/Content/EntryPersistence.php');
-        $this->assertStringContainsString('EntryPersistence::create(', $creator);
-        $this->assertStringContainsString('EntryPersistence::update(', $updater);
-        $this->assertStringContainsString('->entryAuthor()->sync', $persistence);
+        $this->assertStringContainsString('$this->persistence->create(', $creator);
+        $this->assertStringContainsString('$this->persistence->update(', $updater);
+        $this->assertStringContainsString('$this->entryAuthor->sync', $persistence);
+        $this->assertStringContainsString('EntryPersistence $persistence', $updater);
 
         $css = (string) file_get_contents($root . '/assets/publish.css');
         $this->assertStringContainsString('.fp-coauthors-select', $css);

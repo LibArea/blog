@@ -181,7 +181,9 @@ final class S3Storage
         }
 
         $suffix = static function (string $key): int {
-            return preg_match('/-(\d+)\.tar\.gz$/', basename($key), $m) === 1 ? (int) $m[1] : 0;
+            return preg_match('/^backup-\d{8}-\d{6}-(\d+)\.tar\.gz$/', basename($key), $m) === 1
+                ? (int) $m[1]
+                : 1;
         };
 
         usort($previous, static function (array $a, array $b) use ($suffix): int {

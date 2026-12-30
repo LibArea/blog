@@ -72,7 +72,9 @@ final class Plugin extends AbstractPlugin
      */
     public function frontendFields(mixed $context = null): void
     {
-        $postId = is_array($context) ? (int) ($context['entry_id'] ?? 0) : 0;
+        $postId = is_array($context)
+            ? (int) ($context['entry_id'] ?? $context['post_id'] ?? 0)
+            : 0;
 
         echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields-publish', $this->fieldData($postId));
     }

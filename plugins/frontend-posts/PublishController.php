@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
+use App\Bootstrap\BaseContainer;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryCreator;
 use App\Services\Content\EntryTypes;
@@ -245,7 +246,7 @@ final class PublishController extends PluginController
         }
         $state = $this->formState($input);
         $result = $this->executeSave(
-            static fn (): array => (new EntryCreator())->create($input, $userId),
+            static fn (): array => BaseContainer::instance()->entryCreator()->create($input, $userId),
             fn (array $messages): string => $this->renderPage(array_merge($this->pageData($user), $state, [
                 'errors' => $messages,
             ])),
@@ -335,7 +336,7 @@ final class PublishController extends PluginController
         $userId = (int) ($user['id'] ?? 0);
 
         $result = $this->executeSave(
-            static fn (): array => (new EntryUpdater())->update($id, $input, $userId, $expectedVersion),
+            static fn (): array => BaseContainer::instance()->entryUpdater()->update($id, $input, $userId, $expectedVersion),
             fn (array $messages): string => $this->renderPage($this->editPageParams($post, $user, $labels, array_merge($state, [
                 'errors' => $messages,
                 'post_version' => $formVersion,

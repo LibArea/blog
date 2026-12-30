@@ -124,21 +124,36 @@ final class EntryContent
             if (!is_array($d)) {
                 continue;
             }
-            foreach (['text', 'code', 'caption'] as $k) {
-                if (!empty($d[$k]) && is_string($d[$k])) {
-                    $parts[] = $d[$k];
+            foreach (['text', 'code', 'caption', 'content'] as $k) {
+                if (!empty($d[$k])) {
+                    self::collectBlockText($d[$k], $parts);
                 }
             }
-            if (!empty($d['items']) && is_array($d['items'])) {
-                foreach ($d['items'] as $it) {
-                    $parts[] = is_array($it)
-                        ? (string) ($it['text'] ?? '')
-                        : (string) $it;
-                }
+            if (!empty($d['items'])) {
+                self::collectBlockText($d['items'], $parts);
             }
         }
 
         return trim(implode("\n", $parts));
+    }
+
+    /** @param list<string> $parts */
+    private static function collectBlockText(mixed $value, array &$parts): void
+    {
+        if (is_string($value)) {
+            if ($value !== '') {
+                $parts[] = $value;
+            }
+
+            return;
+        }
+        if (!is_array($value)) {
+            return;
+        }
+
+        foreach ($value as $item) {
+            self::collectBlockText($item, $parts);
+        }
     }
 
     /**
@@ -260,6 +275,9 @@ final class EntryContent
     public static function cardExcerptHtml(array $entry, ?string $plainText = null): string
     {
         $excerpt = trim((string) ($entry['excerpt'] ?? ''));
+        if (EntryAccess::requiresPurchase($entry) && $excerpt === '') {
+            return '';
+        }
         $source = $excerpt !== ''
             ? $excerpt
             : ($plainText ?? self::plainText((string) ($entry['content_json'] ?? '')));
@@ -361,10 +379,17 @@ final class EntryContent
 
             if ($locked) {
                 // Текст и обложка закрытой записи не должны светиться в ленте.
+                // Для платной записи до покупки разрешён только явно заданный анонс.
+                $explicitExcerpt = trim((string) ($entry['excerpt'] ?? ''));
                 $entry['excerpt'] = '';
                 $entry['cover_image'] = null;
                 $entry['card_excerpt'] = '';
                 $entry['card_excerpt_html'] = '';
+                if (EntryAccess::requiresPurchase($entry) && $explicitExcerpt !== '') {
+                    $entry['excerpt'] = $explicitExcerpt;
+                    $entry['card_excerpt'] = self::filterExcerpt($explicitExcerpt, $entry);
+                    $entry['card_excerpt_html'] = InlineHtml::excerpt($explicitExcerpt, 170);
+                }
             } else {
                 // Один разбор content_json на запись: обложка и оба анонса
                 // используют уже декодированные блоки, а не разбирают JSON заново.
@@ -401,7 +426,9 @@ final class EntryContent
      */
     private static function canViewForFeed(array $entry, string $visibility, ?array $viewer): bool
     {
-        if ($visibility === EntryAccess::PUBLIC || $visibility === EntryAccess::UNLISTED) {
+        if (in_array($visibility, [EntryAccess::PUBLIC, EntryAccess::UNLISTED], true)
+            && !EntryAccess::requiresPurchase($entry)
+        ) {
             return true;
         }
 

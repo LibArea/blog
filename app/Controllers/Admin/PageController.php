@@ -211,7 +211,7 @@ final class PageController extends Controller
         });
 
         if (!$updated) {
-            (new EntryAdminService($forms))->saveConflictAutosave($id, $data, $userId);
+            (new EntryAdminService($forms, $this->container->entryPersistence()))->saveConflictAutosave($id, $data, $userId);
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
             $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
 
@@ -260,7 +260,7 @@ final class PageController extends Controller
         }
 
         try {
-            $result = (new EntryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
+            $result = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));

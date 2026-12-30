@@ -26,7 +26,7 @@ final class Entry
         'verify-email', 'feed', 'robots', 'sitemap', 'maintenance', 'lang',
         'preview', 'install', 'assets', 'uploads', 'hlresource', 'index',
         'healthz', 'webmention', 'cron', 'theme-asset', 'theme', 'media', 'api',
-        'plugin', 'publish', 'series',
+        'plugin', 'publish', 'series', 'access',
     ];
 
     /** @var list<string>|null кэш занятых корневых адресов на запрос */

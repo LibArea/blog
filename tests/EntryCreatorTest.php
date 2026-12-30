@@ -16,7 +16,7 @@ final class EntryCreatorTest extends TestCase
 {
     public function testEmptyTitleAndContentReturnCodes(): void
     {
-        $result = (new EntryCreator())->create([
+        $result = $this->creator()->create([
             'title' => '',
             'content_json' => '',
         ], 1);
@@ -28,7 +28,7 @@ final class EntryCreatorTest extends TestCase
 
     public function testLongTitleAndBrokenJsonReturnCodes(): void
     {
-        $result = (new EntryCreator())->create([
+        $result = $this->creator()->create([
             'title' => str_repeat('а', 201),
             'content_json' => '{broken',
         ], 1);
@@ -40,7 +40,7 @@ final class EntryCreatorTest extends TestCase
     public function testTooManyBlocksAndEmptyBlocks(): void
     {
         $manyBlocks = array_fill(0, 501, ['type' => 'paragraph', 'data' => ['text' => 'x']]);
-        $result = (new EntryCreator())->create([
+        $result = $this->creator()->create([
             'title' => 'Много блоков',
             'content_json' => json_encode(['time' => 1, 'blocks' => $manyBlocks], JSON_UNESCAPED_UNICODE),
         ], 1);
@@ -48,7 +48,7 @@ final class EntryCreatorTest extends TestCase
         $this->assertFalse($result['ok']);
         $this->assertSame(['content_too_many_blocks'], $result['errors']);
 
-        $empty = (new EntryCreator())->create([
+        $empty = $this->creator()->create([
             'title' => 'Пустой список',
             'content_json' => '{"time":0,"blocks":[]}',
         ], 1);
@@ -64,7 +64,7 @@ final class EntryCreatorTest extends TestCase
             'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст']]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $result = (new EntryCreator())->create([
+        $result = $this->creator()->create([
             'title' => 'Запись с ошибками полей',
             'content_json' => $content,
             'status' => 'published',
@@ -89,6 +89,28 @@ final class EntryCreatorTest extends TestCase
         $this->assertStringEndsWith($post->previewToken(42), $url);
     }
 
+    private function creator(): EntryCreator
+    {
+        $db = new MockDatabase();
+        $taxonomy = new \App\Models\Taxonomy($db);
+        $persistence = new \App\Services\Content\EntryPersistence(
+            $db,
+            new Entry($db),
+            new \App\Models\EntryAdminQuery($db),
+            new \App\Models\EntryAuthor($db),
+            new \App\Models\EntryRevision($db),
+            new \App\Models\EntrySlug($db),
+            new \App\Services\Content\EntryTaxonomies($taxonomy),
+        );
+        $events = new \App\Services\Content\EntrySaveEvents(
+            new \App\Services\Hooks\HookManager(),
+            new \App\Models\EntryAdminQuery($db),
+            new \App\Services\Webmention\WebmentionOutgoingService(),
+        );
+
+        return new EntryCreator($persistence, $events);
+    }
+
     public function testAuthorIsRequired(): void
     {
         $content = json_encode([
@@ -96,7 +118,7 @@ final class EntryCreatorTest extends TestCase
             'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст']]],
         ], JSON_UNESCAPED_UNICODE);
 
-        $result = (new EntryCreator())->create([
+        $result = $this->creator()->create([
             'title' => 'Запись',
             'content_json' => $content,
         ], 0);

@@ -17,6 +17,7 @@ final class Migration_20261224160000_bookmarks_polymorphic extends StandardMigra
 {
     public function up(\PDO $db): void
     {
+        $this->addSql('DO 0');
         if (!$this->hasTable($db, 'user_bookmarks')) {
             return;
         }

@@ -73,7 +73,7 @@
                     </button>
                 </div>
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}" data-spellcheck-url="{{ route('admin.entries.spellcheck')|e('html') }}"></div>
                 </div>
             </div>
             <div id="spellcheck-result" class="alert alert-info small d-none" role="status"></div>
@@ -182,7 +182,7 @@
             {% include 'admin/parts/coauthors.twig' %}
 
             {% set postCurrency = post is not null ? post.currency|default('RUB') : 'RUB' %}
-            {% if paid_posts_enabled|default(true) %}
+            {% if paid_posts_enabled ?? true %}
                 <div class="card mb-3">
                     <div class="card-header fw-semibold">{{ __('admin.post_paid_card') }}</div>
                     <div class="card-body">

@@ -54,7 +54,10 @@
         "post-create-project-cmd": [
             "@php console project-setup-task --clear"
         ],
-        "test": "@php vendor/bin/phpunit",
+        "test": "@test:unit",
+        "test:unit": "@php vendor/bin/phpunit --testsuite unit",
+        "test:integration": "@php vendor/bin/phpunit --testsuite integration",
+        "test:all": "@php vendor/bin/phpunit",
         "stan": "@php vendor/bin/phpstan analyse -c phpstan.neon --no-progress",
         "lint": "@php vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php",
         "db-layer": "@php bin/check-db-in-services.php --check",

@@ -11,6 +11,8 @@ declare(strict_types=1);
  */
 final class TestApp
 {
+    private const RUN_TIMEOUT_SECONDS = 120;
+
     public string $dir;
     public string $db;
     public string $email;
@@ -51,31 +53,21 @@ final class TestApp
     }
 
     /**
-     * Читает параметры базы из .env проекта, чтобы не дублировать настройки.
+     * Читает параметры тестовой базы только из TEST_DB_*.
+     *
+     * Рабочий .env не используется: без TEST_DB_HOST интеграционные тесты
+     * пропускаются, чтобы случайно не подключиться к базе разработчика.
      *
      * @return array<string, string>
      */
     public static function databaseEnv(): array
     {
-        $env = [];
-        $path = dirname(__DIR__, 3) . '/.env';
-        if (is_file($path)) {
-            foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-                $line = trim($line);
-                if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
-                    continue;
-                }
-                [$key, $value] = explode('=', $line, 2);
-                $env[trim($key)] = trim($value, " \t\"'");
-            }
-        }
-
-        $env['DB_HOST'] = getenv('TEST_DB_HOST') ?: ($env['DB_HOST'] ?? '127.0.0.1');
-        $env['DB_PORT'] = getenv('TEST_DB_PORT') ?: ($env['DB_PORT'] ?? '3306');
-        $env['DB_USER'] = getenv('TEST_DB_USER') ?: ($env['DB_USER'] ?? 'root');
-        $env['DB_PASS'] = getenv('TEST_DB_PASS') !== false ? (string) getenv('TEST_DB_PASS') : ($env['DB_PASS'] ?? '');
-
-        return $env;
+        return [
+            'DB_HOST' => trim((string) (getenv('TEST_DB_HOST') ?: '')),
+            'DB_PORT' => (string) (getenv('TEST_DB_PORT') ?: '3306'),
+            'DB_USER' => getenv('TEST_DB_USER') !== false ? (string) getenv('TEST_DB_USER') : 'root',
+            'DB_PASS' => getenv('TEST_DB_PASS') !== false ? (string) getenv('TEST_DB_PASS') : '',
+        ];
     }
 
     /**
@@ -85,6 +77,10 @@ final class TestApp
      */
     public static function databaseAvailable(array $env): bool
     {
+        if (($env['DB_HOST'] ?? '') === '') {
+            return false;
+        }
+
         try {
             new PDO(
                 'mysql:host=' . $env['DB_HOST'] . ';port=' . (int) $env['DB_PORT'],
@@ -97,6 +93,27 @@ final class TestApp
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * Окружение дочерних процессов: параметры тестового стенда имеют приоритет
+     * над унаследованным DB_* из окружения разработчика или CI.
+     *
+     * @return array<string, string>
+     */
+    private function processEnv(): array
+    {
+        $env = getenv();
+        if (!is_array($env)) {
+            $env = [];
+        }
+        $env['DB_HOST'] = (string) $this->env['DB_HOST'];
+        $env['DB_PORT'] = (string) $this->env['DB_PORT'];
+        $env['DB_USER'] = (string) $this->env['DB_USER'];
+        $env['DB_PASS'] = (string) $this->env['DB_PASS'];
+        $env['DB_NAME'] = $this->db;
+
+        return $env;
     }
 
     public static function create(): self
@@ -483,7 +500,8 @@ final class TestApp
                 [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', 'public', 'public/index.php'],
                 $descriptors,
                 $pipes,
-                $this->dir
+                $this->dir,
+                $this->processEnv()
             );
 
             if (!is_resource($process)) {
@@ -511,22 +529,62 @@ final class TestApp
 
     /**
      * @param array<int, string> $command
+     * @param int|null $timeoutSeconds null — RUN_TIMEOUT_SECONDS; параметр нужен для юнит-тестов таймаута.
      */
-    private function run(array $command): string
+    private function run(array $command, ?int $timeoutSeconds = null): string
     {
-        $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $process = proc_open($command, $descriptors, $pipes, $this->dir);
+        $timeoutSeconds ??= self::RUN_TIMEOUT_SECONDS;
+
+        // Вывод пишем в файлы, а не в каналы: переполненный буфер канала
+        // блокирует дочерний процесс и приводит к ложному таймауту.
+        $token = bin2hex(random_bytes(4));
+        $stdoutLog = $this->dir . '/.testapp-out-' . $token . '.log';
+        $stderrLog = $this->dir . '/.testapp-err-' . $token . '.log';
+        $descriptors = [1 => ['file', $stdoutLog, 'w'], 2 => ['file', $stderrLog, 'w']];
+        $process = proc_open($command, $descriptors, $pipes, $this->dir, $this->processEnv());
 
         if (!is_resource($process)) {
+            @unlink($stdoutLog);
+            @unlink($stderrLog);
             throw new RuntimeException('Не удалось запустить процесс установки.');
         }
 
-        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($process);
+        $deadline = microtime(true) + $timeoutSeconds;
+        $timedOut = true;
 
-        return (string) $output;
+        while (microtime(true) < $deadline) {
+            $status = proc_get_status($process);
+            if (!$status['running']) {
+                $timedOut = false;
+                break;
+            }
+
+            usleep(50000);
+        }
+
+        if ($timedOut) {
+            @proc_terminate($process);
+            usleep(200000);
+            $status = proc_get_status($process);
+            if ($status['running']) {
+                @proc_terminate($process, 9);
+                usleep(100000);
+            }
+        }
+
+        proc_close($process);
+        $output = (string) @file_get_contents($stdoutLog) . (string) @file_get_contents($stderrLog);
+        @unlink($stdoutLog);
+        @unlink($stderrLog);
+
+        if ($timedOut) {
+            throw new RuntimeException(
+                sprintf('Процесс установки не завершился за %d с и был остановлен.', $timeoutSeconds)
+                . ($output !== '' ? "\n" . $output : '')
+            );
+        }
+
+        return $output;
     }
 
     private static function copyTree(string $from, string $to): void

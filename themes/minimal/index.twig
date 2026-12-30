@@ -5,9 +5,9 @@
     {{ do_action('listing.header.after', {'type': 'home', 'feed': active_feed|default('latest')}) }}
     {% if posts %}
         {% set feedBase = '/?sort=' ~ active_feed|default('latest')|url_encode %}
-        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
+        {% include '@shared/blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
         {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
-        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
+        {% include '@shared/blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
     {% else %}
         {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}
         {% if empty_html is not empty %}

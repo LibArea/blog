@@ -399,16 +399,17 @@ final class NewsletterService
     public function refreshCampaign(int $campaignId): void
     {
         $row = Db::run(
-            "SELECT SUM(status = 'sent') AS sent, SUM(status = 'failed') AS failed, SUM(status = 'pending') AS pending
+            "SELECT SUM(status = 'sent') AS sent, SUM(status = 'failed') AS failed,
+                    SUM(status IN ('pending', 'sending')) AS active
              FROM newsletter_queue WHERE campaign_id = ?",
             [$campaignId]
         )->fetch();
 
         $sent = (int) ($row['sent'] ?? 0);
         $failed = (int) ($row['failed'] ?? 0);
-        $pending = (int) ($row['pending'] ?? 0);
+        $active = (int) ($row['active'] ?? 0);
 
-        if ($pending > 0) {
+        if ($active > 0) {
             Db::run(
                 'UPDATE newsletter_campaigns
                  SET sent = ?, failed = ?, status = CASE WHEN status = ? THEN ? ELSE status END

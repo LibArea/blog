@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
 use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryAuthor;
+use App\Models\EntryRevision;
+use App\Models\EntrySlug;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 
@@ -19,6 +23,17 @@ use App\Services\Cache\PageCache;
  */
 final class EntryPersistence
 {
+    public function __construct(
+        private readonly Database $database,
+        private readonly Entry $entry,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly EntryRevision $entryRevision,
+        private readonly EntrySlug $entrySlug,
+        private readonly EntryTaxonomies $taxonomies,
+    ) {
+    }
+
     /**
      * Создать запись и связанные данные в одной транзакции и сбросить кэш.
      *
@@ -27,7 +42,7 @@ final class EntryPersistence
      * @param list<int> $coAuthorIds
      * @param \Closure(int): void|null $afterCreate дополнительные поля типа
      */
-    public static function create(
+    public function create(
         array $fields,
         int $authorId,
         ?int $categoryId,
@@ -38,21 +53,21 @@ final class EntryPersistence
     ): int {
         $fields['author_id'] = $authorId;
 
-        $id = (int) BaseContainer::instance()->database()->transaction(function () use ($fields, $authorId, $categoryId, $tags, $coAuthorIds, $taxonomyLocale, $afterCreate): int {
-            $id = BaseContainer::instance()->entry()->createPost($fields);
+        $id = (int) $this->database->transaction(function () use ($fields, $authorId, $categoryId, $tags, $coAuthorIds, $taxonomyLocale, $afterCreate): int {
+            $id = $this->entry->createPost($fields);
 
-            EntryTaxonomies::sync($id, $categoryId, $tags, $taxonomyLocale);
+            $this->taxonomies->sync($id, $categoryId, $tags, $taxonomyLocale);
 
             if ($afterCreate !== null) {
                 $afterCreate($id);
             }
 
-            BaseContainer::instance()->entryAuthor()->sync($id, $coAuthorIds, $authorId);
-            self::snapshot($id, $authorId, 'create');
+            $this->entryAuthor->sync($id, $coAuthorIds, $authorId);
+            $this->snapshot($id, $authorId, 'create');
 
             return $id;
         });
-        self::invalidate($id);
+        $this->invalidate($id);
 
         return $id;
     }
@@ -66,7 +81,7 @@ final class EntryPersistence
      * @param \Closure(int): void|null $beforeSnapshot дополнительные поля типа
      * @return bool false при конфликте версий
      */
-    public static function update(
+    public function update(
         int $id,
         array $fields,
         ?int $expectedVersion,
@@ -80,48 +95,48 @@ final class EntryPersistence
         ?string $taxonomyLocale = null,
         ?\Closure $beforeSnapshot = null
     ): bool {
-        $updated = (bool) BaseContainer::instance()->database()->transaction(function () use ($id, $fields, $expectedVersion, $oldSlug, $locale, $categoryId, $tags, $coAuthorIds, $ownerId, $userId, $taxonomyLocale, $beforeSnapshot): bool {
-            if (!BaseContainer::instance()->entry()->updatePost($id, $fields, $expectedVersion)) {
+        $updated = (bool) $this->database->transaction(function () use ($id, $fields, $expectedVersion, $oldSlug, $locale, $categoryId, $tags, $coAuthorIds, $ownerId, $userId, $taxonomyLocale, $beforeSnapshot): bool {
+            if (!$this->entry->updatePost($id, $fields, $expectedVersion)) {
                 return false;
             }
 
-            BaseContainer::instance()->entrySlug()->remember($id, $oldSlug, (string) ($fields['slug'] ?? ''), $locale);
-            EntryTaxonomies::sync($id, $categoryId, $tags, $taxonomyLocale);
+            $this->entrySlug->remember($id, $oldSlug, (string) ($fields['slug'] ?? ''), $locale);
+            $this->taxonomies->sync($id, $categoryId, $tags, $taxonomyLocale);
 
             if ($beforeSnapshot !== null) {
                 $beforeSnapshot($id);
             }
 
             if ($coAuthorIds !== null) {
-                BaseContainer::instance()->entryAuthor()->sync($id, $coAuthorIds, $ownerId);
+                $this->entryAuthor->sync($id, $coAuthorIds, $ownerId);
             }
 
-            self::snapshot($id, $userId, 'save');
+            $this->snapshot($id, $userId, 'save');
 
             return true;
         });
         if ($updated) {
-            self::invalidate($id);
+            $this->invalidate($id);
         }
 
         return $updated;
     }
 
     /** Сбросить страничный кэш всех переводов этой записи. */
-    private static function invalidate(int $postId): void
+    private function invalidate(int $postId): void
     {
-        $row = BaseContainer::instance()->entryAdminQuery()->findForEdit($postId);
+        $row = $this->entryAdminQuery->findForEdit($postId);
         if ($row === null) {
             return;
         }
-        PageCache::forgetTags(CacheInvalidator::forPostGroup(BaseContainer::instance()->entryAdminQuery()->translationGroupIds($row)));
+        PageCache::forgetTags(CacheInvalidator::forPostGroup($this->entryAdminQuery->translationGroupIds($row)));
     }
 
-    private static function snapshot(int $postId, int $userId, string $reason): void
+    private function snapshot(int $postId, int $userId, string $reason): void
     {
-        $row = BaseContainer::instance()->entryAdminQuery()->findForEdit($postId);
+        $row = $this->entryAdminQuery->findForEdit($postId);
         if ($row !== null) {
-            BaseContainer::instance()->entryRevision()->snapshot($postId, $row, $userId, $reason);
+            $this->entryRevision->snapshot($postId, $row, $userId, $reason);
         }
     }
 }

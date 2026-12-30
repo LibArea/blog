@@ -140,7 +140,17 @@ final class EntryTranslationTest extends TestCase
             new \App\Http\Request([]),
             static fn (string $key): string => $key
         );
-        $service = new EntryAdminService($forms);
+        $db = new MockDatabase();
+        $persistence = new \App\Services\Content\EntryPersistence(
+            $db,
+            new Entry($db),
+            new \App\Models\EntryAdminQuery($db),
+            new \App\Models\EntryAuthor($db),
+            new \App\Models\EntryRevision($db),
+            new \App\Models\EntrySlug($db),
+            new \App\Services\Content\EntryTaxonomies(new \App\Models\Taxonomy($db)),
+        );
+        $service = new EntryAdminService($forms, $persistence);
 
         $this->expectException(\InvalidArgumentException::class);
         $service->createTranslation(1, 'de', 1);

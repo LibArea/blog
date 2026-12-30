@@ -217,7 +217,7 @@ final class ControllerEvent extends Event
 
         // Личный черновик редактора не меняет публичные страницы: полный сброс
         // кэша нужен только при сохранении/публикации самой записи.
-        return preg_match('~^/admin/(?:posts|type/[a-z0-9._-]+)/\d+/autosave$~i', $path) === 1;
+        return preg_match('~^/admin/(?:entries|type/[a-z0-9._-]+)/\d+/autosave$~i', $path) === 1;
     }
 
     /**

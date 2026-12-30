@@ -6,5 +6,5 @@
 {{ do_action('listing.header.after', {'type': 'tag', 'title': title|default(''), 'tag': tag is defined ? tag : null}) }}
 
 {% include 'blog/parts/postlist.twig' with {posts: posts, empty_text: __('tag.empty')} only %}
-{% include 'blog/parts/pager.twig' with {pager: pager, base: '/tag/' ~ tag.slug} only %}
+{% include '@shared/blog/parts/pager.twig' with {pager: pager, base: '/tag/' ~ tag.slug} only %}
 {% endblock %}

@@ -51,7 +51,8 @@ function ask(string $key, string $question, array $options, bool $secret = false
 echo "=== Установка блога ===\n\n";
 
 if ($installer->isInstalled()) {
-    exit("Установка уже выполнена (storage/installed.lock). Удалите файл, чтобы начать заново.\n");
+    fwrite(STDERR, "Установка уже выполнена (storage/installed.lock). Удалите файл, чтобы начать заново.\n");
+    exit(1);
 }
 
 $failed = [];
@@ -61,7 +62,8 @@ foreach ($installer->requirements() as $check) {
     }
 }
 if ($failed !== []) {
-    exit("Не выполнены требования:\n  - " . implode("\n  - ", $failed) . "\n");
+    fwrite(STDERR, "Не выполнены требования:\n  - " . implode("\n  - ", $failed) . "\n");
+    exit(1);
 }
 echo "Требования: ок\n";
 
@@ -73,7 +75,8 @@ $pass = ask('pass', 'Пароль БД', $options, true);
 
 $test = $installer->testDatabase($host, $port, $name, $user, $pass);
 if (!$test['ok']) {
-    exit('Ошибка: ' . ($test['error'] ?? 'не удалось подключиться') . "\n");
+    fwrite(STDERR, 'Ошибка: ' . ($test['error'] ?? 'не удалось подключиться') . "\n");
+    exit(1);
 }
 echo "База: ок\n";
 
@@ -81,7 +84,8 @@ $installer->writeConfig($host, $port, $name, $user, $pass);
 
 $migration = $installer->migrate();
 if (!$migration['ok']) {
-    exit("Миграции не применились:\n" . $migration['output'] . "\n");
+    fwrite(STDERR, "Миграции не применились:\n" . $migration['output'] . "\n");
+    exit(1);
 }
 echo "Миграции: ок\n";
 
@@ -93,11 +97,13 @@ $siteDescription = ask('site-description', 'Описание сайта', $optio
 
 $admin = $installer->createAdmin($email, $username, $password, $siteName, $siteDescription);
 if (!$admin['ok']) {
-    exit('Ошибка: ' . ($admin['error'] ?? 'не удалось создать администратора') . "\n");
+    fwrite(STDERR, 'Ошибка: ' . ($admin['error'] ?? 'не удалось создать администратора') . "\n");
+    exit(1);
 }
 
 if (!$installer->lock($siteName)) {
-    exit("Ошибка: не удалось записать storage/installed.lock — проверьте права на папку storage и повторите установку.\n");
+    fwrite(STDERR, "Ошибка: не удалось записать storage/installed.lock — проверьте права на папку storage и повторите установку.\n");
+    exit(1);
 }
 
 echo "\nГотово. Админка: /admin, вход: " . $email . "\n";

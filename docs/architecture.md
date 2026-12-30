@@ -1,7 +1,7 @@
 # Архитектура
 
 Карта движка: какие слои есть, кто за что отвечает, где лежат проверки прав
-и что ещё не доделано. Документ описывает состояние **v0.8.9** и задуман как
+и что ещё не доделано. Документ описывает состояние **v0.9.12** и задуман как
 точка правды при рефакторинге.
 
 Смежные документы: `docs/post-types.md` (типы и поля), `docs/plugins.md`
@@ -27,7 +27,8 @@
 | Оплата | `app/Services/Payments`, `app/Models/Payment*`, `plugins/{yookassa,robokassa}` | платные записи, заказы, платёжные шлюзы |
 
 Правило слоёв: контроллер не пишет SQL, модель не рендерит, сервис не знает
-о HTTP.
+о HTTP. Новый сервис получает зависимости через конструктор; сервис-локатор
+`BaseContainer::instance()` и статические фасады — переходный слой (см. «Технический долг»).
 
 **Hleb — заменяемый адаптер, а не основа домена.** Бизнес-логика (модели,
 сервисы, валидаторы) не вызывает фреймворк напрямую: она ходит только через
@@ -48,8 +49,10 @@
 
 Фасады (`App\Models\Db`, `Session`, `Redirect`, `RuntimeConfig`, `UrlRouter`) — переходный
 слой: статика, делегирующая адаптеру; точка подмены `setAdapter()` используется
-в юнит-тестах (MockDatabase, SessionMock и т.п.). При появлении DI-контейнера
-фасады снимаются, сервисы получают контракт через конструктор.
+в юнит-тестах (MockDatabase, SessionMock и т.п.). `ContainerFactory` уже связывает
+контракты с адаптерами, но в прикладном коде и особенно в сервисах ещё широко
+используется `BaseContainer::instance()`: новый код должен получать зависимости
+через конструктор, а переходный слой закрывается по мере касания файлов.
 
 Контракты и сервисы регистрируются в `ContainerFactory` (один экземпляр на запрос):
 кроме перечисленных выше адаптеров, там зарегистрированы контракт `Request`
@@ -86,16 +89,16 @@
 `App\Models\Db` (`run()`, `lastId()`, `transaction()`, `hasTable()`, `adapter()`)
 существует для бутстрапа и для тестовой подмены (`Db::setAdapter()`). Все
 модели переведены на конструкторную инъекцию `Database`; новые модели и
-методы ею пользуются. Старые вызовы `Db::` в сервисах и контроллерах —
-сознательно зафиксированный долг, который закрывается по мере касания файла;
-полную миграцию общего фасада делать не спешат: она рискованна без отдельного
-этапа и тестов.
+методы ею пользуются. Прямых вызовов `Db::` в контроллерах и сервисах нет:
+фасад остаётся в `ContainerFactory`, адаптерах и `Repositories\SettingsLocator`
+(переходный локатор настроек). Полную миграцию общего фасада делать не спешат:
+она рискованна без отдельного этапа и тестов.
 
 - `Db::setAdapter()` — только точка подмены для тестов, продакшен его не
   вызывает.
 
-Когда число вызовов `Db::` в бизнес-коде сократится до нуля, фасад можно будет
-снять вместе с адаптером в точке входа.
+Когда статические фасады и сервис-локатор перестанут использоваться в
+бизнес-коде, их можно будет снять вместе с адаптером в точке входа.
 
 ### Исключения уровня СУБД
 
@@ -128,8 +131,12 @@
    (кроме `GET/HEAD/OPTIONS`); исключение — `/webmention`, где источник
    проверяется по протоколу. Отказ: 403 JSON для AJAX, иначе возврат на страницу.
 3. Middleware (если есть): для админки — `AdminMiddleware`.
-4. Контроллер: `HomeController` (главная), `BlogController` (запись, листинги,
-   комментарии), `SeoController` (sitemap, RSS), `QuestionsController`, `Content\TypeController`.
+4. Контроллер: `HomeController` (главная, обслуживание), `Content\EntryController`
+   (запись, страница, превью), `Content\ListingController` (категории, теги,
+   автор, поиск, архив), `Content\CommentController` (комментарии),
+   `SeoController` (sitemap, RSS/JSON), `QuestionsController`,
+   `Content\TypeController`; отдельные контроллеры поддержки, оплаты, подписок,
+   медиа, уведомлений и плагинов — в таблице ниже.
 5. Данные: `EntryQuery` / `EntryContent`; права и настройки — `Settings`, `Gate`.
 6. Рендер: `ViewFinder` ищет шаблон в активной теме, затем в `default`.
 7. Кэш страницы проверяется до рендера, запись в кэш — после.
@@ -150,34 +157,49 @@
 
 ## Контроллеры
 
-| Файл | Строк | Ответственность |
-|---|---|---|
-| `Auth\LoginController` | небольшая | вход, второй шаг 2FA, выход |
-| `Auth\RegisterController` | небольшая | регистрация, подтверждение email |
-| `Auth\PasswordResetController` | небольшая | «забыли пароль», установка нового |
-| `Account\ProfileController` | средняя | кабинет, профиль, пароль, аватар |
-| `Account\TwoFactorController` | небольшая | включение, подтверждение и отключение 2FA |
-| `Account\CommentsController` | небольшая | «мои комментарии»: список, правка, удаление |
-| `Content\EntryController` | крупная | запись, страница, превью черновика |
-| `Content\ListingController` | крупная | категории, теги, автор, поиск, архив |
-| `Content\CommentController` | средняя | комментарии на странице записи |
-| `HomeController` | небольшая | главная, обслуживание, смена языка |
-| `SeoController` | ~322 | sitemap, RSS/JSON-лента, robots |
-| `ApiController` | средняя | JSON API записей и таксономий |
-| `QuestionsController` | средняя | вопрос читателя: список, форма, страница |
-| `Admin\EntryController` | ~358 | записи: список, форма, сохранение, корзина |
-| `Admin\PageController` | небольшая | страницы |
-| `Admin\QuestionController` | средняя | очередь вопросов, ответ, корзина |
-| `Admin\RevisionController` | небольшая | превью, diff, откат ревизий |
-| `Admin\*` | — | комментарии, медиа, меню, таксономии, настройки, темы, пользователи, импорт, статус |
-| `Content\TypeController` | небольшая | публичные страницы типа, объявленного плагином |
+| Файл | Ответственность |
+|---|---|
+| `Auth\LoginController` | вход, второй шаг 2FA, выход |
+| `Auth\RegisterController` | регистрация, подтверждение email |
+| `Auth\PasswordResetController` | «забыли пароль», установка нового |
+| `Auth\OAuthController` | вход через внешних провайдеров, callback, привязка |
+| `Account\ProfileController` | кабинет, профиль, пароль, аватар, ссылка донатов |
+| `Account\TwoFactorController` | включение, подтверждение и отключение 2FA |
+| `Account\CommentsController` | «мои комментарии»: список, правка, удаление |
+| `Content\EntryController` | запись, страница, превью черновика, пароль доступа |
+| `Content\ListingController` | главные списки, категории, теги, автор, поиск, архив, подписка на автора |
+| `Content\CommentController` | комментарии на странице записи |
+| `Content\TypeController` | публичные страницы типа, объявленного плагином |
+| `HomeController` | главная, обслуживание, смена языка |
+| `SeoController` | sitemap, RSS/JSON-лента, robots |
+| `ApiController` | JSON API записей и таксономий |
+| `QuestionsController` | вопрос читателя: список, форма, страница |
+| `SupportController` | приём донатов и страница возврата с оплаты |
+| `PaymentCheckoutController` | заказ и проверка оплаты платных записей |
+| `SubscribeController` | страница e-mail-подписки на рассылку |
+| `NotificationsController` | уведомления пользователя, отметка о прочтении |
+| `MediaController` | публичная загрузка изображений из редакторов плагинов |
+| `ReactionController` | переключение реакций |
+| `ContactController` | обратная связь |
+| `WebmentionController` | приём и отправка webmention |
+| `AccessController` | ввод пароля закрытого сайта |
+| `HealthController`, `CronController` | health-check и служебные задачи |
+| `PluginAdminController`, `PluginAssetController` | страницы и статика плагинов |
+| `ThemeAssetController`, `ThemeVarsController` | статика темы и `/theme.css` |
+| `Admin\EntryController`, `Admin\EntryActionsController` | записи: список, форма, сохранение, корзина, массовые действия |
+| `Admin\TypeRecordsController`, `Admin\TypeActionsController` | универсальная админка типов, действия и модерация |
+| `Admin\PageController`, `Admin\QuestionController`, `Admin\RevisionController` | страницы, очередь вопросов, ревизии |
+| `Admin\CommentController`, `Admin\MediaController`, `Admin\MediaActionsController` | комментарии и медиатека |
+| `Admin\CategoryController`, `Admin\TagController`, `Admin\MenuController` | таксономии, термины и меню |
+| `Admin\SettingsController`, `Admin\SeoIndexingController`, `Admin\SystemController`, `Admin\BackupController` | настройки, SEO-индексация, система, бэкапы |
+| `Admin\UserController`, `Admin\RoleController`, `Admin\ProfileFieldController` | пользователи, роли и права, поля профиля |
+| `Admin\PaymentController`, `Admin\ImportController`, `Admin\MessageController`, `Admin\WebmentionAdminController`, `Admin\PluginListController`, `Admin\ThemeController`, `Admin\SpellerController`, `Admin\DashboardController` | платежи, импорт, сообщения, webmention, плагины, темы, орфография, дашборд |
 
-Раскладка сделана в 0.6.7: `BlogController` больше нет, его методы разложены
-по `Content\*`; «мои комментарии» вынесены в `Account\CommentsController`.
-`AuthController` разделён на `Auth\*` (вход, регистрация, сброс пароля) и
-`Account\*` (кабинет, 2FA). Общие помощники (`service()`, `requireUser()`,
-`backWithError()`) живут в трейте `Concerns\AccountHelpers`, письма об аккаунте —
-в `Services\Auth\AccountMailer`.
+Публичные контроллеры разделены по предметным областям: `Content\*`, `Account\*`,
+`Auth\*`; служебные вынесены в отдельные классы (`SupportController`,
+`PaymentCheckoutController`, `MediaController`, `NotificationsController` и др.),
+админка — `Admin\*`. Общие помощники кабинета живут в трейте
+`Concerns\AccountHelpers`, письма об аккаунте — в `Services\Auth\AccountMailer`.
 
 Правило: контроллер отвечает за одну предметную область.
 Публичное чтение — `Content\*`, кабинет — `Account\*`, админка — `Admin\*`,
@@ -201,8 +223,8 @@
 Разделы админки закрывает `AdminMiddleware`. У него две карты:
 
 - `PATH_CAPABILITIES` — статические разделы (`/media` → `media.manage`,
-  `/settings` → `settings.manage` и т. д.);
-- `TYPE_PATHS` — разделы контента (`/posts` → тип `post`, `/pages` → `page`,
+  `/payments` → `payment.manage`, `/settings` → `settings.manage` и т. д.);
+- `TYPE_PATHS` — разделы контента (`/entries` → тип `post`, `/pages` → `page`,
   `/questions` → `question`). Право берётся из `EntryTypes::capability($type)`,
   поэтому тип может объявить своё право.
 
@@ -213,11 +235,11 @@
 
 ### Соавторы
 
-Владелец записи остаётся в `posts.author_id`, дополнительные участники — в
-`post_authors` (`post_id`, `user_id`, `role`). `EntryAuthor::sync()` заменяет
+Владелец записи остаётся в `entries.author_id`, дополнительные участники — в
+`entry_authors` (`entry_id`, `user_id`, `role`). `EntryAuthor::sync()` заменяет
 список, `isCoAuthor()` проверяет участие. `ContentAccess::canManage()` считает
 соавтора автором: с `content.create` он правит запись, чужую — нет. Админ-списки
-и авторская страница ищут по `author_id` **или** по `post_authors`; формы поста
+и авторская страница ищут по `author_id` **или** по `entry_authors`; формы поста
 и универсального типа, а также формы страницы и вопроса дают выбрать соавторов. Тема получает `co_authors` в
 `EntryContent::decorate()`.
 
@@ -229,12 +251,14 @@
 роли»; удалить роль — только если она не назначена ни одному пользователю. После
 изменений `Gate::clearCache()` сбрасывает кэш прав.
 
-**Переключатели в админке.** Права `content.create` и `content.edit` для ролей
-`user`, `moderator` и `editor` можно менять на странице «Пользователи → Права
-ролей». Значения хранятся в настройке `roles.capability_overrides`, базой
-остаётся `config/capabilities.php`; `Gate::merge()` накладывает переключатели,
-администратор не участвует — у него всё. После сохранения вызывается
-`Gate::clearCache()`.
+**Переключатели в админке.** Права `content.create`, `content.edit` и
+`media.upload` для ролей `user`, `moderator` и `editor` можно менять на странице
+«Пользователи → Права ролей». Значения хранятся в настройке
+`roles.capability_overrides`, базой остаётся `config/capabilities.php`;
+`Gate::merge()` накладывает переключатели, администратор не участвует — у него
+всё. Право `media.upload` требует подтверждённого e-mail и даёт загрузку своих
+изображений и выбор только своих файлов; `media.manage` открывает полную
+медиатеку. После сохранения вызывается `Gate::clearCache()`.
 
 **Владение.** Право типа (`content.edit` у встроенных) открывает любую запись
 типа. Право `content.create` — только свои: правило живёт в
@@ -256,8 +280,11 @@
 - `App\Services\Content\PluginTypes` — читает включённые плагины, проверяет
   описания, пишет ошибки в `storage/logs/plugins.log`.
 - `Content\TypeController` — готовый рендер публичной страницы и списка типа.
-- Поля: `fields` в описании, значения в `post_meta` (JSON), чтение и запись —
+- Поля: `fields` в описании, значения в `entry_meta` (JSON), чтение и запись —
   `TypeFields`, разметка — макрос `admin/parts/type-fields.twig`.
+- Возможности типа (`public`, `feed`, `comments`, `search`, `sitemap`,
+  `best_answer`) можно переопределять в настройке `types.{type}.{capability}`;
+  `EntryTypes` читает их раньше `config/post_types.php`.
 - Админ-списки: `EntryAdminQuery::adminPage($type)` и `adminCounts($type)`.
 
 Встроенные типы: `post` (`/{slug}`), `page` (`/{slug}`, приоритет ниже),
@@ -279,15 +306,25 @@
 - Права: `capability` манифеста закрывает страницу плагина; право типа —
   отдельная история (см. `docs/post-types.md`).
 
-События ядра: `entry.saved`, `entry.deleted`, `comment.created`,
-`comment.status_changed`, `comment.deleted`, `media.uploaded`, `media.deleted`,
-`term.saved`, `term.deleted`, `settings.saved`, `user.registered`,
-`user.login`, `user.logout`, `admin.nav.end`, `admin.head`, `admin.footer`,
-`admin.entry_edit.box`, `admin.entry_edit.toolbar`, `head.end`, `footer.end`,
-`entry.content.before`, `entry.content.after`, `entry.card.after`.
+События ядра (константы `Hooks::*`): `head.end`, `header.start`,
+`header.actions`, `header.end`, `footer.end`, `footer.before`, `footer.links`,
+`plugin.activated`, `plugin.deactivated`, `entry.saved`, `entry.deleted`,
+`entry.content.before`, `entry.content.after`, `entry.actions`, `entry.card.before`,
+`entry.card.after`, `listing.header.before`, `listing.header.after`,
+`listing.empty`, `author.profile.before`, `author.profile.card`,
+`author.profile.after`, `comment.created`, `comment.status_changed`,
+`comment.deleted`, `reaction.toggled`, `media.uploaded`, `media.deleted`,
+`term.saved`, `term.deleted`, `settings.saved`, `user.registered`, `user.login`,
+`user.logout`, `auth.register.fields`, `auth.register.saved`, `auth.profile.fields`,
+`auth.profile.saved`, `auth.account.sections`, `admin.head`, `admin.footer`,
+`admin.nav.end`, `admin.dashboard.after`, `admin.entry_edit.box`,
+`admin.entry_edit.toolbar`, `admin.plugins.card_actions`.
 
-Фильтры: `entry.content`, `entry.title`, `entry.excerpt`, `seo.description`,
-`comment.spam_check`, `editor.block.data`, `editor.block.render`,
+Фильтры: `entry.content`, `entry.title`, `entry.excerpt`, `entry.new_url`,
+`entry.edit_url`, `seo.description`, `comment.spam_check`, `nav.items`,
+`user.menu.items`, `auth.register.errors`, `auth.profile.errors`,
+`author.entries`, `feed.visibility`, `feed.default`, `editor.block.data`,
+`editor.block.render`, `embed.rules`, `subscribe.after`, `maintenance.tick`,
 `shortcode.{name}`.
 
 ## Темы
@@ -299,6 +336,15 @@
 
 Настройки `design.*` глобальные и переживают смену темы; «Сбросить оформление»
 удаляет их и возвращает значения по умолчанию. Подробности — `docs/themes.md`.
+
+Шаблоны загружает `ThemeLoader`: обычные ищутся в активной теме, затем в
+`default`; служебные (`admin/`, `auth/`, `errors/`, `maintenance`) всегда берутся
+только из `default`. `ThemeManager` поддерживает поле `parent` в `theme.json`
+(цепочка наследования), но у встроенных тем `parent` не задан. Общие партиалы
+тем вынесены в `themes/_shared` и доступны через namespace `@shared` (например,
+`@shared/blog/parts/pager.twig` в `medium` и `minimal`). Остальные темы
+переопределяют нужные шаблоны `default` (11–19 файлов на тему) и частично
+дублируют разметку и CSS — см. «Технический долг».
 
 ## Ленты и профиль
 
@@ -320,22 +366,26 @@
 `Cache-Control: private, no-store`, а списки с непубличными (кроме парольных)
 записями — `X-Robots-Tag: noindex, nofollow` (`ListingPrivacy`).
 
-Профиль автора отдаёт две точки расширения: `author.profile.before` и
-`author.profile.after` (аргумент — массив автора). Через них плагин добавляет
-блоки вклада, кармы и прочего, не трогая шаблон. Хуки стоят в `default` и
-`habra` (у обеих тем свой `blog/author.twig`); `journal` берёт шаблон из
-`default`. Выборку списка можно подменить фильтром `author.entries`
-(`Services\Content\AuthorEntries`): пагинация и шаблон остаются ядровыми.
+Профиль автора отдаёт три точки расширения: `author.profile.before`,
+`author.profile.card` (в карточке рядом с аватаром) и `author.profile.after`
+(аргумент — массив автора). Через них плагин добавляет блоки вклада, кармы и
+прочего, не трогая шаблон. Хуки стоят в `default`, `habra`, `medium`, `minimal`
+и `notebook`; `journal` берёт `blog/author.twig` из `default`. На странице автора
+также выводятся подписка (`blog/parts/author-subscribe.twig`) и донаты
+(`blog/parts/project-donate.twig`), а карточка автора под записью —
+`blog/parts/author-box.twig` в `habra` и `medium`. Выборку списка можно подменить
+фильтром `author.entries` (`Services\Content\AuthorEntries`): пагинация и шаблон
+остаются ядровыми.
 
 ## Аналитика
 
-Просмотры записей ведёт `Services\Analytics\EntryViews`: итог — в `posts.views`,
-разбивка по дням — в `post_views_daily`. Засчитывается не больше одного просмотра
+Просмотры записей ведёт `Services\Analytics\EntryViews`: итог — в `entries.views`,
+разбивка по дням — в `entry_views_daily`. Засчитывается не больше одного просмотра
 записи в сутки на посетителя (cookie `mts_seen`, HttpOnly, SameSite=Lax), без ботов;
 авторизованные пользователи учитываются наравне с гостями (повтор за сутки отсекает
 cookie). Вызовы — из рендера записи и из отдачи страницы кэшем (`ControllerEvent`).
-Ошибки учёта выдачу не ломают. На дашборде админки `posts.views` даёт общий итог,
-а `post_views_daily` — просмотры за сегодня, за 7 дней и третью серию графика
+Ошибки учёта выдачу не ломают. На дашборде админки `entries.views` даёт общий итог,
+а `entry_views_daily` — просмотры за сегодня, за 7 дней и третью серию графика
 активности; при ограничении по автору обе выборки фильтруются по его записям.
 
 Провайдеры — `Services\Analytics\*`: интерфейс `AnalyticsProvider`, реестр
@@ -362,7 +412,7 @@ SmartCaptcha выводятся в админке, а страница поли�
 `ContentLocale::isFallbackLocale()` (язык строки отличается от текущего);
 `EntryQuery::isFallbackLocale()` и `Taxonomy::isFallbackLocale()` — тонкие обёртки
 над последней. Это два отдельных SQL-условия, а не общий
-билдер: у записей fallback проверяет статус и дату публикации перевода в `posts`,
+билдер: у записей fallback проверяет статус и дату публикации перевода в `entries`,
 а у терминов — ещё и совпадение `taxonomy`, плюс явный язык и отключаемый fallback;
 обобщение усложнило бы самую чувствительную часть i18n без выигрыша.
 Страница записи получает `language_links` для
@@ -376,7 +426,7 @@ SmartCaptcha выводятся в админке, а страница поли�
 исходной записи. `sitemap.xml` содержит URL всех языковых версий, а RSS/JSON Feed и
 фиды категорий доступны с языковым префиксом (`/en/feed`, `/en/feed.json`).
 Slug записи уникален в пределах `(locale, slug)`, термина — в пределах
-`(taxonomy, locale, slug)`; история `post_slugs` также различает языки.
+`(taxonomy, locale, slug)`; история `entry_slugs` также различает языки.
 
 `Services\Seo\IndexNow` хранит ключ `seo.indexnow_key`, пишет файл
 `public/{key}.txt` и отправляет изменённые URL в `api.indexnow.org`. Хуки
@@ -398,8 +448,8 @@ Slug записи уникален в пределах `(locale, slug)`, тер�
 
 ## Приватность записей и доступ к сайту
 
-Видимость записи хранится в `posts.visibility` (`public`, `unlisted`, `members`,
-`private`, `password`), пароль — в `posts.password_hash`. Правила проверки собраны
+Видимость записи хранится в `entries.visibility` (`public`, `unlisted`, `members`,
+`private`, `password`), пароль — в `entries.password_hash`. Правила проверки собраны
 в `Services\Content\EntryAccess`: `canView()` (public/unlisted доступны всем,
 members — авторизованным, private — автору/соавтору/носителю права типа,
 password — после разблокировки или владельцу), `needsPassword()`,
@@ -519,13 +569,15 @@ OPcache сбрасываются. Доступно в админке («Сост
 
 ## Данные
 
-Основные таблицы: `posts` (все типы), `post_meta` (поля, JSON),
-`post_authors` (соавторы), `post_revisions`, `post_autosaves`,
-`taxonomies`, `term_relationships`,
+Основные таблицы: `entries` (все типы), `entry_meta` (поля, JSON),
+`entry_authors` (соавторы), `entry_revisions`, `entry_autosaves`,
+`entry_slugs`, `entry_views_daily`, `taxonomies`, `term_relationships`,
 `comments`, `reactions`, `media`, `users`, `user_meta`, `user_bans`,
 `settings`, `notifications`, `webmentions`, `webmentions_outbox`,
 `contact_messages`, `menu_items`, `audit_logs`, `rate_limits`,
-`auth_attempts`, `remember_tokens`, `password_resets`, `email_activations`.
+`auth_attempts`, `remember_tokens`, `password_resets`, `email_activations`,
+`subscriptions`, `section_moderators`, `payment_orders`, `payments`,
+`payment_events`, `access_grants`, `oauth_identities`.
 
 Миграции — `phphleb/migration` (движок Hleb) за контрактом
 `App\Contracts\MigrationRunner`: сервисы работают через адаптер
@@ -556,7 +608,7 @@ OPcache сбрасываются. Доступно в админке («Сост
 `entryAutosave()`, `entryRevision()`, `sectionModerator()`, `payment()`,
 `paymentOrder()`, `entryMeta()`, `entryAuthor()`, `oauthIdentity()`,
 `contactMessage()`, `notification()`, `reaction()`, `menuItem()`,
-`webmention()`, `media()`, `comment()`, `userQuery()`, `user()`, `post()`,
+`webmention()`, `media()`, `comment()`, `userQuery()`, `user()`,
 `entryAdminQuery()`, `entryQuery()`, `taxonomy()` в контейнере и через
 `BaseContainer::instance()`. Контракт `Database` в контейнере отдаёт
 `Db::adapter()`, поэтому подмена `Db::setAdapter()` в тестах продолжает работать.
@@ -566,7 +618,8 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 `EntryTaxonomies::sync()` при сохранении рубрики и тегов записи, чтобы не делать
 отдельный запрос на каждый тег.
 
-Многошаговые записи выполняются в транзакции через `Db::transaction(callable)`:
+Многошаговые записи выполняются в транзакции через
+`App\Contracts\Database::transaction(callable)`:
 исключение внутри откатывает все изменения, вложенный вызов присоединяется к
 внешней транзакции. Так создаются и правятся посты, страницы и записи типов.
 
@@ -576,7 +629,14 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 и `EntryCreator`/`EntryUpdater` (фронт, плагины, API), и `EntryAdminService`
 (админка постов и универсальная админка типов), чтобы порядок шагов и побочных
 эффектов не расходился; события после сохранения (хук `entry.saved` и webmention)
-вызываются через `EntrySaveEvents::dispatch()`.
+вызываются через `EntrySaveEvents::dispatch()`. `EntryPersistence` и
+`EntrySaveEvents` — обычные сервисы с зависимостями через конструктор:
+`EntryPersistence` получает `Database`, `Entry`, `EntryAdminQuery`,
+`EntryAuthor`, `EntryRevision`, `EntrySlug`, `EntryTaxonomies`, а
+`EntrySaveEvents` — `HookManager`, `EntryAdminQuery`, `WebmentionOutgoingService`.
+`EntryUpdater` получает `EntryAdminQuery`, `EntryPersistence` и `EntrySaveEvents`
+через конструктор; в контейнере сервисы доступны как `entryPersistence()`,
+`entrySaveEvents()`, `entryCreator()` и `entryUpdater()`.
 
 ## Как расширять
 
@@ -592,8 +652,19 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 
 - Права `content.create`/`content.edit` с проверкой владения и переключателями
   ролей в админке.
+- 0.9.11: подписки на авторов перенесены в ядро (`subscriptions`), добавлены
+  `site.blog_mode`, `site.donate_mode`, ссылка доната автора, право
+  `media.upload`, CSP `form-action` с доменами платёжных шлюзов.
+- 0.9.12: `EntryPersistence`, `EntrySaveEvents` и `EntryTaxonomies` переведены на
+  конструкторную инъекцию; `EntryUpdater` получает `EntryAdminQuery`,
+  `EntryPersistence` и `EntrySaveEvents`. Подключение `highlight`/`code-block` и
+  `gallery-lightbox` сделано условным по содержимому страницы; `_orig`-копии
+  EditorJS исключены из сборки; `themes/_shared` доступен через `@shared`,
+  общий `pager.twig` вынесен туда; тесты разделены на unit/integration, а CI
+  проверяет применённые миграции.
 - Страница проверки схемы `/admin/status/schema`.
-- Ленты главной через `FeedProvider`, хуки профиля автора в `default` и `habra`.
+- Ленты главной через `FeedProvider`, хуки профиля автора в `default`, `habra`,
+  `medium`, `minimal`, `notebook` (`journal` наследует `default`).
 - Разбор `COUNT(*) OVER ()` — `Services\Pagination\PageRows`.
 - `AuthController` разделён на `Auth\*` и `Account\*`; письма об аккаунте —
   `Services\Auth\AccountMailer`.
@@ -608,13 +679,13 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
   в админке, `users.role` хранится строкой.
 - Дополнительные поля профиля: конструктор в админке (`profile.fields`), значения
   в `user_meta`, публичные поля — на странице автора.
-- Соавторы записей, страниц и вопросов: `post_authors`, общий блок выбора,
+- Соавторы записей, страниц и вопросов: `entry_authors`, общий блок выбора,
   права владельца и вывод в публичных шаблонах.
 - Тема `notebook`: одноколоночный дневник, тёмная схема, превью в админке и
   оформленные комментарии с реакциями.
 - Универсальная админка типов `/admin/type/{type}`: список, форма, корзина,
   восстановление, категории и теги, обложка, SEO-поля, ревизии, автосохранение
-  и поля из `post_meta` без своего контроллера.
+  и поля из `entry_meta` без своего контроллера.
 - Права и модерация: единая политика доступа к контенту
   `Services\Security\ContentPolicy` (права типа, `content.create`, разделы,
   модерация, владение/соавторство); контекст `type`/`category` в `Gate::allows()`,
@@ -664,25 +735,36 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 
 Технический долг не блокирует выпуск 0.9.x, но требует плановой чистки к 1.0:
 
-- **Переходные фасады закрыты для прикладного кода.** Контроллеры, сервисы,
-  middleware, событие контроллера, хелперы и Twig-расширение работают через
-  контракты `App\Contracts\{Database,Session,Redirect,RuntimeConfig,UrlRouter}`
-  (`database()`, `appSession()`, `appRedirect()`, `runtimeConfig()`, `urlRouter()`).
-  Статические классы `App\Models\*` и вызовы `Db::` остались только в точке
-  сборки `ContainerFactory`, адаптерах и юнит-подменах; новый код получает
-  зависимости через конструктор и не должен возвращать вызовы фасадов.
+- **Статические фасады и сервис-локатор.** Контракты `App\Contracts\{Database,Session,Redirect,RuntimeConfig,UrlRouter}`
+  зарегистрированы в `ContainerFactory`, но прикладной код по-прежнему массово
+  использует `BaseContainer::instance()`: 413 обращений в 59 файлах
+  `app/Services`. Статические фасады `App\Models\{Db,Session,Redirect,RuntimeConfig,UrlRouter}`
+  сосредоточены в адаптерах, `ContainerFactory`, `Repositories\SettingsLocator`
+  и тестовых подменах; новых вызовов фасадов в контроллерах и сервисах быть не
+  должно. Цель к 1.0 — убрать сервис-локатор из сервисов и передавать
+  зависимости через конструктор.
+- **Дубли шаблонов и CSS тем.** `themes/default` содержит 114 Twig-шаблонов;
+  остальные темы переопределяют 11–19 файлов `default` (всего: `habra` 20,
+  `medium` 17, `minimal` 16, `journal` 14, `notebook` 13). Часть общих
+  партиалов уже вынесена в `themes/_shared` (namespace `@shared`, например
+  `pager.twig` для `medium` и `minimal`), но структура многих переопределений
+  всё ещё повторяется; `parent` в `theme.json` не используется. CSS: общий
+  `public/assets/css/public-base.css` — 45,6 КБ, `theme.css` у `default` 35,4 КБ,
+  у `habra` 45,3 КБ, у `medium` 34,8 КБ (плюс `base.css` и `minimal.css`), у
+  `notebook` 20,9 КБ (плюс vendor-стили 54,8 КБ). Дальнейшие кандидаты — новые
+  общие партиалы в `@shared` и вынос общих CSS-правил в `public-base.css`.
 - **Имена `post` вокруг общего хранилища `entries`.** Тип записи `post` —
   полноценный тип наряду с `page`, `question` и типами плагинов; публичные
   страницы записей открываются по `/{slug}` (и `/{locale}/{slug}`), поэтому
-  `post` в индексируемых URL нет. Админские маршруты и имена переведены на
-  `/admin/entries` и `admin.entries.*` без редиректов со старых путей; хуки
-  работают через канонические `entry.*`, `admin.entry_edit.*`, `author.entries`,
-  legacy-алиасы `post.*` удалены. Константы `Hooks::ENTRY_*`/`FILTER_ENTRY_*`
-  канонические, старые `Hooks::POST_*`/`FILTER_POST_*` остались только
-  PHP-алиасами для плагинов. Совместимыми остаются API-алиасы `/api/entries`,
-  `/api/entry/{slug}` при старых `/api/posts`, `/api/post/{slug}`,
-  `target_type = 'post'` и ключ экспорта `posts`. Внутренние имена, охватывающие
-  все записи, переведены на `entries`: `Media::usedInEntries()`,
+  `post` в индексируемых URL нет. Таблицы и колонки БД переименованы в
+  `entries`/`entry_*`; админские маршруты и имена переведены на `/admin/entries`
+  и `admin.entries.*` без редиректов со старых путей; хуки работают через
+  канонические `entry.*`, `admin.entry_edit.*`, `author.entries`. Совместимыми
+  остаются PHP-константы `Hooks::POST_*`/`FILTER_POST_*`, API-алиасы
+  `/api/posts`, `/api/post/{slug}`, `target_type = 'post'`, ключи экспорта
+  `posts`/`post_*`/`post_id`, методы `Entry::createPost()`/`updatePost()` и
+  Twig-функция `post_meta()`. Внутренние имена, охватывающие все записи,
+  переведены на `entries`: `Media::usedInEntries()`,
   `Dashboard::recentEntries()`, шаблоны `admin/entries/*`, локальные `$entries`;
   старые `usedInPosts()`, `recentPosts()` и ключи шаблонов
   `posts`/`recent_posts` оставлены совместимыми обёртками.
@@ -693,7 +775,8 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 - **Крупные классы.** `Taxonomy`, `RestoreService`, `ContentImport`, `PageCache`
   и `Comment` — первые кандидаты на распил после стабилизации, не перед 1.0.
 - **Тесты и CI.** CI проверяет PHP 8.2/8.3, MySQL 8.0 и MariaDB 10.5, PHPStan,
-  переводы, SQL-колонки, слои, контроллеры, CS Fixer, PHPUnit и синтаксис JS.
+  переводы, SQL-колонки, слои, контроллеры, CS Fixer, PHPUnit, применённые
+  миграции и синтаксис JS.
   Браузерных/E2E-сценариев для админки пока нет; их стоит добавить отдельным
   этапом. Установка из релизного архива и обновление проверяются вручную.
 
@@ -704,8 +787,10 @@ fallback) или `Taxonomy::findBySlugsExact()` (точная локаль); о�
 ## Проверка
 
 ```bash
-php vendor/bin/phpunit            # юнит- и интеграционные тесты (без MySQL интеграционные пропускаются);
-                                  # первый стенд за прогон ставится через bin/install.php, остальные — копия шаблонной БД
+composer test:unit                # юнит-тесты без БД
+composer test:integration         # интеграционные тесты; нужны TEST_DB_*, рабочий .env не используется;
+                                  # без TEST_DB_HOST или MySQL интеграционные пропускаются
+composer test:all                 # оба набора PHPUnit
 php vendor/bin/phpstan analyse    # level 8
 php bin/lang-scan.php --check     # ключи ru/en
 php bin/check-sql-columns.php --check      # нет SELECT * в app, migrations, plugins и tests

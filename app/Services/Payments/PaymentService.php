@@ -240,7 +240,7 @@ final class PaymentService
             return $this->completeResult(true, null, true, $orderId);
         }
 
-        if (in_array((string) $order['status'], [PaymentOrder::STATUS_CANCELLED, PaymentOrder::STATUS_REFUNDED], true)) {
+        if ((string) $order['status'] === PaymentOrder::STATUS_REFUNDED) {
             return $this->completeResult(false, 'order_not_payable', false, $orderId);
         }
 
@@ -280,7 +280,7 @@ final class PaymentService
                 return $this->completeResult(true, null, true, $orderId);
             }
 
-            if (in_array((string) $lockedOrder['status'], [PaymentOrder::STATUS_CANCELLED, PaymentOrder::STATUS_REFUNDED], true)) {
+            if ((string) $lockedOrder['status'] === PaymentOrder::STATUS_REFUNDED) {
                 return $this->completeResult(false, 'order_not_payable', false, $orderId);
             }
 

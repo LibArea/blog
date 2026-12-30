@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\Entry;
+use App\Models\Taxonomy;
 
 /**
  * Сохранение рубрики и тегов записи в term_relationships.
  */
 final class EntryTaxonomies
 {
+    public function __construct(private readonly Taxonomy $taxonomy)
+    {
+    }
+
     /**
      * @param list<string> $tags
      * @param string|null $locale язык тегов; null — текущий язык с fallback
      *                            (как у \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug()), иначе точная локаль
      */
-    public static function sync(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
+    public function sync(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
     {
-        \App\Bootstrap\BaseContainer::instance()->taxonomy()->detachAll($postId);
+        $this->taxonomy->detachAll($postId);
 
         $termIds = [];
         if ($categoryId !== null) {
@@ -43,11 +48,11 @@ final class EntryTaxonomies
                 ?? \App\Services\I18n\ContentI18n::defaultLocale();
             $existing = $pending === []
                 ? []
-                : \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlugsExact(\App\Models\Taxonomy::TAG, array_keys($pending), $targetLocale);
+                : $this->taxonomy->findBySlugsExact(Taxonomy::TAG, array_keys($pending), $targetLocale);
         } else {
             $existing = $pending === []
                 ? []
-                : \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlugs(\App\Models\Taxonomy::TAG, array_keys($pending));
+                : $this->taxonomy->findBySlugs(Taxonomy::TAG, array_keys($pending));
         }
 
         foreach ($pending as $slug => $tagName) {
@@ -55,14 +60,14 @@ final class EntryTaxonomies
             $tid = $tag !== null
                 ? (int) $tag['id']
                 : ($targetLocale !== null
-                    ? \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy(\App\Models\Taxonomy::TAG, $tagName, $slug, null, null, null, null, $targetLocale)
-                    : \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy(\App\Models\Taxonomy::TAG, $tagName, $slug));
+                    ? $this->taxonomy->createTaxonomy(Taxonomy::TAG, $tagName, $slug, null, null, null, null, $targetLocale)
+                    : $this->taxonomy->createTaxonomy(Taxonomy::TAG, $tagName, $slug));
 
             if ($tid > 0) {
                 $termIds[$tid] = true;
             }
         }
 
-        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attach($postId, array_keys($termIds));
+        $this->taxonomy->attach($postId, array_keys($termIds));
     }
 }

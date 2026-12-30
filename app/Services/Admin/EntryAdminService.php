@@ -18,8 +18,10 @@ use App\Services\I18n\Locales;
  */
 final class EntryAdminService
 {
-    public function __construct(private readonly EntryFormService $forms)
-    {
+    public function __construct(
+        private readonly EntryFormService $forms,
+        private readonly EntryPersistence $persistence,
+    ) {
     }
 
     /**
@@ -30,7 +32,7 @@ final class EntryAdminService
      */
     public function create(array $data, int $userId, ?\Closure $afterCreate = null): int
     {
-        return EntryPersistence::create(
+        return $this->persistence->create(
             $data,
             $userId,
             $this->categoryId($data),
@@ -58,7 +60,7 @@ final class EntryAdminService
     ): bool {
         $locale = (string) ($data['locale'] ?? $post['locale'] ?? '');
 
-        return EntryPersistence::update(
+        return $this->persistence->update(
             $id,
             $data,
             $expectedVersion,

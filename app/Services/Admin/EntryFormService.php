@@ -234,7 +234,7 @@ final class EntryFormService
      */
     public function syncTaxonomies(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
     {
-        EntryTaxonomies::sync($postId, $categoryId, $tags, $locale);
+        (new EntryTaxonomies(BaseContainer::instance()->taxonomy()))->sync($postId, $categoryId, $tags, $locale);
     }
 
     /**

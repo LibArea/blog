@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\EntryAdminQuery;
+use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
 use App\Services\Webmention\WebmentionOutgoingService;
 
 /**
- * События после сохранения записи: хук `post.saved` и постановка исходящих
+ * События после сохранения записи: хук `entry.saved` и постановка исходящих
  * webmention в очередь, если запись опубликована.
  *
  * Общий порядок для всех путей сохранения: админка постов, универсальная
@@ -17,19 +18,26 @@ use App\Services\Webmention\WebmentionOutgoingService;
  */
 final class EntrySaveEvents
 {
+    public function __construct(
+        private readonly HookManager $hooks,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly WebmentionOutgoingService $webmentionOutgoing,
+    ) {
+    }
+
     /**
      * @param array<string, mixed> $data подготовленные поля записи
      * @param bool $webmention ставить ли исходящие webmention; включается
      *                         только для постов с корневым адресом /{slug}
      */
-    public static function dispatch(int $id, array $data, bool $created, bool $webmention = false): void
+    public function dispatch(int $id, array $data, bool $created, bool $webmention = false): void
     {
-        BaseContainer::instance()->hooks()->doAction(Hooks::ENTRY_SAVED, $id, $data, $created);
+        $this->hooks->doAction(Hooks::ENTRY_SAVED, $id, $data, $created);
 
         if ($webmention && ($data['status'] ?? '') === 'published') {
-            $row = BaseContainer::instance()->entryAdminQuery()->findById($id);
+            $row = $this->entryAdminQuery->findById($id);
             if ($row !== null) {
-                (new WebmentionOutgoingService())->enqueueForPost($row);
+                $this->webmentionOutgoing->enqueueForPost($row);
             }
         }
     }

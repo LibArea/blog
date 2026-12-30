@@ -165,10 +165,13 @@
 {# Подтверждения и правка комментариев нужны и без реакций. #}
 <script src="{{ asset('js/confirm.js') }}?v={{ asset_version('js/confirm.js') }}"></script>
 <script src="{{ asset('js/comments.js') }}?v={{ asset_version('js/comments.js') }}"></script>
-<script src="{{ asset('js/gallery-lightbox.js') }}?v={{ asset_version('js/gallery-lightbox.js') }}"></script>
-
-<script src="{{ asset('js/vendor/highlight/highlight.min.js') }}?v={{ asset_version('js/vendor/highlight/highlight.min.js') }}"></script>
-<script src="{{ asset('js/code-block.js') }}?v={{ asset_version('js/code-block.js') }}"></script>
+{% if content_html is defined and content_html matches '/class="[^"]*m-gallery/' %}
+    <script src="{{ asset('js/gallery-lightbox.js') }}?v={{ asset_version('js/gallery-lightbox.js') }}"></script>
+{% endif %}
+{% if content_html is defined and content_html matches '/class="[^"]*code-block/' %}
+    <script src="{{ asset('js/vendor/highlight/highlight.min.js') }}?v={{ asset_version('js/vendor/highlight/highlight.min.js') }}"></script>
+    <script src="{{ asset('js/code-block.js') }}?v={{ asset_version('js/code-block.js') }}"></script>
+{% endif %}
 <script src="{{ asset('js/csrf.js') }}?v={{ asset_version('js/csrf.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

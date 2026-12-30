@@ -531,7 +531,10 @@ php console export            # архив в storage/exports
 ## Тесты и проверки
 
 ```bash
-composer test             # PHPUnit
+composer test             # юнит-тесты PHPUnit (алиас test:unit)
+composer test:unit        # юнит-тесты PHPUnit без базы
+composer test:integration # интеграционные тесты PHPUnit, нужны TEST_DB_*
+composer test:all         # оба набора PHPUnit
 composer stan             # PHPStan, уровень 8
 composer lint             # php-cs-fixer, только проверка
 composer db-layer         # SQL не в app/Services
@@ -546,9 +549,10 @@ php bin/lang-scan.php --check  # ключи переводов в коде пе�
 сервер PHP и отдельную базу: проект копируется во временный каталог, первый стенд за прогон
 ставится через `bin/install.php`, а остальные получают копию его шаблонной БД без повторных
 миграций; проверяются вход и дашборд, права админки, API, бэкап и секреты, модерация разделов и очередь
-модерации, темы, хуки, плагины `frontend-posts` и `share-buttons` и `/healthz`. Нужен локальный
-MySQL; без него эти тесты пропускаются. Параметры берутся из `.env` и переопределяются
-`TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`, `TEST_DB_PASS`.
+модерации, темы, хуки, плагины `frontend-posts` и `share-buttons` и `/healthz`. Для интеграционных
+тестов нужны явно заданные `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER` и `TEST_DB_PASS`;
+рабочий `.env` как запасной вариант не используется. Без `TEST_DB_HOST` или при недоступном MySQL
+тесты пропускаются.
 
 ## Публикация репозитория
 

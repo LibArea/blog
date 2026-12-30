@@ -43,7 +43,7 @@
 
             <div class="card mb-4">
                 <div class="card-body p-0">
-                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}"></div>
+                    <div id="editorjs" class="editorjs" data-csp-nonce="{{ csp_nonce() }}" data-link-preview-url="{{ route('admin.entries.link-preview')|e('html') }}" data-embed-preview-url="{{ route('admin.entries.embed-preview')|e('html') }}" data-spellcheck-url="{{ route('admin.entries.spellcheck')|e('html') }}"></div>
                 </div>
             </div>
         </div>
@@ -112,7 +112,7 @@
 
                     <label class="form-label" for="published_at">{{ __('admin.post_publish_date') }}</label>
                     <input type="datetime-local" id="published_at" name="published_at" class="form-control mb-1"
-                           value="{{ page is not null and page.published_at ? page.published_at|date('Y-m-d\TH:i') : '' }}">
+                           value="{{ page is not null and page.published_at ? page.published_at|date('Y-m-d\\TH:i') : '' }}">
                     <div class="form-text mb-3">{{ __('admin.page_publish_hint') }}</div>
 
                     <div class="form-check form-switch">

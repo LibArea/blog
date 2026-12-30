@@ -72,8 +72,15 @@ class HomeController extends Controller
 
         // Темам с полными записями в ленте нужен готовый HTML — считаем его
         // один раз здесь, а не в шаблоне. У закрытых записей текста нет.
+        $hasCodeBlocks = false;
         foreach ($entries as &$entry) {
             $entry['content_html'] = empty($entry['is_locked']) ? EntryContent::contentHtml($entry) : '';
+            if (!$hasCodeBlocks
+                && $entry['content_html'] !== ''
+                && preg_match('/class="[^"]*code-block/', $entry['content_html']) === 1
+            ) {
+                $hasCodeBlocks = true;
+            }
         }
         unset($entry);
 
@@ -86,6 +93,7 @@ class HomeController extends Controller
             'pager' => $pager->toArray(),
             'feeds' => $feeds,
             'active_feed' => $provider->id(),
+            'has_code_blocks' => $hasCodeBlocks,
         ]);
     }
 

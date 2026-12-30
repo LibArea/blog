@@ -16,6 +16,7 @@ final class Migration_20261230130000_drop_author_subscriptions extends StandardM
     public function up(\PDO $db): void
     {
         if (!$this->hasTable($db, 'author_subscriptions')) {
+            $this->addSql('DO 0');
             return;
         }
 

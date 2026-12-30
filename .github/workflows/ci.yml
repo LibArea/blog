@@ -61,6 +61,24 @@ jobs:
       - name: Composer
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Install CI database
+        run: |
+          set -e
+          php bin/install.php \
+            --host="$TEST_DB_HOST" \
+            --port="$TEST_DB_PORT" \
+            --name=myblog_ci \
+            --user="$TEST_DB_USER" \
+            --pass="$TEST_DB_PASS" \
+            --email=ci@example.com \
+            --username=ciadmin \
+            --password='CiPass-2026-qa' \
+            --site-name='CI blog' \
+            --site-description='Migration check'
+
+      - name: Check migrations
+        run: php bin/check-migrations.php --check
+
       - name: Security audit
         run: composer audit --no-dev --format=plain
 
@@ -122,6 +140,24 @@ jobs:
 
       - name: Composer
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install CI database
+        run: |
+          set -e
+          php bin/install.php \
+            --host="$TEST_DB_HOST" \
+            --port="$TEST_DB_PORT" \
+            --name=myblog_ci \
+            --user="$TEST_DB_USER" \
+            --pass="$TEST_DB_PASS" \
+            --email=ci@example.com \
+            --username=ciadmin \
+            --password='CiPass-2026-qa' \
+            --site-name='CI blog' \
+            --site-description='Migration check'
+
+      - name: Check migrations
+        run: php bin/check-migrations.php --check
 
       - name: PHPStan
         run: php vendor/bin/phpstan analyse -c phpstan.neon --no-progress

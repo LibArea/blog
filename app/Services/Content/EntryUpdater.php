@@ -8,12 +8,19 @@ namespace App\Services\Content;
  * Редактирование записи из готовых полей — без привязки к админке.
  *
  * Сохраняет запись с проверкой версии, помнит прежний slug, обновляет рубрику
- * и теги, пишет ревизию и вызывает `post.saved`. Обложка, SEO, дата публикации
+ * и теги, пишет ревизию и вызывает `entry.saved` (`Hooks::ENTRY_SAVED`). Обложка, SEO, дата публикации
  * и соавторы обновляются, если переданы; остальные поля (закрепление, комментарии)
  * сохраняются как были.
  */
 final class EntryUpdater
 {
+    public function __construct(
+        private readonly \App\Models\EntryAdminQuery $entries,
+        private readonly EntryPersistence $persistence,
+        private readonly EntrySaveEvents $events,
+    ) {
+    }
+
     /**
      * Обновить запись.
      *
@@ -23,7 +30,7 @@ final class EntryUpdater
      */
     public function update(int $id, array $input, int $userId, ?int $expectedVersion = null): array
     {
-        $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
+        $post = $this->entries->findForEdit($id);
         if ($post === null || (string) ($post['type'] ?? '') !== 'post') {
             return ['ok' => false, 'errors' => ['not_found'], 'id' => null, 'slug' => null, 'status' => 'draft'];
         }
@@ -95,7 +102,7 @@ final class EntryUpdater
 
         $coAuthorIds = $has('co_author_ids') ? EntryInput::coAuthorIds($input) : null;
         $ownerId = (int) ($post['author_id'] ?? 0);
-        $updated = EntryPersistence::update(
+        $updated = $this->persistence->update(
             $id,
             $updateData,
             $expectedVersion,
@@ -119,7 +126,7 @@ final class EntryUpdater
             ];
         }
 
-        EntrySaveEvents::dispatch($id, $data, false, webmention: true);
+        $this->events->dispatch($id, $data, false, webmention: true);
 
         return [
             'ok' => true,

@@ -7,7 +7,7 @@
     <div class="w3-feed">
         {% set feedBase = '/?sort=' ~ active_feed|default('latest')|url_encode %}
         {% include 'blog/parts/postlist.twig' with {posts: posts} only %}
-        {% include 'blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
+        {% include '@shared/blog/parts/pager.twig' with {pager: pager, base: feedBase} only %}
     </div>
 {% else %}
     {% set empty_html = do_action('listing.empty', {'type': 'home', 'feed': active_feed|default('latest')}) %}

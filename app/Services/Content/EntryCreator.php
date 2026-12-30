@@ -9,11 +9,17 @@ namespace App\Services\Content;
  *
  * Сервис проверяет заголовок и контент EditorJS, подбирает свободный slug,
  * сохраняет запись, рубрику и теги в одной транзакции, пишет начальную
- * ревизию и вызывает хук `post.saved`. Подходит контроллерам плагинов,
+ * ревизию и вызывает хук `entry.saved` (`Hooks::ENTRY_SAVED`). Подходит контроллерам плагинов,
  * публикующим записи с фронта.
  */
 final class EntryCreator
 {
+    public function __construct(
+        private readonly EntryPersistence $persistence,
+        private readonly EntrySaveEvents $events,
+    ) {
+    }
+
     public const MAX_TITLE = EntryInput::MAX_TITLE;
     public const MAX_EXCERPT = EntryInput::MAX_EXCERPT;
     public const MAX_TAGS = EntryInput::MAX_TAGS;
@@ -58,7 +64,7 @@ final class EntryCreator
         $coAuthorIds = EntryInput::coAuthorIds($input);
         $isPinned = (int) (bool) ($input['is_pinned'] ?? 0);
         $commentsClosed = (int) (bool) ($input['comments_closed'] ?? 0);
-        $id = EntryPersistence::create(
+        $id = $this->persistence->create(
             [
                 'type' => $data['type'],
                 'status' => $data['status'],
@@ -83,7 +89,7 @@ final class EntryCreator
             $coAuthorIds
         );
 
-        EntrySaveEvents::dispatch($id, $data, true, webmention: true);
+        $this->events->dispatch($id, $data, true, webmention: true);
 
         return [
             'ok' => true,

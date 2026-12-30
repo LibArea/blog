@@ -76,7 +76,7 @@ if (!is_dir($outDir) && !@mkdir($outDir, 0775, true) && !is_dir($outDir)) {
 function copyTree(string $src, string $dst, string $rel): int
 {
     $count = 0;
-    $skipDirs = ['.git', '.github', '.idea', '.vscode', '.osp', '.phpunit.cache', 'node_modules'];
+    $skipDirs = ['.git', '.github', '.idea', '.vscode', '.osp', '.phpunit.cache', 'node_modules', '_orig'];
 
     foreach (scandir($src) ?: [] as $item) {
         if ($item === '.' || $item === '..') {

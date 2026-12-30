@@ -71,6 +71,13 @@ final class ViewFinder
             $base->addPath($root, 'plugin-' . $slug);
         }
 
+        // Общие партиалы тем: доступны через namespace @shared.
+        $sharedDir = dirname(__DIR__, 3) . '/themes/_shared';
+        if (is_dir($sharedDir)) {
+            $themed->addPath($sharedDir, 'shared');
+            $base->addPath($sharedDir, 'shared');
+        }
+
         $loader = new ThemeLoader($themed, $base);
 
         // Кэш компилированных шаблонов — storage/cache/twig

@@ -503,8 +503,8 @@
             ? window.CspNonce.styleConfig()
             : (holder.dataset.cspNonce ? { nonce: holder.dataset.cspNonce } : undefined);
 
-        var linkPreviewUrl = holder.getAttribute('data-link-preview-url') || '/admin/posts/link-preview';
-        var embedPreviewUrl = holder.getAttribute('data-embed-preview-url') || '/admin/posts/embed-preview';
+        var linkPreviewUrl = holder.getAttribute('data-link-preview-url') || '/admin/entries/link-preview';
+        var embedPreviewUrl = holder.getAttribute('data-embed-preview-url') || '/admin/entries/embed-preview';
 
         var editorConfig = {
             holder: holder,
@@ -706,7 +706,9 @@
                         showSpellMessage(uiText('Текст пуст — добавьте содержимое для проверки.', 'Nothing to check.'), false);
                         return null;
                     }
-                    return fetch('/admin/posts/spellcheck', {
+                    var editorHolder = document.getElementById('editorjs');
+                    var spellcheckUrl = (editorHolder && editorHolder.getAttribute('data-spellcheck-url')) || '/admin/entries/spellcheck';
+                    return fetch(spellcheckUrl, {
                         method: 'POST',
                         headers: {
                             'X-CSRF-Token': token,

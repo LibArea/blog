@@ -159,7 +159,7 @@ data-lang="{{ current_locale|e('html') }}"></div>
                         <span>{{ labels.comments_closed_label|e('html') }}</span>
                     </label>
                     <p class="fp-hint">{{ labels.comments_closed_hint|e('html') }}</p>
-                    {% if paid_posts_enabled|default(true) %}
+                    {% if paid_posts_enabled ?? true %}
                         <div class="fp-field fp-field--last">
                             <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
                             <div class="fp-price-field">
@@ -252,7 +252,7 @@ data-lang="{{ current_locale|e('html') }}"></div>
                     </div>
                 </div>
 
-                    {{ do_action('frontend_posts.form.fields', {'post_id': post_id|default(0)}) }}
+                    {{ do_action('frontend_posts.form.fields', {'entry_id': post_id|default(0)}) }}
                     </div>
                 </details>
             </form>
