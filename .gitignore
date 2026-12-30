@@ -44,9 +44,10 @@ auth.json
 # dependencies
 /vendor/
 
-# uploaded media (каталог сохраняется, файлы — нет)
+# uploaded media (каталог и защита сохраняются, файлы — нет)
 /public/uploads/*
 !/public/uploads/.gitkeep
+!/public/uploads/.htaccess
 
 # environment
 **/.env

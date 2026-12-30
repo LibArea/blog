@@ -1,0 +1,19 @@
+# Uploads are data only: no executable files, no directory listing.
+<IfModule mod_authz_core.c>
+    <FilesMatch "\.(php|phtml|phps|phar|php[0-9]|cgi|pl|py|sh|asp|aspx|jsp|htaccess)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "\.(php|phtml|phps|phar|php[0-9]|cgi|pl|py|sh|asp|aspx|jsp|htaccess)$">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+</IfModule>
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+Options -Indexes -ExecCGI

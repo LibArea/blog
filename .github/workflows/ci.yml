@@ -61,6 +61,11 @@ jobs:
       - name: Composer
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Prepare writable directories
+        run: |
+          mkdir -p public/uploads storage/cache storage/logs storage/keys storage/backups
+          chmod -R u+rwX public/uploads storage config
+
       - name: Install CI database
         run: |
           set -e
@@ -140,6 +145,11 @@ jobs:
 
       - name: Composer
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare writable directories
+        run: |
+          mkdir -p public/uploads storage/cache storage/logs storage/keys storage/backups
+          chmod -R u+rwX public/uploads storage config
 
       - name: Install CI database
         run: |
