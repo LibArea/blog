@@ -75,7 +75,7 @@ final class EntryAccess
      */
     public static function requiresPurchase(array $post): bool
     {
-        return BlogMode::paidPostsEnabled() && self::price($post) > 0;
+        return self::price($post) > 0 && BlogMode::paidPostsEnabled();
     }
 
     /**

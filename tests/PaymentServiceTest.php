@@ -63,6 +63,9 @@ final class PaymentServiceTest extends TestCase
     public function testCreatePostOrderReusesPendingOrderWithSameSnapshot(): void
     {
         $mock = new MockDatabase();
+        $mock->rowsForPrefix('SELECT `setting_key`, `setting_value` FROM `settings`', [
+            ['setting_key' => 'site.blog_mode', 'setting_value' => 'personal'],
+        ]);
         $mock->rowsForNext([
             ['id' => 42, 'title' => 'Закрытая статья', 'price' => 29900, 'currency' => 'RUB', 'author_id' => 1],
         ]);

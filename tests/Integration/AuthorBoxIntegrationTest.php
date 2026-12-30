@@ -99,6 +99,7 @@ final class AuthorBoxIntegrationTest extends TestCase
         )->execute(['Пост с карточкой автора', $slug, $authorId]);
 
         $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('site.donate_mode','author') ON DUPLICATE KEY UPDATE setting_value = 'author'");
+        $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('site.blog_mode','personal') ON DUPLICATE KEY UPDATE setting_value = 'personal'");
 
         $client = self::$app->client();
         $client->login();
@@ -114,6 +115,7 @@ final class AuthorBoxIntegrationTest extends TestCase
             'posts_per_page' => '10',
             'default_lang' => 'ru',
             'registration_enabled' => '1',
+            'site_blog_mode' => 'personal',
             'site_donate_mode' => 'site',
         ], false);
         $this->assertSame(302, $saveSettings['status']);
@@ -122,43 +124,18 @@ final class AuthorBoxIntegrationTest extends TestCase
         )->fetchColumn());
         $pdo->exec("UPDATE settings SET setting_value = 'author' WHERE setting_key = 'site.donate_mode'");
 
+        // Личный блог: подписка скрыта, работает донат автору/сайту.
         $page = $client->get('/' . $slug);
         $this->assertSame(200, $page['status']);
         $this->assertStringContainsString('class="h-author-box"', $page['body']);
         $this->assertStringContainsString($about, $page['body']);
-        $this->assertStringContainsString('/author/' . $username . '/subscribe', $page['body']);
+        $this->assertStringNotContainsString('/author/' . $username . '/subscribe', $page['body']);
         $this->assertStringContainsString('action="/support/pay"', $page['body']);
         $this->assertStringContainsString('name="author_id" value="' . $authorId . '"', $page['body']);
         $this->assertStringContainsString('name="back" value="/' . $slug . '"', $page['body']);
 
         $csrf = $client->csrf($page['body']);
         $this->assertNotSame('', $csrf);
-
-        $subscribed = $client->request('/author/' . $username . '/subscribe', [
-            'csrf' => $csrf,
-            'back' => '/' . $slug,
-        ], false);
-        $this->assertSame(302, $subscribed['status']);
-        $this->assertSame('/' . $slug, $subscribed['location']);
-
-        $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = " . $pdo->quote(self::$app->email))->fetchColumn();
-        $this->assertSame(1, (int) $pdo->query(
-            "SELECT COUNT(*) FROM subscriptions
-             WHERE user_id = $adminId AND target_type = 'author' AND target_id = $authorId"
-        )->fetchColumn());
-
-        $afterSubscribe = $client->get('/' . $slug);
-        $this->assertStringContainsString('Вы подписаны', $afterSubscribe['body']);
-
-        $unsubscribed = $client->request('/author/' . $username . '/subscribe', [
-            'csrf' => $client->csrf($afterSubscribe['body']),
-            'back' => '/' . $slug,
-        ], false);
-        $this->assertSame(302, $unsubscribed['status']);
-        $this->assertSame(0, (int) $pdo->query(
-            "SELECT COUNT(*) FROM subscriptions
-             WHERE user_id = $adminId AND target_type = 'author' AND target_id = $authorId"
-        )->fetchColumn());
 
         // Режим author: заказ доната привязывается к автору и уходит в Robokassa.
         $donate = $client->request('/support/pay', [
@@ -199,5 +176,42 @@ final class AuthorBoxIntegrationTest extends TestCase
         ], false);
         $this->assertSame(302, $denied['status']);
         $this->assertStringContainsString('donations_disabled', (string) $denied['location']);
+
+        // Коллективный блог: появляется подписка и внешняя ссылка доната автора.
+        $donateUrl = 'https://boosty.to/' . $username;
+        $pdo->prepare("UPDATE users SET donate_url = ? WHERE id = ?")->execute([$donateUrl, $authorId]);
+        $pdo->exec("UPDATE settings SET setting_value = 'collective' WHERE setting_key = 'site.blog_mode'");
+        $pdo->exec("UPDATE settings SET setting_value = 'author' WHERE setting_key = 'site.donate_mode'");
+        $collectivePage = $client->get('/' . $slug);
+        $this->assertStringContainsString('class="h-author-box"', $collectivePage['body']);
+        $this->assertStringContainsString('/author/' . $username . '/subscribe', $collectivePage['body']);
+        $this->assertStringContainsString($donateUrl, $collectivePage['body']);
+
+        $collectiveCsrf = $client->csrf($collectivePage['body']);
+        $subscribed = $client->request('/author/' . $username . '/subscribe', [
+            'csrf' => $collectiveCsrf,
+            'back' => '/' . $slug,
+        ], false);
+        $this->assertSame(302, $subscribed['status']);
+        $this->assertSame('/' . $slug, $subscribed['location']);
+
+        $adminId = (int) $pdo->query("SELECT id FROM users WHERE email = " . $pdo->quote(self::$app->email))->fetchColumn();
+        $this->assertSame(1, (int) $pdo->query(
+            "SELECT COUNT(*) FROM subscriptions
+             WHERE user_id = $adminId AND target_type = 'author' AND target_id = $authorId"
+        )->fetchColumn());
+
+        $afterSubscribe = $client->get('/' . $slug);
+        $this->assertStringContainsString('Вы подписаны', $afterSubscribe['body']);
+
+        $unsubscribed = $client->request('/author/' . $username . '/subscribe', [
+            'csrf' => $client->csrf($afterSubscribe['body']),
+            'back' => '/' . $slug,
+        ], false);
+        $this->assertSame(302, $unsubscribed['status']);
+        $this->assertSame(0, (int) $pdo->query(
+            "SELECT COUNT(*) FROM subscriptions
+             WHERE user_id = $adminId AND target_type = 'author' AND target_id = $authorId"
+        )->fetchColumn());
     }
 }

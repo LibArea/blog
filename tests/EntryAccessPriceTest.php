@@ -55,15 +55,21 @@ final class EntryAccessPriceTest extends TestCase
         $post = ['id' => 11, 'price' => 29900];
 
         $mock = new MockDatabase();
+        $mock->rowsForPrefix('SELECT `setting_key`, `setting_value` FROM `settings`', [
+            ['setting_key' => 'site.blog_mode', 'setting_value' => 'personal'],
+        ]);
         $mock->rowsForNext([['x' => 1]]);
         Db::setAdapter($mock);
 
         $this->assertTrue(EntryAccess::hasPurchase($post, ['id' => 7]));
 
-        $queries = $mock->queries();
-        $this->assertCount(1, $queries);
-        $this->assertStringContainsString('access_grants', $queries[0][0]);
-        $this->assertSame([7, 'post', 11], $queries[0][1]);
+        $grants = array_values(array_filter(
+            $mock->queries(),
+            static fn(array $query): bool => str_contains($query[0], 'access_grants')
+        ));
+        $this->assertCount(1, $grants);
+        $this->assertStringContainsString('access_grants', $grants[0][0]);
+        $this->assertSame([7, 'post', 11], $grants[0][1]);
 
         $empty = new MockDatabase();
         Db::setAdapter($empty);
