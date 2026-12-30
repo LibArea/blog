@@ -9,6 +9,7 @@ use App\Repositories\SettingsLocator;
 use App\Services\Access\SiteAccess;
 use App\Services\Analytics\Analytics;
 use App\Services\EditorJs\EmbedResolver;
+use App\Services\Payments\PaymentGateways;
 
 /**
  * Глобальная политика безопасности HTTP-заголовков.
@@ -38,6 +39,7 @@ final class ResponseHeaders
         $cspScript = [];
         $cspFrame = [];
         $cspConnect = [];
+        $cspForm = [];
 
         // Домены капчи разрешаем, только если она настроена и включена.
         try {
@@ -67,11 +69,18 @@ final class ResponseHeaders
             // Правила недоступны — оставляем строгий CSP.
         }
 
+        // Платёжные шлюзы: Chrome проверяет form-action и на редиректе после POST.
+        try {
+            $cspForm = PaymentGateways::formActionOrigins();
+        } catch (\Throwable) {
+            // Шлюзы недоступны — оставляем form-action только для своего домена.
+        }
+
         // Заголовки ставим напрямую через header(): для страниц из кэша serveCached()
         // завершает запрос через exit, и отложенные заголовки Response до клиента
         // не доходят — CSP оставался бы статическим из public/index.php, без доменов капчи.
         // Сама политика — в едином App\Services\Security\Csp.
-        header('Content-Security-Policy: ' . Csp::policy($debugOn, $cspScript, $cspFrame, $cspConnect));
+        header('Content-Security-Policy: ' . Csp::policy($debugOn, $cspScript, $cspFrame, $cspConnect, $cspForm));
 
         if ($secure) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');

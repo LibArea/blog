@@ -6,6 +6,7 @@ namespace Plugins\Robokassa;
 
 use App\Services\I18n\TranslatorService;
 use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\PaymentGatewayFormAction;
 use App\Services\Plugins\PluginSettings;
 
 /**
@@ -15,11 +16,13 @@ use App\Services\Plugins\PluginSettings;
  * Подтверждение приходит на ResultURL (подпись проверяется Password2),
  * после чего ядро PaymentService идемпотентно выдаёт доступ к записи.
  */
-final class RobokassaGateway implements PaymentGateway
+final class RobokassaGateway implements PaymentGateway, PaymentGatewayFormAction
 {
     public const PROVIDER_ID = 'robokassa';
 
     public const FORM_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx';
+
+    public const FORM_ORIGIN = 'https://auth.robokassa.ru';
 
     /** @var list<string> */
     private const HASH_ALGORITHMS = ['md5', 'sha1', 'sha256', 'sha512'];
@@ -63,6 +66,12 @@ final class RobokassaGateway implements PaymentGateway
             && $config['login'] !== ''
             && $config['password1'] !== ''
             && $config['password2'] !== '';
+    }
+
+    /** @return list<string> */
+    public function formActionOrigins(): array
+    {
+        return [self::FORM_ORIGIN];
     }
 
     /**

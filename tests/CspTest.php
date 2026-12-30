@@ -21,6 +21,7 @@ final class CspTest extends TestCase
         $this->assertStringContainsString("worker-src 'self';", $policy);
         $this->assertStringContainsString("object-src 'none';", $policy);
         $this->assertStringContainsString("base-uri 'self'", $policy);
+        $this->assertStringContainsString("form-action 'self';", $policy);
         $this->assertStringContainsString("frame-ancestors 'none'", $policy);
     }
 
@@ -43,6 +44,22 @@ final class CspTest extends TestCase
         $this->assertStringContainsString("script-src 'self' https://captcha.example;", $policy);
         $this->assertStringContainsString("frame-src 'self' https://captcha.example;", $policy);
         $this->assertStringContainsString("connect-src 'self' https://analytics.example;", $policy);
+    }
+
+    public function testFormActionSourcesAreAppended(): void
+    {
+        $policy = Csp::policy(
+            false,
+            [],
+            [],
+            [],
+            ['https://auth.robokassa.ru', 'https://yoomoney.ru']
+        );
+
+        $this->assertStringContainsString(
+            "form-action 'self' https://auth.robokassa.ru https://yoomoney.ru;",
+            $policy
+        );
     }
 
     public function testEveryLayoutProvidesNonceMetaAndHelper(): void

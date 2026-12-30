@@ -28,18 +28,21 @@ final class Csp
      * @param list<string> $script  дополнительные источники script-src (капча, аналитика)
      * @param list<string> $frame   дополнительные источники frame-src (капча)
      * @param list<string> $connect дополнительные источники connect-src
+     * @param list<string> $form    дополнительные источники form-action (платёжные шлюзы)
      */
     public static function policy(
         bool $debug = false,
         array $script = [],
         array $frame = [],
-        array $connect = []
+        array $connect = [],
+        array $form = []
     ): string {
         // style-src по nonce: инлайн-стили шаблонов и редактора подписаны nonce.
         $styleSrc = "'self' 'nonce-" . self::nonce() . "'" . ($debug ? " 'unsafe-inline'" : '');
         $scriptSrc = "'self'" . ($debug ? " 'unsafe-inline'" : '') . self::suffix($script);
         $frameSrc = "'self'" . self::suffix($frame);
         $connectSrc = "'self'" . self::suffix($connect);
+        $formSrc = "'self'" . self::suffix($form);
 
         return "default-src 'self'; "
             . "img-src 'self' data: https:; "
@@ -49,7 +52,7 @@ final class Csp
             . "connect-src $connectSrc; "
             . "worker-src 'self'; "
             . "object-src 'none'; "
-            . "base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+            . "base-uri 'self'; form-action $formSrc; frame-ancestors 'none'";
     }
 
     /** @param list<string> $sources */

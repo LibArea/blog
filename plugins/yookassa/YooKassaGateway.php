@@ -6,6 +6,7 @@ namespace Plugins\YooKassa;
 
 use App\Services\I18n\TranslatorService;
 use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\PaymentGatewayFormAction;
 use App\Services\Plugins\PluginSettings;
 
 /**
@@ -14,9 +15,17 @@ use App\Services\Plugins\PluginSettings;
  * Настройки магазина читаются из страницы настроек плагина. Для тестов
  * можно передать конфигурацию и клиент напрямую.
  */
-final class YooKassaGateway implements PaymentGateway
+final class YooKassaGateway implements PaymentGateway, PaymentGatewayFormAction
 {
     public const PROVIDER_ID = 'yookassa';
+
+    /** @var list<string> Домены страницы подтверждения ЮKassa. */
+    private const FORM_ORIGINS = [
+        'https://yoomoney.ru',
+        'https://*.yoomoney.ru',
+        'https://yookassa.ru',
+        'https://*.yookassa.ru',
+    ];
 
     /** @var array{enabled: bool, shop_id: string, secret_key: string}|null */
     private ?array $configOverride;
@@ -58,6 +67,12 @@ final class YooKassaGateway implements PaymentGateway
         $config = $this->config();
 
         return $config['enabled'] && $config['shop_id'] !== '' && $config['secret_key'] !== '';
+    }
+
+    /** @return list<string> */
+    public function formActionOrigins(): array
+    {
+        return self::FORM_ORIGINS;
     }
 
     /**

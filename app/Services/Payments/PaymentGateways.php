@@ -61,6 +61,32 @@ final class PaymentGateways
         return null;
     }
 
+    /**
+     * Домены подтверждения доступных шлюзов для CSP `form-action`.
+     *
+     * Нужны, потому что Chrome проверяет по `form-action` и редирект после
+     * отправки формы на локальный `/support/pay`.
+     *
+     * @return list<string>
+     */
+    public static function formActionOrigins(): array
+    {
+        $origins = [];
+        foreach (self::available() as $gateway) {
+            if (!$gateway instanceof PaymentGatewayFormAction) {
+                continue;
+            }
+            foreach ($gateway->formActionOrigins() as $origin) {
+                $origin = rtrim(trim((string) $origin), '/');
+                if ($origin !== '' && preg_match('#^https?://[^/\s]+$#i', $origin) === 1) {
+                    $origins[$origin] = true;
+                }
+            }
+        }
+
+        return array_keys($origins);
+    }
+
     /** Сбросить реестр (тесты). */
     public static function clear(): void
     {
