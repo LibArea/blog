@@ -65,7 +65,7 @@ final class EntryAccessPriceTest extends TestCase
 
         $grants = array_values(array_filter(
             $mock->queries(),
-            static fn(array $query): bool => str_contains($query[0], 'access_grants')
+            static fn (array $query): bool => str_contains($query[0], 'access_grants')
         ));
         $this->assertCount(1, $grants);
         $this->assertStringContainsString('access_grants', $grants[0][0]);
