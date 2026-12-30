@@ -7,6 +7,7 @@ namespace App\Services\Content;
 use App\Bootstrap\BaseContainer;
 use App\Models\AccessGrant;
 use App\Services\Security\ContentPolicy;
+use App\Services\Settings\BlogMode;
 
 /**
  * Доступ к записи с учётом видимости: public, unlisted, members, private, password.
@@ -74,7 +75,7 @@ final class EntryAccess
      */
     public static function requiresPurchase(array $post): bool
     {
-        return self::price($post) > 0;
+        return BlogMode::paidPostsEnabled() && self::price($post) > 0;
     }
 
     /**

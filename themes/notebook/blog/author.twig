@@ -14,6 +14,14 @@
 {% include 'blog/parts/author-fields.twig' %}
 <div class="t11-author-card">
     {{ do_action('author.profile.card', author) }}
+    {% if is_collective|default(false) and author_donate_url|default('') is not empty %}
+        <div class="t11-author-donate">
+            <a class="author-donate" href="{{ author_donate_url|e('html') }}"
+               target="_blank" rel="nofollow noopener noreferrer">{{ __('post.author_donate') }}</a>
+        </div>
+    {% endif %}
+    {% include 'blog/parts/project-donate.twig' with {'back_url': author_url(author.username)} %}
+    {% include 'blog/parts/author-subscribe.twig' with {'back_url': author_url(author.username)} %}
 </div>
 </header>
 {{ do_action('listing.header.after', {'type': 'author', 'author': author, 'total': pager.total}) }}

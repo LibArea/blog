@@ -10,6 +10,7 @@ use App\Services\Admin\EntryAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EntrySaveEvents;
 use App\Services\Content\EntryTypes;
+use App\Services\Settings\BlogMode;
 use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\EntryLinkResolver;
 use App\Services\Http\BinaryResponse;
@@ -100,6 +101,7 @@ final class EntryController extends Controller
             'categoriesByLocale' => $categoriesByLocale,
             'mediaList' => $this->mediaListForForm(),
             'currentCover' => 0,
+            'paid_posts_enabled' => BlogMode::paidPostsEnabled(),
             ...$this->contentFormContext(),
             ...$this->translationContext(),
         ]);
@@ -178,6 +180,7 @@ final class EntryController extends Controller
             'postTags' => $postTaxIds['tags'],
             'mediaList' => $this->mediaListForForm(),
             'currentCover' => (int) ($post['cover_id'] ?? 0),
+            'paid_posts_enabled' => BlogMode::paidPostsEnabled(),
             'revisions' => $this->container->entryRevision()->forPost($id, 10),
             'autosave' => $this->container->entryAutosave()->get($id, ($this->container->auth())->id()),
             'preview_url' => $this->container->entry()->previewUrl($id),

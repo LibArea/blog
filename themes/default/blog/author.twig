@@ -26,6 +26,14 @@
             </div>
             <div class="m-author-card__aside">
                 {{ do_action('author.profile.card', author) }}
+                {% if is_collective|default(false) and author_donate_url|default('') is not empty %}
+                    <div class="m-author-card__donate">
+                        <a class="btn btn-primary" href="{{ author_donate_url|e('html') }}"
+                           target="_blank" rel="nofollow noopener noreferrer">{{ __('post.author_donate') }}</a>
+                    </div>
+                {% endif %}
+                {% include 'blog/parts/project-donate.twig' with {'back_url': author_url(author.username)} %}
+                {% include 'blog/parts/author-subscribe.twig' with {'back_url': author_url(author.username)} %}
             </div>
         </div>
 

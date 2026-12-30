@@ -495,6 +495,25 @@ html.t11-dark .t11-moon {
     text-align: right;
 }
 
+.t11-author-donate { margin-top: 8px; }
+
+.t11-author-donate .author-donate {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid #cccccc;
+    background: #f2f2f2;
+    color: #333333;
+    font-size: 13px;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.t11-author-donate .author-donate:hover,
+.t11-author-donate .author-donate:focus-visible {
+    background: #e8e8e8;
+    text-decoration: underline;
+}
+
 .t11-cover {
     display: block;
     max-width: 100%;

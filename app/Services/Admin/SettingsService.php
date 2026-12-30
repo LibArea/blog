@@ -10,6 +10,7 @@ use App\Services\Http\AuthorUrl;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Access\SiteAccess;
+use App\Services\Profile\DonationUrl;
 use App\Services\Analytics\AnalyticsRegistry;
 use App\Services\Content\EntryTypes;
 use App\Services\OAuth\OAuthRegistry;
@@ -17,6 +18,7 @@ use App\Services\Seo\IndexNow;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
+use App\Services\Settings\BlogMode;
 
 /**
  * Сбор и нормализация значений формы настроек по разделам.
@@ -208,6 +210,14 @@ final class SettingsService
             return $this->errorResult($section, ($this->t)('admin.site_name_required'));
         }
 
+        if (
+            $section === 'site'
+            && ($values['site.donate_domains_enabled'] ?? '0') === '1'
+            && ($values['site.donate_allowed_domains'] ?? '') === ''
+        ) {
+            return $this->errorResult($section, ($this->t)('admin.donate_domains_required'));
+        }
+
         return ['status' => 'ok', 'error' => null, 'section' => $section, 'values' => $values];
     }
 
@@ -241,7 +251,29 @@ final class SettingsService
             'site.default_lang' => Locales::canonical(
                 trim((string) $this->request->post('default_lang')->asString())
             ) ?? Locales::default(),
+            'site.blog_mode' => $this->blogMode(),
+            'site.donate_mode' => $this->donateMode(),
+            'site.donate_domains_enabled' => $this->flag('site_donate_domains_enabled'),
+            'site.donate_allowed_domains' => DonationUrl::normalizeDomainListInput(
+                (string) $this->request->post('site_donate_allowed_domains')->value()
+            ),
         ];
+    }
+
+    /** Режим блога из формы: personal | collective. */
+    private function blogMode(): string
+    {
+        $mode = trim((string) $this->request->post('site_blog_mode')->asString());
+
+        return BlogMode::normalize($mode);
+    }
+
+    /** Режим донатов из формы: author | site | off. */
+    private function donateMode(): string
+    {
+        $mode = trim((string) $this->request->post('site_donate_mode')->asString());
+
+        return in_array($mode, ['author', 'site', 'off'], true) ? $mode : 'author';
     }
 
     /** @return array<string, string> */

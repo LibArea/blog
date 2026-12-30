@@ -7,6 +7,7 @@ namespace Plugins\Feeds;
 use App\Services\I18n\TranslatorService;
 use App\Services\Http\Url;
 use App\Services\Plugins\PluginController;
+use App\Services\Settings\BlogMode;
 use Hleb\Http404NotFoundException;
 
 /**
@@ -61,6 +62,16 @@ final class SubscribeController extends PluginController
         }
 
         $back = $this->backUrl($authorId);
+
+        if (!BlogMode::isCollective()) {
+            if ($this->isAjax()) {
+                return $this->json(['ok' => false, 'error' => 'disabled'], 403);
+            }
+            $this->flash(self::FLASH, 'error.disabled');
+            $this->redirect($back);
+
+            return '';
+        }
 
         if (!$this->validCsrf()) {
             if ($this->isAjax()) {

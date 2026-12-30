@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
+use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryCreator;
 use App\Services\Content\EntryTypes;
 use App\Services\Content\EntryUpdater;
@@ -16,6 +17,7 @@ use App\Services\Plugins\PluginController;
 use App\Services\Security\Audit;
 use App\Services\Security\RoleRegistry;
 use App\Services\Security\Throttle;
+use App\Services\Settings\BlogMode;
 use Plugins\FrontendPosts\Concerns\PublishAccessTrait;
 use Plugins\FrontendPosts\Concerns\PublishFormTrait;
 use Plugins\FrontendPosts\Concerns\PublishPageTrait;
@@ -232,6 +234,10 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        if (!BlogMode::paidPostsEnabled()) {
+            $input['price'] = 0;
+            $input['currency'] = 'RUB';
+        }
         if (!$this->canMedia($user)) {
             unset($input['cover_id']);
         } elseif (array_key_exists('cover_id', $input)) {
@@ -310,6 +316,10 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        if (!BlogMode::paidPostsEnabled()) {
+            $input['price'] = EntryAccess::price($post);
+            $input['currency'] = EntryAccess::currency($post);
+        }
         if (!$this->canMedia($user)) {
             unset($input['cover_id']);
         } elseif (array_key_exists('cover_id', $input)) {

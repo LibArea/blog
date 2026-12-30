@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Bootstrap\BaseContainer;
 use App\Models\PaymentOrder;
 use App\Services\Content\EntryAccess;
+use App\Services\Settings\BlogMode;
 
 /**
  * Ядро оплаты: создание заказов и подтверждение платежей.
@@ -47,7 +48,7 @@ final class PaymentService
         }
 
         $price = EntryAccess::price($post);
-        if ($price <= 0) {
+        if ($price <= 0 || !BlogMode::paidPostsEnabled()) {
             return $this->orderResult(false, 'not_paid');
         }
         if ($price < self::MIN_AMOUNT || $price > self::MAX_AMOUNT) {
@@ -93,7 +94,10 @@ final class PaymentService
     /**
      * Создать заказ на донат.
      *
-     * @param array{amount?: mixed, user_id?: mixed, email?: mixed, currency?: mixed, title?: mixed} $input
+     * @param array{
+     *     amount?: mixed, user_id?: mixed, email?: mixed, currency?: mixed, title?: mixed,
+     *     resource_type?: mixed, resource_id?: mixed
+     * } $input
      * @return array{ok: bool, error: ?string, order_id: ?int, amount: int, currency: string}
      */
     public function createDonation(array $input): array
@@ -123,10 +127,21 @@ final class PaymentService
         }
         $title = mb_substr($title, 0, 191);
 
+        $resourceType = trim((string) ($input['resource_type'] ?? ''));
+        $resourceId = (int) ($input['resource_id'] ?? 0);
+        if ($resourceType === '' || $resourceId < 1) {
+            $resourceType = null;
+            $resourceId = null;
+        } elseif (strlen($resourceType) > 32) {
+            $resourceType = mb_substr($resourceType, 0, 32);
+        }
+
         $orderId = BaseContainer::instance()->paymentOrder()->create([
             'user_id' => $userId,
             'email' => $email,
             'kind' => PaymentOrder::KIND_DONATION,
+            'resource_type' => $resourceType,
+            'resource_id' => $resourceId,
             'title' => $title,
             'amount' => $amount,
             'currency' => $currency,

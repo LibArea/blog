@@ -326,9 +326,220 @@ a.h-user:hover { color: var(--hlink-hover); text-decoration: underline; }
     flex-shrink: 0;
     text-align: right;
 }
+.h-author-card__donate {
+    margin-top: 8px;
+}
 .h-author-avatar.h-avatar-fallback {
 font-size: 35px; }
 
+/* Карточка автора под статьёй. */
+.h-author-box {
+    margin: 20px 0 0;
+    padding: 16px 18px;
+    border: 1px solid var(--hborder);
+    background: var(--hpanel);
+}
+.h-author-box__main {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+.h-author-box__avatar-link {
+    flex: 0 0 auto;
+    text-decoration: none;
+}
+.h-author-box__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border: 1px solid var(--hborder);
+    border-radius: 50%;
+    background: var(--hsurface);
+    object-fit: cover;
+    overflow: hidden;
+}
+.h-author-box__avatar.h-avatar-fallback {
+    color: var(--hsecondary);
+    background: var(--hbox-bg);
+    font-size: 24px;
+}
+.h-author-box__info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.h-author-box__name-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.h-author-box__name {
+    color: var(--hfg);
+    font-size: 16px;
+    font-weight: 700;
+}
+.h-author-box__name:hover {
+    color: var(--hlink-hover);
+    text-decoration: underline;
+}
+.h-author-box__nick {
+    color: var(--hmuted);
+    font-size: 13px;
+}
+.h-author-box__about {
+    margin: 5px 0 0;
+    color: var(--hsecondary);
+    font-size: 13px;
+    line-height: 1.45;
+}
+.h-author-box__stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+.h-author-box__stats .karma-profile {
+    padding: 3px 9px;
+    border-color: var(--hborder);
+    border-radius: 0;
+    background: var(--hsurface);
+}
+.h-author-box__stats .karma-profile__label {
+    font-size: 11px;
+}
+.h-author-box__stats .karma-profile__score {
+    font-size: 14px;
+}
+.h-author-box__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+.h-author-box__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 14px;
+    border: 1px solid var(--hborder);
+    border-radius: 0;
+    background: var(--hsurface);
+    color: var(--hfg);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.h-author-box__btn:hover {
+    border-color: var(--hlink);
+    color: var(--hlink);
+}
+.h-author-box__btn--subscribe {
+    border-color: var(--hlink);
+    background: var(--hlink);
+    color: #fff;
+}
+.h-author-box__btn--subscribe:hover {
+    border-color: var(--hlink-hover);
+    background: var(--hlink-hover);
+    color: #fff;
+}
+.h-author-box__btn--donate:hover {
+    background: var(--hsurface);
+}
+.h-author-box__btn--subscribe.is-active {
+    background: var(--hsurface);
+    color: var(--hlink);
+}
+.h-author-box__btn--subscribe.is-active:hover {
+    background: var(--hlink);
+    color: #fff;
+}
+.h-author-box__subscribe {
+    display: inline-flex;
+    margin: 0;
+}
+.h-author-box__donate {
+    position: relative;
+}
+.h-author-box__donate summary {
+    list-style: none;
+}
+.h-author-box__donate summary::-webkit-details-marker {
+    display: none;
+}
+.h-author-box__donate-form {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    width: 270px;
+    padding: 12px;
+    border: 1px solid var(--hborder);
+    background: var(--hsurface);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .15);
+}
+.h-author-box__donate-field {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--hsecondary);
+    font-size: 12px;
+}
+.h-author-box__donate-input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--hborder);
+    border-radius: 0;
+    background: var(--hbar);
+    color: var(--hfg);
+    font: inherit;
+}
+.h-author-box__flash {
+    margin: 0 0 10px;
+    padding: 7px 10px;
+    border: 1px solid var(--hok-border);
+    background: var(--hok-bg);
+    color: var(--hok-fg);
+    font-size: 13px;
+}
+@media (max-width: 640px) {
+    .h-author-box__main {
+        flex-wrap: wrap;
+    }
+    .h-author-box__actions {
+        width: 100%;
+        margin-left: 0;
+    }
+    .h-author-box__btn {
+        flex: 1 1 auto;
+    }
+    .h-author-box__subscribe {
+        flex: 1 1 auto;
+    }
+    .h-author-box__donate {
+        flex: 1 1 100%;
+    }
+    .h-author-box__donate summary {
+        width: 100%;
+    }
+    .h-author-box__donate-form {
+        position: static;
+        width: 100%;
+        margin-top: 8px;
+        box-shadow: none;
+    }
+}
 
 /* ===== Пост в ленте: категория → название ===== */
 .h-post {

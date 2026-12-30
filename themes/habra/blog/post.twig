@@ -39,6 +39,8 @@
 {% endblock %}
 
 {% block record_after_article %}
+    {% include 'blog/parts/author-box.twig' %}
+
     {% include 'blog/parts/comments.twig' %}
 
     {% include 'blog/parts/mentions.twig' %}

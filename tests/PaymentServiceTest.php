@@ -129,7 +129,30 @@ final class PaymentServiceTest extends TestCase
         $this->assertSame(7, $queries[0][1][0]);
         $this->assertSame('reader@example.com', $queries[0][1][1]);
         $this->assertSame('donation', $queries[0][1][2]);
+        $this->assertNull($queries[0][1][3]);
+        $this->assertNull($queries[0][1][4]);
         $this->assertSame('RUB', $queries[0][1][7]);
+    }
+
+    public function testCreateDonationStoresAuthorAttribution(): void
+    {
+        $mock = new MockDatabase();
+        Db::setAdapter($mock);
+
+        $result = (new PaymentService())->createDonation([
+            'amount' => 30000,
+            'user_id' => 7,
+            'resource_type' => 'author',
+            'resource_id' => 21,
+            'title' => 'Поддержать автора: reader',
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $queries = $mock->queries();
+        $this->assertCount(1, $queries);
+        $this->assertSame('author', $queries[0][1][3]);
+        $this->assertSame(21, $queries[0][1][4]);
+        $this->assertSame('Поддержать автора: reader', $queries[0][1][5]);
     }
 
     public function testCompletePaymentMarksPaidAndGrantsPostAccess(): void

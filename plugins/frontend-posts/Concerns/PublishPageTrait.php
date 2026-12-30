@@ -7,6 +7,7 @@ namespace Plugins\FrontendPosts\Concerns;
 use App\Models\Taxonomy;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
+use App\Services\Settings\BlogMode;
 
 /**
  * Страница публикации с фронта: подписи, контекст пользователя и рендер шаблона.
@@ -153,6 +154,7 @@ trait PublishPageTrait
             'can_publish' => false,
             'email_unverified' => false,
             'can_media' => false,
+            'paid_posts_enabled' => BlogMode::paidPostsEnabled(),
             'categories' => [],
             'form' => [
                 'title' => '',
@@ -204,6 +206,7 @@ trait PublishPageTrait
             'logged_in' => true,
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
+            'paid_posts_enabled' => BlogMode::paidPostsEnabled(),
             'categories' => $this->categories(),
             'co_author_users' => $this->coauthorUsers(),
         ];

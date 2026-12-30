@@ -41,9 +41,7 @@ final class FrontendPostsPluginTest extends TestCase
         $this->assertFalse($manifest['routes'][0]['admin']);
         $this->assertFileExists($manifest['routes'][0]['file']);
 
-        $this->assertCount(1, $manifest['admin_menu']);
-        $this->assertSame('/publish', $manifest['admin_menu'][0]['url']);
-        $this->assertSame('content.create', $manifest['admin_menu'][0]['capability']);
+        $this->assertSame([], $manifest['admin_menu']);
         $this->assertArrayHasKey('heading', $manifest['settings']['fields']);
         $this->assertArrayHasKey('intro', $manifest['settings']['fields']);
 

@@ -18,6 +18,7 @@ use App\Services\Plugins\PluginAssets;
 use App\Services\Plugins\PluginText;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
+use App\Services\Settings\BlogMode;
 
 /**
  * Подписки на авторов и ленты «Моя лента» / «Популярное».
@@ -37,6 +38,7 @@ final class Plugin extends AbstractPlugin
         'ok.unsubscribed' => 'plugin.feeds.ok_unsubscribed',
         'error.csrf' => 'plugin.feeds.error_csrf',
         'error.self' => 'plugin.feeds.error_self',
+        'error.disabled' => 'plugin.feeds.error_disabled',
     ];
 
     public function register(): void
@@ -55,9 +57,6 @@ final class Plugin extends AbstractPlugin
         if ($settings->get('popular_enabled', true) && FeedRegistry::get(PopularFeed::ID) === null) {
             FeedRegistry::register(new PopularFeed());
         }
-
-        // Ставим кнопку "Подписаться" на странице автора.
-        $this->addAction(Hooks::AUTHOR_PROFILE_CARD, $this->subscribeButton(...));
 
         // Показываем вкладки лент ("Моя лента / Свежее / Популярное")
         // на главной странице — на любой теме, через общий хук.
@@ -98,7 +97,7 @@ final class Plugin extends AbstractPlugin
      */
     public function accountSubscriptions(mixed $user): void
     {
-        if (!is_array($user)) {
+        if (!BlogMode::isCollective() || !is_array($user)) {
             return;
         }
 
@@ -190,7 +189,10 @@ final class Plugin extends AbstractPlugin
         }
 
         $userId = AuthService::currentId();
-        $showSettings = $userId !== null && $userId > 0 && FeedRegistry::get(MyFeed::ID) !== null;
+        $showSettings = BlogMode::isCollective()
+            && $userId !== null
+            && $userId > 0
+            && FeedRegistry::get(MyFeed::ID) !== null;
         if (count($feeds) < 2 && !$showSettings) {
             return;
         }
@@ -224,7 +226,7 @@ final class Plugin extends AbstractPlugin
 
         echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/my-feed-empty', [
             'guest' => $userId < 1,
-            'authors' => $userId > 0 ? $this->suggestedAuthors($userId) : [],
+            'authors' => $userId > 0 && BlogMode::isCollective() ? $this->suggestedAuthors($userId) : [],
             'csrf' => Csrf::token(),
             'login_url' => Url::content('/login'),
             'latest_url' => Url::content('/') . '?sort=latest',
@@ -238,6 +240,10 @@ final class Plugin extends AbstractPlugin
      */
     private function suggestedAuthors(int $userId, int $limit = 5): array
     {
+        if (!BlogMode::isCollective()) {
+            return [];
+        }
+
         try {
             [$typeSql, $typeParams] = \App\Services\Content\EntryTypes::feedSql('p');
             $rows = Db::run(
@@ -251,8 +257,10 @@ final class Plugin extends AbstractPlugin
                    AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())
                    AND u.`id` <> ? AND u.`deleted_at` IS NULL AND u.`is_active` = 1
                    AND NOT EXISTS (
-                       SELECT 1 FROM `author_subscriptions` s
-                       WHERE s.`user_id` = ? AND s.`author_id` = u.`id`
+                       SELECT 1 FROM `subscriptions` s
+                       WHERE s.`user_id` = ?
+                         AND s.`target_type` = 'author'
+                         AND s.`target_id` = u.`id`
                    )
                  GROUP BY u.`id`, u.`username`, av.`path`
                  ORDER BY MAX(p.`published_at`) DESC, u.`id` DESC
@@ -295,70 +303,4 @@ final class Plugin extends AbstractPlugin
             : TranslatorService::instance()->t($label);
     }
 
-    /** Кнопка подписки на автора в карточке профиля. */
-    public function subscribeButton(mixed $author): void
-    {
-        if (!is_array($author)) {
-            return;
-        }
-
-        $authorId = (int) ($author['id'] ?? 0);
-        if ($authorId < 1) {
-            return;
-        }
-
-        $userId = AuthService::currentId();
-        $isGuest = $userId === null;
-        if (!$isGuest && $userId === $authorId) {
-            return;
-        }
-
-        // Гость: кнопка «Подписаться» ведёт на страницу входа.
-        if ($isGuest) {
-            echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/subscribe-button', [
-                'author_id' => $authorId,
-                'subscribed' => false,
-                'guest' => true,
-                'csrf' => Csrf::token(),
-                'message' => null,
-                'login_url' => Url::content('/login'),
-                'subscribe_url' => $this->actionUrl('subscribe', $authorId),
-                'unsubscribe_url' => '',
-            ]);
-
-            return;
-        }
-
-        $subscribed = (new SubscriptionService())->isSubscribed($userId, $authorId);
-
-        // Flash-сообщение после редиректа (код → текст).
-        $message = null;
-        $flash = \Hleb\Static\Session::getFlash(self::FLASH);
-        if (is_string($flash) && $flash !== '' && isset(self::FLASH_KEYS[$flash])) {
-            $message = PluginText::translate('feeds', self::FLASH_KEYS[$flash]);
-        }
-
-        // Маршруты плагина живут под префиксом /feeds (манифест).
-        // plugin_route() учитывает полное имя маршрута и метод POST;
-        // языковой префикс контента к маршрутам плагина не применяется.
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/subscribe-button', [
-            'author_id' => $authorId,
-            'subscribed' => $subscribed,
-            'guest' => false,
-            'csrf' => Csrf::token(),
-            'message' => $message,
-            'subscribe_url' => $this->actionUrl('subscribe', $authorId),
-            'unsubscribe_url' => $this->actionUrl('unsubscribe', $authorId),
-        ]);
-    }
-
-    /** Относительный URL действия подписки или отписки. */
-    private function actionUrl(string $action, int $authorId): string
-    {
-        return plugin_route(
-            $action === 'unsubscribe' ? 'feeds.unsubscribe' : 'feeds.subscribe',
-            ['author_id' => $authorId],
-            'post'
-        );
-    }
 }

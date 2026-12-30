@@ -128,7 +128,12 @@ abstract class PluginController extends Controller
      */
     protected function json(array $payload, int $status = 200): string
     {
-        return $this->host()->json($payload, $status);
+        $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
+        if ($status !== 200) {
+            $this->response()->setStatus($status);
+        }
+
+        return $this->host()->json($payload);
     }
 
     /** Числовой параметр маршрута (0, если отсутствует или не положительное число). */

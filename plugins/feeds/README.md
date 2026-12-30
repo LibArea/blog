@@ -1,8 +1,8 @@
 # Плагин «Ленты и подписки»
 
 Плагин добавляет к блогу/мини-CMS на **HLEB2** соцслой в модели VC:
-подписку читателя на авторов и ленты «Моя лента» и «Популярное».
-Ядро не меняется.
+ленты «Моя лента» и «Популярное». Подписки на авторов хранятся в ядровой
+таблице `subscriptions`; отдельной таблицы подписок у плагина нет.
 
 ## Модель публикаций
 
@@ -20,8 +20,8 @@
 
 ## Что делает плагин
 
-- [x] Кнопка «Подписаться / Вы подписаны» на странице автора — хук `author.profile.card` (`subscribe-button.twig` + `SubscribeController`).
-- [x] Таблица подписок `author_subscriptions` (миграция плагина).
+- [x] Подписка на автора хранится в ядровой таблице `subscriptions` (`target_type = author`); кнопка подписки выводится ядром в темах в коллективном режиме.
+- [x] Адаптеры подписки для окна настройки ленты и личного кабинета работают с ядровой таблицей `subscriptions`.
 - [x] Лента «Моя лента» на главной `?sort=my` — записи авторов из подписок с учётом языка контента (`MyFeed::page()`).
 - [x] Лента «Популярное» на главной `?sort=popular` — опубликованные записи по просмотрам, реакциям (×5) и свежести публикации (`PopularFeed::page()`).
 - [x] Вкладки лент «Моя лента / Свежее / Популярное» на главной через хук `listing.header.after` — работают на любой теме; для вошедшего читателя «Моя лента» первая и открывается по умолчанию.
@@ -40,22 +40,20 @@
 ## Файлы
 
 - `plugin.json` — манифест: имя, настройки и префикс маршрутов `/feeds`.
-- `plugin.php` — регистрация лент, вкладок лент и кнопки подписки.
-- `routes.php` — `POST /feeds/subscribe/{author_id}`, `POST /feeds/unsubscribe/{author_id}`, `GET /feeds/authors`, `GET /feeds/my-posts`, `GET /feeds/stats`.
-- `SubscribeController.php` — подписка/отписка с проверкой CSRF и входа, JSON для AJAX и редирект с flash для обычной формы.
+- `plugin.php` — регистрация лент, вкладок лент и элементов интерфейса.
+- `routes.php` — адаптеры подписки `POST /feeds/subscribe/{author_id}`, `POST /feeds/unsubscribe/{author_id}`, а также `GET /feeds/authors`, `GET /feeds/my-posts`, `GET /feeds/stats`.
+- `SubscribeController.php` — адаптер подписки/отписки для окна настройки ленты и личного кабинета: проверка CSRF и входа, JSON для AJAX и редирект с flash для обычной формы.
 - `UserContentController.php` — страницы «Мои записи» и «Статистика» на данных ядра.
-- `SubscriptionService.php` — `subscribe / unsubscribe / isSubscribed` поверх `author_subscriptions`.
+- `SubscriptionService.php` — работа с ядровой таблицей `subscriptions` (`target_type = author`).
 - `FeedSettingsController.php` — JSON-выдача авторов для окна «Настроить ленту» (поиск, пагинация, признак подписки).
 - `assets/feed-settings.js`, `assets/feeds.css` — окно настройки ленты, кнопки подписки и стили вкладок.
 - `MyFeed.php` — провайдер ленты «Моя лента» (`FeedProvider`, id `my`).
 - `PopularFeed.php` — провайдер ленты «Популярное» (`FeedProvider`, id `popular`).
-- `migrations/Migration_20261219120000_create_subscription_tables.php` — таблица `author_subscriptions`.
 - `templates/feeds.twig` — вкладки лент на главной.
 - `templates/my-feed-empty.twig` — пустое состояние «Моей ленты» с авторами для подписки.
 - `templates/my-posts.twig`, `templates/stats.twig`, `templates/notice.twig` — страницы автора и уведомление о доступе.
 - `templates/account-subscriptions.twig` — секция активных подписок в личном кабинете.
-- `templates/subscribe-button.twig` — кнопка подписки со статусом.
-- Страницы автора используют общие компоненты из `public/assets/css/public-base.css` (`btn`, `note`, `badge`, `stats-*`), а вкладки лент, пустое состояние и кнопка подписки — `plugins/feeds/assets/feeds.css` (подключается через `plugin_asset`/`head.end`).
+- Страницы автора используют общие компоненты из `public/assets/css/public-base.css` (`btn`, `note`, `badge`, `stats-*`), а вкладки лент и пустое состояние — `plugins/feeds/assets/feeds.css` (подключается через `plugin_asset`/`head.end`).
 - `lang/ru.php`, `lang/en.php` — переводы названия, описания, настроек, лент и кнопки подписки.
 
 ## Как устроено
@@ -65,23 +63,25 @@
   (хук `listing.header.after`), поэтому тема не обязана их рисовать.
   Через фильтр `feed.default` плагин делает «Мою ленту» лентой по умолчанию
   для вошедшего читателя; гостю остаётся «Свежее».
-- **Подписки.** Кнопка на странице автора отправляет POST на
-  `/feeds/subscribe/{author_id}` (или `/feeds/unsubscribe/{author_id}`) в
-  `SubscribeController`, тот пишет в `author_subscriptions`. При запросе с
-  `X-Requested-With` контроллер отвечает JSON `{ok: true, subscribed: ...}`, иначе
-  делает редирект с flash-сообщением. Кнопка проверяет `r.ok` и
-  `Content-Type: application/json` перед разбором ответа, поэтому HTML-страница
-  ошибки не приводит к `JSON.parse`. «Моя лента» читает ту же таблицу.
+- **Подписки.** Ядро хранит подписки в таблице `subscriptions`; кнопка в профиле
+  отправляет POST на `/author/{username}/subscribe` и переключает подписку через
+  `App\Models\Subscription`. Плагин читает ту же таблицу для «Моей ленты»;
+  его `/feeds/subscribe/{author_id}` и `/feeds/unsubscribe/{author_id}` —
+  адаптеры для окна настройки ленты и личного кабинета, которые также используют
+  ядровую модель. При запросе с `X-Requested-With` контроллер отвечает JSON
+  `{ok: true, subscribed: ...}`, иначе делает редирект с flash-сообщением.
+  Кнопка проверяет `r.ok` и `Content-Type: application/json` перед разбором ответа,
+  поэтому HTML-страница ошибки не приводит к `JSON.parse`.
 - **Мультиязычность.** Обе ленты применяют `PostQuery::localeCondition()`,
   поэтому показывают записи языка текущей контентной версии.
 
-Плагин использует хуки ядра (`author.profile.card`, `listing.header.after`, `listing.empty`,
+Плагин использует хуки ядра (`listing.header.after`, `listing.empty`,
 `user.menu.items`, `auth.account.sections`, `feed.default`) и не требует правок тем.
 
 ## Установка
 
 1. Скопировать папку `plugins/feeds/` в `plugins/` сайта (или поставить ZIP через «Плагины»).
-2. В админке «Плагины» включить «Ленты и подписки» — миграция создаст таблицу `author_subscriptions`.
+2. В админке «Плагины» включить «Ленты и подписки» — подписки хранятся в ядровой таблице `subscriptions`.
 3. При необходимости отключить одну из лент в настройках плагина.
 
 ## Технические примечания

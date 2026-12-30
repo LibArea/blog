@@ -52,21 +52,59 @@ final class Subscription
             return false;
         }
 
-        $existing = $this->db->run(
+        if ($this->isSubscribed($userId, $targetType, $targetId)) {
+            $this->unsubscribe($userId, $targetType, $targetId);
+
+            return false;
+        }
+
+        $this->subscribe($userId, $targetType, $targetId);
+
+        return true;
+    }
+
+    /** Подписан ли пользователь на цель. */
+    public function isSubscribed(int $userId, string $targetType, int $targetId): bool
+    {
+        if ($userId < 1 || $targetId < 1 || !self::isValidType($targetType)) {
+            return false;
+        }
+
+        $row = $this->db->run(
             "SELECT `id` FROM `" . self::TABLE . "`
              WHERE `user_id` = ? AND `target_type` = ? AND `target_id` = ? LIMIT 1",
             [$userId, $targetType, $targetId]
         )->fetch();
 
-        if (is_array($existing) && $existing !== []) {
-            $this->db->run("DELETE FROM `" . self::TABLE . "` WHERE `id` = ?", [(int) $existing['id']]);
+        return is_array($row) && $row !== [];
+    }
 
+    /** Подписать пользователя на цель; повторная подписка ничего не меняет. */
+    public function subscribe(int $userId, string $targetType, int $targetId): bool
+    {
+        if ($userId < 1 || $targetId < 1 || !self::isValidType($targetType)) {
             return false;
         }
 
         $this->db->run(
             "INSERT IGNORE INTO `" . self::TABLE . "` (`user_id`, `target_type`, `target_id`, `created_at`)
              VALUES (?, ?, ?, NOW())",
+            [$userId, $targetType, $targetId]
+        );
+
+        return true;
+    }
+
+    /** Отписать пользователя от цели; отсутствие подписки не ошибка. */
+    public function unsubscribe(int $userId, string $targetType, int $targetId): bool
+    {
+        if ($userId < 1 || $targetId < 1 || !self::isValidType($targetType)) {
+            return false;
+        }
+
+        $this->db->run(
+            "DELETE FROM `" . self::TABLE . "`
+             WHERE `user_id` = ? AND `target_type` = ? AND `target_id` = ?",
             [$userId, $targetType, $targetId]
         );
 

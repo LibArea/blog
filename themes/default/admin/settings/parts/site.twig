@@ -23,6 +23,36 @@
                     </select>
                     <div class="form-text">{{ __('settings.default_lang_hint') }}</div>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="site_blog_mode">{{ __('settings.blog_mode') }}</label>
+                    <select id="site_blog_mode" name="site_blog_mode" class="form-select">
+                        <option value="personal" {{ values['site.blog_mode'] == 'personal' ? 'selected' : '' }}>{{ __('settings.blog_mode_personal') }}</option>
+                        <option value="collective" {{ values['site.blog_mode'] == 'collective' ? 'selected' : '' }}>{{ __('settings.blog_mode_collective') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.blog_mode_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="site_donate_mode">{{ __('settings.donate_mode') }}</label>
+                    <select id="site_donate_mode" name="site_donate_mode" class="form-select">
+                        <option value="author" {{ values['site.donate_mode'] == 'author' ? 'selected' : '' }}>{{ __('settings.donate_mode_author') }}</option>
+                        <option value="site" {{ values['site.donate_mode'] == 'site' ? 'selected' : '' }}>{{ __('settings.donate_mode_site') }}</option>
+                        <option value="off" {{ values['site.donate_mode'] == 'off' ? 'selected' : '' }}>{{ __('settings.donate_mode_off') }}</option>
+                    </select>
+                    <div class="form-text">{{ __('settings.donate_mode_hint') }}</div>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="site_donate_domains_enabled"
+                           name="site_donate_domains_enabled" value="1"
+                           {{ values['site.donate_domains_enabled'] == '1' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="site_donate_domains_enabled">{{ __('settings.donate_domains_enabled') }}</label>
+                    <div class="form-text">{{ __('settings.donate_domains_enabled_hint') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="site_donate_allowed_domains">{{ __('settings.donate_allowed_domains') }}</label>
+                    <textarea id="site_donate_allowed_domains" name="site_donate_allowed_domains"
+                              class="form-control" rows="3">{{ values['site.donate_allowed_domains']|e('html') }}</textarea>
+                    <div class="form-text">{{ __('settings.donate_allowed_domains_hint') }}</div>
+                </div>
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="registration_enabled" name="registration_enabled"
                            value="1" {{ values['site.registration_enabled'] == '1' ? 'checked' : '' }}>

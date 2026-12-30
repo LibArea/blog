@@ -17,8 +17,10 @@ use App\Services\I18n\TranslatorService;
 use App\Services\Images\ImageProcessor;
 use App\Services\Images\UploadException;
 use App\Services\OAuth\OAuthRegistry;
+use App\Services\Profile\DonationUrl;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
+use App\Services\Settings\BlogMode;
 use App\Services\Security\Csrf;
 use App\Services\Security\Throttle;
 use Hleb\Base\Controller;
@@ -55,6 +57,8 @@ final class ProfileController extends Controller
             'notify_activity' => $this->container->user()->notifyActivity($user),
             'show_author_page' => $this->container->user()->showAuthorPage($user),
             'about' => $this->container->user()->about($user),
+            'is_collective' => BlogMode::isCollective(),
+            'donate_url' => $this->container->user()->donateUrl($user),
             'profile_fields' => ProfileFields::formFields((int) $user['id']),
             'localeOptions' => Locales::options(),
             'oauth_linked' => $this->oauthLinked((int) $user['id']),
@@ -149,6 +153,19 @@ final class ProfileController extends Controller
             $this->backWithError('account_error', $error['message'], route('account.index'));
         }
 
+        $isCollective = BlogMode::isCollective();
+        $donateUrl = null;
+        if ($isCollective) {
+            $parsedDonateUrl = DonationUrl::validate((string) $this->request()->post('donate_url')->value());
+            if (!$parsedDonateUrl['valid']) {
+                $errorKey = ($parsedDonateUrl['error'] ?? '') === DonationUrl::ERROR_DOMAIN
+                    ? 'auth.donate_url_domain_forbidden'
+                    : 'auth.donate_url_invalid';
+                $this->backWithError('account_error', $this->t($errorKey), route('account.index'));
+            }
+            $donateUrl = $parsedDonateUrl['value'];
+        }
+
         $oldEmail = (string) ($user['email'] ?? '');
         $emailChanged = strcasecmp($form->email(), $oldEmail) !== 0;
 
@@ -181,6 +198,9 @@ final class ProfileController extends Controller
         $this->container->user()->setNotifyReplies((int) $user['id'], $form->notifyReplies());
         $this->container->user()->setNotifyActivity((int) $user['id'], $form->notifyActivity());
         $this->container->user()->setAbout((int) $user['id'], (string) $this->request()->post('about')->asString());
+        if ($isCollective) {
+            $this->container->user()->setDonateUrl((int) $user['id'], $donateUrl);
+        }
         ProfileFields::save((int) $user['id'], $profileInput);
 
         $locale = Locales::canonical((string) $this->request()->post('locale')->asString());

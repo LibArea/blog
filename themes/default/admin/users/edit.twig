@@ -30,6 +30,15 @@
             <textarea class="form-control" id="about" name="about" rows="4" maxlength="1000">{{ about|default('')|e('html') }}</textarea>
             <div class="form-text">{{ __('auth.about_hint') }}</div>
         </div>
+        {% if is_collective|default(false) %}
+            <div class="mb-3">
+                <label class="form-label" for="donate_url">{{ __('auth.donate_url_label') }}</label>
+                <input class="form-control" type="url" id="donate_url" name="donate_url"
+                       value="{{ donate_url|default('')|e('html') }}" maxlength="500"
+                       placeholder="https://">
+                <div class="form-text">{{ __('auth.donate_url_hint') }}</div>
+            </div>
+        {% endif %}
         {% if categories is defined %}
             <div class="mb-3">
                 <label class="form-label">{{ __('admin.section_moderators') }}</label>

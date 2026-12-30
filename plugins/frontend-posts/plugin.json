@@ -15,12 +15,6 @@
         "prefix": "/publish"
     },
     "assets": "assets",
-    "admin_menu": {
-        "label": "plugin.frontend-posts.menu_label",
-        "url": "/publish",
-        "icon": "pencil-square",
-        "capability": "content.create"
-    },
     "settings": {
         "fields": {
             "heading": {

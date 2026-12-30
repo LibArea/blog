@@ -11,10 +11,12 @@ use App\Services\Auth\AuthService;
 use App\Services\Cache\PageCache;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
+use App\Services\Payments\DonationSettings;
 use App\Services\Payments\PaymentGateways;
 use App\Services\Payments\PaymentService;
 use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
+use App\Services\Settings\BlogMode;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
@@ -36,6 +38,11 @@ final class SupportController extends Controller
         PageCache::disable();
 
         $back = $this->backPath((string) $this->request()->post('back')->value());
+        $donateMode = DonationSettings::mode();
+
+        if ($donateMode === DonationSettings::OFF) {
+            $this->failAndBack('donations_disabled', $back);
+        }
 
         $rubles = $this->request()->post('amount')->asPositiveInt();
         $amount = $rubles * 100;
@@ -54,12 +61,31 @@ final class SupportController extends Controller
             $this->failAndBack('gateway_unavailable', $back);
         }
 
+        $title = TranslatorService::instance()->t('payment.support_title');
+        $resourceType = null;
+        $resourceId = null;
+        if ($donateMode === DonationSettings::AUTHOR && !BlogMode::isCollective()) {
+            $authorId = $this->request()->post('author_id')->asPositiveInt();
+            if ($authorId > 0) {
+                $author = $this->container->userQuery()->findById($authorId);
+                if ($author !== null && $this->container->user()->isActive($author)) {
+                    $resourceType = PaymentOrder::RESOURCE_AUTHOR;
+                    $resourceId = (int) $author['id'];
+                    $title = TranslatorService::instance()->t('payment.support_author_title', [
+                        'name' => (string) $author['username'],
+                    ]);
+                }
+            }
+        }
+
         $service = new PaymentService();
         $result = $service->createDonation([
             'amount' => $amount,
             'currency' => 'RUB',
             'user_id' => $userId > 0 ? $userId : null,
-            'title' => TranslatorService::instance()->t('payment.support_title'),
+            'title' => $title,
+            'resource_type' => $resourceType,
+            'resource_id' => $resourceId,
         ]);
         if (!$result['ok']) {
             $this->failAndBack((string) ($result['error'] ?? 'generic'), $back);

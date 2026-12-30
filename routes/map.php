@@ -109,6 +109,7 @@ Route::get('/categories', null)->controller(ListingController::class, 'categorie
 Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed')->name('category.feed');
 Route::get('/category/{slug}', null)->controller(ListingController::class, 'category')->name('category.show');
 Route::get('/author/{username}', null)->controller(ListingController::class, 'author')->name('author.show');
+Route::post('/author/{username}/subscribe', null)->controller(ListingController::class, 'toggleAuthorSubscription')->name('author.subscribe');
 Route::get('/@{username}', null)->controller(ListingController::class, 'author')->name('author.at');
 Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag')->name('tag.show');
 Route::post('/comment', null)->controller(PublicCommentController::class, 'storeComment')->name('comment.store');
@@ -358,6 +359,7 @@ foreach (\App\Services\I18n\ContentLocale::prefixedLocales() as $contentLocale) 
     Route::get('/category/{slug}/feed', null)->controller(SeoController::class, 'categoryFeed')->name($contentPrefix . 'category.feed');
     Route::get('/category/{slug}', null)->controller(ListingController::class, 'category')->name($contentPrefix . 'category.show');
     Route::get('/author/{username}', null)->controller(ListingController::class, 'author')->name($contentPrefix . 'author.show');
+    Route::post('/author/{username}/subscribe', null)->controller(ListingController::class, 'toggleAuthorSubscription')->name($contentPrefix . 'author.subscribe');
     Route::get('/@{username}', null)->controller(ListingController::class, 'author')->name($contentPrefix . 'author.at');
     Route::get('/tag/{slug}', null)->controller(ListingController::class, 'tag')->name($contentPrefix . 'tag.show');
 

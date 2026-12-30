@@ -747,6 +747,8 @@ a.m-user:hover { color: var(--m-accent); }
 
 .m-body .btn-link { color: var(--m-accent); }
 
+.m-author-card__donate { margin-top: 8px; }
+
 .m-body .form-control:focus,
 .m-body .form-select:focus {
     border-color: var(--m-accent);

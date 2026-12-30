@@ -75,6 +75,37 @@ return array(
     'type' => 'string',
     'default' => 'ru',
   ),
+  'site.blog_mode' =>
+  array(
+    'type' => 'enum',
+    'default' => 'personal',
+    'options' =>
+    array(
+      0 => 'personal',
+      1 => 'collective',
+    ),
+  ),
+  'site.donate_mode' =>
+  array(
+    'type' => 'enum',
+    'default' => 'author',
+    'options' =>
+    array(
+      0 => 'author',
+      1 => 'site',
+      2 => 'off',
+    ),
+  ),
+  'site.donate_domains_enabled' =>
+  array(
+    'type' => 'bool',
+    'default' => '0',
+  ),
+  'site.donate_allowed_domains' =>
+  array(
+    'type' => 'string',
+    'default' => 'boosty.to, donationalerts.com, yoomoney.ru, cloudtips.ru',
+  ),
   'content_i18n.enabled' =>
   array(
     'type' => 'bool',

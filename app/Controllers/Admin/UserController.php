@@ -10,8 +10,10 @@ use App\Models\User;
 use App\Services\Auth\AuthService;
 use App\Services\Http\BinaryResponse;
 use App\Services\Pagination\Paginator;
+use App\Services\Profile\DonationUrl;
 use App\Services\Profile\ProfileFields;
 use App\Services\Security\Audit;
+use App\Services\Settings\BlogMode;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
 use App\Services\Security\RoleRegistry;
@@ -114,6 +116,8 @@ final class UserController extends Controller
             'user' => $user,
             'roleOptions' => RoleRegistry::assignableRoles((int) ($this->container->auth())->id()),
             'about' => $this->container->user()->about($user),
+            'is_collective' => BlogMode::isCollective(),
+            'donate_url' => $this->container->user()->donateUrl($user),
             'profile_fields' => ProfileFields::formFields($id),
             'categories' => $this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY),
             'userCategories' => SectionModerators::categoriesOf($id),
@@ -146,6 +150,22 @@ final class UserController extends Controller
             $this->container->appRedirect()->to($back);
 
             return;
+        }
+
+        $isCollective = BlogMode::isCollective();
+        $donateUrl = null;
+        if ($isCollective) {
+            $parsedDonateUrl = DonationUrl::validate((string) $this->request()->post('donate_url')->value());
+            if (!$parsedDonateUrl['valid']) {
+                $errorKey = ($parsedDonateUrl['error'] ?? '') === DonationUrl::ERROR_DOMAIN
+                    ? 'auth.donate_url_domain_forbidden'
+                    : 'auth.donate_url_invalid';
+                $this->container->appSession()->setFlash('admin_error', $this->t($errorKey));
+                $this->container->appRedirect()->to($back);
+
+                return;
+            }
+            $donateUrl = $parsedDonateUrl['value'];
         }
 
         if (mb_strlen($username) < 2) {
@@ -208,6 +228,9 @@ final class UserController extends Controller
             $this->container->user()->setRole($id, $role);
         }
         $this->container->user()->setAbout($id, $about);
+        if ($isCollective) {
+            $this->container->user()->setDonateUrl($id, $donateUrl);
+        }
         ProfileFields::save($id, $profileInput);
 
         // Разделы (категории), которые пользователь модерирует.

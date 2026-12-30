@@ -615,6 +615,25 @@ hr {
     text-align: right;
 }
 
+.author-card__donate { margin-top: 0.75rem; }
+
+.author-donate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.author-donate:hover,
+.author-donate:focus-visible { text-decoration: underline; }
+
 /* ── Подвал ────────────────────────────────────────────────────────────── */
 
 .site-footer {

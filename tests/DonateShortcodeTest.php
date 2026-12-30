@@ -2,12 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Models\Db;
+use App\Repositories\SettingsLocator;
 use App\Services\Content\DonateShortcode;
 use App\Services\Content\Shortcodes;
 use App\Services\Hooks\HookManager;
 use App\Services\Payments\PaymentGateway;
 use App\Services\Payments\PaymentGateways;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
  * Шорткод [donate]: без шлюза — заглушка, со шлюзом — форма с CSRF и суммой.
@@ -22,6 +27,8 @@ final class DonateShortcodeTest extends TestCase
     protected function tearDown(): void
     {
         PaymentGateways::clear();
+        Db::setAdapter(null);
+        SettingsLocator::reset();
     }
 
     private function registerGateway(): void
@@ -79,6 +86,19 @@ final class DonateShortcodeTest extends TestCase
         $this->assertStringContainsString('/support/pay', $html);
         $this->assertStringContainsString('name="amount"', $html);
         $this->assertStringContainsString('type="number"', $html);
+    }
+
+    public function testDisabledModeRendersNothing(): void
+    {
+        $this->registerGateway();
+        Db::setAdapter(new MockDatabase([
+            'SELECT `setting_key`' => [
+                ['setting_key' => 'site.donate_mode', 'setting_value' => 'off'],
+            ],
+        ]));
+        SettingsLocator::reset();
+
+        $this->assertSame('', (new DonateShortcode())->render());
     }
 
     public function testAmountAttributeRendersHiddenAmount(): void

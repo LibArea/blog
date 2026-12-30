@@ -12,6 +12,7 @@ use App\Services\Content\EntryTaxonomies;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
 use App\Services\Security\Csrf;
+use App\Services\Settings\BlogMode;
 
 /**
  * Разбор и проверка форм записей и страниц.
@@ -88,13 +89,24 @@ final class EntryFormService
             $id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id])
         );
 
-        $price = EntryAccess::parsePriceInput($this->rawPost('price'));
-        if ($price === null || ($price > 0 && $price < EntryAccess::MIN_PRICE)) {
-            BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
-            BaseContainer::instance()->appRedirect()->to($id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id]));
-            throw new \RuntimeException('Редирект не выполнен.');
+        if (BlogMode::paidPostsEnabled()) {
+            $price = EntryAccess::parsePriceInput($this->rawPost('price'));
+            if ($price === null || ($price > 0 && $price < EntryAccess::MIN_PRICE)) {
+                BaseContainer::instance()->appSession()->setFlash('admin_error', ($this->t)('admin.post_price_invalid'));
+                BaseContainer::instance()->appRedirect()->to($id === null ? route('admin.entries.create') : route('admin.entries.edit', ['id' => $id]));
+                throw new \RuntimeException('Редирект не выполнен.');
+            }
+            $currency = EntryAccess::normalizeCurrency($this->rawPost('currency'));
+        } else {
+            // В коллективном режиме платные статьи отключены: новым записям
+            // цена не нужна, а у существующих сохраняем прежнюю на случай
+            // возврата в личный режим.
+            $existing = $id !== null
+                ? BaseContainer::instance()->entryAdminQuery()->findForEdit($id)
+                : null;
+            $price = $existing !== null ? EntryAccess::price($existing) : 0;
+            $currency = $existing !== null ? EntryAccess::currency($existing) : 'RUB';
         }
-        $currency = EntryAccess::normalizeCurrency($this->rawPost('currency'));
 
         // Список тегов: строки через запятую.
         $tags = $tagsRaw === '' ? [] : array_values(array_filter(array_map(

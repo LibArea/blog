@@ -107,7 +107,7 @@ trait AdminHelpers
      */
     protected function mediaListForForm(int $limit = 200): array
     {
-        $ownerId = \App\Services\Security\Gate::allowsCurrent('media.manage')
+        $ownerId = Gate::allowsCurrent('media.manage')
             ? null
             : (int) ($this->container->auth())->id();
 
@@ -131,12 +131,12 @@ trait AdminHelpers
             return null;
         }
 
-        if (\App\Services\Security\Gate::allowsCurrent('media.manage')) {
+        if (Gate::allowsCurrent('media.manage')) {
             return $coverId;
         }
 
         $userId = (int) ($this->container->auth())->id();
-        if (\App\Services\Security\Gate::allowsCurrent('media.upload')
+        if (Gate::allowsCurrent('media.upload')
             && (int) ($media['user_id'] ?? 0) === $userId) {
             return $coverId;
         }

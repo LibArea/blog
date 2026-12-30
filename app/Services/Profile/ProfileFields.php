@@ -27,7 +27,7 @@ final class ProfileFields
      * совпадать — иначе непонятно, какое значение имеется в виду.
      */
     public const RESERVED = [
-        'id', 'username', 'email', 'about', 'password', 'role', 'is_active',
+        'id', 'username', 'email', 'about', 'donate_url', 'password', 'role', 'is_active',
         'notify_replies', 'notify_activity', 'show_author_page', 'avatar_id',
         'email_verified_at', 'email_verify_hash', 'privacy_accepted_at',
         'privacy_accepted_ip', 'created_at', 'updated_at', 'last_login_at',
@@ -46,6 +46,7 @@ final class ProfileFields
             ['key' => 'username', 'labelKey' => 'auth.username', 'whereKey' => 'admin.profile_builtin_account'],
             ['key' => 'email', 'labelKey' => 'auth.email', 'whereKey' => 'admin.profile_builtin_account'],
             ['key' => 'about', 'labelKey' => 'auth.about_label', 'whereKey' => 'admin.profile_builtin_account'],
+            ['key' => 'donate_url', 'labelKey' => 'auth.donate_url_label', 'whereKey' => 'admin.profile_builtin_account'],
             ['key' => 'avatar_id', 'labelKey' => 'auth.avatar_title', 'whereKey' => 'admin.profile_builtin_account'],
             ['key' => 'show_author_page', 'labelKey' => 'auth.author_page_title', 'whereKey' => 'admin.profile_builtin_account'],
             ['key' => 'notify_replies', 'labelKey' => 'auth.notify_replies', 'whereKey' => 'admin.profile_builtin_account'],

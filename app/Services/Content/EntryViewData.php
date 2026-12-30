@@ -11,8 +11,11 @@ use App\Services\Comments\CommentOrder;
 use App\Services\Comments\CommentPolicy;
 use App\Services\EditorJsRenderer;
 use App\Services\Hooks\Hooks;
+use App\Services\Payments\DonationSettings;
+use App\Services\Profile\DonationUrl;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
+use App\Services\Settings\BlogMode;
 
 /**
  * Данные шаблона страницы записи: контент и SEO, комментарии с правами
@@ -36,6 +39,22 @@ final class EntryViewData
         $postId = (int) $post['id'];
         $postType = (string) ($post['type'] ?? 'post');
 
+        $authorId = (int) ($post['author_id'] ?? 0);
+        $author = null;
+        if ($authorId > 0) {
+            $authorRow = $container->userQuery()->findById($authorId);
+            if ($authorRow !== null) {
+                $author = $authorRow;
+                $author['avatar_path'] = (string) ($post['author_avatar_path'] ?? '');
+                $author['about'] = $container->user()->about($authorRow);
+            }
+        }
+        $isCollective = BlogMode::isCollective();
+        $authorDonateUrl = $isCollective && $author !== null
+            && DonationSettings::mode() !== DonationSettings::OFF
+            ? DonationUrl::display((string) ($author['donate_url'] ?? ''))
+            : '';
+
         $content = (new Shortcodes($hooks))->expand(
             (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, EntryContent::contentHtml($post), $post),
             $post
@@ -57,6 +76,8 @@ final class EntryViewData
         $commentsGuests = $settings->flag('comments.guests_allowed');
         $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
         $viewerId = $authService->id();
+        $authorSubscribed = $viewerId !== null && $authorId > 0
+            && isset($container->subscription()->subscribedTargets($viewerId, Subscription::AUTHOR, [$authorId])[$authorId]);
 
         $rootIds = $container->comment()->rootIdsFor($approved);
         $subscribedRoots = [];
@@ -160,6 +181,12 @@ final class EntryViewData
                 ...EntryTranslations::alternateSeo($post, $translations),
             ],
             'post' => $post,
+            'author' => $author,
+            'author_subscribed' => $authorSubscribed,
+            'author_is_self' => $viewerId !== null && $viewerId === $authorId,
+            'is_collective' => $isCollective,
+            'author_donate_url' => $authorDonateUrl,
+            'donate_mode' => DonationSettings::mode(),
             'post_title' => $postTitle,
             'language_links' => EntryTranslations::languageLinks($post, $translations),
             'content_html' => $content,

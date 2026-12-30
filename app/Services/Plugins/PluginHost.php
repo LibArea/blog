@@ -117,17 +117,17 @@ final class PluginHost
     }
 
     /**
-     * Отправить JSON-ответ.
+     * Сериализовать JSON-ответ.
+     *
+     * Тело возвращается строкой, а не печатается через echo: иначе ответ
+     * уходит до того, как фреймворк выставит заголовки, и после контроллера
+     * `ResponseHeaders::apply()` получает «headers already sent».
      *
      * @param array<string, mixed> $payload
      */
-    public function json(array $payload, int $status = 200): string
+    public function json(array $payload): string
     {
-        http_response_code($status);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-        return '';
+        return (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /** Числовой параметр маршрута (0, если отсутствует или не положительное число). */

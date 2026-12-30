@@ -7,6 +7,7 @@ namespace Plugins\Feeds;
 use App\Services\Http\Url;
 use App\Services\Images\ImageProcessor;
 use App\Services\Plugins\PluginController;
+use App\Services\Settings\BlogMode;
 
 /**
  * JSON-список авторов для окна «Настройка ленты».
@@ -26,6 +27,9 @@ final class FeedSettingsController extends PluginController
         $userId = is_array($user) ? (int) ($user['id'] ?? 0) : 0;
         if ($userId < 1) {
             return $this->json(['ok' => false, 'error' => 'auth'], 401);
+        }
+        if (!BlogMode::isCollective()) {
+            return $this->json(['ok' => false, 'error' => 'disabled'], 403);
         }
 
         $query = trim((string) ($this->request()->get('q')?->asString() ?? ''));

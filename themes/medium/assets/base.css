@@ -455,6 +455,176 @@ hr {
     text-align: right;
 }
 
+.author-card__donate { margin-top: 0.75rem; }
+
+.author-donate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+
+.author-donate:hover,
+.author-donate:focus-visible { text-decoration: underline; }
+
+/* Коробка автора под статьёй. */
+.author-box {
+    margin: 2rem 0 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--m-border);
+    border-radius: var(--m-radius);
+}
+
+.author-box__flash {
+    margin-bottom: 0.75rem;
+    color: var(--m-muted);
+    font-size: 0.9rem;
+}
+
+.author-box__main {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.author-box__avatar-link { flex: none; }
+
+.author-box__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #eee;
+    color: var(--m-text);
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.author-box__info {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.author-box__name-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.author-box__name {
+    color: var(--m-text);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.author-box__name:hover { color: var(--m-accent); }
+
+.author-box__nick {
+    color: var(--m-muted);
+    font-size: 0.9rem;
+}
+
+.author-box__about {
+    margin: 0.35rem 0 0;
+    color: var(--m-muted);
+    font-size: 0.9rem;
+}
+
+.author-box__stats {
+    margin-top: 0.4rem;
+    color: var(--m-muted);
+    font-size: 0.85rem;
+}
+
+.author-box__actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.author-box__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid var(--m-border);
+    border-radius: var(--m-radius);
+    background: transparent;
+    color: var(--m-text);
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.author-box__btn:hover,
+.author-box__btn:focus-visible {
+    border-color: var(--m-accent);
+    color: var(--m-accent);
+}
+
+.author-box__btn--subscribe {
+    border-color: var(--m-accent);
+    background: var(--m-accent);
+    color: #fff;
+}
+
+.author-box__btn--subscribe:hover,
+.author-box__btn--subscribe:focus-visible { color: #fff; }
+
+.author-box__btn--subscribe.is-active {
+    background: transparent;
+    color: var(--m-accent);
+}
+
+.author-box__donate summary {
+    list-style: none;
+}
+
+.author-box__donate summary::-webkit-details-marker { display: none; }
+
+.author-box__donate-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.author-box__donate-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    color: var(--m-muted);
+    font-size: 0.8rem;
+}
+
+.author-box__donate-input {
+    width: 7rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--m-border);
+    border-radius: var(--m-radius);
+    background: var(--m-bg);
+    color: var(--m-text);
+    font: inherit;
+    font-size: 0.9rem;
+}
+
 /* ── Адаптив ───────────────────────────────────────────────────────────── */
 
 @media screen and (max-width: 992px) {

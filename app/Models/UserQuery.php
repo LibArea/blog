@@ -13,7 +13,7 @@ final class UserQuery
 {
     private const TABLE = 'users';
 
-    private const COLUMNS = '`id`, `username`, `email`, `about`, `password`, `role`, `is_active`, `notify_replies`, `notify_activity`, `show_author_page`, `avatar_id`, `email_verified_at`, `email_verify_hash`, `created_at`, `updated_at`, `last_login_at`, `last_login_ip`, `registered_via`, `deleted_at`, `totp_enabled`, `totp_secret`, `totp_recovery`, `totp_last_step`';
+    private const COLUMNS = '`id`, `username`, `email`, `about`, `donate_url`, `password`, `role`, `is_active`, `notify_replies`, `notify_activity`, `show_author_page`, `avatar_id`, `email_verified_at`, `email_verify_hash`, `created_at`, `updated_at`, `last_login_at`, `last_login_ip`, `registered_via`, `deleted_at`, `totp_enabled`, `totp_secret`, `totp_recovery`, `totp_last_step`';
 
     public function __construct(private readonly Database $db)
     {

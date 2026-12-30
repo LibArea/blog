@@ -20,6 +20,9 @@ final class PaymentOrder
 
     public const KIND_POST = 'post';
 
+    /** Получатель-автор записи для донат-заказа. */
+    public const RESOURCE_AUTHOR = 'author';
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_PAID = 'paid';

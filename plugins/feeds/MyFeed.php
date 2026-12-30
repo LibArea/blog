@@ -14,7 +14,7 @@ use App\Services\Feed\ViewerAwareFeed;
  * Лента «Моя лента»: записи авторов, на которых подписан текущий читатель.
  *
  * Включена через `?sort=my` на главной. Данные подписок хранятся в
- * `author_subscriptions` (см. миграцию плагина). Для гостя и для
+ * ядровой таблице `subscriptions` (target_type = author). Для гостя и для
  * пользователя без подписок возвращается пустая лента — показывать
  * «свежее» мы сознательно не хотим, чтобы «Моя лента» честно отражала
  * именно подписки.
@@ -57,8 +57,10 @@ final class MyFeed implements FeedProvider, ViewerAwareFeed
             $condition,
             $limit,
             $offset,
-            "INNER JOIN `author_subscriptions` s
-                     ON s.`author_id` = p.`author_id` AND s.`user_id` = ?",
+            "INNER JOIN `subscriptions` s
+                     ON s.`target_type` = 'author'
+                    AND s.`target_id` = p.`author_id`
+                    AND s.`user_id` = ?",
             [$userId],
             'p.`published_at` DESC, p.`id` DESC'
         );

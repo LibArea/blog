@@ -1,0 +1,69 @@
+{% if author is defined and author %}
+    {% set profile_card = do_action('author.profile.card', author) %}
+    {% set author_flash = get_flash('author_subscription') %}
+    <aside class="h-author-box" aria-label="{{ __('post.author_box') }}">
+        {% if author_flash %}
+            <div class="h-author-box__flash" role="status">{{ author_flash|e('html') }}</div>
+        {% endif %}
+        <div class="h-author-box__main">
+            <a class="h-author-box__avatar-link" href="{{ author_url(author.username)|e('html') }}" tabindex="-1" aria-hidden="true">
+                {% if author.avatar_path is not empty %}
+                    <img class="h-author-box__avatar" src="{{ image_path(author.avatar_path, 96) }}" alt="" width="56" height="56" loading="lazy" decoding="async">
+                {% else %}
+                    <span class="h-author-box__avatar h-avatar-fallback">{{ author.username|slice(0, 1)|upper }}</span>
+                {% endif %}
+            </a>
+            <div class="h-author-box__info">
+                <div class="h-author-box__name-line">
+                    <a class="h-author-box__name" href="{{ author_url(author.username)|e('html') }}">{{ author.username|e('html') }}</a>
+                    <span class="h-author-box__nick">@{{ author.username|e('html') }}</span>
+                </div>
+                {% if author.about is not empty %}
+                    <p class="h-author-box__about">{{ author.about|e('html') }}</p>
+                {% endif %}
+                {% if profile_card is not empty %}
+                    <div class="h-author-box__stats">{{ profile_card|raw }}</div>
+                {% endif %}
+            </div>
+            <div class="h-author-box__actions">
+                {% if is_collective|default(false) and not author_is_self|default(false) %}
+                    {% if auth.check() %}
+                        <form class="h-author-box__subscribe" method="post"
+                              action="{{ content_route('author.subscribe', {username: author.username}, 'post')|e('html') }}">
+                            <input type="hidden" name="csrf" value="{{ csrf_token()|e('html') }}">
+                            <input type="hidden" name="back" value="{{ record.url|default('')|e('html') }}">
+                            <button type="submit"
+                                    class="h-author-box__btn h-author-box__btn--subscribe{{ author_subscribed|default(false) ? ' is-active' : '' }}"
+                                    aria-pressed="{{ author_subscribed|default(false) ? 'true' : 'false' }}">{{ author_subscribed|default(false) ? __('post.author_subscribed') : __('post.author_subscribe') }}</button>
+                        </form>
+                    {% else %}
+                        <a class="h-author-box__btn h-author-box__btn--subscribe" href="{{ route('login')|e('html') }}">{{ __('post.author_subscribe') }}</a>
+                    {% endif %}
+                {% endif %}
+                {% if is_collective|default(false) %}
+                    {% if author_donate_url|default('') is not empty %}
+                        <a class="h-author-box__btn h-author-box__btn--donate"
+                           href="{{ author_donate_url|e('html') }}"
+                           target="_blank" rel="nofollow noopener noreferrer">{{ __('post.author_donate') }}</a>
+                    {% endif %}
+                {% elseif donate_mode|default('author') != 'off' %}
+                <details class="h-author-box__donate">
+                    <summary class="h-author-box__btn h-author-box__btn--donate">{{ donate_mode|default('author') == 'site' ? __('payment.support_button') : __('post.author_donate') }}</summary>
+                    <form class="h-author-box__donate-form" method="post"
+                          action="{{ route('support.pay', [], 'post')|e('html') }}">
+                        <input type="hidden" name="csrf" value="" data-csrf="cookie">
+                        <input type="hidden" name="back" value="{{ record.url|default('')|e('html') }}">
+                        {% if donate_mode|default('author') == 'author' %}
+                            <input type="hidden" name="author_id" value="{{ author.id }}">
+                        {% endif %}
+                        <label class="h-author-box__donate-field">{{ __('payment.support_amount_label') }}
+                            <input class="h-author-box__donate-input" type="number" name="amount" min="1" step="1" value="300" required>
+                        </label>
+                        <button type="submit" class="h-author-box__btn h-author-box__btn--subscribe">{{ __('payment.support_button') }}</button>
+                    </form>
+                </details>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+{% endif %}

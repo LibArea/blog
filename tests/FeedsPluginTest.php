@@ -62,7 +62,7 @@ final class FeedsPluginTest extends TestCase
         $this->assertStringContainsString('Hooks::HEAD_END', $plugin);
         $this->assertStringContainsString('PluginAssets::url', $plugin);
 
-        foreach (['feeds.twig', 'my-feed-empty.twig', 'subscribe-button.twig'] as $template) {
+        foreach (['feeds.twig', 'my-feed-empty.twig'] as $template) {
             $html = (string) file_get_contents($root . '/templates/' . $template);
             $this->assertStringNotContainsString('<style', $html, $template);
         }
@@ -94,10 +94,6 @@ final class FeedsPluginTest extends TestCase
         $this->assertStringContainsString('stats-pager', $myPosts);
         $this->assertStringNotContainsString('class="page-pager"', $myPosts);
         $this->assertStringNotContainsString('class="item-list"', $myPosts);
-
-        $button = (string) file_get_contents($root . '/templates/subscribe-button.twig');
-        $this->assertStringContainsString('application/json', $button);
-        $this->assertStringContainsString('r.headers.get(\'content-type\')', $button);
     }
 
     public function testUserMenuItemsAreAddedByFeedsOnlyForPublishers(): void

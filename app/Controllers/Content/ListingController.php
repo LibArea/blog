@@ -6,6 +6,7 @@ namespace App\Controllers\Content;
 
 use App\Models\Taxonomy;
 use App\Models\EntryContent;
+use App\Models\Subscription;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\CacheTags;
@@ -24,11 +25,14 @@ use App\Controllers\Concerns\PaginationInput;
 use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Http\AuthorUrl;
+use App\Services\Payments\DonationSettings;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Seo\ListingSchema;
+use App\Services\Profile\DonationUrl;
 use App\Services\Profile\ProfileFields;
 use App\Services\Seo\ListingSeo;
+use App\Services\Settings\BlogMode;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
 
@@ -211,6 +215,19 @@ final class ListingController extends Controller
 
         $avatarPath = $this->container->userQuery()->avatarPath($authorId);
         $seo = ListingSeo::author($author, $total, $page);
+        $isCollective = BlogMode::isCollective();
+        $donateMode = DonationSettings::mode();
+        $authorDonateUrl = $isCollective
+            && $donateMode !== DonationSettings::OFF
+            ? DonationUrl::display((string) ($author['donate_url'] ?? ''))
+            : '';
+        $viewerId = $this->container->auth()->id();
+        $authorSubscribed = $viewerId !== null && $viewerId > 0
+            && isset($this->container->subscription()->subscribedTargets(
+                $viewerId,
+                Subscription::AUTHOR,
+                [$authorId]
+            )[$authorId]);
         PageCache::addTag(CacheTags::author($authorId));
 
         return $this->container->viewFinder()->render('blog/author', [
@@ -220,6 +237,11 @@ final class ListingController extends Controller
             'listing' => ListingSchema::author($seo, $this->publicPosts($entries), $author, $page, $avatarPath),
             'author' => $author,
             'author_fields' => ProfileFields::publicFields($authorId),
+            'is_collective' => $isCollective,
+            'author_donate_url' => $authorDonateUrl,
+            'author_subscribed' => $authorSubscribed,
+            'author_is_self' => $viewerId !== null && $viewerId === $authorId,
+            'donate_mode' => $donateMode,
             'posts' => $entries,
             'comments' => $comments,
             'avatar_path' => $avatarPath,
@@ -228,6 +250,42 @@ final class ListingController extends Controller
             'posts_count' => $postsCount,
             'comments_count' => $commentsCount,
         ]);
+    }
+
+    /** Подписаться на автора или отписаться (POST). */
+    public function toggleAuthorSubscription(string $username): void
+    {
+        $auth = $this->container->auth();
+        $user = $auth->check() ? $auth->user() : null;
+
+        if ($user === null) {
+            $this->container->appRedirect()->to(route('login'));
+
+            return;
+        }
+
+        $author = $this->container->userQuery()->findByUsername($username);
+        if ($author === null || !$this->container->user()->isActive($author)) {
+            throw new Http404NotFoundException($this->t('error.404.title'));
+        }
+
+        $userId = (int) ($user['id'] ?? 0);
+        $authorId = (int) ($author['id'] ?? 0);
+        if ($userId !== $authorId) {
+            $subscribed = $this->container->subscription()->toggle($userId, Subscription::AUTHOR, $authorId);
+            PageCache::forgetTags([CacheTags::author($authorId)]);
+            $this->container->appSession()->setFlash(
+                'author_subscription',
+                $this->t($subscribed ? 'author.subscribe_ok' : 'author.unsubscribe_ok')
+            );
+        }
+
+        $back = trim((string) $this->request()->post('back')->asString());
+        if ($back === '' || $back[0] !== '/' || str_starts_with($back, '//') || str_contains($back, '\\')) {
+            $back = route('author.show', ['username' => (string) $author['username']]);
+        }
+
+        $this->container->appRedirect()->to($back);
     }
 
     /** Сохранить вкладку и страницу при 301-редиректе на канонический адрес автора. */

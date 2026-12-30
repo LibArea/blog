@@ -6,6 +6,7 @@ namespace App\Services\Content;
 
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
+use App\Services\Payments\DonationSettings;
 use App\Services\Payments\PaymentGateways;
 use App\Services\Payments\PaymentService;
 
@@ -33,6 +34,10 @@ final class DonateShortcode
      */
     public function render(array $attrs = [], array $context = []): string
     {
+        if (!DonationSettings::enabled()) {
+            return '';
+        }
+
         $translator = TranslatorService::instance();
 
         if (PaymentGateways::default() === null) {
@@ -73,7 +78,7 @@ final class DonateShortcode
             return '';
         }
 
-        $allowed = ['amount_invalid', 'rate_limited', 'gateway_unavailable', 'gateway_failed'];
+        $allowed = ['amount_invalid', 'rate_limited', 'gateway_unavailable', 'gateway_failed', 'donations_disabled'];
         $key = in_array($code, $allowed, true) ? 'payment.error_' . $code : 'payment.error_generic';
         $text = TranslatorService::instance()->t($key);
 

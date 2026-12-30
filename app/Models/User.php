@@ -408,6 +408,25 @@ final class User
         );
     }
 
+    /** Внешняя ссылка для донатов из профиля автора.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function donateUrl(array $user): string
+    {
+        return trim((string) ($user['donate_url'] ?? ''));
+    }
+
+    /** Задать внешнюю ссылку для донатов; пустая строка очищает поле. */
+    public function setDonateUrl(int $id, ?string $url): void
+    {
+        $url = $url !== null ? trim($url) : '';
+        $this->db->run(
+            "UPDATE `" . self::TABLE . "` SET `donate_url` = ?, `updated_at` = NOW() WHERE `id` = ?",
+            [$url !== '' ? $url : null, $id]
+        );
+    }
+
     /** Показывает ли пользователь свою публичную страницу автора.
      *
      * @param array<string, mixed> $user

@@ -21,6 +21,7 @@ return [
     'ok_unsubscribed' => 'You have unsubscribed from the author.',
     'error_csrf' => 'Form verification failed.',
     'error_self' => 'You cannot subscribe to yourself.',
+    'error_disabled' => 'Author subscriptions are available in a collective blog only.',
     'empty_my_title' => 'Your feed is empty',
     'empty_my_text' => 'Subscribe to authors and their new posts will appear here.',
     'empty_my_suggest_title' => 'Authors you can follow',

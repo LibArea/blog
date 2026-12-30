@@ -159,19 +159,21 @@ data-lang="{{ current_locale|e('html') }}"></div>
                         <span>{{ labels.comments_closed_label|e('html') }}</span>
                     </label>
                     <p class="fp-hint">{{ labels.comments_closed_hint|e('html') }}</p>
-                    <div class="fp-field fp-field--last">
-                        <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
-                        <div class="fp-price-field">
-                            <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
-                                   value="{{ form.price|e('html') }}" placeholder="0">
-                            <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
-                                <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>₽ RUB</option>
-                                <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
-                                <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>€ EUR</option>
-                            </select>
+                    {% if paid_posts_enabled|default(true) %}
+                        <div class="fp-field fp-field--last">
+                            <label class="fp-label" for="price">{{ labels.price_label|e('html') }}</label>
+                            <div class="fp-price-field">
+                                <input type="number" id="price" name="price" class="fp-input" min="0" step="0.01"
+                                       value="{{ form.price|e('html') }}" placeholder="0">
+                                <select name="currency" class="fp-input fp-currency-select" aria-label="{{ labels.currency_label|e('html') }}">
+                                    <option value="RUB" {{ form.currency == 'RUB' ? 'selected' : '' }}>₽ RUB</option>
+                                    <option value="USD" {{ form.currency == 'USD' ? 'selected' : '' }}>$ USD</option>
+                                    <option value="EUR" {{ form.currency == 'EUR' ? 'selected' : '' }}>€ EUR</option>
+                                </select>
+                            </div>
+                            <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
                         </div>
-                        <p class="fp-hint">{{ labels.price_hint|e('html') }}</p>
-                    </div>
+                    {% endif %}
                     </div>
 
                 <div class="fp-advanced-section fp-coauthors" data-coauthors

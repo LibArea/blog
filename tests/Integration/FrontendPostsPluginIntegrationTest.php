@@ -84,13 +84,14 @@ final class FrontendPostsPluginIntegrationTest extends TestCase
         );
     }
 
-    public function testPluginIsActivatedAndMenuLinksToPublish(): void
+    public function testPluginIsActivatedWithoutAdminMenuShortcut(): void
     {
         $plugins = $this->client->get('/admin/plugins')['body'];
         $this->assertStringContainsString('Публикация с фронта', $plugins);
+        $this->assertStringContainsString('href="/admin/plugins/frontend-posts"', $plugins);
 
         $admin = $this->client->get('/admin')['body'];
-        $this->assertStringContainsString('href="/publish"', $admin);
+        $this->assertStringNotContainsString('href="/publish"', $admin);
 
         $page = $this->client->get('/publish');
         $this->assertSame(200, $page['status']);

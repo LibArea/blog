@@ -4,42 +4,45 @@ declare(strict_types=1);
 
 namespace Plugins\Feeds;
 
+use App\Bootstrap\BaseContainer;
 use App\Models\Db;
+use App\Models\Subscription;
+use App\Services\Settings\BlogMode;
 
 /**
  * Подписки читателя на авторов.
  *
- * Все методы опираются на таблицу `author_subscriptions` из миграции плагина.
+ * Хранятся в ядровой таблице `subscriptions` с target_type = author.
  */
 final class SubscriptionService
 {
     public function isSubscribed(int $userId, int $authorId): bool
     {
-        $row = Db::run(
-            'SELECT `id` FROM `author_subscriptions`
-             WHERE `user_id` = ? AND `author_id` = ? LIMIT 1',
-            [$userId, $authorId]
-        )->fetch();
-
-        return (bool) $row;
+        return BaseContainer::instance()
+            ->subscription()
+            ->isSubscribed($userId, Subscription::AUTHOR, $authorId);
     }
 
     public function subscribe(int $userId, int $authorId): void
     {
-        Db::run(
-            'INSERT IGNORE INTO `author_subscriptions` (`user_id`, `author_id`)
-             VALUES (?, ?)',
-            [$userId, $authorId]
-        );
+        if (!BlogMode::isCollective()) {
+            return;
+        }
+
+        BaseContainer::instance()
+            ->subscription()
+            ->subscribe($userId, Subscription::AUTHOR, $authorId);
     }
 
     public function unsubscribe(int $userId, int $authorId): void
     {
-        Db::run(
-            'DELETE FROM `author_subscriptions`
-             WHERE `user_id` = ? AND `author_id` = ?',
-            [$userId, $authorId]
-        );
+        if (!BlogMode::isCollective()) {
+            return;
+        }
+
+        BaseContainer::instance()
+            ->subscription()
+            ->unsubscribe($userId, Subscription::AUTHOR, $authorId);
     }
 
     /**
@@ -77,11 +80,13 @@ final class SubscriptionService
             $rows = Db::run(
                 'SELECT u.`id`, u.`username`, av.`path` AS `avatar_path`,
                         COUNT(DISTINCT p.`id`) AS `posts_count`,
-                        CASE WHEN s.`author_id` IS NULL THEN 0 ELSE 1 END AS `subscribed`
+                        CASE WHEN s.`id` IS NULL THEN 0 ELSE 1 END AS `subscribed`
                  FROM `users` u
                  LEFT JOIN `media` av ON av.`id` = u.`avatar_id`
-                 LEFT JOIN `author_subscriptions` s
-                        ON s.`author_id` = u.`id` AND s.`user_id` = ?
+                 LEFT JOIN `subscriptions` s
+                        ON s.`target_type` = \'author\'
+                       AND s.`target_id` = u.`id`
+                       AND s.`user_id` = ?
                  LEFT JOIN `entries` p
                         ON p.`author_id` = u.`id`
                        AND p.`type` = \'post\'
@@ -91,7 +96,7 @@ final class SubscriptionService
                        AND (p.`published_at` IS NULL OR p.`published_at` <= NOW())
                  WHERE u.`deleted_at` IS NULL AND u.`is_active` = 1 AND u.`id` <> ?
                    AND (? = \'\' OR LOWER(u.`username`) LIKE CONCAT(\'%\', LOWER(?), \'%\'))
-                 GROUP BY u.`id`, u.`username`, av.`path`, s.`author_id`
+                 GROUP BY u.`id`, u.`username`, av.`path`, s.`id`
                  ORDER BY subscribed DESC, posts_count DESC, u.`username` ASC
                  LIMIT ' . $perPage . ' OFFSET ' . $offset,
                 [$userId, $userId, $query, $query]
@@ -139,10 +144,11 @@ final class SubscriptionService
         try {
             $rows = Db::run(
                 'SELECT u.`id`, u.`username`
-                 FROM `author_subscriptions` s
-                 JOIN `users` u ON u.`id` = s.`author_id`
-                 WHERE s.`user_id` = ? AND u.`deleted_at` IS NULL AND u.`is_active` = 1
-                 ORDER BY s.`id` DESC',
+                 FROM `subscriptions` s
+                 JOIN `users` u ON u.`id` = s.`target_id`
+                 WHERE s.`user_id` = ? AND s.`target_type` = \'author\'
+                   AND u.`deleted_at` IS NULL AND u.`is_active` = 1
+                 ORDER BY s.`created_at` DESC, s.`id` DESC',
                 [$userId]
             )->fetchAll();
         } catch (\Throwable) {

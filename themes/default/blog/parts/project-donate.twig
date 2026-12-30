@@ -1,0 +1,14 @@
+{% if donate_mode|default('author') == 'site' %}
+    <details class="project-donate">
+        <summary class="project-donate__toggle">{{ __('payment.support_button') }}</summary>
+        <form class="project-donate__form" method="post"
+              action="{{ route('support.pay', [], 'post')|e('html') }}">
+            <input type="hidden" name="csrf" value="" data-csrf="cookie">
+            <input type="hidden" name="back" value="{{ back_url|default('')|e('html') }}">
+            <label class="project-donate__label">{{ __('payment.support_amount_label') }}
+                <input class="project-donate__input" type="number" name="amount" min="1" step="1" value="300" required>
+            </label>
+            <button type="submit" class="project-donate__submit">{{ __('payment.support_button') }}</button>
+        </form>
+    </details>
+{% endif %}

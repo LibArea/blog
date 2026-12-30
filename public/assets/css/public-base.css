@@ -1415,4 +1415,105 @@ a.author-comment-post:hover {
     }
 
     .question-meta a { color: var(--m-accent, #4f46e5); }
+
+    /* Кнопка «Поддержать проект» в профиле автора. */
+    .project-donate { margin-top: 0.75rem; }
+
+    .project-donate__toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.45rem 0.9rem;
+        border: 1px solid currentColor;
+        border-radius: 4px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        line-height: 1.2;
+        cursor: pointer;
+        list-style: none;
+    }
+
+    .project-donate__toggle::-webkit-details-marker { display: none; }
+
+    .project-donate__toggle:hover,
+    .project-donate__toggle:focus-visible {
+        border-color: var(--m-accent, #4f46e5);
+        color: var(--m-accent, #4f46e5);
+    }
+
+    .project-donate__form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+    }
+
+    .project-donate__label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        color: var(--m-muted, #6b7280);
+        font-size: 0.8rem;
+    }
+
+    .project-donate__input {
+        width: 7rem;
+        padding: 0.4rem 0.5rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 0.9rem;
+    }
+
+    .project-donate__submit {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.45rem 0.9rem;
+        border: 1px solid var(--m-accent, #4f46e5);
+        border-radius: 4px;
+        background: var(--m-accent, #4f46e5);
+        color: #fff;
+        font: inherit;
+        font-size: 0.9rem;
+        line-height: 1.2;
+        cursor: pointer;
+    }
+
+    .project-donate__submit:hover,
+    .project-donate__submit:focus-visible { opacity: 0.9; }
+
+    /* Кнопка подписки на автора в профиле. */
+    .author-subscribe { margin-top: 0.75rem; }
+
+    .author-subscribe__btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.45rem 0.9rem;
+        border: 1px solid var(--m-accent, #4f46e5);
+        border-radius: 4px;
+        background: var(--m-accent, #4f46e5);
+        color: #fff;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        line-height: 1.2;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .author-subscribe__btn:hover,
+    .author-subscribe__btn:focus-visible { opacity: 0.9; }
+
+    .author-subscribe__btn.is-active {
+        background: transparent;
+        color: var(--m-accent, #4f46e5);
+    }
 }
