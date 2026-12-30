@@ -533,7 +533,8 @@ final class TestApp
      */
     private function run(array $command, ?int $timeoutSeconds = null): string
     {
-        $timeoutSeconds ??= self::RUN_TIMEOUT_SECONDS;
+        $configuredTimeout = (int) (getenv('TEST_APP_RUN_TIMEOUT') ?: 0);
+        $timeoutSeconds ??= $configuredTimeout > 0 ? $configuredTimeout : self::RUN_TIMEOUT_SECONDS;
 
         // Вывод пишем в файлы, а не в каналы: переполненный буфер канала
         // блокирует дочерний процесс и приводит к ложному таймауту.
