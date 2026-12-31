@@ -1213,7 +1213,7 @@ final class Plugin extends AbstractPlugin
             ->execute([$postId, $categoryId]);
 
         $html = $this->client->get('/category/' . $slug)['body'];
-        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $html, $matches);
+        preg_match('#<script type="application/ld\+json"[^>]*>(.*?)</script>#s', $html, $matches);
         $this->assertArrayHasKey(1, $matches, 'на странице должен быть JSON-LD');
 
         $data = json_decode($matches[1], true);
@@ -1332,7 +1332,7 @@ final class Plugin extends AbstractPlugin
         $this->assertStringContainsString('"name":"' . $username . '"', $page);
 
         // Крошки на странице автора.
-        preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $page, $matches);
+        preg_match('#<script type="application/ld\+json"[^>]*>(.*?)</script>#s', $page, $matches);
         $data = json_decode($matches[1], true);
         $this->assertIsArray($data);
 

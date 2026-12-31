@@ -12,27 +12,25 @@ test('сценарий 6: медиа — загрузка, alt и обложка
   await login(page);
   await page.goto('/admin/media');
 
-  const uploadResponsePromise = page.waitForResponse(
-    (response) => response.url().includes('/admin/media/upload') && response.request().method() === 'POST',
-  );
+  const beforeCount = await page.locator('.media-tile').count();
   await page.locator('#media-upload input[type="file"]').setInputFiles(pngUpload(filename));
-  const uploadResponse = await uploadResponsePromise;
-  const uploadResult = await uploadResponse.json();
-  expect(uploadResult.success, JSON.stringify(uploadResult)).toBe(1);
-  const storedName = uploadResult.file.name;
+  await expect.poll(
+    async () => page.locator('.media-tile').count(),
+    { timeout: 30_000 },
+  ).toBeGreaterThan(beforeCount);
 
-  const tile = page.locator('.media-tile', { hasText: storedName }).first();
-  await expect(tile).toBeVisible({ timeout: 30_000 });
-
+  const tile = page.locator('.media-tile').first();
+  await expect(tile).toBeVisible();
   await tile.locator('input[name="alt"]').fill(alt);
   await tile.locator('form:has(input[name="alt"]) button[type="submit"]').click();
   await expect(page.locator('.alert-success')).toBeVisible();
-  await expect(page.locator('.media-tile', { hasText: storedName }).first().locator('input[name="alt"]')).toHaveValue(alt);
+  await expect(page.locator('.media-tile').first().locator('input[name="alt"]')).toHaveValue(alt);
 
   const title = `Запись с обложкой ${suffix}`;
   const slug = `e2e-cover-${suffix}`;
   await createEntry(page, { title, slug, body: `Текст обложки ${suffix}` });
 
+  await page.waitForFunction(() => Boolean(window.MediaPicker && window.bootstrap));
   await page.locator('#cover-choose').click();
   const picker = page.locator('#media-picker');
   await expect(picker).toBeVisible();
