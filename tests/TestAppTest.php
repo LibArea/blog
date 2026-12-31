@@ -125,10 +125,51 @@ final class TestAppTest extends TestCase
         });
     }
 
+    public function testDefaultInstallTimeoutIsAdequate(): void
+    {
+        $constant = (new ReflectionClass(TestApp::class))->getReflectionConstant('RUN_TIMEOUT_SECONDS');
+        $this->assertNotFalse($constant);
+        $this->assertGreaterThanOrEqual(300, (int) $constant->getValue());
+    }
+
+    public function testTemplatePathIsStableForSameTestDatabase(): void
+    {
+        $method = new ReflectionMethod(TestApp::class, 'templatePath');
+        $method->setAccessible(true);
+        $env = [
+            'DB_HOST' => '127.0.0.1',
+            'DB_PORT' => '3306',
+            'DB_USER' => 'root',
+            'DB_PASS' => '',
+        ];
+        $other = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => '3307', 'DB_USER' => 'root', 'DB_PASS' => ''];
+
+        $first = (string) $method->invoke(null, $env);
+
+        $this->assertSame($first, (string) $method->invoke(null, $env));
+        $this->assertNotSame($first, (string) $method->invoke(null, $other));
+        $this->assertStringStartsWith(sys_get_temp_dir() . '/myblog-it-template-', $first);
+    }
+
+    public function testRemoveTreeDeletesReadOnlyFiles(): void
+    {
+        $dir = sys_get_temp_dir() . '/myblog-testapp-ro-' . bin2hex(random_bytes(4));
+        $this->assertTrue(mkdir($dir, 0775, true));
+        $file = $dir . '/installed.lock';
+        $this->assertNotFalse(file_put_contents($file, '{}'));
+        @chmod($file, 0444);
+
+        $method = new ReflectionMethod(TestApp::class, 'removeTree');
+        $method->setAccessible(true);
+        $method->invoke(null, $dir);
+
+        $this->assertDirectoryDoesNotExist($dir);
+    }
+
     /** @return list<string> */
     private function envNames(): array
     {
-        return ['TEST_DB_HOST', 'TEST_DB_PORT', 'TEST_DB_USER', 'TEST_DB_PASS'];
+        return ['TEST_DB_HOST', 'TEST_DB_PORT', 'TEST_DB_USER', 'TEST_DB_PASS', 'TEST_APP_RUN_TIMEOUT'];
     }
 
     /**

@@ -19,7 +19,7 @@ final class EntryTaxonomies
     /**
      * @param list<string> $tags
      * @param string|null $locale язык тегов; null — текущий язык с fallback
-     *                            (как у \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug()), иначе точная локаль
+     *                            (как у \App\Models\Taxonomy::findBySlug()), иначе точная локаль
      */
     public function sync(int $postId, ?int $categoryId, array $tags, ?string $locale = null): void
     {
@@ -33,30 +33,36 @@ final class EntryTaxonomies
         // Существующие теги ищем одной выборкой; создаём только недостающие.
         $pending = [];
         foreach ($tags as $tagName) {
-            if (trim($tagName) === '') {
+            $tagName = trim((string) $tagName);
+            if ($tagName === '') {
                 continue;
             }
-            $slug = Entry::makeSlug($tagName);
-            if (!isset($pending[$slug])) {
+            $slug = (string) Entry::makeSlug($tagName);
+            if ($slug !== '' && !isset($pending[$slug])) {
                 $pending[$slug] = $tagName;
             }
         }
 
+        // PHP превращает строковый ключ «2026» в int; для SQL-выборки
+        // и createTaxonomy() тип должен остаться строковым.
+        $slugs = array_map('strval', array_keys($pending));
         $targetLocale = null;
         if ($locale !== null) {
             $targetLocale = \App\Services\I18n\Locales::canonical($locale)
                 ?? \App\Services\I18n\ContentI18n::defaultLocale();
             $existing = $pending === []
                 ? []
-                : $this->taxonomy->findBySlugsExact(Taxonomy::TAG, array_keys($pending), $targetLocale);
+                : $this->taxonomy->findBySlugsExact(Taxonomy::TAG, $slugs, $targetLocale);
         } else {
             $existing = $pending === []
                 ? []
-                : $this->taxonomy->findBySlugs(Taxonomy::TAG, array_keys($pending));
+                : $this->taxonomy->findBySlugs(Taxonomy::TAG, $slugs);
         }
 
-        foreach ($pending as $slug => $tagName) {
-            $tag = $existing[$slug] ?? null;
+        foreach (array_keys($pending) as $slugKey) {
+            $slug = (string) $slugKey;
+            $tagName = (string) $pending[$slugKey];
+            $tag = $existing[$slugKey] ?? null;
             $tid = $tag !== null
                 ? (int) $tag['id']
                 : ($targetLocale !== null

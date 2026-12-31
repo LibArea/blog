@@ -64,7 +64,7 @@ final class PublicHooksTemplateTest extends TestCase
                 $this->assertFileExists($file);
                 $this->assertStringContainsString(
                     "blog/parts/page-head.twig",
-                    (string) file_get_contents($file),
+                    $this->templateSource($file),
                     $theme . '/blog/' . $page
                 );
             }
@@ -94,7 +94,7 @@ final class PublicHooksTemplateTest extends TestCase
         ];
         foreach ($cards as $theme => $files) {
             foreach ($files as $file) {
-                $html = (string) file_get_contents($root . '/' . $theme . '/' . $file);
+                $html = $this->templateSource($root . '/' . $theme . '/' . $file);
                 $this->assertStringContainsString("do_action('entry.card.before',", $html, $theme . '/' . $file);
                 $this->assertStringContainsString("do_action('entry.card.after',", $html, $theme . '/' . $file);
             }
@@ -103,21 +103,38 @@ final class PublicHooksTemplateTest extends TestCase
         $listingPages = ['category.twig', 'tag.twig', 'archive.twig', 'search.twig', 'categories.twig'];
         foreach (['default', 'habra', 'journal', 'minimal', 'notebook'] as $theme) {
             foreach ($listingPages as $file) {
-                $html = (string) file_get_contents($root . '/' . $theme . '/blog/' . $file);
+                $html = $this->templateSource($root . '/' . $theme . '/blog/' . $file);
                 $this->assertStringContainsString("do_action('listing.header.before',", $html, $theme . '/' . $file);
                 $this->assertStringContainsString("do_action('listing.header.after',", $html, $theme . '/' . $file);
             }
 
-            $html = (string) file_get_contents($root . '/' . $theme . '/index.twig');
+            $html = $this->templateSource($root . '/' . $theme . '/index.twig');
             $this->assertStringContainsString("do_action('listing.header.before',", $html, $theme . '/index.twig');
             $this->assertStringContainsString("do_action('listing.header.after',", $html, $theme . '/index.twig');
         }
 
         foreach (['default', 'habra', 'minimal', 'notebook'] as $theme) {
-            $html = (string) file_get_contents($root . '/' . $theme . '/blog/author.twig');
+            $html = $this->templateSource($root . '/' . $theme . '/blog/author.twig');
             $this->assertStringContainsString("do_action('listing.header.before',", $html, $theme . '/blog/author.twig');
             $this->assertStringContainsString("do_action('listing.header.after',", $html, $theme . '/blog/author.twig');
             $this->assertStringContainsString("do_action('author.profile.card',", $html, $theme . '/blog/author.twig');
         }
+    }
+
+    /** Содержимое шаблона вместе с подключёнными @shared-секциями. */
+    private function templateSource(string $file): string
+    {
+        $content = is_file($file) ? (string) file_get_contents($file) : '';
+        if (preg_match_all('/@shared\/([A-Za-z0-9_.\/-]+\.twig)/', $content, $matches) > 0) {
+            $sharedRoot = dirname(__DIR__) . '/themes/_shared/';
+            foreach ($matches[1] as $relative) {
+                $shared = $sharedRoot . $relative;
+                if (is_file($shared)) {
+                    $content .= "\n" . (string) file_get_contents($shared);
+                }
+            }
+        }
+
+        return $content;
     }
 }

@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Comments;
 
+use App\Models\Comment;
+use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
-use App\Bootstrap\BaseContainer;
 use App\Services\Security\Audit;
 
 /**
@@ -15,8 +16,12 @@ use App\Services\Security\Audit;
  */
 final class CommentActions
 {
-    public function __construct(private readonly CommentPolicy $policy)
-    {
+    public function __construct(
+        private readonly CommentPolicy $policy,
+        private readonly Comment $comment,
+        private readonly HookManager $hooks,
+        private readonly Audit $audit,
+    ) {
     }
 
     public function policy(): CommentPolicy
@@ -41,11 +46,11 @@ final class CommentActions
             return ['status' => 'error', 'error' => 'comment.too_short'];
         }
 
-        if (!BaseContainer::instance()->comment()->update((int) $comment['id'], $content)) {
+        if (!$this->comment->update((int) $comment['id'], $content)) {
             return ['status' => 'error', 'error' => 'comment.edit_denied'];
         }
 
-        Audit::log('comment.update', 'comment', (int) $comment['id'], [
+        $this->audit->log('comment.update', 'comment', (int) $comment['id'], [
             'by' => $this->policy->canModerate() ? 'moderator' : 'author',
         ]);
 
@@ -66,17 +71,17 @@ final class CommentActions
 
         $id = (int) $comment['id'];
 
-        if (!$this->policy->canModerate() && BaseContainer::instance()->comment()->hasReplies($id)) {
+        if (!$this->policy->canModerate() && $this->comment->hasReplies($id)) {
             return ['status' => 'error', 'error' => 'comment.delete_has_replies'];
         }
 
-        BaseContainer::instance()->comment()->delete($id);
+        $this->comment->delete($id);
 
-        Audit::log('comment.delete', 'comment', $id, [
+        $this->audit->log('comment.delete', 'comment', $id, [
             'by' => $this->policy->canModerate() ? 'moderator' : 'author',
         ]);
 
-        BaseContainer::instance()->hooks()->doAction(
+        $this->hooks->doAction(
             Hooks::COMMENT_DELETED,
             $id,
             $this->policy->canModerate() ? 'moderator' : 'author'

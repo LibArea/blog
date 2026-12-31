@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\I18n;
 
+use App\Bootstrap\ContainerFactory;
+use App\Services\Settings\TypedSettings;
+
 /**
  * Сервис переводов многоязычного интерфейса.
  *
@@ -40,16 +43,25 @@ final class TranslatorService
 
     private static ?self $singleton = null;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
     }
 
     /**
-     * Единый экземпляр сервиса (для кода вне Twig, например контроллеров).
+     * Единый экземпляр сервиса (совместимый статический доступ до 1.0).
      */
     public static function instance(): self
     {
-        return self::$singleton ??= new self();
+        if (self::$singleton === null) {
+            $service = ContainerFactory::getSingleton(self::class);
+            if (!$service instanceof self) {
+                throw new \RuntimeException('TranslatorService is not configured');
+            }
+            self::$singleton = $service;
+        }
+
+        return self::$singleton;
     }
 
     /** @return list<string> */
@@ -231,7 +243,7 @@ final class TranslatorService
     private function enabledPluginSlugs(): array
     {
         try {
-            $raw = \App\Repositories\SettingsLocator::get()->get('plugins.enabled', '');
+            $raw = $this->settings->get('plugins.enabled', '');
         } catch (\Throwable) {
             return [];
         }

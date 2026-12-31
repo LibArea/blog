@@ -116,6 +116,6 @@ final class RevisionController extends Controller
 
     private function service(): RevisionAdminService
     {
-        return new RevisionAdminService();
+        return $this->container->revisionAdminService();
     }
 }

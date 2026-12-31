@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Models\EntryQuery;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Hooks\Hooks;
 use App\Services\Hooks\HookManager;
@@ -18,16 +19,22 @@ use App\Services\Hooks\HookManager;
  */
 final class AuthorEntries
 {
+    public function __construct(
+        private readonly EntryQuery $entryQuery,
+        private readonly FeedVisibility $feedVisibility,
+    ) {
+    }
+
     /**
      * @param array<string, mixed> $author
      * @return callable(int, int): array{0: array<int, array<string, mixed>>, 1: int}
      */
-    public static function fetch(HookManager $hooks, array $author): callable
+    public function fetch(HookManager $hooks, array $author): callable
     {
-        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_AUTHOR, $hooks);
+        $condition = $this->feedVisibility->condition($this->feedVisibility->viewer(), FeedVisibility::SCOPE_AUTHOR, $hooks);
 
-        $default = static fn (int $limit, int $offset): array
-            => \App\Bootstrap\BaseContainer::instance()->entryQuery()->latestByAuthorPage((int) $author['id'], $limit, $offset, $condition);
+        $default = fn (int $limit, int $offset): array
+            => $this->entryQuery->latestByAuthorPage((int) $author['id'], $limit, $offset, $condition);
 
         $filtered = $hooks->applyFilters(Hooks::FILTER_AUTHOR_ENTRIES, $default, $author);
 
@@ -47,9 +54,9 @@ final class AuthorEntries
      *
      * @param array<string, mixed> $author
      */
-    public static function count(HookManager $hooks, array $author): int
+    public function count(HookManager $hooks, array $author): int
     {
-        $fetcher = self::fetch($hooks, $author);
+        $fetcher = $this->fetch($hooks, $author);
 
         return (int) $fetcher(1, 0)[1];
     }

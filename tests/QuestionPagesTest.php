@@ -23,7 +23,7 @@ final class QuestionPagesTest extends TestCase
         $this->assertStringContainsString('public function firstComment(int $postId, array $comment = []): void', $notify);
         $this->assertStringContainsString("'question_notified_at'", $notify);
         $this->assertStringContainsString('Notification::QUESTION_ANSWERED', $notify);
-        $this->assertStringContainsString('Mailer::send', $notify);
+        $this->assertStringContainsString('mailer->send', $notify);
         $this->assertStringContainsString('EntryTypes::notifyFirstComment', $notify);
         $this->assertStringContainsString('EntryTypes::authorEmailMeta', $notify);
 
@@ -80,8 +80,8 @@ final class QuestionPagesTest extends TestCase
         $service = (string) file_get_contents($this->root() . '/app/Services/Admin/SettingsService.php');
         $template = (string) file_get_contents($this->root() . '/themes/default/admin/settings/parts/types.twig');
 
-        $this->assertStringContainsString("'best_answer' => EntryTypes::hasBestAnswer(\$type)", $controller);
-        $this->assertStringContainsString("'commentsSort' => EntryTypes::commentsSort(\$type)", $controller);
+        $this->assertStringContainsString("'best_answer' => \$this->container->entryTypes()->hasBestAnswer(\$type)", $controller);
+        $this->assertStringContainsString("'commentsSort' => \$this->container->entryTypes()->commentsSort(\$type)", $controller);
         $this->assertStringContainsString("types.' . \$type . '.comments_sort", $service);
         $this->assertStringContainsString('name="type_flags[', $template);
         $this->assertStringContainsString('[comments_sort]', $template);

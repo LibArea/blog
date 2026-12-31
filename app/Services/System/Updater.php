@@ -92,6 +92,8 @@ final class Updater
         $filesApplied = false;
         $migrationStarted = false;
         $preserveRollback = false;
+        $writeGateHeld = false;
+        $tablesBefore = [];
 
         try {
             $zip = new ZipArchive();
@@ -149,6 +151,15 @@ final class Updater
                 if (!file_exists($source . '/' . $required)) {
                     return $this->result(false, 'Архив не похож на релиз движка: нет ' . $required . '.');
                 }
+            }
+
+            if (!WriteGate::acquireExclusive($this->root, 60)) {
+                return $this->result(false, 'База занята другой операцией обновления или восстановления.');
+            }
+            $writeGateHeld = true;
+            $tablesBefore = $this->databaseTables();
+            if ($tablesBefore === null) {
+                return $this->result(false, 'Не удалось прочитать список таблиц базы перед обновлением.');
             }
 
             $backup = (new BackupService($this->root))->create(9999);
@@ -220,7 +231,7 @@ final class Updater
             }
 
             if (!$migrationOk) {
-                $dbBack = $this->rollbackDatabase($backupName);
+                $dbBack = $this->rollbackDatabase($backupName, $tablesBefore);
                 $filesBack = $this->rollbackFiles($rollbackDir);
                 $preserveRollback = !$dbBack || !$filesBack;
                 CacheCleaner::clear(true);
@@ -252,7 +263,7 @@ final class Updater
             $filesBack = $filesApplied ? $this->rollbackFiles($rollbackDir) : true;
             $dbBack = true;
             if ($migrationStarted && $backupName !== '') {
-                $dbBack = $this->rollbackDatabase($backupName);
+                $dbBack = $this->rollbackDatabase($backupName, $tablesBefore);
             }
             $preserveRollback = !$filesBack || !$dbBack;
 
@@ -273,6 +284,9 @@ final class Updater
                 $filesBack && $dbBack
             );
         } finally {
+            if ($writeGateHeld) {
+                WriteGate::releaseExclusive();
+            }
             $this->cleanupUpdateArtifacts($work, $rollbackDir, $preserveRollback);
             flock($lock, LOCK_UN);
             fclose($lock);
@@ -494,7 +508,27 @@ final class Updater
         return $ok;
     }
 
-    private function rollbackDatabase(string $backupName): bool
+    /** @return list<string>|null */
+    private function databaseTables(): ?array
+    {
+        try {
+            $statement = BackupService::connection()
+                ->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
+            if ($statement === false) {
+                return null;
+            }
+            $rows = $statement->fetchAll(\PDO::FETCH_COLUMN);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return array_values(array_map('strval', (array) $rows));
+    }
+
+    /**
+     * @param list<string>|null $tablesBefore
+     */
+    private function rollbackDatabase(string $backupName, ?array $tablesBefore = null): bool
     {
         if ($backupName === '') {
             return false;
@@ -502,11 +536,39 @@ final class Updater
 
         try {
             $result = (new RestoreService($this->root))->restore($backupName, false, false, false, false, false);
+            if (empty($result['ok'])) {
+                return false;
+            }
+            if ($tablesBefore === null) {
+                return true;
+            }
+
+            $current = $this->databaseTables();
+            if ($current === null) {
+                return false;
+            }
+            $extra = array_values(array_diff($current, $tablesBefore));
+            if ($extra !== []) {
+                $pdo = BackupService::connection();
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+                try {
+                    foreach ($extra as $table) {
+                        $pdo->exec('DROP TABLE IF EXISTS `' . str_replace('`', '``', $table) . '`');
+                    }
+                } finally {
+                    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+                }
+            }
+
+            $after = $this->databaseTables();
+            if ($after === null) {
+                return false;
+            }
+
+            return array_diff($tablesBefore, $after) === [] && array_diff($after, $tablesBefore) === [];
         } catch (Throwable) {
             return false;
         }
-
-        return !empty($result['ok']);
     }
 
     /** Относительный путь к сохранённому каталогу отката для сообщения об ошибке. */

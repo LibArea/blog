@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Feeds;
 
-use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Models\Subscription;
 use App\Services\Settings\BlogMode;
@@ -16,11 +15,13 @@ use App\Services\Settings\BlogMode;
  */
 final class SubscriptionService
 {
+    public function __construct(private readonly Subscription $subscription)
+    {
+    }
+
     public function isSubscribed(int $userId, int $authorId): bool
     {
-        return BaseContainer::instance()
-            ->subscription()
-            ->isSubscribed($userId, Subscription::AUTHOR, $authorId);
+        return $this->subscription->isSubscribed($userId, Subscription::AUTHOR, $authorId);
     }
 
     public function subscribe(int $userId, int $authorId): void
@@ -29,9 +30,7 @@ final class SubscriptionService
             return;
         }
 
-        BaseContainer::instance()
-            ->subscription()
-            ->subscribe($userId, Subscription::AUTHOR, $authorId);
+        $this->subscription->subscribe($userId, Subscription::AUTHOR, $authorId);
     }
 
     public function unsubscribe(int $userId, int $authorId): void
@@ -40,9 +39,7 @@ final class SubscriptionService
             return;
         }
 
-        BaseContainer::instance()
-            ->subscription()
-            ->unsubscribe($userId, Subscription::AUTHOR, $authorId);
+        $this->subscription->unsubscribe($userId, Subscription::AUTHOR, $authorId);
     }
 
     /**

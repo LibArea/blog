@@ -23,7 +23,7 @@ class Maintenance extends Task
 
     protected function run(int $backup = 1): int
     {
-        $service = new MaintenanceService();
+        $service = $this->container->maintenanceService();
         $report = $service->run($backup !== 0, 7);
         $service->touch();
 

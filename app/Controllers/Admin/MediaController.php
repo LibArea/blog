@@ -47,7 +47,7 @@ final class MediaController extends Controller
             'csrf' => Csrf::token(),
             'posts' => $this->container->entryAdminQuery()->titlesForSelect(
                 100,
-                Gate::allowsCurrent('content.edit') ? null : (int) ($this->container->auth())->id()
+                $this->container->gate()->allowsCurrent('content.edit') ? null : (int) ($this->container->auth())->id()
             ),
         ]);
     }
@@ -68,7 +68,7 @@ final class MediaController extends Controller
         $page = $tab === 'all' && $requestedPage > 0 ? $requestedPage : 1;
         $limit = $tab === 'recent' ? 12 : 24;
 
-        $ownerId = Gate::allowsCurrent('media.manage')
+        $ownerId = $this->container->gate()->allowsCurrent('media.manage')
             ? null
             : (int) ($this->container->auth())->id();
 
@@ -126,7 +126,7 @@ final class MediaController extends Controller
         }
 
         try {
-            $image = (new MediaUploadService())->upload($file, (int) ($this->container->auth())->id());
+            $image = $this->container->mediaUploadService()->upload($file, (int) ($this->container->auth())->id());
         } catch (UploadException $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {

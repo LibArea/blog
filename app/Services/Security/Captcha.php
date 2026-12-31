@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Services\Settings\TypedSettings;
+
 /**
  * Капча: Google reCAPTCHA v2 и Яндекс SmartCaptcha.
  *
@@ -12,81 +14,86 @@ namespace App\Services\Security;
  */
 final class Captcha
 {
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     public const PROVIDERS = ['none', 'recaptcha', 'smartcaptcha'];
 
     /** Таймаут запроса к сервису проверки, секунды. */
     private const TIMEOUT = 8;
 
-    public static function provider(): string
+    public function provider(): string
     {
-        $provider = \App\Repositories\SettingsLocator::get()->value('captcha.provider');
+        $provider = $this->settings->value('captcha.provider');
 
         return in_array($provider, self::PROVIDERS, true) ? $provider : 'none';
     }
 
-    public static function siteKey(): string
+    public function siteKey(): string
     {
-        return match (self::provider()) {
-            'recaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.recaptcha_site'),
-            'smartcaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.smartcaptcha_site'),
+        return match ($this->provider()) {
+            'recaptcha' => $this->settings->value('captcha.recaptcha_site'),
+            'smartcaptcha' => $this->settings->value('captcha.smartcaptcha_site'),
             default => '',
         };
     }
 
-    public static function secretKey(): string
+    public function secretKey(): string
     {
-        return match (self::provider()) {
-            'recaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.recaptcha_secret'),
-            'smartcaptcha' => \App\Repositories\SettingsLocator::get()->value('captcha.smartcaptcha_secret'),
+        return match ($this->provider()) {
+            'recaptcha' => $this->settings->value('captcha.recaptcha_secret'),
+            'smartcaptcha' => $this->settings->value('captcha.smartcaptcha_secret'),
             default => '',
         };
     }
 
     /** Капча настроена целиком (выбран провайдер и заполнены оба ключа). */
-    public static function enabled(): bool
+    public function enabled(): bool
     {
-        return self::provider() !== 'none' && self::siteKey() !== '' && self::secretKey() !== '';
+        return $this->provider() !== 'none' && $this->siteKey() !== '' && $this->secretKey() !== '';
     }
 
     /** Включена ли капча для конкретной формы: register, login, comment. */
-    public static function enabledFor(string $form): bool
+    public function enabledFor(string $form): bool
     {
-        if (!self::enabled()) {
+        if (!$this->enabled()) {
             return false;
         }
 
         return match ($form) {
-            'register' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_register'),
-            'login' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_login'),
-            'comment' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_comment'),
-            'contact' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_contact'),
-            'questions' => \App\Repositories\SettingsLocator::get()->flag('captcha.on_questions'),
+            'register' => $this->settings->flag('captcha.on_register'),
+            'login' => $this->settings->flag('captcha.on_login'),
+            'comment' => $this->settings->flag('captcha.on_comment'),
+            'contact' => $this->settings->flag('captcha.on_contact'),
+            'questions' => $this->settings->flag('captcha.on_questions'),
             default => false,
         };
     }
 
     /** Имя поля, в котором браузер присылает токен. */
-    public static function fieldName(): string
+    public function fieldName(): string
     {
-        return self::provider() === 'smartcaptcha' ? 'smart-token' : 'g-recaptcha-response';
+        return $this->provider() === 'smartcaptcha' ? 'smart-token' : 'g-recaptcha-response';
     }
 
     /** Проверить токен на стороне сервиса. */
-    public static function verify(?string $token): bool
+    public function verify(?string $token): bool
     {
         $token = trim((string) $token);
-        if ($token === '' || !self::enabled()) {
+        if ($token === '' || !$this->enabled()) {
             return false;
         }
 
-        [$url, $payload] = match (self::provider()) {
+        [$url, $payload] = match ($this->provider()) {
             'recaptcha' => [
                 'https://www.google.com/recaptcha/api/siteverify',
-                ['secret' => self::secretKey(), 'response' => $token],
+                ['secret' => $this->secretKey(), 'response' => $token],
             ],
             'smartcaptcha' => [
                 'https://smartcaptcha.yandexcloud.net/validate',
-                ['secret' => self::secretKey(), 'token' => $token],
+                ['secret' => $this->secretKey(), 'token' => $token],
             ],
             default => ['', []],
         };
@@ -96,7 +103,7 @@ final class Captcha
         }
 
         $payload['remoteip'] = $_SERVER['REMOTE_ADDR'] ?? '';
-        if (self::provider() === 'smartcaptcha') {
+        if ($this->provider() === 'smartcaptcha') {
             $payload['ip'] = $payload['remoteip'];
             unset($payload['remoteip']);
         }
@@ -111,21 +118,21 @@ final class Captcha
             return false;
         }
 
-        return self::provider() === 'smartcaptcha'
+        return $this->provider() === 'smartcaptcha'
             ? (($data['status'] ?? '') === 'ok')
             : (bool) ($data['success'] ?? false);
     }
 
     /** Разметка виджета для формы. */
-    public static function widget(string $form = 'register'): string
+    public function widget(string $form = 'register'): string
     {
-        if (!self::enabledFor($form)) {
+        if (!$this->enabledFor($form)) {
             return '';
         }
 
-        $key = htmlspecialchars(self::siteKey(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $key = htmlspecialchars($this->siteKey(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        return self::provider() === 'smartcaptcha'
+        return $this->provider() === 'smartcaptcha'
             ? '<script src="https://smartcaptcha.yandexcloud.net/captcha.js" defer></script>'
                 . '<div class="smart-captcha mb-3" data-sitekey="' . $key . '"></div>'
             : '<script src="https://www.google.com/recaptcha/api.js" async defer></script>'
@@ -137,13 +144,13 @@ final class Captcha
      *
      * @return array<string, array<int, string>>
      */
-    public static function cspSources(): array
+    public function cspSources(): array
     {
-        if (!self::enabled()) {
+        if (!$this->enabled()) {
             return [];
         }
 
-        return match (self::provider()) {
+        return match ($this->provider()) {
             'smartcaptcha' => [
                 'script' => ['https://smartcaptcha.yandexcloud.net'],
                 'frame' => ['https://smartcaptcha.yandexcloud.net'],

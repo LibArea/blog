@@ -15,7 +15,6 @@ use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
 use App\Services\Payments\PaymentGateways;
-use App\Services\Payments\PaymentService;
 use App\Services\Security\Throttle;
 use App\Services\Session\FrontSession;
 use Hleb\Base\Controller;
@@ -59,7 +58,7 @@ final class PaymentCheckoutController extends Controller
             return;
         }
 
-        if (!Throttle::attempt('payment:start:' . $userId, 10, 600)) {
+        if (!$this->container->throttle()->attempt('payment:start:' . $userId, 10, 600)) {
             $this->failAndBack('rate_limited', $back);
         }
 
@@ -68,71 +67,80 @@ final class PaymentCheckoutController extends Controller
             $this->failAndBack('gateway_unavailable', $back);
         }
 
-        $service = new PaymentService();
-        $result = $service->createPostOrder($id, $userId);
-        if (!$result['ok']) {
-            $this->failAndBack((string) ($result['error'] ?? 'generic'), $back);
-        }
-
-        $orderId = (int) ($result['order_id'] ?? 0);
-        $order = $this->container->paymentOrder()->find($orderId);
-        if ($order === null) {
-            $this->failAndBack('generic', $back);
-        }
-
-        // Повторный клик/вторая вкладка: заказ уже мог получить платёжную
-        // попытку у этого же шлюза — ведём пользователя по той же ссылке.
-        foreach ($this->container->payment()->forOrder($orderId) as $paymentRow) {
-            if ((string) ($paymentRow['status'] ?? '') !== Payment::STATUS_PENDING
-                || (string) ($paymentRow['provider'] ?? '') !== $gateway->id()
-            ) {
-                continue;
-            }
-            $existingUrl = trim((string) ($paymentRow['confirmation_url'] ?? ''));
-            $existingScheme = strtolower((string) parse_url($existingUrl, PHP_URL_SCHEME));
-            if ($existingUrl !== ''
-                && in_array($existingScheme, ['http', 'https'], true)
-                && filter_var($existingUrl, FILTER_VALIDATE_URL) !== false
-            ) {
-                $this->container->appRedirect()->to($existingUrl);
-
-                return;
-            }
+        $checkoutLock = 'payment-checkout:' . $userId . ':' . $id;
+        if (!$this->container->paymentOrder()->acquireNamedLock($checkoutLock, 10)) {
+            $this->failAndBack('rate_limited', $back);
         }
 
         try {
-            $created = $gateway->createPayment(
-                $order,
-                Url::absolute(route('pay.order', ['id' => $orderId])),
-                'order-' . $orderId . '-' . bin2hex(random_bytes(8))
+            $service = $this->container->paymentService();
+            $result = $service->createPostOrder($id, $userId);
+            if (!$result['ok']) {
+                $this->failAndBack((string) ($result['error'] ?? 'generic'), $back);
+            }
+
+            $orderId = (int) ($result['order_id'] ?? 0);
+            $order = $this->container->paymentOrder()->find($orderId);
+            if ($order === null) {
+                $this->failAndBack('generic', $back);
+            }
+
+            // Повторный клик/вторая вкладка: заказ уже мог получить платёжную
+            // попытку у этого же шлюза — ведём пользователя по той же ссылке.
+            foreach ($this->container->payment()->forOrder($orderId) as $paymentRow) {
+                if ((string) ($paymentRow['status'] ?? '') !== Payment::STATUS_PENDING
+                    || (string) ($paymentRow['provider'] ?? '') !== $gateway->id()
+                ) {
+                    continue;
+                }
+                $existingUrl = trim((string) ($paymentRow['confirmation_url'] ?? ''));
+                $existingScheme = strtolower((string) parse_url($existingUrl, PHP_URL_SCHEME));
+                if ($existingUrl !== ''
+                    && in_array($existingScheme, ['http', 'https'], true)
+                    && filter_var($existingUrl, FILTER_VALIDATE_URL) !== false
+                ) {
+                    $this->container->appRedirect()->to($existingUrl);
+
+                    return;
+                }
+            }
+
+            try {
+                $created = $gateway->createPayment(
+                    $order,
+                    Url::absolute(route('pay.order', ['id' => $orderId])),
+                    'order-' . $orderId
+                );
+            } catch (\Throwable $e) {
+                $this->logFailure('createPayment order=' . $orderId . ': ' . $e->getMessage());
+                $this->container->paymentOrder()->markCancelled($orderId);
+                $this->failAndBack('gateway_failed', $back);
+            }
+
+            $attach = $service->attachPayment(
+                $orderId,
+                $gateway->id(),
+                $created['payment_id'],
+                $created['confirmation_url']
             );
-        } catch (\Throwable $e) {
-            $this->logFailure('createPayment order=' . $orderId . ': ' . $e->getMessage());
-            $this->container->paymentOrder()->markCancelled($orderId);
-            $this->failAndBack('gateway_failed', $back);
-        }
+            if (!$attach['ok']) {
+                $this->logFailure('attachPayment order=' . $orderId . ': ' . (string) ($attach['error'] ?? 'unknown'));
+                $this->container->paymentOrder()->markCancelled($orderId);
+                $this->failAndBack((string) ($attach['error'] ?? 'generic'), $back);
+            }
 
-        $attach = $service->attachPayment(
-            $orderId,
-            $gateway->id(),
-            $created['payment_id'],
-            $created['confirmation_url']
-        );
-        if (!$attach['ok']) {
-            $this->logFailure('attachPayment order=' . $orderId . ': ' . (string) ($attach['error'] ?? 'unknown'));
-            $this->container->paymentOrder()->markCancelled($orderId);
-            $this->failAndBack((string) ($attach['error'] ?? 'generic'), $back);
-        }
+            $confirmationUrl = $created['confirmation_url'];
+            $scheme = strtolower((string) parse_url($confirmationUrl, PHP_URL_SCHEME));
+            if (!in_array($scheme, ['http', 'https'], true) || filter_var($confirmationUrl, FILTER_VALIDATE_URL) === false) {
+                $this->logFailure('createPayment order=' . $orderId . ': bad confirmation_url');
+                $this->container->paymentOrder()->markCancelled($orderId);
+                $this->failAndBack('gateway_failed', $back);
+            }
 
-        $confirmationUrl = $created['confirmation_url'];
-        $scheme = strtolower((string) parse_url($confirmationUrl, PHP_URL_SCHEME));
-        if (!in_array($scheme, ['http', 'https'], true) || filter_var($confirmationUrl, FILTER_VALIDATE_URL) === false) {
-            $this->logFailure('createPayment order=' . $orderId . ': bad confirmation_url');
-            $this->container->paymentOrder()->markCancelled($orderId);
-            $this->failAndBack('gateway_failed', $back);
+            $this->container->appRedirect()->to($confirmationUrl);
+        } finally {
+            $this->container->paymentOrder()->releaseNamedLock($checkoutLock);
         }
-
-        $this->container->appRedirect()->to($confirmationUrl);
     }
 
     /**
@@ -286,7 +294,7 @@ final class PaymentCheckoutController extends Controller
         }
 
         if ($remote['status'] === 'canceled') {
-            $cancel = (new PaymentService())->cancelPayment(
+            $cancel = ($this->container->paymentService())->cancelPayment(
                 $gateway->id(),
                 (string) $payment['provider_payment_id'],
                 null,
@@ -303,7 +311,7 @@ final class PaymentCheckoutController extends Controller
             return;
         }
 
-        $result = (new PaymentService())->completePayment(
+        $result = ($this->container->paymentService())->completePayment(
             $gateway->id(),
             (string) $payment['provider_payment_id'],
             $remote['amount'],

@@ -15,6 +15,12 @@ use App\Services\Images\ImageProcessor;
  */
 final class MediaUploadService
 {
+    public function __construct(
+        private readonly Media $media,
+        private readonly ImageProcessor $images,
+    ) {
+    }
+
     /**
      * @param array<string, mixed> $file элемент $_FILES
      * @return array{id:int,path:string,width:int,height:int,bytes:int,mime:string}
@@ -23,9 +29,9 @@ final class MediaUploadService
      */
     public function upload(array $file, ?int $userId, string $purpose = 'post'): array
     {
-        $image = (new ImageProcessor())->storeUpload($file);
+        $image = $this->images->storeUpload($file);
 
-        $id = \App\Bootstrap\BaseContainer::instance()->media()->create([
+        $id = $this->media->create([
             'disk' => 'local',
             'purpose' => $purpose,
             'user_id' => $userId,

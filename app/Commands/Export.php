@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Services\Backup\BackupService;
-use App\Services\Export\ContentExport;
 use Hleb\Base\Task;
 
 /**
@@ -23,7 +22,7 @@ class Export extends Task
 
     protected function run(string $dir = ''): int
     {
-        $service = new ContentExport(dirname(__DIR__, 2));
+        $service = $this->container->contentExportService(dirname(__DIR__, 2));
         $result = $service->build($dir !== '' ? $dir : null);
 
         if (!$result['ok']) {

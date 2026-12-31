@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services\Access;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Session;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Режим доступа ко всему публичному сайту: open, members или password.
  */
 final class SiteAccess
 {
+    public function __construct(
+        private readonly Session $session,
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     public const MODE_OPEN = 'open';
 
     public const MODE_MEMBERS = 'members';
@@ -48,10 +55,10 @@ final class SiteAccess
         '/newsletter/confirm',
     ];
 
-    public static function mode(): string
+    public function mode(): string
     {
         try {
-            $mode = trim((string) \App\Repositories\SettingsLocator::get()->get('site.access_mode', self::MODE_OPEN));
+            $mode = trim((string) $this->settings->get('site.access_mode', self::MODE_OPEN));
         } catch (\Throwable) {
             return self::MODE_OPEN;
         }
@@ -66,61 +73,61 @@ final class SiteAccess
         return in_array($mode, self::MODES, true) ? $mode : self::MODE_OPEN;
     }
 
-    public static function passwordHash(): string
+    public function passwordHash(): string
     {
         try {
-            return trim((string) \App\Repositories\SettingsLocator::get()->get('site.access_password_hash', ''));
+            return trim((string) $this->settings->get('site.access_password_hash', ''));
         } catch (\Throwable) {
             return '';
         }
     }
 
-    public static function version(): int
+    public function version(): int
     {
         try {
-            return max(1, (int) \App\Repositories\SettingsLocator::get()->get('site.access_version', '1'));
+            return max(1, (int) $this->settings->get('site.access_version', '1'));
         } catch (\Throwable) {
             return 1;
         }
     }
 
     /** Закрывать сайт от поисковиков: явный флаг или любой закрытый режим. */
-    public static function noindex(): bool
+    public function noindex(): bool
     {
         try {
-            if (\App\Repositories\SettingsLocator::get()->flag('site.noindex')) {
+            if ($this->settings->flag('site.noindex')) {
                 return true;
             }
         } catch (\Throwable) {
             // ниже проверим режим
         }
 
-        return self::mode() !== self::MODE_OPEN;
+        return $this->mode() !== self::MODE_OPEN;
     }
 
-    public static function unlocked(): bool
+    public function unlocked(): bool
     {
-        $hash = self::passwordHash();
+        $hash = $this->passwordHash();
         if ($hash === '') {
             return false;
         }
 
-        $stored = (string) BaseContainer::instance()->appSession()->get(self::SESSION_KEY);
+        $stored = (string) $this->session->get(self::SESSION_KEY);
 
-        return $stored !== '' && hash_equals(self::token(), $stored);
+        return $stored !== '' && hash_equals($this->token(), $stored);
     }
 
-    public static function verifyPassword(string $password): bool
+    public function verifyPassword(string $password): bool
     {
-        $hash = self::passwordHash();
+        $hash = $this->passwordHash();
 
         return $hash !== '' && $password !== '' && password_verify($password, $hash);
     }
 
-    public static function unlock(): void
+    public function unlock(): void
     {
-        if (self::passwordHash() !== '') {
-            BaseContainer::instance()->appSession()->set(self::SESSION_KEY, self::token());
+        if ($this->passwordHash() !== '') {
+            $this->session->set(self::SESSION_KEY, $this->token());
         }
     }
 
@@ -166,9 +173,9 @@ final class SiteAccess
     }
 
     /** Нужно ли заблокировать запрос к публичной части. */
-    public static function blocks(string $path, bool $authenticated): bool
+    public function blocks(string $path, bool $authenticated): bool
     {
-        $mode = self::mode();
+        $mode = $this->mode();
         if ($mode === self::MODE_OPEN) {
             return false;
         }
@@ -179,11 +186,11 @@ final class SiteAccess
             return !$authenticated;
         }
 
-        return $mode === self::MODE_PASSWORD && !self::unlocked();
+        return $mode === self::MODE_PASSWORD && !$this->unlocked();
     }
 
-    private static function token(): string
+    private function token(): string
     {
-        return hash('sha256', self::passwordHash() . '|' . self::version());
+        return hash('sha256', $this->passwordHash() . '|' . $this->version());
     }
 }

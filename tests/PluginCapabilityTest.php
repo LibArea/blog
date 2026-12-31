@@ -39,7 +39,7 @@ final class PluginCapabilityTest extends TestCase
             json_encode($extra + ['name' => 'Проба'], JSON_UNESCAPED_UNICODE)
         );
 
-        return (new PluginManager(new HookManager(), $this->dir))->manifest('probe');
+        return (new PluginManager(new HookManager(), SettingsFactory::make(), $this->dir))->manifest('probe');
     }
 
     public function testDefaultCapabilityIsPluginManage(): void

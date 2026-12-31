@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Content;
 
 use App\Models\Taxonomy;
-use App\Models\EntryContent;
 use App\Models\Subscription;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
@@ -15,7 +14,6 @@ use App\Services\Comments\CommentActions;
 use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
-use App\Services\Content\AuthorEntries;
 use App\Services\Content\EntryTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
@@ -31,7 +29,6 @@ use App\Services\Reactions\ReactionSettings;
 use App\Services\Seo\ListingSchema;
 use App\Services\Profile\DonationUrl;
 use App\Services\Profile\ProfileFields;
-use App\Services\Seo\ListingSeo;
 use App\Services\Settings\BlogMode;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -51,7 +48,7 @@ final class ListingController extends Controller
     public function categories(): string
     {
         $categories = $this->container->taxonomy()->all(Taxonomy::CATEGORY);
-        $seo = ListingSeo::categories(count($categories));
+        $seo = $this->container->listingSeo()->categories(count($categories));
 
         return $this->container->viewFinder()->render('blog/categories', [
             'title' => $this->t('categories.title'),
@@ -96,8 +93,8 @@ final class ListingController extends Controller
         $isCategory = $taxonomy === Taxonomy::CATEGORY;
         $perPage = $this->postsPerPage();
         $page = $this->pageNumber();
-        $viewer = FeedVisibility::viewer();
-        $condition = FeedVisibility::condition(
+        $viewer = $this->container->feedVisibility()->viewer();
+        $condition = $this->container->feedVisibility()->condition(
             $viewer,
             $isCategory ? FeedVisibility::SCOPE_CATEGORY : FeedVisibility::SCOPE_TAG
         );
@@ -109,14 +106,14 @@ final class ListingController extends Controller
                 => $this->container->taxonomy()->postsPage($taxonomy, $slug, $limit, $offset, $condition, (int) $term['id'])
         );
 
-        $entries = EntryContent::decorate($entries, $viewer);
+        $entries = $this->container->entryContent()->decorate($entries, $viewer);
         $page = $pager->page();
         $total = $pager->total();
         $this->protectListing($entries, $viewer);
 
         $seo = $isCategory
-            ? ListingSeo::category($term, $total, $page)
-            : ListingSeo::tag($term, $total, $page);
+            ? $this->container->listingSeo()->category($term, $total, $page)
+            : $this->container->listingSeo()->tag($term, $total, $page);
         PageCache::addTag(CacheTags::term((int) $term['id']));
 
         $listing = $isCategory
@@ -167,7 +164,7 @@ final class ListingController extends Controller
         $authorId = (int) $author['id'];
 
         // Число постов и комментариев — для вкладок на странице автора.
-        $postsCount = AuthorEntries::count($this->container->hooks(), $author);
+        $postsCount = $this->container->authorEntries()->count($this->container->hooks(), $author);
         $commentsCount = $this->container->comment()->countApprovedForUser($authorId);
 
         // Вкладки в шаблоне показываются только непустые, поэтому и открывать
@@ -201,24 +198,24 @@ final class ListingController extends Controller
             [$pager, $entries] = Paginator::load(
                 $page,
                 $perPage,
-                AuthorEntries::fetch($this->container->hooks(), $author)
+                $this->container->authorEntries()->fetch($this->container->hooks(), $author)
             );
             $comments = [];
             $total = $postsCount;
         }
 
-        $viewer = FeedVisibility::viewer();
-        $entries = EntryContent::decorate($entries, $viewer);
+        $viewer = $this->container->feedVisibility()->viewer();
+        $entries = $this->container->entryContent()->decorate($entries, $viewer);
         $page = $pager->page();
         $total = $pager->total();
         $this->protectListing($entries, $viewer);
 
         $avatarPath = $this->container->userQuery()->avatarPath($authorId);
-        $seo = ListingSeo::author($author, $total, $page);
+        $seo = $this->container->listingSeo()->author($author, $total, $page);
         $isCollective = BlogMode::isCollective();
         $donateMode = DonationSettings::mode();
         $authorDonateUrl = $isCollective
-            && $donateMode !== DonationSettings::OFF
+            && $donateMode === DonationSettings::AUTHOR
             ? DonationUrl::display((string) ($author['donate_url'] ?? ''))
             : '';
         $viewerId = $this->container->auth()->id();
@@ -236,7 +233,7 @@ final class ListingController extends Controller
             'seo' => $seo,
             'listing' => ListingSchema::author($seo, $this->publicPosts($entries), $author, $page, $avatarPath),
             'author' => $author,
-            'author_fields' => ProfileFields::publicFields($authorId),
+            'author_fields' => $this->container->profileFields()->publicFields($authorId),
             'is_collective' => $isCollective,
             'author_donate_url' => $authorDonateUrl,
             'author_subscribed' => $authorSubscribed,
@@ -318,15 +315,15 @@ final class ListingController extends Controller
         $pager = Paginator::forTotal($page, $perPage, 0);
 
         if ($query !== '') {
-            $viewer = FeedVisibility::viewer();
-            $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_SEARCH);
+            $viewer = $this->container->feedVisibility()->viewer();
+            $condition = $this->container->feedVisibility()->condition($viewer, FeedVisibility::SCOPE_SEARCH);
             [$pager, $results] = Paginator::load(
                 $page,
                 $perPage,
                 fn (int $limit, int $offset): array
                     => $this->container->entryQuery()->searchPage($query, $limit, $offset, $condition)
             );
-            $results = EntryContent::decorate($results, $viewer);
+            $results = $this->container->entryContent()->decorate($results, $viewer);
             $this->protectListing($results, $viewer);
         }
 
@@ -343,13 +340,13 @@ final class ListingController extends Controller
      */
     public function archive(?int $year = null, ?int $month = null): string
     {
-        $viewer = FeedVisibility::viewer();
-        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
+        $viewer = $this->container->feedVisibility()->viewer();
+        $condition = $this->container->feedVisibility()->condition($viewer, FeedVisibility::SCOPE_ARCHIVE);
 
         if ($year !== null && $month !== null) {
-            $entries = EntryContent::decorate($this->container->entryQuery()->byYearMonth($year, $month, $condition), $viewer);
+            $entries = $this->container->entryContent()->decorate($this->container->entryQuery()->byYearMonth($year, $month, $condition), $viewer);
             $this->protectListing($entries, $viewer);
-            $seo = ListingSeo::archiveMonth($year, $month, count($entries));
+            $seo = $this->container->listingSeo()->archiveMonth($year, $month, count($entries));
 
             return $this->container->viewFinder()->render('blog/archive', [
                 'title' => $this->t('archive.page_title', [
@@ -365,7 +362,7 @@ final class ListingController extends Controller
             ]);
         }
 
-        $seo = ListingSeo::archive($this->container->entryQuery()->countVisible($condition));
+        $seo = $this->container->listingSeo()->archive($this->container->entryQuery()->countVisible($condition));
 
         return $this->container->viewFinder()->render('blog/archive', [
             'title' => $this->t('archive.title'),

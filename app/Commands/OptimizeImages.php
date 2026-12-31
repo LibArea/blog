@@ -21,8 +21,8 @@ class OptimizeImages extends Task
 
     protected function run(): int
     {
-        $rows = \App\Bootstrap\BaseContainer::instance()->media()->allPaths();
-        $processor = new ImageProcessor();
+        $rows = $this->container->media()->allPaths();
+        $processor = new ImageProcessor($this->container->typedSettings());
         $publicDir = PublicPath::dir();
 
         $converted = 0;
@@ -41,7 +41,7 @@ class OptimizeImages extends Task
 
             $abs = $publicDir . '/' . $path;
 
-            $avatarUserId = \App\Bootstrap\BaseContainer::instance()->user()->findByAvatarId((int) $row['id']);
+            $avatarUserId = $this->container->user()->findByAvatarId((int) $row['id']);
             $dir = $avatarUserId > 0 ? 'uploads/users/avatars/' . $avatarUserId : null;
 
             try {
@@ -52,7 +52,7 @@ class OptimizeImages extends Task
                 continue;
             }
 
-            \App\Bootstrap\BaseContainer::instance()->media()->updateOptimized((int) $row['id'], $image);
+            $this->container->media()->updateOptimized((int) $row['id'], $image);
 
             if (is_file($abs)) {
                 @unlink($abs);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Content\EntryTypes;
+use App\Services\Content\EntryTypesService;
 use App\Services\Content\TypeDefinition;
 use PHPUnit\Framework\TestCase;
 
@@ -47,7 +48,7 @@ final class TypeDefinitionTest extends TestCase
 
     public function testDefinitionsCollections(): void
     {
-        $definitions = EntryTypes::definitions();
+        $definitions = (new EntryTypesService(SettingsFactory::make()))->definitions();
 
         $this->assertSame(array_keys(EntryTypes::all()), array_keys($definitions));
         $this->assertContainsOnlyInstancesOf(TypeDefinition::class, $definitions);

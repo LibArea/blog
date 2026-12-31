@@ -2,18 +2,38 @@
 
 declare(strict_types=1);
 
+use App\Models\AccessGrant;
 use App\Models\Db;
+use App\Models\EntryAuthor;
+use App\Models\SectionModerator;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryAccess;
+use App\Services\Security\ContentPolicy;
+use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
+require_once __DIR__ . '/Support/SessionMock.php';
 
 /**
  * Платный доступ: разбор цены, проверка покупки и выдача доступа.
  */
 final class EntryAccessPriceTest extends TestCase
 {
+    private function access(): EntryAccess
+    {
+        $db = Db::adapter();
+        $moderators = new SectionModerators(new SectionModerator($db));
+        $gate = new Gate(new UserQuery($db), new User($db), $moderators);
+        $policy = new ContentPolicy($gate, new Taxonomy($db), new EntryAuthor($db), $moderators);
+
+        return new EntryAccess(new SessionMock(), new AccessGrant($db), new EntryAuthor($db), $policy);
+    }
+
     protected function tearDown(): void
     {
         Db::setAdapter(null);
@@ -45,9 +65,9 @@ final class EntryAccessPriceTest extends TestCase
         ];
 
         $this->assertTrue(EntryAccess::requiresPurchase($post));
-        $this->assertFalse(EntryAccess::canView($post, null));
-        $this->assertTrue(EntryAccess::canSeePage($post, null));
-        $this->assertTrue(EntryAccess::canView($post, ['id' => 5, 'role' => 'user']));
+        $this->assertFalse($this->access()->canView($post, null));
+        $this->assertTrue($this->access()->canSeePage($post, null));
+        $this->assertTrue($this->access()->canView($post, ['id' => 5, 'role' => 'user']));
     }
 
     public function testHasPurchaseChecksActiveGrant(): void
@@ -61,7 +81,7 @@ final class EntryAccessPriceTest extends TestCase
         $mock->rowsForNext([['x' => 1]]);
         Db::setAdapter($mock);
 
-        $this->assertTrue(EntryAccess::hasPurchase($post, ['id' => 7]));
+        $this->assertTrue($this->access()->hasPurchase($post, ['id' => 7]));
 
         $grants = array_values(array_filter(
             $mock->queries(),
@@ -73,7 +93,7 @@ final class EntryAccessPriceTest extends TestCase
 
         $empty = new MockDatabase();
         Db::setAdapter($empty);
-        $this->assertFalse(EntryAccess::hasPurchase($post, ['id' => 7]));
+        $this->assertFalse($this->access()->hasPurchase($post, ['id' => 7]));
     }
 
     public function testFreePostDoesNotTouchGrants(): void
@@ -81,7 +101,7 @@ final class EntryAccessPriceTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $this->assertFalse(EntryAccess::hasPurchase(['id' => 11, 'price' => 0], ['id' => 7]));
+        $this->assertFalse($this->access()->hasPurchase(['id' => 11, 'price' => 0], ['id' => 7]));
         $this->assertSame([], $mock->queries());
     }
 

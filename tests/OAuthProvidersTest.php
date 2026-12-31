@@ -88,8 +88,8 @@ final class OAuthProvidersTest extends TestCase
 
     public function testProviderSettingsDescribeAllFields(): void
     {
-        $yandex = new YandexOAuthProvider();
-        $vk = new VkOAuthProvider();
+        $yandex = new YandexOAuthProvider(SettingsFactory::make());
+        $vk = new VkOAuthProvider(SettingsFactory::make());
 
         foreach ([$yandex, $vk] as $provider) {
             self::assertNotEmpty($provider->settings());
@@ -111,21 +111,21 @@ final class OAuthProvidersTest extends TestCase
     public function testBuiltInProvidersAreDisabledWithoutSettings(): void
     {
         // В юнит-тестах база недоступна — провайдеры должны тихо считаться выключенными.
-        self::assertFalse((new YandexOAuthProvider())->isEnabled());
-        self::assertFalse((new VkOAuthProvider())->isEnabled());
+        self::assertFalse((new YandexOAuthProvider(SettingsFactory::make()))->isEnabled());
+        self::assertFalse((new VkOAuthProvider(SettingsFactory::make()))->isEnabled());
     }
 
     public function testAuthorizationUrlsUsePkceAndFixedEndpoints(): void
     {
         $verifier = 'test-code-verifier-0123456789abcdefghijklmnopqrstuvwxyz';
 
-        $yandex = (new YandexOAuthProvider())->authorizationUrl('state123', 'https://example.test/cb', $verifier);
+        $yandex = (new YandexOAuthProvider(SettingsFactory::make()))->authorizationUrl('state123', 'https://example.test/cb', $verifier);
         self::assertStringStartsWith('https://oauth.yandex.ru/authorize?', $yandex);
         self::assertStringContainsString('code_challenge_method=S256', $yandex);
         self::assertStringContainsString('state=state123', $yandex);
         self::assertStringContainsString('redirect_uri=' . rawurlencode('https://example.test/cb'), $yandex);
 
-        $vk = (new VkOAuthProvider())->authorizationUrl('state123', 'https://example.test/cb', $verifier);
+        $vk = (new VkOAuthProvider(SettingsFactory::make()))->authorizationUrl('state123', 'https://example.test/cb', $verifier);
         self::assertStringStartsWith('https://id.vk.ru/authorize?', $vk);
         self::assertStringContainsString('code_challenge_method=S256', $vk);
         self::assertStringContainsString('scope=email', $vk);

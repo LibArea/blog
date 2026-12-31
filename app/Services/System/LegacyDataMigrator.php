@@ -30,6 +30,131 @@ final class LegacyDataMigrator
     }
 
     /**
+     * Перенести старые ключи серий из entry_meta в таблицы плагина.
+     *
+     * Повторный запуск безопасен: уже существующие связи entry_series
+     * сохраняются, а старые метаданные остаются как резервная копия.
+     */
+    public function importSeriesMeta(): int
+    {
+        if (!$this->tableExists('entry_meta')
+            || !$this->tableExists('series')
+            || !$this->tableExists('entry_series')
+        ) {
+            return 0;
+        }
+
+        $statement = $this->pdo->query(
+            "SELECT `entry_id`, `meta_key`, `meta_value`
+             FROM `entry_meta`
+             WHERE `meta_key` IN ('series_slug', 'series_title', 'series_order')
+             ORDER BY `entry_id` ASC"
+        );
+        if ($statement === false) {
+            return 0;
+        }
+
+        $byEntry = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $entryId = (int) ($row['entry_id'] ?? 0);
+            $key = (string) ($row['meta_key'] ?? '');
+            if ($entryId < 1 || !in_array($key, ['series_slug', 'series_title', 'series_order'], true)) {
+                continue;
+            }
+            $byEntry[$entryId][$key] = $this->decodeMetaValue((string) ($row['meta_value'] ?? ''));
+        }
+        if ($byEntry === []) {
+            return 0;
+        }
+
+        $linkExists = $this->pdo->prepare('SELECT 1 FROM `entry_series` WHERE `entry_id` = ? LIMIT 1');
+        $seriesBySlug = $this->pdo->prepare('SELECT `id` FROM `series` WHERE `slug` = ? LIMIT 1');
+        $postAuthor = $this->pdo->prepare('SELECT `author_id` FROM `entries` WHERE `id` = ? LIMIT 1');
+        $insertSeries = $this->pdo->prepare(
+            'INSERT INTO `series` (`slug`, `title`, `owner_id`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, NOW(), NOW())'
+        );
+        $insertLink = $this->pdo->prepare(
+            'INSERT IGNORE INTO `entry_series` (`entry_id`, `series_id`, `position`, `created_at`, `updated_at`)
+             VALUES (?, ?, ?, NOW(), NOW())'
+        );
+
+        $imported = 0;
+        $ownTransaction = !$this->pdo->inTransaction();
+        try {
+            if ($ownTransaction) {
+                $this->pdo->beginTransaction();
+            }
+
+            foreach ($byEntry as $entryId => $meta) {
+                $slug = trim((string) ($meta['series_slug'] ?? ''));
+                if ($slug === '') {
+                    continue;
+                }
+                $linkExists->execute([$entryId]);
+                if ($linkExists->fetchColumn() !== false) {
+                    continue;
+                }
+
+                $seriesBySlug->execute([$slug]);
+                $seriesId = (int) $seriesBySlug->fetchColumn();
+                if ($seriesId < 1) {
+                    $postAuthor->execute([$entryId]);
+                    $ownerId = max(0, (int) $postAuthor->fetchColumn());
+                    $title = trim((string) ($meta['series_title'] ?? ''));
+                    if ($title === '') {
+                        $title = $slug;
+                    }
+                    $insertSeries->execute([$slug, $title, $ownerId]);
+                    $seriesId = (int) $this->pdo->lastInsertId();
+                }
+                if ($seriesId < 1) {
+                    continue;
+                }
+
+                $position = max(1, (int) ($meta['series_order'] ?? 1));
+                $insertLink->execute([$entryId, $seriesId, $position]);
+                $imported += $insertLink->rowCount();
+            }
+
+            if ($ownTransaction) {
+                $this->pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        return $imported;
+    }
+
+    private function decodeMetaValue(string $raw): string
+    {
+        $decoded = json_decode($raw, true);
+        if (is_string($decoded) || is_int($decoded) || is_float($decoded)) {
+            return trim((string) $decoded);
+        }
+
+        return trim($raw);
+    }
+
+    private function tableExists(string $table): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = ?'
+        );
+        $statement->execute([$table]);
+
+        return (int) $statement->fetchColumn() > 0;
+    }
+
+    /**
      * Модераторы разделов: `moderation.section_moderators` (JSON
      * `{"userId": [categoryId, ...]}`) → таблица `section_moderators`.
      *

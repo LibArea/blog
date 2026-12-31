@@ -138,7 +138,7 @@ final class ApiController extends Controller
             'slug' => (string) ($entry['slug'] ?? ''),
             'title' => (string) ($entry['title'] ?? ''),
             'url' => Url::absolute(Url::post((string) ($entry['slug'] ?? ''))),
-            'excerpt' => EntryContent::cardExcerpt($entry),
+            'excerpt' => EntryContent::cardExcerpt($entry, null, $this->container->hooks()),
             'cover' => $this->coverUrl($entry),
             'published_at' => $this->iso((string) ($entry['published_at'] ?? '')),
             'category' => $category,
@@ -161,7 +161,7 @@ final class ApiController extends Controller
         $summary = $this->postSummary($entry, $tags, $category);
 
         return $summary + [
-            'content_html' => EntryAccess::requiresPurchase($entry) ? '' : EntryContent::contentHtml($entry),
+            'content_html' => EntryAccess::requiresPurchase($entry) ? '' : $this->container->entryContent()->contentHtml($entry),
         ];
     }
 
@@ -204,7 +204,7 @@ final class ApiController extends Controller
     /** Соблюдать ли rate-limit для действия. */
     private function throttle(string $action): bool
     {
-        return Throttle::attempt('api:' . $action . ':' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW);
+        return $this->container->throttle()->attempt('api:' . $action . ':' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW);
     }
 
     /** JSON-ответ и завершение.

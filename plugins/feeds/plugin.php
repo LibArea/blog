@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Feeds;
 
-use App\Bootstrap\BaseContainer;
 use App\Models\Db;
 use App\Services\Auth\AuthService;
 use App\Services\Feed\FeedRegistry;
@@ -49,13 +48,13 @@ final class Plugin extends AbstractPlugin
 
         // Регистрируем альтернативные ленты: "Моя лента" и "Популярное".
         if ($settings->get('my_feed_enabled', true)) {
-            if (FeedRegistry::get(MyFeed::ID) === null) {
-                FeedRegistry::register(new MyFeed());
+            if ($this->services()->feedRegistry()->get(MyFeed::ID) === null) {
+                $this->services()->feedRegistry()->register(new MyFeed($this->services()->feedVisibility(), $this->services()->feedQuery()));
             }
             $this->addFilter(Hooks::FILTER_FEED_DEFAULT, $this->defaultFeed(...));
         }
-        if ($settings->get('popular_enabled', true) && FeedRegistry::get(PopularFeed::ID) === null) {
-            FeedRegistry::register(new PopularFeed());
+        if ($settings->get('popular_enabled', true) && $this->services()->feedRegistry()->get(PopularFeed::ID) === null) {
+            $this->services()->feedRegistry()->register(new PopularFeed($this->services()->feedVisibility(), $this->services()->feedQuery()));
         }
 
         // Показываем вкладки лент ("Моя лента / Свежее / Популярное")
@@ -112,8 +111,8 @@ final class Plugin extends AbstractPlugin
             $message = PluginText::translate('feeds', self::FLASH_KEYS[$flash]);
         }
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/account-subscriptions', [
-            'authors' => (new SubscriptionService())->subscribedAuthors($userId),
+        echo $this->services()->viewFinder()->render('@plugin-feeds/account-subscriptions', [
+            'authors' => (new SubscriptionService($this->services()->subscription()))->subscribedAuthors($userId),
             'csrf' => Csrf::token(),
             'message' => $message,
         ]);
@@ -134,7 +133,7 @@ final class Plugin extends AbstractPlugin
         }
 
         $id = (int) ($user['id'] ?? 0);
-        if ($id < 1 || !(Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user))) {
+        if ($id < 1 || !($this->services()->gate()->allows($id, 'content.create', $user) || $this->services()->gate()->allows($id, 'content.edit', $user))) {
             return $list;
         }
 
@@ -160,7 +159,7 @@ final class Plugin extends AbstractPlugin
             return $id;
         }
 
-        return FeedRegistry::get(MyFeed::ID) !== null ? MyFeed::ID : $id;
+        return $this->services()->feedRegistry()->get(MyFeed::ID) !== null ? MyFeed::ID : $id;
     }
 
     /**
@@ -179,9 +178,9 @@ final class Plugin extends AbstractPlugin
         // Активная лента приходит в контексте хука (default — 'latest').
         $active = (string) ($context['feed'] ?? 'latest');
 
-        $viewer = FeedVisibility::viewer();
+        $viewer = $this->services()->feedVisibility()->viewer();
         $feeds = [];
-        foreach (FeedRegistry::all() as $id => $feed) {
+        foreach ($this->services()->feedRegistry()->all() as $id => $feed) {
             if ($feed instanceof ViewerAwareFeed && !$feed->isAvailableFor($viewer)) {
                 continue;
             }
@@ -192,14 +191,14 @@ final class Plugin extends AbstractPlugin
         $showSettings = BlogMode::isCollective()
             && $userId !== null
             && $userId > 0
-            && FeedRegistry::get(MyFeed::ID) !== null;
+            && $this->services()->feedRegistry()->get(MyFeed::ID) !== null;
         if (count($feeds) < 2 && !$showSettings) {
             return;
         }
 
         $base = Url::content('/');
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/feeds', [
+        echo $this->services()->viewFinder()->render('@plugin-feeds/feeds', [
             'feeds' => $feeds,
             'active_feed' => $active !== '' ? $active : 'latest',
             'base_url' => $base,
@@ -220,11 +219,11 @@ final class Plugin extends AbstractPlugin
             return;
         }
 
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->services()->auth();
         $user = $auth->check() ? $auth->user() : null;
         $userId = is_array($user) ? (int) ($user['id'] ?? 0) : 0;
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-feeds/my-feed-empty', [
+        echo $this->services()->viewFinder()->render('@plugin-feeds/my-feed-empty', [
             'guest' => $userId < 1,
             'authors' => $userId > 0 && BlogMode::isCollective() ? $this->suggestedAuthors($userId) : [],
             'csrf' => Csrf::token(),

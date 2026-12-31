@@ -15,10 +15,8 @@ use App\Services\Comments\CommentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
 use App\Services\Content\ContentNotFoundException;
-use App\Services\Content\EntryTypes;
 use App\Services\Content\Shortcodes;
 use App\Services\EditorJsRenderer;
-use App\Services\Notifications\Notify;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -50,16 +48,15 @@ final class CommentController extends Controller
         $this->applyPostedContentLocale();
 
         try {
-            $result = (new CommentService(
+            $result = $this->container->commentService(
                 new HlebRequestAdapter($this->request()),
-                $this->container->hooks(),
                 fn (string $key, array $params = []): string => $this->t($key, $params)
-            ))->submit();
+            )->submit();
         } catch (ContentNotFoundException $e) {
             throw new Http404NotFoundException($e->getMessage());
         }
 
-        $back = EntryTypes::url((string) $result['type'], (string) $result['slug']) . '#comments';
+        $back = $this->container->entryTypes()->url((string) $result['type'], (string) $result['slug']) . '#comments';
 
         if ($result['status'] === 'error') {
             $this->container->appSession()->setFlash('comment_error', (string) $result['error']);
@@ -181,16 +178,16 @@ final class CommentController extends Controller
 
         $back = $this->commentBackUrl($comment);
         $type = (string) ($post['type'] ?? 'post');
-        if (!EntryTypes::hasBestAnswer($type)) {
+        if (!$this->container->entryTypes()->hasBestAnswer($type)) {
             $this->container->appSession()->setFlash('comment_error', $this->t('comment.best_denied'));
             $this->container->appRedirect()->to($back);
 
             return;
         }
 
-        $emailMeta = EntryTypes::authorEmailMeta($type);
+        $emailMeta = $this->container->entryTypes()->authorEmailMeta($type);
         $authorEmail = $emailMeta !== '' ? (string) $this->container->entryMeta()->get((int) $post['id'], $emailMeta, '') : '';
-        $policy = new CommentPolicy($viewer);
+        $policy = $this->container->commentPolicy($viewer);
         if (!$policy->canMarkBest($post, $authorEmail)) {
             $this->container->appSession()->setFlash('comment_error', $this->t('comment.best_denied'));
             $this->container->appRedirect()->to($back);
@@ -201,10 +198,10 @@ final class CommentController extends Controller
         $postId = (int) $post['id'];
         if (!empty($comment['is_best'])) {
             $this->container->comment()->clearBest($postId);
-            Audit::log('comment.best.clear', 'comment', $id);
+            $this->container->auditService()->log('comment.best.clear', 'comment', $id);
         } elseif ($this->container->comment()->setBest($postId, $id)) {
-            Audit::log('comment.best.set', 'comment', $id);
-            (new Notify())->commentBest($comment, $post, (int) ($viewer['id'] ?? 0) ?: null);
+            $this->container->auditService()->log('comment.best.set', 'comment', $id);
+            $this->container->notify()->commentBest($comment, $post, (int) ($viewer['id'] ?? 0) ?: null);
         }
 
         $terms = $this->container->taxonomy()->forPostAllTypes($postId);
@@ -241,7 +238,7 @@ final class CommentController extends Controller
         $back = $this->commentBackUrl($comment);
 
 
-        $actions = new CommentActions(new CommentPolicy($viewer));
+        $actions = $this->container->commentActionsService($this->container->commentPolicy($viewer));
 
         if ($action === 'delete') {
             $result = $actions->delete($comment);
@@ -282,7 +279,7 @@ final class CommentController extends Controller
         $post = $this->container->entryQuery()->findPublishedById((int) ($comment['entry_id'] ?? 0), null);
         if (is_array($post) && (string) ($post['slug'] ?? '') !== '') {
             $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
-            $page = EntryTypes::url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale);
+            $page = $this->container->entryTypes()->url((string) ($post['type'] ?? 'post'), (string) $post['slug'], $locale);
         } else {
             $page = content_route('homepage');
         }

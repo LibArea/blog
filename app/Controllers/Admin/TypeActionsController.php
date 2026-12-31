@@ -69,7 +69,7 @@ final class TypeActionsController extends Controller
             return;
         }
 
-        Audit::log($status === 'published' ? 'post.approve' : 'post.reject', 'post', $id);
+        $this->container->auditService()->log($status === 'published' ? 'post.approve' : 'post.reject', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t($messageKey));
         $this->container->appRedirect()->to($back);
     }

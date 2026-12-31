@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\AuditLog;
+use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -14,11 +15,17 @@ use App\Services\I18n\TranslatorService;
  */
 final class Audit
 {
+    public function __construct(
+        private readonly AuthService $auth,
+        private readonly AuditLog $auditLog,
+    ) {
+    }
+
     /** @param array<string, mixed> $details */
-    public static function log(string $action, ?string $targetType = null, ?int $targetId = null, array $details = []): void
+    public function log(string $action, ?string $targetType = null, ?int $targetId = null, array $details = []): void
     {
         try {
-            $auth = BaseContainer::instance()->auth();
+            $auth = $this->auth;
             $user = $auth->user();
 
             $description = self::label($action);
@@ -30,7 +37,7 @@ final class Audit
                 ? null
                 : (string) json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            BaseContainer::instance()->auditLog()->log([
+            $this->auditLog->log([
                 'user_id' => $auth->id(),
                 'username' => (string) ($user['username'] ?? 'system'),
                 'role' => (string) ($user['role'] ?? 'system'),
@@ -50,14 +57,14 @@ final class Audit
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function latest(int $limit = 100, int $offset = 0): array
+    public function latest(int $limit = 100, int $offset = 0): array
     {
-        return BaseContainer::instance()->auditLog()->latest($limit, $offset);
+        return $this->auditLog->latest($limit, $offset);
     }
 
-    public static function count(): int
+    public function count(): int
     {
-        return BaseContainer::instance()->auditLog()->count();
+        return $this->auditLog->count();
     }
 
     /** Человекочитаемое название действия. */

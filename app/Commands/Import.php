@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Services\Export\ContentImport;
 use Hleb\Base\Task;
 
 /**
@@ -29,7 +28,7 @@ class Import extends Task
         }
 
         $adminId = $this->adminId();
-        $result = (new ContentImport(dirname(__DIR__, 2)))->import($file, $adminId);
+        $result = $this->container->contentImportService(dirname(__DIR__, 2))->import($file, $adminId);
 
         if (!$result['ok']) {
             echo 'Ошибка: ' . $result['error'] . PHP_EOL;
@@ -57,7 +56,7 @@ class Import extends Task
     private function adminId(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->userQuery()->firstAdminId();
+            return $this->container->userQuery()->firstAdminId();
         } catch (\Throwable) {
             return 0;
         }

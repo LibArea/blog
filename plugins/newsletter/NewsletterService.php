@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Newsletter;
 
 use App\Models\Db;
+use App\Models\EntryAdminQuery;
 use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 
@@ -16,6 +17,10 @@ use App\Services\Http\Url;
  */
 final class NewsletterService
 {
+    public function __construct(private readonly ?EntryAdminQuery $entryAdminQuery = null)
+    {
+    }
+
     public const SUB_PENDING = 'pending';
     public const SUB_CONFIRMED = 'confirmed';
     public const SUB_UNSUBSCRIBED = 'unsubscribed';
@@ -244,10 +249,15 @@ final class NewsletterService
         return true;
     }
 
+    private function adminQuery(): EntryAdminQuery
+    {
+        return $this->entryAdminQuery ?? new EntryAdminQuery(Db::adapter());
+    }
+
     /** @return array{ok:bool,error:?string,id:int} */
     public function createCampaign(int $postId, int $userId): array
     {
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
+        $post = $postId > 0 ? $this->adminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'id' => 0];
         }
@@ -319,7 +329,7 @@ final class NewsletterService
         }
 
         $postId = (int) ($campaign['entry_id'] ?? 0);
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
+        $post = $postId > 0 ? $this->adminQuery()->findById($postId) : null;
         if ($post === null || !$this->isPublishable($post)) {
             return ['ok' => false, 'error' => 'post', 'total' => 0];
         }
@@ -472,7 +482,7 @@ final class NewsletterService
 
             $postId = (int) ($campaign['entry_id'] ?? 0);
             $post = $postId > 0
-                ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId)
+                ? $this->adminQuery()->findById($postId)
                 : null;
             if ($post === null || !$this->isPublishable($post)) {
                 $this->pauseCampaign($campaignId);

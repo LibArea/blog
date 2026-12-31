@@ -118,8 +118,13 @@ class Migrate extends Task
             if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
                 continue;
             }
+            if (!\App\Services\Plugins\PluginManager::isDirectoryCompatible(dirname($dir))
+                || \App\Services\Plugins\PluginMigrator::collision($slug, $root) !== null
+            ) {
+                continue;
+            }
 
-            $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+            $table = \App\Services\Plugins\PluginMigrator::migrationTable($slug);
             $applied = self::appliedPluginLabels($pdo, $table);
             foreach (self::pendingLabels($dir, $applied) as $label) {
                 $pending[] = $slug . ':' . $label;

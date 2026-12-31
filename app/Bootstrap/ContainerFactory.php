@@ -58,18 +58,33 @@ use App\Models\Webmention;
 use App\Repositories\DbSettingsRepository;
 use App\Repositories\RuntimeDatabaseAdapter;
 use App\Repositories\RuntimeSessionAdapter;
+use App\Services\Access\SiteAccess;
+use App\Services\Admin\LegalPages;
+use App\Services\Analytics\Analytics;
+use App\Services\Consent\Consent;
 use App\Services\Auth\AuthService;
+use App\Services\Feed\FeedRegistry;
+use App\Services\Feed\FeedVisibility;
+use App\Services\Feed\LatestFeed;
 use App\Services\Hooks\HookManager;
+use App\Services\I18n\TranslatorService;
+use App\Services\Security\ContentPolicy;
+use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
+use App\Services\OAuth\OAuthService;
 use App\Services\Plugins\PluginManager;
 use App\Services\Settings\SettingsSchema;
 use App\Services\Settings\TypedSettings;
+use App\Services\Themes\MyBlogTwigExtension;
 use App\Services\Themes\ThemeManager;
+use App\Services\Themes\ThemeVars;
 use App\Services\Themes\ViewFinder;
 use Hleb\Base\RollbackInterface;
 use Hleb\Base\ResetInterface;
 use Hleb\Constructor\Attributes\Dependency;
 use Hleb\Constructor\Containers\BaseContainerFactory;
-use Hleb\Reference\DbInterface;
+use Hleb\Reference\DbReference;
+use Hleb\Reference\RequestReference;
 
 #[Dependency]
 final class ContainerFactory extends BaseContainerFactory
@@ -99,12 +114,75 @@ final class ContainerFactory extends BaseContainerFactory
 
             // Один экземпляр HookManager на запрос: плагины и приложение используют его совместно.
             HookManager::class => new HookManager(),
+            Gate::class => new Gate(
+                self::getSingleton(UserQuery::class),
+                self::getSingleton(User::class),
+                new SectionModerators(self::getSingleton(SectionModerator::class)),
+            ),
+            ContentPolicy::class => new ContentPolicy(
+                self::getSingleton(Gate::class),
+                self::getSingleton(Taxonomy::class),
+                self::getSingleton(EntryAuthor::class),
+                new SectionModerators(self::getSingleton(SectionModerator::class)),
+            ),
             // Менеджер плагинов (зависит от того же HookManager).
-            PluginManager::class => new PluginManager(self::getSingleton(HookManager::class)),
+            PluginManager::class => new PluginManager(
+                self::getSingleton(HookManager::class),
+                self::getSingleton(TypedSettings::class),
+            ),
+
+            // Единый переводчик подменяет legacy static-локатор настроек.
+            TranslatorService::class => new TranslatorService(
+                self::getSingleton(TypedSettings::class),
+            ),
 
             // ThemeManager — один экземпляр, ViewFinder получает его же (без дубля).
-            ThemeManager::class => new ThemeManager(),
-            ViewFinder::class => new ViewFinder(self::getSingleton(ThemeManager::class)),
+            ThemeManager::class => new ThemeManager(self::getSingleton(TypedSettings::class)),
+            MyBlogTwigExtension::class => new MyBlogTwigExtension(
+                self::getSingleton(TypedSettings::class),
+                self::getSingleton(AuthService::class),
+                self::getSingleton(RuntimeConfig::class),
+                self::getSingleton(ThemeManager::class),
+                self::getSingleton(Taxonomy::class),
+                self::getSingleton(EntryQuery::class),
+                self::getSingleton(Comment::class),
+                self::getSingleton(PluginManager::class),
+                self::getSingleton(EntryMeta::class),
+                self::getSingleton(UserQuery::class),
+                self::getSingleton(MenuItem::class),
+                self::getSingleton(HookManager::class),
+                self::getSingleton(Session::class),
+                self::getSingleton(EntryAdminQuery::class),
+                self::getSingleton(Webmention::class),
+                self::getSingleton(ContactMessage::class),
+                self::getSingleton(Notification::class),
+                new ThemeVars(
+                    self::getSingleton(ThemeManager::class),
+                    self::getSingleton(TypedSettings::class),
+                ),
+                new LegalPages(
+                    self::getSingleton(EntryQuery::class),
+                    self::getSingleton(TypedSettings::class),
+                    new \App\Services\Security\Captcha(self::getSingleton(TypedSettings::class)),
+                ),
+                self::getSingleton(ContentPolicy::class),
+                self::getSingleton(FeedVisibility::class),
+                new Consent(
+                    new LegalPages(
+                        self::getSingleton(EntryQuery::class),
+                        self::getSingleton(TypedSettings::class),
+                        new \App\Services\Security\Captcha(self::getSingleton(TypedSettings::class)),
+                    ),
+                    self::getSingleton(TypedSettings::class),
+                    new Analytics(self::getSingleton(TypedSettings::class)),
+                ),
+                new \App\Services\Security\Captcha(self::getSingleton(TypedSettings::class)),
+            ),
+            ViewFinder::class => new ViewFinder(
+                self::getSingleton(ThemeManager::class),
+                self::getSingleton(PluginManager::class),
+                self::getSingleton(MyBlogTwigExtension::class),
+            ),
 
             // Настройки: типизированный сервис поверх контракта хранилища.
             SettingsSchema::class => new SettingsSchema(),
@@ -112,6 +190,25 @@ final class ContainerFactory extends BaseContainerFactory
             TypedSettings::class => new TypedSettings(
                 self::getSingleton(SettingsRepository::class),
                 self::getSingleton(SettingsSchema::class),
+            ),
+            \App\Services\Security\Captcha::class => new \App\Services\Security\Captcha(
+                self::getSingleton(TypedSettings::class),
+            ),
+            Analytics::class => new Analytics(
+                self::getSingleton(TypedSettings::class),
+            ),
+            SiteAccess::class => new SiteAccess(
+                self::getSingleton(Session::class),
+                self::getSingleton(TypedSettings::class),
+            ),
+            \App\Services\Mail\Mailer::class => new \App\Services\Mail\Mailer(
+                self::getSingleton(TypedSettings::class),
+            ),
+            \App\Services\Backup\S3Storage::class => new \App\Services\Backup\S3Storage(
+                self::getSingleton(TypedSettings::class),
+            ),
+            \App\Services\Content\EntryTypesService::class => new \App\Services\Content\EntryTypesService(
+                self::getSingleton(TypedSettings::class),
             ),
 
             // Контракты-обёртки над Hleb: те же адаптеры, что и за статическими фасадами.
@@ -124,9 +221,39 @@ final class ContainerFactory extends BaseContainerFactory
             UrlRouter::class => new HlebUrlRouterAdapter(),
             MigrationRunner::class => new HlebMigrationAdapter(),
             // Запрос приложения: обёртка текущего Hleb-запроса (один на запрос).
-            Request::class => new HlebRequestAdapter(BaseContainer::instance()->request()),
+            Request::class => new HlebRequestAdapter(new RequestReference()),
             // Сервис аутентификации: один экземпляр на запрос (внутри кэш пользователя).
-            AuthService::class => new AuthService(),
+            FeedVisibility::class => new FeedVisibility(
+                self::getSingleton(AuthService::class),
+                self::getSingleton(HookManager::class),
+                self::getSingleton(ContentPolicy::class),
+            ),
+            FeedRegistry::class => new FeedRegistry(
+                new LatestFeed(
+                    self::getSingleton(EntryQuery::class),
+                    self::getSingleton(FeedVisibility::class),
+                ),
+            ),
+            AuthService::class => new AuthService(
+                self::getSingleton(Session::class),
+                self::getSingleton(UserQuery::class),
+                self::getSingleton(User::class),
+                self::getSingleton(HookManager::class),
+                self::getSingleton(Gate::class),
+                self::getSingleton(TypedSettings::class),
+            ),
+            // OAuth: вход через внешних провайдеров и привязка аккаунтов.
+            OAuthService::class => new OAuthService(
+                self::getSingleton(Session::class),
+                self::getSingleton(UserQuery::class),
+                self::getSingleton(User::class),
+                self::getSingleton(OAuthIdentity::class),
+                self::getSingleton(Database::class),
+                self::getSingleton(HookManager::class),
+                self::getSingleton(AuthService::class),
+                self::getSingleton(TypedSettings::class),
+                new \App\Services\Mail\Mailer(self::getSingleton(TypedSettings::class)),
+            ),
             // ... //
 
             default => null
@@ -169,7 +296,7 @@ final class ContainerFactory extends BaseContainerFactory
             MenuItem::class => new MenuItem(Db::adapter()),
             Webmention::class => new Webmention(Db::adapter()),
             Media::class => new Media(Db::adapter()),
-            Comment::class => new Comment(Db::adapter()),
+            Comment::class => new Comment(Db::adapter(), new Reaction(Db::adapter())),
             UserQuery::class => new UserQuery(Db::adapter()),
             User::class => new User(Db::adapter()),
             Entry::class => new Entry(Db::adapter()),
@@ -216,6 +343,6 @@ final class ContainerFactory extends BaseContainerFactory
 
         // The connection to the database is reset with each asynchronous request.
         // Сбрасывается подключение к БД при каждом асинхронном запросе.
-        BaseContainer::instance()->get(DbInterface::class)::rollback();
+        DbReference::rollback();
     }
 }

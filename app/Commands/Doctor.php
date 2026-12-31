@@ -20,7 +20,7 @@ class Doctor extends Task
 
     protected function run(): int
     {
-        $checks = (new Readiness())->checks();
+        $checks = $this->container->readinessService()->checks();
 
         $errors = 0;
         $warnings = 0;

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Webmention;
 
+use App\Models\EntryQuery;
 use App\Models\Webmention;
-use App\Models\EntryContent;
+use App\Services\EditorJsRenderer;
 use App\Services\Http\Url;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Исходящие Webmention: при публикации поста находим все внешние ссылки
@@ -15,6 +17,15 @@ use App\Services\Http\Url;
  */
 final class WebmentionOutgoingService
 {
+    public function __construct(
+        private readonly Webmention $webmention,
+        private readonly EntryQuery $entryQuery,
+        private readonly WebmentionFetcher $fetcher,
+        private readonly EditorJsRenderer $renderer,
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     /** Разбирать очередь (вызывается из крона/обслуживания).
      *
      * Для задач без найденного эндпоинта сначала выполняется обнаружение —
@@ -30,7 +41,7 @@ final class WebmentionOutgoingService
         $errors = 0;
         $started = microtime(true);
 
-        foreach (\App\Bootstrap\BaseContainer::instance()->webmention()->outgoingPending($limit) as $row) {
+        foreach ($this->webmention->outgoingPending($limit) as $row) {
             if ($timeBudgetSeconds > 0 && (microtime(true) - $started) >= $timeBudgetSeconds) {
                 break;
             }
@@ -38,7 +49,7 @@ final class WebmentionOutgoingService
             $id = (int) $row['id'];
 
             // Аренда: если задачу уже забрал другой обработчик, пропускаем.
-            if (!\App\Bootstrap\BaseContainer::instance()->webmention()->lockOutgoing($id)) {
+            if (!$this->webmention->lockOutgoing($id)) {
                 continue;
             }
 
@@ -48,7 +59,7 @@ final class WebmentionOutgoingService
             // Запись могли снять с публикации или перенести дату — такую
             // задачу не отправляем.
             if (!$this->sourceIsPublished($source, (int) ($row['entry_id'] ?? 0))) {
-                \App\Bootstrap\BaseContainer::instance()->webmention()->cancelOutgoing($id);
+                $this->webmention->cancelOutgoing($id);
                 continue;
             }
             $endpoint = (string) ($row['endpoint'] ?? '');
@@ -56,11 +67,11 @@ final class WebmentionOutgoingService
             if ($endpoint === '') {
                 $endpoint = (string) ($this->discoverEndpoint($target) ?? '');
                 if ($endpoint === '') {
-                    \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, 'webmention endpoint not found');
+                    $this->webmention->markOutgoingSent($id, false, 'webmention endpoint not found');
                     $errors++;
                     continue;
                 }
-                \App\Bootstrap\BaseContainer::instance()->webmention()->setOutgoingEndpoint($id, $endpoint);
+                $this->webmention->setOutgoingEndpoint($id, $endpoint);
             }
 
             $ok = $this->send($id, $endpoint, $source, $target);
@@ -79,7 +90,7 @@ final class WebmentionOutgoingService
      */
     public function enqueueForPost(array $post): int
     {
-        if (!\App\Repositories\SettingsLocator::get()->flag('webmention.outgoing') || !\App\Repositories\SettingsLocator::get()->flag('webmention.enabled')) {
+        if (!$this->settings->flag('webmention.outgoing') || !$this->settings->flag('webmention.enabled')) {
             return 0;
         }
         if ((string) ($post['status'] ?? '') !== 'published') {
@@ -101,12 +112,15 @@ final class WebmentionOutgoingService
         }
         $locale = isset($post['locale']) && (string) $post['locale'] !== '' ? (string) $post['locale'] : null;
         $source = Url::absolute(\App\Services\Content\EntryTypes::url('post', $slug, $locale));
-        $html = EntryContent::contentHtml($post);
+        $raw = $post['content_json'] ?? '';
+        $html = is_string($raw) && trim($raw) !== '' && str_starts_with(ltrim($raw), '{')
+            ? $this->renderer->render($raw)
+            : '';
         $targets = $this->externalLinks($html, $source);
         $entryId = (int) ($post['id'] ?? 0);
 
         foreach ($targets as $target) {
-            \App\Bootstrap\BaseContainer::instance()->webmention()->enqueueOutgoing($source, $target, null, $entryId > 0 ? $entryId : null);
+            $this->webmention->enqueueOutgoing($source, $target, null, $entryId > 0 ? $entryId : null);
         }
 
         return count($targets);
@@ -130,7 +144,7 @@ final class WebmentionOutgoingService
             return false;
         }
 
-        $entryQuery = \App\Bootstrap\BaseContainer::instance()->entryQuery();
+        $entryQuery = $this->entryQuery;
         if ($entryId > 0) {
             $row = $entryQuery->findPublishedAnyVisibilityById($entryId, $type);
             if ($row === null) {
@@ -188,7 +202,7 @@ final class WebmentionOutgoingService
     /** Обнаружить эндпоинт Webmention на странице-цели (rel=webmention). */
     private function discoverEndpoint(string $target): ?string
     {
-        $html = (new WebmentionService())->fetch($target);
+        $html = $this->fetcher->fetch($target);
         if ($html === '') {
             return null;
         }
@@ -240,7 +254,7 @@ final class WebmentionOutgoingService
     private function send(int $id, string $endpoint, string $source, string $target): bool
     {
         if (!WebmentionService::isFetchableUrl($endpoint)) {
-            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, 'endpoint is not a public http(s) url');
+            $this->webmention->markOutgoingSent($id, false, 'endpoint is not a public http(s) url');
 
             return false;
         }
@@ -257,11 +271,11 @@ final class WebmentionOutgoingService
 
             $status = $response['status'];
             $ok = in_array($status, [200, 201, 202], true);
-            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, $ok, $ok ? '' : ($status === 0 ? 'connection failed' : 'HTTP ' . $status));
+            $this->webmention->markOutgoingSent($id, $ok, $ok ? '' : ($status === 0 ? 'connection failed' : 'HTTP ' . $status));
 
             return $ok;
         } catch (\Throwable $e) {
-            \App\Bootstrap\BaseContainer::instance()->webmention()->markOutgoingSent($id, false, $e->getMessage());
+            $this->webmention->markOutgoingSent($id, false, $e->getMessage());
 
             return false;
         }

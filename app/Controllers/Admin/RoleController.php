@@ -27,9 +27,9 @@ final class RoleController extends Controller
         $roles = ['user', 'moderator', 'editor'];
 
         $me = (int) ($this->container->auth())->id();
-        $actorCaps = RoleRegistry::userRole($me) === 'admin'
+        $actorCaps = $this->container->roleRegistry()->userRole($me) === 'admin'
             ? Gate::known()
-            : RoleRegistry::userCapabilities($me);
+            : $this->container->roleRegistry()->userCapabilities($me);
 
         // Прежние переключатели сохраняем: не-администратор не может менять
         // права, которых нет у него самого.
@@ -49,7 +49,7 @@ final class RoleController extends Controller
 
         $this->container->typedSettings()->set(Gate::OVERRIDES_KEY, json_encode($overrides, JSON_UNESCAPED_UNICODE) ?: '{}');
         Gate::clearCache();
-        Audit::log('user.role_caps', 'settings', null, $overrides);
+        $this->container->auditService()->log('user.role_caps', 'settings', null, $overrides);
         $this->container->appSession()->setFlash('admin', $this->t('admin.role_caps_saved'));
         $this->container->appRedirect()->to(route('admin.users.index') . '#role-caps');
     }
@@ -64,12 +64,12 @@ final class RoleController extends Controller
 
         // Не-администратор не может объявлять права, которых нет у него самого.
         $me = (int) ($this->container->auth())->id();
-        if (RoleRegistry::userRole($me) !== 'admin') {
-            $caps = array_values(array_intersect($caps, RoleRegistry::userCapabilities($me)));
+        if ($this->container->roleRegistry()->userRole($me) !== 'admin') {
+            $caps = array_values(array_intersect($caps, $this->container->roleRegistry()->userCapabilities($me)));
         }
 
         if (RoleRegistry::saveCustom($slug, $name, $caps)) {
-            Audit::log('role.save', 'settings', null, ['slug' => $slug, 'capabilities' => $caps]);
+            $this->container->auditService()->log('role.save', 'settings', null, ['slug' => $slug, 'capabilities' => $caps]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.role_saved'));
         } else {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_bad'));
@@ -84,10 +84,10 @@ final class RoleController extends Controller
         $slug = trim((string) $this->request()->post('slug')->asString());
         if (!isset(RoleRegistry::custom()[$slug])) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_bad'));
-        } elseif (RoleRegistry::usersCount($slug) > 0) {
+        } elseif ($this->container->roleRegistry()->usersCount($slug) > 0) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.role_in_use'));
         } elseif (RoleRegistry::deleteCustom($slug)) {
-            Audit::log('role.delete', 'settings', null, ['slug' => $slug]);
+            $this->container->auditService()->log('role.delete', 'settings', null, ['slug' => $slug]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.role_deleted'));
         }
 

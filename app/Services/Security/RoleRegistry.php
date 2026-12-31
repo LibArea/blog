@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\I18n\TranslatorService;
 
 /**
@@ -15,6 +17,12 @@ use App\Services\I18n\TranslatorService;
  */
 final class RoleRegistry
 {
+    public function __construct(
+        private readonly UserQuery $userQuery,
+        private readonly User $userModel,
+    ) {
+    }
+
     public const CUSTOM_KEY = 'roles.custom';
 
     /** @var list<string> */
@@ -135,21 +143,21 @@ final class RoleRegistry
     }
 
     /** Роль пользователя по его id или пустая строка, если пользователя нет. */
-    public static function userRole(int $userId): string
+    public function userRole(int $userId): string
     {
         if ($userId < 1) {
             return '';
         }
 
-        $user = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($userId);
+        $user = $this->userQuery->findById($userId);
 
-        return $user !== null ? \App\Bootstrap\BaseContainer::instance()->user()->role($user) : '';
+        return $user !== null ? $this->userModel->role($user) : '';
     }
 
     /** @return list<string> права пользователя с учётом переключателей ролей */
-    public static function userCapabilities(int $userId): array
+    public function userCapabilities(int $userId): array
     {
-        $role = self::userRole($userId);
+        $role = $this->userRole($userId);
         if ($role === '') {
             return [];
         }
@@ -163,9 +171,9 @@ final class RoleRegistry
      * Не-администратор не может выдать роль `admin`, снять её или выдать роль
      * с правами шире собственных (иначе `user.manage` превращается в админа).
      */
-    public static function canUserAssignRole(int $actorId, ?string $targetRole, string $newRole): bool
+    public function canUserAssignRole(int $actorId, ?string $targetRole, string $newRole): bool
     {
-        $actorRole = self::userRole($actorId);
+        $actorRole = $this->userRole($actorId);
 
         if (!self::canAssignRole($actorRole, $targetRole, $newRole)) {
             return false;
@@ -174,7 +182,7 @@ final class RoleRegistry
             return true;
         }
 
-        return array_diff(Gate::roleCapabilities($newRole), self::userCapabilities($actorId)) === [];
+        return array_diff(Gate::roleCapabilities($newRole), $this->userCapabilities($actorId)) === [];
     }
 
     /**
@@ -183,13 +191,13 @@ final class RoleRegistry
      *
      * @return array<string, string>
      */
-    public static function assignableRoles(int $actorId): array
+    public function assignableRoles(int $actorId): array
     {
         $roles = self::all();
 
-        if (self::userRole($actorId) !== 'admin') {
+        if ($this->userRole($actorId) !== 'admin') {
             foreach (array_keys($roles) as $role) {
-                if (!self::canUserAssignRole($actorId, null, (string) $role)) {
+                if (!$this->canUserAssignRole($actorId, null, (string) $role)) {
                     unset($roles[$role]);
                 }
             }
@@ -251,13 +259,13 @@ final class RoleRegistry
         return true;
     }
 
-    public static function usersCount(string $slug): int
+    public function usersCount(string $slug): int
     {
         if (!self::exists($slug)) {
             return 0;
         }
 
-        return \App\Bootstrap\BaseContainer::instance()->userQuery()->countByRole($slug);
+        return $this->userQuery->countByRole($slug);
     }
 
     /** Сбросить кэш после изменения списка ролей. */

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\Hooks\Hooks;
-use App\Bootstrap\BaseContainer;
 use App\Services\Content\InlineHtml;
 use App\Services\Content\EntryAccess;
 use App\Services\EditorJsRenderer;
@@ -14,35 +13,25 @@ use App\Services\Hooks\HookManager;
 
 /**
  * Вычисляемые представления записи: HTML, чистый текст, анонсы, время чтения.
+ *
+ * Зависимости для рендера HTML и сборки карточек передаются конструктором.
+ * Чистые функции (plainText, searchableText, readingForContent и др.) остаются
+ * статическими — им не нужны ни БД, ни контейнер.
  */
 final class EntryContent
 {
-    /** Хуки для тестов; в обычной работе берутся из контейнера при первом обращении. */
-    private static ?HookManager $hooks = null;
-
-    /** Подменить менеджер хуков (тесты). null возвращает контейнерный вариант. */
-    public static function useHooks(?HookManager $hooks): void
-    {
-        self::$hooks = $hooks;
-    }
-
-    /**
-     * Менеджер хуков или null, если контейнер ещё не поднят (юнит-тесты).
-     *
-     * Без хуков decorate обязан работать как раньше, поэтому отсутствие
-     * контейнера не ошибка, а штатная ветка.
-     */
-    private static function hooks(): ?HookManager
-    {
-        if (self::$hooks !== null) {
-            return self::$hooks;
-        }
-
-        try {
-            return BaseContainer::instance()->hooks();
-        } catch (\Throwable) {
-            return null;
-        }
+    public function __construct(
+        private readonly EditorJsRenderer $renderer,
+        private readonly HookManager $hooks,
+        private readonly FeedVisibility $feedVisibility,
+        private readonly Taxonomy $taxonomy,
+        private readonly Comment $comment,
+        private readonly Reaction $reaction,
+        private readonly EntryMeta $entryMeta,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly UserQuery $userQuery,
+        private readonly EntryAccess $entryAccess,
+    ) {
     }
 
     /**
@@ -53,12 +42,12 @@ final class EntryContent
      *
      * @param array<string, mixed> $entry
      */
-    public static function contentHtml(array $entry): string
+    public function contentHtml(array $entry): string
     {
         $raw = $entry['content_json'] ?? '';
 
         if (is_string($raw) && trim($raw) !== '' && str_starts_with(ltrim($raw), '{')) {
-            return (new EditorJsRenderer())->render($raw);
+            return $this->renderer->render($raw);
         }
 
         return '';
@@ -220,11 +209,11 @@ final class EntryContent
      * @param array<string, mixed> $entry
      * @param string|null $plainText уже извлечённый чистый текст content_json (чтобы не разбирать JSON повторно)
      */
-    public static function cardExcerpt(array $entry, ?string $plainText = null): string
+    public static function cardExcerpt(array $entry, ?string $plainText = null, ?HookManager $hooks = null): string
     {
         $excerpt = self::cleanText((string) ($entry['excerpt'] ?? ''));
         if ($excerpt !== '') {
-            return self::filterExcerpt($excerpt, $entry);
+            return self::filterExcerpt($excerpt, $entry, $hooks);
         }
 
         if (EntryAccess::requiresPurchase($entry)) {
@@ -237,7 +226,7 @@ final class EntryContent
         }
 
         if (mb_strlen($text) <= 170) {
-            return self::filterExcerpt($text, $entry);
+            return self::filterExcerpt($text, $entry, $hooks);
         }
 
         $cut = mb_substr($text, 0, 170);
@@ -246,7 +235,7 @@ final class EntryContent
             $cut = mb_substr($cut, 0, $space);
         }
 
-        return self::filterExcerpt(rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…', $entry);
+        return self::filterExcerpt(rtrim($cut, " \t\n\r\0\x0B,.;:!?-") . '…', $entry, $hooks);
     }
 
     /**
@@ -254,10 +243,8 @@ final class EntryContent
      *
      * @param array<string, mixed> $entry
      */
-    private static function filterExcerpt(string $excerpt, array $entry): string
+    private static function filterExcerpt(string $excerpt, array $entry, ?HookManager $hooks = null): string
     {
-        $hooks = self::hooks();
-
         return $hooks === null
             ? $excerpt
             : (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_EXCERPT, $excerpt, $entry);
@@ -330,23 +317,23 @@ final class EntryContent
      * @param array<string, mixed>|null $viewer null — текущий посетитель
      * @return array<int, array<string, mixed>>
      */
-    public static function decorate(array $entries, ?array $viewer = null): array
+    public function decorate(array $entries, ?array $viewer = null): array
     {
         if ($entries === []) {
             return $entries;
         }
 
-        $viewer ??= FeedVisibility::viewer();
+        $viewer ??= $this->feedVisibility->viewer();
 
         $ids = array_map(static fn (array $p): int => (int) $p['id'], $entries);
-        $categories = BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
-        $tags = BaseContainer::instance()->taxonomy()->tagsForPosts($ids);
-        $comments = BaseContainer::instance()->comment()->countApprovedForPosts($ids);
-        $reactions = BaseContainer::instance()->reaction()->countsForTargets('post', $ids);
+        $categories = $this->taxonomy->categoryForPosts($ids);
+        $tags = $this->taxonomy->tagsForPosts($ids);
+        $comments = $this->comment->countApprovedForPosts($ids);
+        $reactions = $this->reaction->countsForTargets('post', $ids);
         // Метаданные плагинов: одна выборка на страницу ленты.
-        $meta = BaseContainer::instance()->entryMeta()->forPosts($ids);
-        $coAuthors = BaseContainer::instance()->entryAuthor()->forPosts($ids);
-        $authorAvatars = BaseContainer::instance()->userQuery()->avatarPathsForIds(
+        $meta = $this->entryMeta->forPosts($ids);
+        $coAuthors = $this->entryAuthor->forPosts($ids);
+        $authorAvatars = $this->userQuery->avatarPathsForIds(
             array_map(static fn (array $p): int => (int) ($p['author_id'] ?? 0), $entries)
         );
 
@@ -367,7 +354,7 @@ final class EntryContent
             $entry['category_color'] = $category['color'] ?? null;
 
             $visibility = EntryAccess::normalizeVisibility((string) ($entry['visibility'] ?? EntryAccess::PUBLIC));
-            $locked = !self::canViewForFeed($entry, $visibility, $viewer);
+            $locked = !$this->canViewForFeed($entry, $visibility, $viewer);
             $entry['visibility'] = $visibility;
             $entry['is_locked'] = $locked;
             $entry['visibility_marker'] = in_array(
@@ -387,7 +374,7 @@ final class EntryContent
                 $entry['card_excerpt_html'] = '';
                 if (EntryAccess::requiresPurchase($entry) && $explicitExcerpt !== '') {
                     $entry['excerpt'] = $explicitExcerpt;
-                    $entry['card_excerpt'] = self::filterExcerpt($explicitExcerpt, $entry);
+                    $entry['card_excerpt'] = self::filterExcerpt($explicitExcerpt, $entry, $this->hooks);
                     $entry['card_excerpt_html'] = InlineHtml::excerpt($explicitExcerpt, 170);
                 }
             } else {
@@ -406,7 +393,7 @@ final class EntryContent
                     : (EntryAccess::requiresPurchase($entry) ? null : self::firstContentImageFromData($content));
                 // Короткий анонс для карточек не затирает настоящий excerpt,
                 // который выводится лидом на странице записи.
-                $entry['card_excerpt'] = self::cardExcerpt($entry, $plainText);
+                $entry['card_excerpt'] = self::cardExcerpt($entry, $plainText, $this->hooks);
                 $entry['card_excerpt_html'] = self::cardExcerptHtml($entry, $plainText);
             }
             $entry['tags'] = $tags[(int) $entry['id']] ?? [];
@@ -424,7 +411,7 @@ final class EntryContent
      * @param array<string, mixed> $entry
      * @param array<string, mixed>|null $viewer
      */
-    private static function canViewForFeed(array $entry, string $visibility, ?array $viewer): bool
+    private function canViewForFeed(array $entry, string $visibility, ?array $viewer): bool
     {
         if (in_array($visibility, [EntryAccess::PUBLIC, EntryAccess::UNLISTED], true)
             && !EntryAccess::requiresPurchase($entry)
@@ -433,7 +420,7 @@ final class EntryContent
         }
 
         try {
-            return EntryAccess::canView($entry, $viewer);
+            return $this->entryAccess->canView($entry, $viewer);
         } catch (\Throwable) {
             return false;
         }

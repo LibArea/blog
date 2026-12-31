@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Notifications;
 
 use App\Models\Comment;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryAuthor;
+use App\Models\EntryMeta;
 use App\Models\Notification;
 use App\Models\Subscription;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 use App\Services\Security\Gate;
@@ -20,6 +25,20 @@ use App\Services\Security\Gate;
  */
 final class Notify
 {
+    public function __construct(
+        private readonly Notification $notifications,
+        private readonly Comment $comments,
+        private readonly Subscription $subscriptions,
+        private readonly EntryAuthor $entryAuthors,
+        private readonly EntryAdminQuery $entries,
+        private readonly UserQuery $users,
+        private readonly User $user,
+        private readonly EntryMeta $entryMeta,
+        private readonly Gate $gate,
+        private readonly \App\Services\Mail\Mailer $mailer,
+    ) {
+    }
+
     /**
      * Комментарий отмечен лучшим ответом — уведомляем его автора.
      *
@@ -46,7 +65,7 @@ final class Notify
                 if ($actorId !== null && $authorId === $actorId) {
                     return;
                 }
-                \App\Bootstrap\BaseContainer::instance()->notification()->add(
+                $this->notifications->add(
                     $authorId,
                     Notification::COMMENT_BEST,
                     $url,
@@ -60,7 +79,7 @@ final class Notify
             }
 
             $email = trim((string) ($comment['author_email'] ?? ''));
-            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !\App\Services\Mail\Mailer::configured()) {
+            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !$this->mailer->configured()) {
                 return;
             }
 
@@ -72,7 +91,7 @@ final class Notify
             $body = $translator->t('comment.best_mail_intro', ['title' => $safeTitle])
                 . '<p><a href="' . $safeLink . '">' . $button . '</a></p>';
 
-            \App\Services\Mail\Mailer::send($email, $subject, $body);
+            $this->mailer->send($email, $subject, $body);
         });
     }
 
@@ -108,7 +127,7 @@ final class Notify
 
             $parentId = (int) ($comment['parent_id'] ?? 0);
             if ($parentId > 0) {
-                $parent = \App\Bootstrap\BaseContainer::instance()->comment()->find($parentId);
+                $parent = $this->comments->find($parentId);
                 $recipient = (int) ($parent['user_id'] ?? 0);
                 if ($recipient > 0 && $recipient !== $actorId) {
                     $recipients[$recipient] = ['type' => Notification::REPLY, 'target_type' => 'comment', 'target_id' => $commentId];
@@ -116,8 +135,8 @@ final class Notify
             }
 
             if ($parentId > 0) {
-                $rootId = \App\Bootstrap\BaseContainer::instance()->comment()->rootId($parentId);
-                foreach (\App\Bootstrap\BaseContainer::instance()->subscription()->subscriberIds(Subscription::COMMENT_THREAD, $rootId) as $recipient) {
+                $rootId = $this->comments->rootId($parentId);
+                foreach ($this->subscriptions->subscriberIds(Subscription::COMMENT_THREAD, $rootId) as $recipient) {
                     if ($recipient > 0 && $recipient !== $actorId && !isset($recipients[$recipient])) {
                         $recipients[$recipient] = [
                             'type' => Notification::THREAD_REPLY,
@@ -133,7 +152,7 @@ final class Notify
                 $recipients[$postAuthor] = ['type' => Notification::POST_COMMENT, 'target_type' => 'entry', 'target_id' => $postId];
             }
 
-            foreach (\App\Bootstrap\BaseContainer::instance()->entryAuthor()->forPost($postId) as $coauthor) {
+            foreach ($this->entryAuthors->forPost($postId) as $coauthor) {
                 $recipient = (int) $coauthor['id'];
                 if ($recipient > 0 && $recipient !== $actorId && !isset($recipients[$recipient]) && $this->activityAllowed($recipient)) {
                     $recipients[$recipient] = ['type' => Notification::POST_COMMENT, 'target_type' => 'entry', 'target_id' => $postId];
@@ -141,7 +160,7 @@ final class Notify
             }
 
             foreach ($recipients as $recipient => $spec) {
-                \App\Bootstrap\BaseContainer::instance()->notification()->add(
+                $this->notifications->add(
                     $recipient,
                     $spec['type'],
                     $url,
@@ -162,11 +181,11 @@ final class Notify
     public function commentPending(array $comment): void
     {
         $this->safe(function () use ($comment): void {
-            $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById((int) ($comment['entry_id'] ?? 0));
+            $post = $this->entries->findById((int) ($comment['entry_id'] ?? 0));
             $title = (string) ($post['title'] ?? '');
 
-            foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin', 'moderator']) as $userId) {
-                \App\Bootstrap\BaseContainer::instance()->notification()->bumpAggregate(
+            foreach ($this->users->idsByRole(['admin', 'moderator']) as $userId) {
+                $this->notifications->bumpAggregate(
                     $userId,
                     Notification::PENDING_COMMENTS,
                     route('admin.comments.index') . '?status=pending',
@@ -182,12 +201,12 @@ final class Notify
     public function commentApproved(int $commentId): void
     {
         $this->safe(function () use ($commentId): void {
-            $comment = \App\Bootstrap\BaseContainer::instance()->comment()->find($commentId);
+            $comment = $this->comments->find($commentId);
             if ($comment === null || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED) {
                 return;
             }
 
-            $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById((int) ($comment['entry_id'] ?? 0));
+            $post = $this->entries->findById((int) ($comment['entry_id'] ?? 0));
             if ($post === null) {
                 return;
             }
@@ -196,7 +215,7 @@ final class Notify
 
             $authorId = (int) ($comment['user_id'] ?? 0);
             if ($authorId > 0) {
-                \App\Bootstrap\BaseContainer::instance()->notification()->add(
+                $this->notifications->add(
                     $authorId,
                     Notification::APPROVED,
                     $this->commentUrl($post, $commentId),
@@ -213,12 +232,12 @@ final class Notify
     public function webmentionPending(string $postTitle): void
     {
         $this->safe(function () use ($postTitle): void {
-            foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin', 'moderator']) as $userId) {
-                if (!Gate::allows((int) $userId, 'webmention.moderate')) {
+            foreach ($this->users->idsByRole(['admin', 'moderator']) as $userId) {
+                if (!$this->gate->allows((int) $userId, 'webmention.moderate')) {
                     continue;
                 }
 
-                \App\Bootstrap\BaseContainer::instance()->notification()->bumpAggregate(
+                $this->notifications->bumpAggregate(
                     $userId,
                     Notification::PENDING_WEBMENTIONS,
                     route('admin.webmentions.index') . '?status=pending',
@@ -245,7 +264,7 @@ final class Notify
             $slug = trim((string) ($post['slug'] ?? ''), '/');
             $url = $slug !== '' ? Url::post($slug) . '#mentions' : route('notifications.index');
 
-            \App\Bootstrap\BaseContainer::instance()->notification()->add(
+            $this->notifications->add(
                 $authorId,
                 Notification::WEBMENTION,
                 $url,
@@ -270,8 +289,8 @@ final class Notify
     public function systemToAdmins(string $type, array $data): void
     {
         $this->safe(function () use ($type, $data): void {
-            foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin']) as $userId) {
-                \App\Bootstrap\BaseContainer::instance()->notification()->bumpAggregate($userId, $type, route('admin.status.index'), $data);
+            foreach ($this->users->idsByRole(['admin']) as $userId) {
+                $this->notifications->bumpAggregate($userId, $type, route('admin.status.index'), $data);
             }
         });
     }
@@ -307,8 +326,8 @@ final class Notify
 
             $data = ['title' => mb_substr($title, 0, 200), 'count' => 1];
 
-            foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin', 'editor']) as $userId) {
-                \App\Bootstrap\BaseContainer::instance()->notification()->bumpAggregate($userId, Notification::QUESTION_PENDING, route('admin.questions.index') . '?status=pending', $data);
+            foreach ($this->users->idsByRole(['admin', 'editor']) as $userId) {
+                $this->notifications->bumpAggregate($userId, Notification::QUESTION_PENDING, route('admin.questions.index') . '?status=pending', $data);
             }
         });
     }
@@ -331,13 +350,12 @@ final class Notify
                 return;
             }
 
-            $container = \App\Bootstrap\BaseContainer::instance();
-            $meta = $container->entryMeta();
+            $meta = $this->entryMeta;
             if ((string) $meta->get($postId, 'question_notified_at', '') !== '') {
                 return;
             }
 
-            $post = $container->entryAdminQuery()->findById($postId);
+            $post = $this->entries->findById($postId);
             $type = (string) ($post['type'] ?? '');
             if ($post === null || !EntryTypes::notifyFirstComment($type)) {
                 return;
@@ -371,7 +389,7 @@ final class Notify
             $notified = false;
 
             if ($postAuthorId > 0) {
-                $container->notification()->add(
+                $this->notifications->add(
                     $postAuthorId,
                     Notification::QUESTION_ANSWERED,
                     $url,
@@ -381,7 +399,7 @@ final class Notify
                     $postId
                 );
                 $notified = true;
-            } elseif ($authorEmail !== '' && filter_var($authorEmail, FILTER_VALIDATE_EMAIL) && \App\Services\Mail\Mailer::configured()) {
+            } elseif ($authorEmail !== '' && filter_var($authorEmail, FILTER_VALIDATE_EMAIL) && $this->mailer->configured()) {
                 $notified = $this->sendAnswerMail($authorEmail, $title, $url, $type);
             }
 
@@ -417,7 +435,7 @@ final class Notify
         $body = $translator->t(EntryTypes::notifyMailIntroKey($type), ['title' => $safeTitle])
             . '<p><a href="' . $safeLink . '">' . $button . '</a></p>';
 
-        return \App\Services\Mail\Mailer::send($email, $subject, $body);
+        return $this->mailer->send($email, $subject, $body);
     }
 
     /**
@@ -439,12 +457,12 @@ final class Notify
                 'subject' => mb_substr((string) ($message['subject'] ?? ''), 0, 200),
             ];
 
-            foreach (\App\Bootstrap\BaseContainer::instance()->userQuery()->idsByRole(['admin', 'moderator']) as $userId) {
-                if (!Gate::allows((int) $userId, 'message.manage')) {
+            foreach ($this->users->idsByRole(['admin', 'moderator']) as $userId) {
+                if (!$this->gate->allows((int) $userId, 'message.manage')) {
                     continue;
                 }
 
-                \App\Bootstrap\BaseContainer::instance()->notification()->add($userId, Notification::CONTACT_MESSAGE, route('admin.messages.index'), $data, null, 'contact', $id);
+                $this->notifications->add($userId, Notification::CONTACT_MESSAGE, route('admin.messages.index'), $data, null, 'contact', $id);
             }
         });
     }
@@ -452,9 +470,9 @@ final class Notify
     /** Разрешены ли уведомления о своих статьях и упоминаниях. */
     private function activityAllowed(int $userId): bool
     {
-        $user = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($userId);
+        $user = $this->users->findById($userId);
 
-        return $user !== null && \App\Bootstrap\BaseContainer::instance()->user()->notifyActivity($user);
+        return $user !== null && $this->user->notifyActivity($user);
     }
 
     /** @param array<string, mixed> $comment */

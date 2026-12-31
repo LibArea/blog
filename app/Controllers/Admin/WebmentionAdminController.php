@@ -43,7 +43,7 @@ final class WebmentionAdminController extends Controller
         $status = trim((string) $this->request()->post('status')->asString());
 
         if ($id > 0 && $this->container->webmention()->setStatus($id, $status)) {
-            Audit::log('webmention.status', 'webmention', $id, ['status' => $status]);
+            $this->container->auditService()->log('webmention.status', 'webmention', $id, ['status' => $status]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.webmention_status_updated'));
         }
 
@@ -58,7 +58,7 @@ final class WebmentionAdminController extends Controller
 
         if ($id > 0) {
             $this->container->webmention()->delete($id);
-            Audit::log('webmention.delete', 'webmention', $id);
+            $this->container->auditService()->log('webmention.delete', 'webmention', $id);
             $this->container->appSession()->setFlash('admin', $this->t('admin.webmention_deleted'));
         }
 

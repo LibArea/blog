@@ -11,9 +11,10 @@ declare(strict_types=1);
  * через конструктор и тоже не обращаются к фасаду Db::.
  *
  * Этот скрипт ищет в app/Services и app/Models вызовы `Db::` (кроме фасада
- * Db.php и адаптера HlebDatabaseAdapter.php) и прерывается с ненулевым кодом,
- * если что-то найдено, чтобы регрессия «вернули SQL в сервисы или обход DI»
- * ловилась в CI.
+ * Db.php, адаптера HlebDatabaseAdapter.php и статического SQL-билдера
+ * PublishedScope.php, которому нужен только Database::quote для типа записи)
+ * и прерывается с ненулевым кодом, если что-то найдено, чтобы регрессия
+ * «вернули SQL в сервисы или обход DI» ловилась в CI.
  *
  *   php bin/check-db-in-services.php            # показ проблем
  *   php bin/check-db-in-services.php --check    # CI: ненулевой код при проблемах
@@ -24,6 +25,9 @@ $scanDirs = [$root . '/app/Services', $root . '/app/Models'];
 $excludedFiles = [
     'app/Models/Db.php',
     'app/Models/HlebDatabaseAdapter.php',
+    // Статический SQL-билдер условия публикации: DI здесь неоткуда взять,
+    // а Database::quote() нужен только для проверенного типа записи.
+    'app/Models/PublishedScope.php',
 ];
 
 if (PHP_SAPI !== 'cli') {

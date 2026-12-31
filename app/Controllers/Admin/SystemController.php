@@ -32,7 +32,7 @@ final class SystemController extends Controller
     /** Состояние сайта: проверки готовности к работе в интернете. */
     public function status(): string
     {
-        $checks = (new Readiness())->checks();
+        $checks = $this->container->readinessService()->checks();
 
         $errors = 0;
         $warnings = 0;
@@ -47,7 +47,7 @@ final class SystemController extends Controller
             }
         }
 
-        $maintenance = new Maintenance();
+        $maintenance = $this->container->maintenanceService();
 
         $backups = [];
         foreach (glob(dirname(__DIR__, 3) . '/storage/backups/backup-*.tar.gz') ?: [] as $file) {
@@ -66,14 +66,14 @@ final class SystemController extends Controller
             'errors' => $errors,
             'warnings' => $warnings,
             'version' => Version::current(),
-            'schema' => Version::schema(),
-            'schema_date' => Version::schemaDate(Version::schema()),
+            'schema' => $this->container->version()->schema(),
+            'schema_date' => Version::schemaDate($this->container->version()->schema()),
             'php_version' => PHP_VERSION,
             'cron_url' => '/cron/' . $maintenance->token(),
             'cron_last' => $maintenance->lastRunAt(),
             'backups' => $backups,
-            'backup_s3' => S3Storage::configured(),
-            'backup_s3_keep' => S3Storage::configured() ? (int) $this->container->typedSettings()->get('backup.s3_keep', '7') : 0,
+            'backup_s3' => $this->container->s3Storage()->configured(),
+            'backup_s3_keep' => $this->container->s3Storage()->configured() ? (int) $this->container->typedSettings()->get('backup.s3_keep', '7') : 0,
             'cache' => CacheCleaner::stats(),
         ]);
     }
@@ -107,7 +107,7 @@ final class SystemController extends Controller
 
         $result = (new SchemaStatus($root))->migrate();
 
-        Audit::log('system.schema_migrate', 'settings', null, [
+        $this->container->auditService()->log('system.schema_migrate', 'settings', null, [
             'ok' => $result['ok'],
             'output' => $result['output'],
         ]);
@@ -127,7 +127,7 @@ final class SystemController extends Controller
         $redirect = route('admin.status.index');
         $result = CacheCleaner::clear($withRoutes);
 
-        Audit::log('system.cache_clear', 'settings', null, [
+        $this->container->auditService()->log('system.cache_clear', 'settings', null, [
             'files' => $result['files'],
             'dirs' => $result['dirs'],
         ]);
@@ -147,7 +147,7 @@ final class SystemController extends Controller
      */
     public function cronTest(): void
     {
-        $maintenance = new Maintenance();
+        $maintenance = $this->container->maintenanceService();
         $report = $maintenance->run(true);
         $maintenance->touch();
 
@@ -159,7 +159,7 @@ final class SystemController extends Controller
 
         $mentions = $report['webmentions'];
 
-        Audit::log('system.cron_test', 'settings', null, [
+        $this->container->auditService()->log('system.cron_test', 'settings', null, [
             'backup' => $backup,
             'webmentions' => $mentions,
             'outbox' => $report['outbox'],
@@ -181,12 +181,12 @@ final class SystemController extends Controller
         $limit = 100;
         $page = $this->pageNumber();
         $offset = ($page - 1) * $limit;
-        $total = Audit::count();
+        $total = $this->container->auditService()->count();
 
         return $this->adminRender('admin/audit/index', [
             'title' => $this->t('admin.audit_title'),
             'active' => 'audit',
-            'rows' => Audit::latest($limit, $offset),
+            'rows' => $this->container->auditService()->latest($limit, $offset),
             'total' => $total,
             'page' => $page,
             'last_page' => Paginator::lastPageFor($total, $limit),
@@ -196,7 +196,7 @@ final class SystemController extends Controller
     /** Отчёт по качеству контента (GET). */
     public function content(): string
     {
-        $report = (new ContentAudit($this->container->entryStats()))->report();
+        $report = $this->container->contentAuditService()->report();
 
         return $this->adminRender('admin/content/index', [
             'title' => $this->t('admin.content_title'),
@@ -243,7 +243,7 @@ final class SystemController extends Controller
             @unlink($tmp);
         }
 
-        Audit::log('system.update', 'settings', null, [
+        $this->container->auditService()->log('system.update', 'settings', null, [
             'ok' => $result['ok'],
             'from' => $result['from'],
             'to' => $result['to'],

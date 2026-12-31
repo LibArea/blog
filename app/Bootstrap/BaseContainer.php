@@ -24,6 +24,7 @@ use App\Models\Payment;
 use App\Models\PaymentEvent;
 use App\Models\PaymentOrder;
 use App\Models\Entry;
+use App\Models\EntryContent;
 use App\Models\EntryAdminQuery;
 use App\Models\EntryArchive;
 use App\Models\EntryAuthor;
@@ -45,16 +46,67 @@ use App\Models\User;
 use App\Models\UserMeta;
 use App\Models\UserQuery;
 use App\Models\Webmention;
+use App\Services\Access\SiteAccess;
+use App\Services\Admin\Dashboard;
+use App\Services\Admin\EntryAdminService;
+use App\Services\Admin\LegalPages;
+use App\Services\Admin\TypeFields;
+use App\Services\Analytics\Analytics;
+use App\Services\Analytics\EntryViews;
+use App\Services\Content\AuthorEntries;
+use App\Services\Content\EntryAccess;
+use App\Services\Content\EntryTypesService;
+use App\Services\Content\EntryTranslations;
+use App\Services\Feed\FeedQuery;
+use App\Services\Security\Audit;
+use App\Services\Security\ContentPolicy;
+use App\Services\Security\Gate;
+use App\Services\Security\RoleRegistry;
+use App\Services\Security\SectionModerators;
+use App\Services\Security\Throttle;
+use App\Services\Themes\ThemeVars;
+use App\Services\Admin\EntryFormService;
+use App\Services\Admin\RevisionAdminService;
+use App\Services\Admin\SettingsService;
 use App\Services\Auth\AuthService;
+use App\Services\Comments\CommentActions;
+use App\Services\Comments\CommentPolicy;
+use App\Services\Comments\CommentService;
+use App\Services\Consent\Consent;
+use App\Services\Content\ContentAudit;
 use App\Services\Content\EntryCreator;
+use App\Services\Content\EntryInput;
 use App\Services\Content\EntryPersistence;
 use App\Services\Content\EntrySaveEvents;
 use App\Services\Content\EntryTaxonomies;
 use App\Services\Content\EntryUpdater;
+use App\Services\Content\EntryViewData;
+use App\Services\Content\MediaUploadService;
+use App\Services\EditorJs\EmbedResolver;
+use App\Services\EditorJs\EntryLinkResolver;
+use App\Services\EditorJsRenderer;
+use App\Services\Content\EditorJsSanitizer;
+use App\Services\Export\ContentExport;
+use App\Services\Export\ContentImport;
+use App\Services\Feed\FeedRegistry;
+use App\Services\Feed\FeedVisibility;
+use App\Services\Import\WordPressHtml;
+use App\Services\Import\WordPressImporter;
+use App\Services\Maintenance\Maintenance;
 use App\Services\Hooks\HookManager;
-use App\Services\Webmention\WebmentionOutgoingService;
+use App\Services\Health\Readiness;
+use App\Services\Notifications\Notify;
+use App\Services\OAuth\OAuthService;
+use App\Services\Payments\PaymentService;
 use App\Services\Plugins\PluginManager;
+use App\Services\Profile\ProfileFields;
+use App\Services\Webmention\WebmentionFetcher;
+use App\Services\Webmention\WebmentionOutgoingService;
+use App\Services\Webmention\WebmentionService;
+use App\Services\Seo\IndexNow;
+use App\Services\Seo\ListingSeo;
 use App\Services\Settings\TypedSettings;
+use App\Services\System\Version;
 use App\Services\Themes\ThemeManager;
 use App\Services\Themes\ViewFinder;
 use Hleb\Constructor\Attributes\Dependency;
@@ -211,6 +263,12 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
     final public function auth(): AuthService
     {
         return $this->get(AuthService::class);
+    }
+
+    /** Реестр типов записей с настройками через конструктор. */
+    final public function entryTypes(): EntryTypesService
+    {
+        return $this->get(EntryTypesService::class);
     }
 
     /** Аналитические сводки по записям (модель с внедрённым Database). */
@@ -443,20 +501,556 @@ final class BaseContainer extends CoreContainer implements ContainerInterface
         return new EntrySaveEvents(
             $this->hooks(),
             $this->entryAdminQuery(),
-            new WebmentionOutgoingService(),
+            $this->webmentionOutgoingService(),
         );
     }
 
     /** Создание записи через конвейер сохранения. */
     final public function entryCreator(): EntryCreator
     {
-        return new EntryCreator($this->entryPersistence(), $this->entrySaveEvents());
+        return new EntryCreator($this->entryPersistence(), $this->entrySaveEvents(), $this->entryInput());
     }
 
     /** Обновление записи через конвейер сохранения. */
     final public function entryUpdater(): EntryUpdater
     {
-        return new EntryUpdater($this->entryAdminQuery(), $this->entryPersistence(), $this->entrySaveEvents());
+        return new EntryUpdater($this->entryAdminQuery(), $this->entryPersistence(), $this->entrySaveEvents(), $this->entryInput());
+    }
+
+    /** Сценарии сохранения записей админки с зависимостями через конструктор. */
+    final public function entryAdminService(EntryFormService $forms): EntryAdminService
+    {
+        return new EntryAdminService(
+            $forms,
+            $this->entryPersistence(),
+            $this->database(),
+            $this->entryAdminQuery(),
+            $this->entry(),
+            $this->taxonomy(),
+            $this->entryAuthor(),
+            $this->entryAutosave(),
+            $this->entryRevision(),
+        );
+    }
+
+    /** Разбор и проверка форм записей с зависимостями через конструктор. */
+    final public function entryFormService(RequestContract $request, \Closure $translator): EntryFormService
+    {
+        return new EntryFormService(
+            $request,
+            $this->appSession(),
+            $this->appRedirect(),
+            $this->taxonomy(),
+            $this->entry(),
+            $this->entryAdminQuery(),
+            $this->entryAutosave(),
+            $this->menuItem(),
+            $this->entryTaxonomies(),
+            $this->editorJsSanitizer(),
+            $translator,
+        );
+    }
+
+    /** Аутентификация через внешних OAuth-провайдеров. */
+    final public function oauthService(): OAuthService
+    {
+        return $this->get(OAuthService::class);
+    }
+
+    /** Платёжное ядро с зависимостями через конструктор. */
+    final public function paymentService(): PaymentService
+    {
+        return new PaymentService(
+            $this->database(),
+            $this->entryQuery(),
+            $this->entryAuthor(),
+            $this->accessGrant(),
+            $this->paymentOrder(),
+            $this->payment(),
+            $this->paymentEvent(),
+        );
+    }
+
+    /** Уведомления на сайте с зависимостями через конструктор. */
+    final public function notify(): Notify
+    {
+        return new Notify(
+            $this->notification(),
+            $this->comment(),
+            $this->subscription(),
+            $this->entryAuthor(),
+            $this->entryAdminQuery(),
+            $this->userQuery(),
+            $this->user(),
+            $this->entryMeta(),
+            $this->gate(),
+            $this->mailer(),
+        );
+    }
+
+    /** Данные главной страницы админки с зависимостями через конструктор. */
+    final public function dashboardService(?int $authorId = null): Dashboard
+    {
+        return new Dashboard(
+            $authorId,
+            $this->entryStats(),
+            $this->entryViewDaily(),
+            $this->entryAdminQuery(),
+            $this->comment(),
+            $this->media(),
+            $this->contactMessage(),
+            $this->webmention(),
+            $this->userQuery(),
+            $this->maintenanceService(),
+            $this->readinessService(),
+            $this->version(),
+            $this->typedSettings(),
+            $this->s3Storage(),
+        );
+    }
+
+    /** История версий записи с зависимостями через конструктор. */
+    final public function revisionAdminService(): RevisionAdminService
+    {
+        return new RevisionAdminService(
+            $this->database(),
+            $this->entryAdminQuery(),
+            $this->entryRevision(),
+            $this->entry(),
+            $this->auditService(),
+            $this->editorJsRenderer(),
+            new \App\Services\RevisionDiff(),
+        );
+    }
+
+    /** Исходящие Webmention с зависимостями через конструктор. */
+    final public function webmentionOutgoingService(): WebmentionOutgoingService
+    {
+        return new WebmentionOutgoingService(
+            $this->webmention(),
+            $this->entryQuery(),
+            new WebmentionFetcher(),
+            $this->editorJsRenderer(),
+            $this->typedSettings(),
+        );
+    }
+
+    /** Входящие Webmention с зависимостями через конструктор. */
+    final public function webmentionService(): WebmentionService
+    {
+        return new WebmentionService(
+            $this->webmention(),
+            $this->entryQuery(),
+            $this->notify(),
+            $this->throttle(),
+            $this->typedSettings(),
+        );
+    }
+
+    /** Действия с комментарием по правилам CommentPolicy. */
+    final public function commentActionsService(CommentPolicy $policy): CommentActions
+    {
+        return new CommentActions($policy, $this->comment(), $this->hooks(), $this->auditService());
+    }
+
+    /**
+     * Правила действий с комментарием для текущего зрителя.
+     *
+     * @param array<string, mixed>|null $viewer
+     */
+    final public function commentPolicy(?array $viewer): CommentPolicy
+    {
+        return new CommentPolicy($viewer, $this->user(), $this->entryAuthor(), $this->gate());
+    }
+
+    /** Отчёт по качеству контента с зависимостями через конструктор. */
+    final public function contentAuditService(): ContentAudit
+    {
+        return new ContentAudit(
+            $this->entryStats(),
+            $this->taxonomy(),
+            $this->entryQuery(),
+            $this->entryContent(),
+        );
+    }
+
+    /** Загрузка изображения в медиатеку с зависимостями через конструктор. */
+    final public function mediaUploadService(): MediaUploadService
+    {
+        return new MediaUploadService($this->media(), new \App\Services\Images\ImageProcessor($this->typedSettings()));
+    }
+
+    /** Разбор ссылки на запись для редактора. */
+    final public function entryLinkResolver(): EntryLinkResolver
+    {
+        return new EntryLinkResolver($this->entryQuery(), $this->hooks());
+    }
+
+    /** Рендер EditorJS с общими хуками плагинов. */
+    final public function editorJsRenderer(): EditorJsRenderer
+    {
+        return new EditorJsRenderer($this->hooks());
+    }
+
+    /** Санитайзер EditorJS с общими хуками плагинов. */
+    final public function editorJsSanitizer(): EditorJsSanitizer
+    {
+        return new EditorJsSanitizer($this->hooks());
+    }
+
+    /** Правила встраивания с общими хуками плагинов. */
+    final public function embedResolver(): EmbedResolver
+    {
+        return new EmbedResolver($this->hooks());
+    }
+
+    /** Проверка готовности сайта с зависимостями через конструктор. */
+    final public function readinessService(): Readiness
+    {
+        return new Readiness(
+            $this->database(),
+            $this->userQuery(),
+            $this->webmention(),
+            $this->typedSettings(),
+        );
+    }
+
+    /** Сбор и проверка формы настроек с зависимостями через конструктор. */
+    final public function settingsService(RequestContract $request, \Closure $translator): SettingsService
+    {
+        return new SettingsService(
+            $request,
+            $this->entryQuery(),
+            $this->typedSettings(),
+            $translator,
+        );
+    }
+
+    /** Экспорт контента с зависимостями через конструктор. */
+    final public function contentExportService(?string $root = null): ContentExport
+    {
+        return new ContentExport(
+            $root ?? dirname(__DIR__, 2),
+            $this->entry(),
+            $this->taxonomy(),
+            $this->comment(),
+            $this->user(),
+            $this->media(),
+            $this->menuItem(),
+            $this->entryMeta(),
+            $this->entryAuthor(),
+            $this->version(),
+            $this->typedSettings(),
+        );
+    }
+
+    /** Импорт архива контента с зависимостями через конструктор. */
+    final public function contentImportService(?string $root = null): ContentImport
+    {
+        return new ContentImport(
+            $root ?? dirname(__DIR__, 2),
+            $this->database(),
+            $this->userQuery(),
+            $this->user(),
+            $this->media(),
+            $this->taxonomy(),
+            $this->entry(),
+            $this->entryMeta(),
+            $this->entryAuthor(),
+            $this->comment(),
+            $this->menuItem(),
+        );
+    }
+
+    /** Импорт WordPress WXR с зависимостями через конструктор. */
+    final public function wordpressImporter(int $fallbackAuthorId): WordPressImporter
+    {
+        return new WordPressImporter(
+            $fallbackAuthorId,
+            $this->database(),
+            $this->entry(),
+            $this->comment(),
+            $this->taxonomy(),
+            $this->userQuery(),
+            new WordPressHtml($this->editorJsSanitizer()),
+        );
+    }
+
+    /** Приём и уведомления комментариев с зависимостями через конструктор. */
+    final public function commentService(RequestContract $request, \Closure $translator): CommentService
+    {
+        return new CommentService(
+            $request,
+            $this->hooks(),
+            $this->entryQuery(),
+            $this->auth(),
+            $this->user(),
+            $this->comment(),
+            $this->notify(),
+            $this->userQuery(),
+            $this->entryAccess(),
+            $this->throttle(),
+            $this->typedSettings(),
+            $this->spamChecker(),
+            $this->captcha(),
+            $this->mailer(),
+            $translator,
+        );
+    }
+
+    /** Обслуживание сайта с зависимостями через конструктор. */
+    final public function maintenanceService(): Maintenance
+    {
+        return new Maintenance(
+            $this->notify(),
+            $this->webmention(),
+            $this->notification(),
+            $this->contactMessage(),
+            $this->rateLimit(),
+            $this->auditLog(),
+            $this->entryAutosave(),
+            $this->webmentionOutgoingService(),
+            $this->plugins(),
+            $this->urlRouter(),
+            $this->hooks(),
+            $this,
+            $this->typedSettings(),
+        );
+    }
+
+    /** Доступ к записям с учётом видимости и пароля. */
+    final public function entryAccess(): EntryAccess
+    {
+        return new EntryAccess(
+            $this->appSession(),
+            $this->accessGrant(),
+            $this->entryAuthor(),
+            $this->contentPolicy(),
+        );
+    }
+
+    /** Режим доступа к публичному сайту. */
+    final public function siteAccess(): SiteAccess
+    {
+        return new SiteAccess($this->appSession(), $this->typedSettings());
+    }
+
+    /** Проверка антиспама с настройками из контейнера. */
+    final public function spamChecker(): \App\Services\Security\SpamChecker
+    {
+        return new \App\Services\Security\SpamChecker($this->typedSettings());
+    }
+
+    /** Капча с настройками из контейнера. */
+    final public function captcha(): \App\Services\Security\Captcha
+    {
+        return new \App\Services\Security\Captcha($this->typedSettings());
+    }
+
+    /** Почтовый транспорт с настройками из контейнера. */
+    final public function mailer(): \App\Services\Mail\Mailer
+    {
+        return new \App\Services\Mail\Mailer($this->typedSettings());
+    }
+
+    /** Внешнее S3-хранилище с настройками из контейнера. */
+    final public function s3Storage(): \App\Services\Backup\S3Storage
+    {
+        return new \App\Services\Backup\S3Storage($this->typedSettings());
+    }
+
+    /** Письма аккаунта с внедрённым почтовым транспортом. */
+    final public function accountMailer(): \App\Services\Auth\AccountMailer
+    {
+        return new \App\Services\Auth\AccountMailer($this->mailer());
+    }
+
+    /** Поля типов записей. */
+    final public function typeFields(): TypeFields
+    {
+        return new TypeFields($this->entryMeta());
+    }
+
+    /** Страницы политики для GDPR/капчи. */
+    final public function legalPages(): LegalPages
+    {
+        return new LegalPages($this->entryQuery(), $this->typedSettings(), $this->captcha());
+    }
+
+    /** Переводы записи для переключателя языков. */
+    final public function entryTranslations(): EntryTranslations
+    {
+        return new EntryTranslations($this->entryQuery());
+    }
+
+    /** Выборка страницы ленты. */
+    final public function feedQuery(): FeedQuery
+    {
+        return new FeedQuery($this->entryFeedQuery());
+    }
+
+    /** Инициализация и версия CSS-переменных темы. */
+    final public function themeVars(): ThemeVars
+    {
+        return new ThemeVars($this->themes(), $this->typedSettings());
+    }
+
+    /** Учёт просмотров записи. */
+    final public function entryViews(): EntryViews
+    {
+        return new EntryViews($this->entryViewDaily(), $this->entryQuery());
+    }
+
+    /** Выборка записей автора. */
+    final public function authorEntries(): AuthorEntries
+    {
+        return new AuthorEntries($this->entryQuery(), $this->feedVisibility());
+    }
+
+    /** Назначения модераторов разделов. */
+    final public function sectionModerators(): SectionModerators
+    {
+        return new SectionModerators($this->sectionModerator());
+    }
+
+    /** Дополнительные поля профиля. */
+    final public function profileFields(): ProfileFields
+    {
+        return new ProfileFields($this->userMeta());
+    }
+
+    /** Проверка и нормализация полей записи. */
+    final public function entryInput(): EntryInput
+    {
+        return new EntryInput(
+            $this->editorJsSanitizer(),
+            $this->entry(),
+            $this->entryAdminQuery(),
+            $this->media(),
+            $this->taxonomy(),
+        );
+    }
+
+    /** Вычисляемые представления записи: HTML, анонсы, сборка карточек. */
+    final public function entryContent(): EntryContent
+    {
+        return new EntryContent(
+            $this->editorJsRenderer(),
+            $this->hooks(),
+            $this->feedVisibility(),
+            $this->taxonomy(),
+            $this->comment(),
+            $this->reaction(),
+            $this->entryMeta(),
+            $this->entryAuthor(),
+            $this->userQuery(),
+            $this->entryAccess(),
+        );
+    }
+
+    /** Данные шаблона страницы записи. */
+    final public function entryViewData(): EntryViewData
+    {
+        return new EntryViewData(
+            $this->hooks(),
+            $this->typedSettings(),
+            $this->userQuery(),
+            $this->user(),
+            $this->editorJsRenderer(),
+            $this->entryContent(),
+            $this->comment(),
+            $this->auth(),
+            $this->subscription(),
+            $this->reaction(),
+            $this->entryMeta(),
+            $this->entryAuthor(),
+            $this->entryQuery(),
+            $this->taxonomy(),
+            $this->webmention(),
+            $this->entryTranslations(),
+            $this->gate(),
+        );
+    }
+
+    /** Уведомления IndexNow о сохранении и удалении записей. */
+    final public function indexNow(): IndexNow
+    {
+        return new IndexNow($this->entryAdminQuery());
+    }
+
+    /** Версия движка и применённые миграции. */
+    final public function version(): Version
+    {
+        return new Version($this->migration());
+    }
+
+    /** Баннер согласия на cookies. */
+    final public function consent(): Consent
+    {
+        return new Consent($this->legalPages(), $this->typedSettings(), $this->analytics());
+    }
+
+    /** Счётчики аналитики с настройками из контейнера. */
+    final public function analytics(): Analytics
+    {
+        return new Analytics($this->typedSettings());
+    }
+
+    /** SEO-заголовки и описания страниц-списков. */
+    final public function listingSeo(): ListingSeo
+    {
+        return new ListingSeo($this->hooks(), $this->typedSettings());
+    }
+
+    /** Условие видимости записей в лентах и списках. */
+    final public function feedVisibility(): FeedVisibility
+    {
+        return $this->get(FeedVisibility::class);
+    }
+
+    /** Реестр лент главной страницы. */
+    final public function feedRegistry(): FeedRegistry
+    {
+        return $this->get(FeedRegistry::class);
+    }
+
+    /** Проверка прав по ролям. */
+    final public function gate(): Gate
+    {
+        return new Gate(
+            $this->userQuery(),
+            $this->user(),
+            $this->sectionModerators(),
+        );
+    }
+
+    /** Политика доступа к контенту. */
+    final public function contentPolicy(): ContentPolicy
+    {
+        return new ContentPolicy(
+            $this->gate(),
+            $this->taxonomy(),
+            $this->entryAuthor(),
+            $this->sectionModerators(),
+        );
+    }
+
+    /** Реестр ролей и назначений. */
+    final public function roleRegistry(): RoleRegistry
+    {
+        return new RoleRegistry($this->userQuery(), $this->user());
+    }
+
+    /** Журнал действий администраторов. */
+    final public function auditService(): Audit
+    {
+        return new Audit($this->auth(), $this->auditLog());
+    }
+
+    /** Счётчик попыток RateLimit. */
+    final public function throttle(): Throttle
+    {
+        return new Throttle($this->rateLimit());
     }
 
     // ... //

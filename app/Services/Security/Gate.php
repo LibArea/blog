@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\User;
+use App\Models\UserQuery;
+
 /**
  * Проверка прав доступа по ролям (capabilities).
  *
@@ -17,6 +20,13 @@ namespace App\Services\Security;
  */
 final class Gate
 {
+    public function __construct(
+        private readonly UserQuery $userQuery,
+        private readonly User $userModel,
+        private readonly SectionModerators $sectionModerators,
+    ) {
+    }
+
     /** @var array<string, list<string>>|null */
     private static ?array $capabilities = null;
 
@@ -148,7 +158,7 @@ final class Gate
      *        пользователя модератором этого раздела (SectionModerators).
      *        Без контекста поведение совпадает с прежним (обратная совместимость).
      */
-    public static function allows(int $userId, string $cap, ?array $user = null, ?array $context = null): bool
+    public function allows(int $userId, string $cap, ?array $user = null, ?array $context = null): bool
     {
         $cacheKey = $cap;
         if (is_array($context)) {
@@ -165,7 +175,7 @@ final class Gate
             return self::$cache[$userId][$cacheKey];
         }
 
-        $granted = self::compute($userId, $cap, $user, $context);
+        $granted = $this->compute($userId, $cap, $user, $context);
         self::$cache[$userId][$cacheKey] = $granted;
 
         return $granted;
@@ -176,11 +186,11 @@ final class Gate
      *
      * @param array<string, mixed>|null $context контекст доступа (см. allows())
      */
-    public static function allowsCurrent(string $cap, ?array $context = null): bool
+    public function allowsCurrent(string $cap, ?array $context = null): bool
     {
         $id = \App\Services\Auth\AuthService::currentId();
 
-        return $id !== null && self::allows($id, $cap, null, $context);
+        return $id !== null && $this->allows($id, $cap, null, $context);
     }
 
     /**
@@ -205,11 +215,11 @@ final class Gate
      * @param array<string, mixed>|null $user
      * @param array<string, mixed>|null $context
      */
-    private static function compute(int $userId, string $cap, ?array $user, ?array $context = null): bool
+    private function compute(int $userId, string $cap, ?array $user, ?array $context = null): bool
     {
         // Роль не передана — берём из базы.
         if ($user === null) {
-            $row = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($userId);
+            $row = $this->userQuery->findById($userId);
             if ($row === null) {
                 return false;
             }
@@ -219,11 +229,11 @@ final class Gate
         // Неактивный аккаунт прав не имеет, даже если массив пользователя
         // передали готовым: иначе заблокированный редактор сохранял бы доступ
         // в обход проверки активности.
-        if (!\App\Bootstrap\BaseContainer::instance()->user()->isActive($user)) {
+        if (!$this->userModel->isActive($user)) {
             return false;
         }
 
-        $role = \App\Bootstrap\BaseContainer::instance()->user()->role($user);
+        $role = $this->userModel->role($user);
 
         // Администратору доступно всё, независимо от контекста.
         if ($role === 'admin') {
@@ -241,14 +251,14 @@ final class Gate
 
         // Неподтверждённый e-mail не даёт публиковать и вести записи:
         // право на контент действует только после подтверждения почты.
-        if (!\App\Bootstrap\BaseContainer::instance()->user()->isEmailVerified($user) && self::requiresVerifiedEmail($targetCap)) {
+        if (!$this->userModel->isEmailVerified($user) && self::requiresVerifiedEmail($targetCap)) {
             return false;
         }
 
         // Модератор раздела получает права управления контентом только в своих
         // категориях, если запрошенное право относится к контенту/типу.
         if ($categoryId !== null
-            && SectionModerators::isModerator($userId, $categoryId)
+            && $this->sectionModerators->isModerator($userId, $categoryId)
             && SectionModerators::covers($targetCap, $type)) {
             return true;
         }

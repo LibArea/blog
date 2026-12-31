@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mail;
 
 use App\Services\Http\Url;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Отправка писем: SMTP, встроенная mail() или запись в лог (для отладки).
@@ -16,20 +17,25 @@ final class Mailer
 {
     private const TIMEOUT = 10;
 
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     /** Настроена ли отправка настолько, чтобы пробовать. */
-    public static function configured(): bool
+    public function configured(): bool
     {
-        return match (\App\Repositories\SettingsLocator::get()->value('mail.transport')) {
-            'smtp' => \App\Repositories\SettingsLocator::get()->value('mail.host') !== '' && \App\Repositories\SettingsLocator::get()->value('mail.from') !== '',
-            'mail' => \App\Repositories\SettingsLocator::get()->value('mail.from') !== '',
+        return match ($this->settings->value('mail.transport')) {
+            'smtp' => $this->settings->value('mail.host') !== '' && $this->settings->value('mail.from') !== '',
+            'mail' => $this->settings->value('mail.from') !== '',
             'log' => true,
             default => false,
         };
     }
 
-    public static function fromAddress(): string
+    public function fromAddress(): string
     {
-        $from = \App\Repositories\SettingsLocator::get()->value('mail.from');
+        $from = $this->settings->value('mail.from');
 
         return $from !== '' ? $from : 'no-reply@' . (Url::appHost() ?: 'localhost');
     }
@@ -40,7 +46,7 @@ final class Mailer
      * @param list<string> $headers дополнительные заголовки вида «Name: value»
      *                             из белого списка (рассылки: List-Unsubscribe и т.п.).
      */
-    public static function send(string $to, string $subject, string $html, array $headers = []): bool
+    public function send(string $to, string $subject, string $html, array $headers = []): bool
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return false;
@@ -48,9 +54,9 @@ final class Mailer
 
         $extra = self::filterHeaders($headers);
 
-        return match (\App\Repositories\SettingsLocator::get()->value('mail.transport')) {
-            'smtp' => self::sendSmtp($to, $subject, $html, $extra),
-            'mail' => self::sendNative($to, $subject, $html, $extra),
+        return match ($this->settings->value('mail.transport')) {
+            'smtp' => $this->sendSmtp($to, $subject, $html, $extra),
+            'mail' => $this->sendNative($to, $subject, $html, $extra),
             'log' => self::writeLog($to, $subject, $html, $extra),
             default => false,
         };
@@ -112,25 +118,25 @@ final class Mailer
     }
 
     /** @param list<string> $extraHeaders */
-    private static function sendNative(string $to, string $subject, string $html, array $extraHeaders = []): bool
+    private function sendNative(string $to, string $subject, string $html, array $extraHeaders = []): bool
     {
         $headers = array_merge([
             'MIME-Version: 1.0',
             'Content-Type: text/html; charset=UTF-8',
-            'From: ' . self::fromHeader(),
+            'From: ' . $this->fromHeader(),
         ], $extraHeaders);
 
         return @mail($to, self::encodeHeader($subject), $html, implode("\r\n", $headers));
     }
 
     /** @param list<string> $extraHeaders */
-    private static function sendSmtp(string $to, string $subject, string $html, array $extraHeaders = []): bool
+    private function sendSmtp(string $to, string $subject, string $html, array $extraHeaders = []): bool
     {
-        $host = \App\Repositories\SettingsLocator::get()->value('mail.host');
-        $port = \App\Repositories\SettingsLocator::get()->number('mail.port', 1, 65535);
-        $secure = \App\Repositories\SettingsLocator::get()->value('mail.secure');
-        $user = \App\Repositories\SettingsLocator::get()->value('mail.user');
-        $pass = \App\Repositories\SettingsLocator::get()->value('mail.pass');
+        $host = $this->settings->value('mail.host');
+        $port = $this->settings->number('mail.port', 1, 65535);
+        $secure = $this->settings->value('mail.secure');
+        $user = $this->settings->value('mail.user');
+        $pass = $this->settings->value('mail.pass');
 
         $prefix = $secure === 'ssl' ? 'ssl://' : 'tcp://';
         $socket = @stream_socket_client(
@@ -187,7 +193,7 @@ final class Mailer
                 }
             }
 
-            $from = self::fromAddress();
+            $from = $this->fromAddress();
             self::command($socket, 'MAIL FROM:<' . $from . '>');
             if (!self::expect($socket, [250])) {
                 return false;
@@ -209,7 +215,7 @@ final class Mailer
             }
 
             $data = 'Date: ' . date('r') . "\r\n"
-                . 'From: ' . self::fromHeader() . "\r\n"
+                . 'From: ' . $this->fromHeader() . "\r\n"
                 . 'To: <' . $to . ">\r\n"
                 . 'Subject: ' . self::encodeHeader($subject) . "\r\n"
                 . "MIME-Version: 1.0\r\n"
@@ -233,10 +239,10 @@ final class Mailer
         }
     }
 
-    private static function fromHeader(): string
+    private function fromHeader(): string
     {
-        $name = \App\Repositories\SettingsLocator::get()->value('mail.from_name');
-        $email = self::fromAddress();
+        $name = $this->settings->value('mail.from_name');
+        $email = $this->fromAddress();
 
         return $name !== ''
             ? self::encodeHeader($name) . ' <' . $email . '>'

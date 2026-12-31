@@ -7,11 +7,8 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Controllers\Admin\Concerns\TypeRecordHelpers;
 use App\Models\Taxonomy;
-use App\Services\Admin\EntryAdminService;
-use App\Services\Admin\TypeFields;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EntrySaveEvents;
-use App\Services\Content\EntryTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Csrf;
@@ -74,7 +71,7 @@ final class TypeRecordsController extends Controller
             'type' => $type,
             'typeConfig' => $config,
             'post' => null,
-            'fieldDefs' => EntryTypes::fields($type),
+            'fieldDefs' => $this->container->entryTypes()->fields($type),
             'fieldValues' => [],
             'categories' => $this->container->taxonomy()->all(Taxonomy::CATEGORY, \App\Services\I18n\ContentI18n::defaultLocale()),
             'currentCategory' => null,
@@ -101,9 +98,10 @@ final class TypeRecordsController extends Controller
 
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
+        $typeFields = $this->container->typeFields();
 
-        $id = (new EntryAdminService($forms, $this->container->entryPersistence()))->create($data, $userId, static function (int $id) use ($type, $postData): void {
-            TypeFields::save($type, $id, $postData);
+        $id = ($this->container->entryAdminService($forms))->create($data, $userId, static function (int $id) use ($type, $postData, $typeFields): void {
+            $typeFields->save($type, $id, $postData);
         });
 
         $this->container->entrySaveEvents()->dispatch($id, $data, true);
@@ -135,8 +133,8 @@ final class TypeRecordsController extends Controller
             'type' => $type,
             'typeConfig' => $config,
             'post' => $entry,
-            'fieldDefs' => EntryTypes::fields($type),
-            'fieldValues' => TypeFields::values($type, $id),
+            'fieldDefs' => $this->container->entryTypes()->fields($type),
+            'fieldValues' => $this->container->typeFields()->values($type, $id),
             'categories' => $allCategories,
             'currentCategory' => $currentCategory,
             'postTags' => $postTaxIds['tags'],
@@ -170,7 +168,8 @@ final class TypeRecordsController extends Controller
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
         $postData = $this->request()->allPost(false);
-        $service = new EntryAdminService($forms, $this->container->entryPersistence());
+        $service = $this->container->entryAdminService($forms);
+        $typeFields = $this->container->typeFields();
 
         $updated = $service->update(
             $id,
@@ -181,8 +180,8 @@ final class TypeRecordsController extends Controller
             ],
             $expectedVersion,
             $userId,
-            static function (int $id) use ($type, $postData): void {
-                TypeFields::save($type, $id, $postData);
+            static function (int $id) use ($type, $postData, $typeFields): void {
+                $typeFields->save($type, $id, $postData);
             }
         );
 
@@ -235,12 +234,12 @@ final class TypeRecordsController extends Controller
      */
     private function applyModeration(string $type, array $data): array
     {
-        if ($data['status'] !== 'published' || !EntryTypes::moderation($type)) {
+        if ($data['status'] !== 'published' || !$this->container->entryTypes()->moderation($type)) {
             return $data;
         }
 
         $categoryId = is_int($data['category_id'] ?? null) ? $data['category_id'] : null;
-        if (!ContentPolicy::canPublishType($type, $categoryId, (int) ($this->container->auth())->id())) {
+        if (!$this->container->contentPolicy()->canPublishType($type, $categoryId, (int) ($this->container->auth())->id())) {
             // Будущая дата остаётся в очереди: при одобрении запись выйдет
             // в назначенный час, а не в момент решения модератора.
             $data['status'] = 'pending';
@@ -251,7 +250,7 @@ final class TypeRecordsController extends Controller
 
     private function authorizeTypeAccess(string $type): void
     {
-        if (!ContentPolicy::canAccessTypeSection($type, (int) ($this->container->auth())->id())) {
+        if (!$this->container->contentPolicy()->canAccessTypeSection($type, (int) ($this->container->auth())->id())) {
             throw new \Hleb\Http403ForbiddenException($this->t('error.403.title'));
         }
     }

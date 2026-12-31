@@ -6,17 +6,14 @@ namespace App\Controllers\Content;
 
 use App\Models\Entry;
 use App\Models\EntryQuery;
-use App\Models\EntryContent;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Comments\CommentActions;
 use App\Services\Pagination\Paginator;
 use App\Services\Comments\CommentService;
-use App\Services\Content\EntryTypes;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryTranslations;
-use App\Services\Content\EntryViewData;
 use App\Services\Content\Shortcodes;
 use App\Services\I18n\LocaleFormatter;
 use App\Services\Payments\PaymentGateways;
@@ -48,7 +45,7 @@ final class EntryController extends Controller
     public function post(string $slug): string
     {
         $types = [];
-        foreach (EntryTypes::routable() as $type => $config) {
+        foreach ($this->container->entryTypes()->routable() as $type => $config) {
             if (($config['route'] ?? '') === '/{slug}') {
                 $types[] = (string) $type;
             }
@@ -59,7 +56,7 @@ final class EntryController extends Controller
             $type = (string) ($post['type'] ?? '');
 
             if (EntryQuery::isFallbackLocale($post)) {
-                $this->container->appRedirect()->to(EntryTypes::url(
+                $this->container->appRedirect()->to($this->container->entryTypes()->url(
                     $type,
                     (string) ($post['slug'] ?? $slug),
                     (string) ($post['locale'] ?? '')
@@ -67,13 +64,13 @@ final class EntryController extends Controller
             }
 
             $viewer = $this->viewer();
-            if (EntryAccess::needsPassword($post) && !EntryAccess::canSeePage($post, $viewer)) {
+            if (EntryAccess::needsPassword($post) && !$this->container->entryAccess()->canSeePage($post, $viewer)) {
                 return $this->passwordForm($post);
             }
-            if (!EntryAccess::canSeePage($post, $viewer)) {
+            if (!$this->container->entryAccess()->canSeePage($post, $viewer)) {
                 throw new Http404NotFoundException($this->t('error.404.title'));
             }
-            if (EntryAccess::requiresPurchase($post) && !EntryAccess::canView($post, $viewer)) {
+            if (EntryAccess::requiresPurchase($post) && !$this->container->entryAccess()->canView($post, $viewer)) {
                 return $this->renderPaidPost($post, $viewer);
             }
 
@@ -83,9 +80,9 @@ final class EntryController extends Controller
         // Прежний адрес записи после смены slug: 301 на текущий адрес.
         $moved = $this->container->entrySlug()->target($slug, \App\Services\I18n\ContentLocale::current());
         if ($moved !== null) {
-            $route = (string) (EntryTypes::routable()[$moved['type']]['route'] ?? '');
+            $route = (string) ($this->container->entryTypes()->routable()[$moved['type']]['route'] ?? '');
             if ($route === '/{slug}') {
-                $this->container->appRedirect()->to(EntryTypes::url($moved['type'], $moved['slug']), 301);
+                $this->container->appRedirect()->to($this->container->entryTypes()->url($moved['type'], $moved['slug']), 301);
             }
         }
 
@@ -105,16 +102,16 @@ final class EntryController extends Controller
         // При отдаче из кэша просмотр засчитывается в ControllerEvent::before().
         $postId = (int) $post['id'];
         PageCache::setPost($postId);
-        if (\App\Services\Analytics\EntryViews::record($postId)) {
+        if ($this->container->entryViews()->record($postId)) {
             $post['views'] = (int) ($post['views'] ?? 0) + 1;
         }
 
-        $post = EntryContent::decorate([$post])[0];
+        $post = $this->container->entryContent()->decorate([$post])[0];
         $commentsSort = (string) ($this->request()->get('comments')?->asString() ?? '');
 
         return $this->container->viewFinder()->render(
-            EntryTypes::template('post') ?? 'blog/post',
-            EntryViewData::build($post, $commentsSort)
+            $this->container->entryTypes()->template('post') ?? 'blog/post',
+            $this->container->entryViewData()->build($post, $commentsSort)
         );
     }
 
@@ -128,9 +125,9 @@ final class EntryController extends Controller
         $this->applyVisibilityHeaders($page);
 
         $page['co_authors'] = $this->container->entryAuthor()->forPost((int) ($page['id'] ?? 0));
-        $translations = EntryTranslations::translationsFor($page);
+        $translations = $this->container->entryTranslations()->translationsFor($page);
 
-        return $this->container->viewFinder()->render(EntryTypes::template('page') ?? 'blog/page', [
+        return $this->container->viewFinder()->render($this->container->entryTypes()->template('page') ?? 'blog/page', [
             'title' => (string) $page['title'],
             'seo' => [
                 'title' => (string) (($page['seo_title'] ?? '') !== '' ? $page['seo_title'] : $page['title']),
@@ -145,7 +142,7 @@ final class EntryController extends Controller
             'page' => $page,
             'language_links' => EntryTranslations::languageLinks($page, $translations),
             'content_html' => (new Shortcodes($this->container->hooks()))->expand(
-                EntryContent::contentHtml($page),
+                $this->container->entryContent()->contentHtml($page),
                 $page
             ),
         ]);
@@ -196,7 +193,7 @@ final class EntryController extends Controller
         $currency = EntryAccess::currency($post);
         $priceText = LocaleFormatter::currency($price, $currency);
 
-        $post = EntryContent::decorate([$post])[0];
+        $post = $this->container->entryContent()->decorate([$post])[0];
 
         FrontSession::start();
         $gateway = PaymentGateways::default();
@@ -250,7 +247,7 @@ final class EntryController extends Controller
                 'robots' => 'noindex, nofollow',
             ],
             'post' => $post,
-            'action' => EntryTypes::url($type, $slug) . '/unlock',
+            'action' => $this->container->entryTypes()->url($type, $slug) . '/unlock',
             'error' => $this->container->appSession()->getFlash('post_password_error'),
         ]);
     }
@@ -261,7 +258,7 @@ final class EntryController extends Controller
     public function unlock(string $slug): void
     {
         $target = null;
-        foreach (EntryTypes::routable() as $type => $config) {
+        foreach ($this->container->entryTypes()->routable() as $type => $config) {
             if (($config['route'] ?? '') !== '/{slug}') {
                 continue;
             }
@@ -276,7 +273,7 @@ final class EntryController extends Controller
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 
-        $url = EntryTypes::url((string) ($target['type'] ?? 'post'), (string) ($target['slug'] ?? $slug));
+        $url = $this->container->entryTypes()->url((string) ($target['type'] ?? 'post'), (string) ($target['slug'] ?? $slug));
         $password = (string) ($this->request()->post('password')->asString() ?? '');
 
         if (!EntryAccess::verifyPassword($target, $password)) {
@@ -284,7 +281,7 @@ final class EntryController extends Controller
             $this->container->appRedirect()->to($url);
         }
 
-        EntryAccess::unlock($target);
+        $this->container->entryAccess()->unlock($target);
         $this->container->appRedirect()->to($url);
     }
 
@@ -293,14 +290,14 @@ final class EntryController extends Controller
      */
     public function lock(string $slug): void
     {
-        foreach (EntryTypes::routable() as $type => $config) {
+        foreach ($this->container->entryTypes()->routable() as $type => $config) {
             if (($config['route'] ?? '') !== '/{slug}') {
                 continue;
             }
             $found = $this->container->entryQuery()->findPublishedAnyVisibility($type, $slug);
             if ($found !== null) {
-                EntryAccess::lock((int) ($found['id'] ?? 0));
-                $this->container->appRedirect()->to(EntryTypes::url($type, (string) ($found['slug'] ?? $slug)));
+                $this->container->entryAccess()->lock((int) ($found['id'] ?? 0));
+                $this->container->appRedirect()->to($this->container->entryTypes()->url($type, (string) ($found['slug'] ?? $slug)));
             }
         }
 
@@ -330,10 +327,10 @@ final class EntryController extends Controller
         $this->response()->setHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->response()->setHeader('Cache-Control', 'no-store');
 
-        $post = EntryContent::decorate([$post])[0];
+        $post = $this->container->entryContent()->decorate([$post])[0];
         $type = (string) ($post['type'] ?? 'post');
         $rawContent = (string) ($post['content_json'] ?? '');
-        $renderer = new EditorJsRenderer();
+        $renderer = $this->container->editorJsRenderer();
         $title = $this->t('post.preview_title');
         $seo = [
             'title' => $title,
@@ -342,7 +339,7 @@ final class EntryController extends Controller
         ];
 
         if ($type === 'post') {
-            return $this->container->viewFinder()->render(EntryTypes::template('post') ?? 'blog/post', [
+            return $this->container->viewFinder()->render($this->container->entryTypes()->template('post') ?? 'blog/post', [
                 'title' => $title,
                 'seo' => $seo,
                 'post' => $post,
@@ -354,7 +351,7 @@ final class EntryController extends Controller
                 'preview_mode' => true,
                 'comments' => [],
                 'comments_flat' => false,
-                'comments_sort' => EntryTypes::commentsSort('post'),
+                'comments_sort' => $this->container->entryTypes()->commentsSort('post'),
                 'comments_can_reply' => false,
                 'comments_max_depth' => 1,
                 'comments_count' => 0,
@@ -366,7 +363,7 @@ final class EntryController extends Controller
         }
 
         if ($type === 'page') {
-            return $this->container->viewFinder()->render(EntryTypes::template('page') ?? 'blog/page', [
+            return $this->container->viewFinder()->render($this->container->entryTypes()->template('page') ?? 'blog/page', [
                 'title' => $title,
                 'seo' => $seo,
                 'page' => $post,
@@ -379,7 +376,7 @@ final class EntryController extends Controller
         }
 
         // Вопрос и типы записей плагинов: те же переменные, что у публичной страницы типа.
-        $template = EntryTypes::template($type) ?? (EntryTypes::template('post') ?? 'blog/post');
+        $template = $this->container->entryTypes()->template($type) ?? ($this->container->entryTypes()->template('post') ?? 'blog/post');
         $vars = [
             'title' => $title,
             'seo' => $seo,
@@ -396,7 +393,7 @@ final class EntryController extends Controller
             'mentions' => [],
             'comments' => [],
             'comments_flat' => false,
-            'comments_sort' => EntryTypes::commentsSort($type),
+            'comments_sort' => $this->container->entryTypes()->commentsSort($type),
             'comments_can_reply' => false,
             'comments_max_depth' => 1,
             'comments_count' => 0,

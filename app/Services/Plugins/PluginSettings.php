@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
-use App\Bootstrap\BaseContainer;
+use App\Bootstrap\ContainerFactory;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Настройки одного плагина.
@@ -23,15 +24,21 @@ final class PluginSettings
     public function __construct(
         private readonly string $slug,
         private readonly array $fields,
+        private readonly TypedSettings $settings,
     ) {
     }
 
-    /** Настройки плагина по его slug (или пустые, если секции нет). */
+    /** Совместимый статический доступ для плагинов до 1.0; зависимости берутся из контейнера. */
     public static function for(string $slug): self
     {
-        $manifest = BaseContainer::instance()->plugins()->manifest($slug);
+        $manager = ContainerFactory::getSingleton(PluginManager::class);
+        $settings = ContainerFactory::getSingleton(TypedSettings::class);
+        if (!$settings instanceof TypedSettings) {
+            throw new \RuntimeException('TypedSettings is not configured');
+        }
+        $manifest = $manager instanceof PluginManager ? $manager->manifest($slug) : null;
 
-        return new self($slug, (array) ($manifest['settings']['fields'] ?? []));
+        return new self($slug, (array) ($manifest['settings']['fields'] ?? []), $settings);
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -64,7 +71,7 @@ final class PluginSettings
      */
     public function values(): array
     {
-        $stored = \App\Repositories\SettingsLocator::get()->all();
+        $stored = $this->settings->all();
         $values = [];
 
         foreach ($this->fields as $name => $field) {
@@ -85,7 +92,7 @@ final class PluginSettings
             return $default;
         }
 
-        $value = \App\Repositories\SettingsLocator::get()->get($this->key($name));
+        $value = $this->settings->get($this->key($name));
 
         return $value === null ? $this->cast($field, $field['default']) : $this->cast($field, $value);
     }
@@ -104,7 +111,7 @@ final class PluginSettings
         foreach ($this->fields as $name => $field) {
             $raw = $input[$name] ?? null;
             $value = $this->sanitize($field, $raw);
-            \App\Repositories\SettingsLocator::get()->set($this->key($name), $this->toStorage($field, $value));
+            $this->settings->set($this->key($name), $this->toStorage($field, $value));
             $saved[$name] = $value;
         }
 
@@ -115,7 +122,7 @@ final class PluginSettings
     public function reset(): void
     {
         foreach (array_keys($this->fields) as $name) {
-            \App\Repositories\SettingsLocator::get()->set($this->key($name), $this->toStorage($this->fields[$name], $this->fields[$name]['default']));
+            $this->settings->set($this->key($name), $this->toStorage($this->fields[$name], $this->fields[$name]['default']));
         }
     }
 

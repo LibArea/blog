@@ -25,6 +25,29 @@ final class ReviewFixesTest extends TestCase
         $this->assertStringEndsWith("\n````", $nested);
     }
 
+    public function testMarkdownExportsGalleryAndPostLinkCard(): void
+    {
+        $converter = new EditorJsToMarkdown();
+        $markdown = $converter->convert((string) json_encode([
+            'blocks' => [
+                ['type' => 'gallery', 'data' => ['images' => [
+                    ['url' => '/uploads/one.jpg', 'alt' => 'Первое фото'],
+                    ['url' => '/uploads/two.jpg', 'alt' => 'Второе фото'],
+                ]]],
+                ['type' => 'postLink', 'data' => [
+                    'post_id' => 7,
+                    'url' => '/interesting-post',
+                    'title' => 'Интересная статья',
+                    'excerpt' => 'Короткий анонс',
+                ]],
+            ],
+        ], JSON_UNESCAPED_UNICODE));
+
+        $this->assertStringContainsString("![Первое фото](/uploads/one.jpg)\n\n![Второе фото](/uploads/two.jpg)", $markdown);
+        $this->assertStringContainsString('[Интересная статья](/interesting-post)', $markdown);
+        $this->assertStringContainsString('Короткий анонс', $markdown);
+    }
+
     public function testPlainTextReadsNestedListsAndTableCells(): void
     {
         $json = (string) json_encode([

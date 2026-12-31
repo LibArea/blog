@@ -16,10 +16,15 @@ use App\Services\Mail\Mailer;
  */
 final class AccountMailer
 {
+    public function __construct(
+        private readonly Mailer $mailer,
+    ) {
+    }
+
     /** Письмо со ссылкой подтверждения email. */
     public function sendVerification(int $id, string $email, string $username, string $token): void
     {
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !$this->mailer->configured()) {
             return;
         }
 
@@ -31,7 +36,7 @@ final class AccountMailer
                 . '</a>';
             $body = $this->t('auth.verify_mail_intro', ['name' => $name]) . '<p>' . $linkHtml . '</p>';
 
-            Mailer::send($email, $this->t('auth.verify_mail_subject'), $body);
+            $this->mailer->send($email, $this->t('auth.verify_mail_subject'), $body);
         } catch (\Throwable) {
             // Письмо не должно мешать регистрации или смене профиля.
         }
@@ -40,7 +45,7 @@ final class AccountMailer
     /** Письмо на старый адрес: email аккаунта изменён. */
     public function sendEmailChanged(string $oldEmail, string $username, string $newEmail): void
     {
-        if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+        if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL) || !$this->mailer->configured()) {
             return;
         }
 
@@ -50,7 +55,7 @@ final class AccountMailer
             $body = $this->t('auth.email_changed_intro', ['name' => $name, 'email' => $new])
                 . '<p>' . $this->t('auth.email_changed_note') . '</p>';
 
-            Mailer::send($oldEmail, $this->t('auth.email_changed_subject'), $body);
+            $this->mailer->send($oldEmail, $this->t('auth.email_changed_subject'), $body);
         } catch (\Throwable) {
             // Уведомление не должно мешать сохранению профиля.
         }

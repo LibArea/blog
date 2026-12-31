@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\OAuth;
 
+use App\Bootstrap\ContainerFactory;
+use App\Services\Settings\TypedSettings;
+
 /**
  * Реестр провайдеров внешнего входа.
  *
@@ -69,9 +72,14 @@ final class OAuthRegistry
             return;
         }
 
+        $settings = ContainerFactory::getSingleton(TypedSettings::class);
+        if (!$settings instanceof TypedSettings) {
+            throw new \RuntimeException('TypedSettings is not configured');
+        }
+
         self::$providers = [
-            YandexOAuthProvider::ID => new YandexOAuthProvider(),
-            VkOAuthProvider::ID => new VkOAuthProvider(),
+            YandexOAuthProvider::ID => new YandexOAuthProvider($settings),
+            VkOAuthProvider::ID => new VkOAuthProvider($settings),
         ];
     }
 }

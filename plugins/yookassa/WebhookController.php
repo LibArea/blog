@@ -6,7 +6,6 @@ namespace Plugins\YooKassa;
 
 use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
-use App\Services\Payments\PaymentService;
 use App\Services\Plugins\PluginController;
 
 /**
@@ -59,7 +58,7 @@ final class WebhookController extends PluginController
         // типу события: устаревшее или переставленное событие не должно
         // менять локальное состояние неверно.
         if ($remote['status'] === 'canceled') {
-            $result = (new PaymentService())->cancelPayment(
+            $result = ($this->container->paymentService())->cancelPayment(
                 $gateway->id(),
                 $paymentId,
                 hash('sha256', $raw),
@@ -81,7 +80,7 @@ final class WebhookController extends PluginController
             return $this->respond(200, ['status' => 'ignored']);
         }
 
-        $result = (new PaymentService())->completePayment(
+        $result = ($this->container->paymentService())->completePayment(
             $gateway->id(),
             $paymentId,
             $remote['amount'],

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
-use App\Bootstrap\BaseContainer;
 use App\Bootstrap\Env;
+use App\Services\Plugins\PluginManager;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
@@ -23,8 +23,11 @@ final class ViewFinder
 {
     private Environment $twig;
 
-    public function __construct(ThemeManager $themes)
-    {
+    public function __construct(
+        ThemeManager $themes,
+        PluginManager $plugins,
+        MyBlogTwigExtension $extension,
+    ) {
         $active = $themes->active();
         $default = $themes->path('default');
 
@@ -58,7 +61,7 @@ final class ViewFinder
         // чтобы плагин мог отдать свою форму настроек, не трогая тему.
         // Разметка живёт в `<плагин>/templates/`; плагины, где её там нет,
         // подключаются корнем — как было до появления папки.
-        foreach (BaseContainer::instance()->plugins()->all() as $slug => $manifest) {
+        foreach ($plugins->all() as $slug => $manifest) {
             $dir = (string) ($manifest['dir'] ?? '');
             if ($dir === '' || !is_dir($dir)) {
                 continue;
@@ -98,7 +101,7 @@ final class ViewFinder
         ]);
 
         // Глобальные функции тем: setting(), config(), app_name(), asset(), auth...
-        $this->twig->addExtension(new MyBlogTwigExtension());
+        $this->twig->addExtension($extension);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Models\EntryMeta;
 use App\Services\Content\EntryTypes;
 
 /**
@@ -15,19 +16,23 @@ use App\Services\Content\EntryTypes;
  */
 final class TypeFields
 {
+    public function __construct(private readonly EntryMeta $entryMeta)
+    {
+    }
+
     /**
      * Значения полей типа для одной записи.
      *
      * @return array<string, mixed> ключ => значение (с приведением типа)
      */
-    public static function values(string $type, int $postId): array
+    public function values(string $type, int $postId): array
     {
         $fields = EntryTypes::fields($type);
         if ($fields === []) {
             return [];
         }
 
-        $raw = \App\Bootstrap\BaseContainer::instance()->entryMeta()->forPosts([$postId])[$postId] ?? [];
+        $raw = $this->entryMeta->forPosts([$postId])[$postId] ?? [];
         $values = [];
 
         foreach ($fields as $name => $field) {
@@ -44,7 +49,7 @@ final class TypeFields
      * @param array<string, mixed> $input сырые значения из POST
      * @return array<string, mixed> что записали (пригодится для проверок)
      */
-    public static function save(string $type, int $postId, array $input): array
+    public function save(string $type, int $postId, array $input): array
     {
         $fields = EntryTypes::fields($type);
         $saved = [];
@@ -54,12 +59,12 @@ final class TypeFields
             $saved[$name] = $value;
 
             if ($value === null || $value === '') {
-                \App\Bootstrap\BaseContainer::instance()->entryMeta()->delete($postId, $name);
+                $this->entryMeta->delete($postId, $name);
 
                 continue;
             }
 
-            \App\Bootstrap\BaseContainer::instance()->entryMeta()->set($postId, $name, $value);
+            $this->entryMeta->set($postId, $name, $value);
         }
 
         return $saved;

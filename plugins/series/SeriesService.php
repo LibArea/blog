@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Plugins\Series;
 
+use App\Bootstrap\ContainerFactory;
 use App\Models\Db;
 use App\Models\Entry;
+use App\Models\EntryAuthor;
+use App\Models\EntryQuery;
 use App\Services\Security\Gate;
 
 /**
@@ -151,7 +154,9 @@ final class SeriesService
      */
     public static function canManageAll(int $userId, ?array $user = null): bool
     {
-        return $userId > 0 && Gate::allows($userId, 'content.edit', $user);
+        $gate = ContainerFactory::getSingleton(Gate::class);
+
+        return $userId > 0 && $gate instanceof Gate && $gate->allows($userId, 'content.edit', $user);
     }
 
     /**
@@ -241,7 +246,7 @@ final class SeriesService
             }
             $allowed = $ownerId === $actorId
                 || self::canManageAll($actorId, $actor)
-                || \App\Bootstrap\BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $actorId);
+                || self::isCoAuthor($postId, $actorId);
             if (!$allowed) {
                 return false;
             }
@@ -307,7 +312,7 @@ final class SeriesService
             $positions[$postId] = max(1, (int) ($row['position'] ?? 1));
         }
 
-        $entries = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedByIds($ids);
+        $entries = (new EntryQuery(Db::adapter()))->publishedByIds($ids);
         foreach ($entries as &$entry) {
             $entry['series_order'] = $positions[(int) ($entry['id'] ?? 0)] ?? 0;
         }
@@ -326,6 +331,11 @@ final class SeriesService
         });
 
         return $entries;
+    }
+
+    private static function isCoAuthor(int $postId, int $userId): bool
+    {
+        return (new EntryAuthor(Db::adapter()))->isCoAuthor($postId, $userId);
     }
 
     /** Название серии по slug. */

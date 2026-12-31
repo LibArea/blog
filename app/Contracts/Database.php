@@ -22,9 +22,14 @@ interface Database
     public function run(string $sql, array $params = []): PDOStatement;
 
     /**
-     * id последней вставленной строки (lastInsertId).
+     * id последней вставленной записи (lastInsertId).
      */
     public function lastId(): int;
+
+    /**
+     * Экранировать строковый литерал для SQL-фрагмента (PDO::quote).
+     */
+    public function quote(string $value): string;
 
     /**
      * Выполнить callback в транзакции: запросы внутри применяются вместе или

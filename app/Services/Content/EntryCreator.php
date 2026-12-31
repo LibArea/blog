@@ -17,6 +17,7 @@ final class EntryCreator
     public function __construct(
         private readonly EntryPersistence $persistence,
         private readonly EntrySaveEvents $events,
+        private readonly EntryInput $entryInput,
     ) {
     }
 
@@ -49,7 +50,7 @@ final class EntryCreator
             ];
         }
 
-        $prepared = EntryInput::prepare($input);
+        $prepared = $this->entryInput->prepare($input);
         if (!$prepared['ok'] || $prepared['data'] === null) {
             return [
                 'ok' => false,

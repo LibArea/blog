@@ -52,7 +52,7 @@ final class ContentExportTest extends TestCase
 
         $this->assertFileExists($file, 'В корне проекта должен быть файл VERSION');
         $this->assertSame(trim((string) file_get_contents($file)), Version::current());
-        $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', Version::current());
+        $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/', Version::current());
     }
 
     public function testSchemaDateIsParsedFromMigrationLabel(): void

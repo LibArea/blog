@@ -2,8 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Models\Comment;
+use App\Models\Entry;
+use App\Models\EntryAuthor;
+use App\Models\EntryMeta;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Export\ContentImport;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
  * Импорт своего экспорта: проверки формата до обращения к базе.
@@ -30,7 +42,7 @@ final class ContentImportTest extends TestCase
 
     public function testMissingFileIsRejected(): void
     {
-        $result = (new ContentImport($this->base))->import($this->base . '/nope.json');
+        $result = $this->service()->import($this->base . '/nope.json');
 
         $this->assertFalse($result['ok']);
         $this->assertSame('export.import_bad_file', $result['error']);
@@ -40,7 +52,7 @@ final class ContentImportTest extends TestCase
     {
         $file = $this->write('broken.json', '{"meta":');
 
-        $result = (new ContentImport($this->base))->import($file);
+        $result = $this->service()->import($file);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('export.import_bad_json', $result['error']);
@@ -50,7 +62,7 @@ final class ContentImportTest extends TestCase
     {
         $file = $this->write('foreign.json', json_encode(['meta' => ['format' => 'wordpress-wxr']]));
 
-        $result = (new ContentImport($this->base))->import($file);
+        $result = $this->service()->import($file);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('export.import_wrong_format', $result['error']);
@@ -63,7 +75,7 @@ final class ContentImportTest extends TestCase
             'posts' => [],
         ]));
 
-        $result = (new ContentImport($this->base))->import($file);
+        $result = $this->service()->import($file);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('export.import_newer_format', $result['error']);
@@ -76,7 +88,7 @@ final class ContentImportTest extends TestCase
             'posts' => [],
         ]));
 
-        $result = (new ContentImport($this->base))->import($file);
+        $result = $this->service()->import($file);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('export.import_empty', $result['error']);
@@ -103,11 +115,11 @@ final class ContentImportTest extends TestCase
         $tmp = $this->base . '/upload.tmp';
         copy($zipPath, $tmp);
 
-        $wrong = (new ContentImport($this->base))->import($tmp);
+        $wrong = $this->service()->import($tmp);
         $this->assertFalse($wrong['ok']);
         $this->assertSame('export.import_bad_json', $wrong['error']);
 
-        $right = (new ContentImport($this->base))->import($tmp, 0, 'zip');
+        $right = $this->service()->import($tmp, 0, 'zip');
         $this->assertFalse($right['ok']);
         $this->assertSame('export.import_empty', $right['error']);
     }
@@ -191,6 +203,25 @@ final class ContentImportTest extends TestCase
         $this->assertSame('en', ContentImport::importedLocale(['locale' => 'en']));
         $this->assertSame('ru', ContentImport::importedLocale([]));
         $this->assertSame('ru', ContentImport::importedLocale(['locale' => 'de']));
+    }
+
+    private function service(): ContentImport
+    {
+        $db = new MockDatabase();
+
+        return new ContentImport(
+            $this->base,
+            $db,
+            new UserQuery($db),
+            new User($db),
+            new Media($db),
+            new Taxonomy($db),
+            new Entry($db),
+            new EntryMeta($db),
+            new EntryAuthor($db),
+            new Comment($db),
+            new MenuItem($db),
+        );
     }
 
     private function write(string $name, string $content): string

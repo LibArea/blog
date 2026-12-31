@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
+use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryRevision;
 use App\Services\EditorJsRenderer;
 use App\Services\I18n\TranslatorService;
 use App\Services\RevisionDiff;
@@ -16,6 +19,17 @@ use App\Services\Security\Audit;
  */
 final class RevisionAdminService
 {
+    public function __construct(
+        private readonly Database $database,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly EntryRevision $entryRevision,
+        private readonly Entry $entry,
+        private readonly Audit $audit,
+        private readonly EditorJsRenderer $renderer,
+        private readonly RevisionDiff $diff,
+    ) {
+    }
+
     /**
      * Найти запись и принадлежащую ей ревизию.
      *
@@ -23,12 +37,12 @@ final class RevisionAdminService
      */
     public function find(int $id, int $revisionId, ?string $type = null): ?array
     {
-        $post = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
+        $post = $this->entryAdminQuery->findForEdit($id);
         if ($post === null || ($type !== null && (string) ($post['type'] ?? '') !== $type)) {
             return null;
         }
 
-        $revision = \App\Bootstrap\BaseContainer::instance()->entryRevision()->find($revisionId);
+        $revision = $this->entryRevision->find($revisionId);
         if ($revision === null || (int) $revision['entry_id'] !== $id) {
             return null;
         }
@@ -45,7 +59,7 @@ final class RevisionAdminService
         $createdTs = $createdAt !== '' ? strtotime($createdAt) : false;
         $title = (string) ($revision['title'] ?? '');
         $excerpt = trim((string) ($revision['excerpt'] ?? ''));
-        $content = (new EditorJsRenderer())->render((string) ($revision['content_json'] ?? ''));
+        $content = $this->renderer->render((string) ($revision['content_json'] ?? ''));
 
         return '<div class="revision-preview">'
             . '<div class="text-secondary small mb-2">'
@@ -63,7 +77,7 @@ final class RevisionAdminService
      */
     public function diffHtml(array $post, array $revision): string
     {
-        $rows = (new RevisionDiff())->compare($revision, $post);
+        $rows = $this->diff->compare($revision, $post);
 
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -114,8 +128,8 @@ final class RevisionAdminService
     {
         // Снимок текущего состояния и откат — в одной транзакции с проверкой версии:
         // устаревшая вкладка не должна отменить уже сделанное изменение.
-        $restored = (bool) BaseContainer::instance()->database()->transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
-            $current = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($id);
+        $restored = (bool) $this->database->transaction(function () use ($id, $revision, $expectedVersion, $userId): bool {
+            $current = $this->entryAdminQuery->findForEdit($id);
             if ($current === null) {
                 return false;
             }
@@ -123,22 +137,22 @@ final class RevisionAdminService
                 return false;
             }
             if ($expectedVersion !== null) {
-                $locked = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->lockVersion($id);
+                $locked = $this->entryAdminQuery->lockVersion($id);
                 if ($locked !== $expectedVersion) {
                     return false;
                 }
             }
 
-            \App\Bootstrap\BaseContainer::instance()->entryRevision()->snapshot($id, $current, $userId, 'restore');
+            $this->entryRevision->snapshot($id, $current, $userId, 'restore');
 
-            return \App\Bootstrap\BaseContainer::instance()->entry()->applyRevision($id, $revision, $expectedVersion);
+            return $this->entry->applyRevision($id, $revision, $expectedVersion);
         });
 
         if (!$restored) {
             return false;
         }
 
-        Audit::log('post.restore_revision', 'post', $id, ['revision' => (int) ($revision['id'] ?? 0)]);
+        $this->audit->log('post.restore_revision', 'post', $id, ['revision' => (int) ($revision['id'] ?? 0)]);
 
         return true;
     }

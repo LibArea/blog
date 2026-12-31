@@ -23,7 +23,7 @@ final class CronController extends Controller
         $this->response()->setHeader('Content-Type', 'application/json; charset=utf-8');
         $this->response()->setHeader('Cache-Control', 'no-store');
 
-        $maintenance = new Maintenance();
+        $maintenance = $this->container->maintenanceService();
 
         if (!$maintenance->checkToken($token)) {
             http_response_code(404);

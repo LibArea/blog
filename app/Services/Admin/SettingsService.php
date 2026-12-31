@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Contracts\Request;
+use App\Models\EntryQuery;
 use App\Models\Reaction;
 use App\Services\Http\AuthorUrl;
 use App\Services\I18n\ContentI18n;
@@ -19,6 +20,7 @@ use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Settings\BlogMode;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Сбор и нормализация значений формы настроек по разделам.
@@ -33,6 +35,8 @@ final class SettingsService
      */
     public function __construct(
         private readonly Request $request,
+        private readonly EntryQuery $entryQuery,
+        private readonly TypedSettings $settings,
         \Closure $translator,
     ) {
         $this->t = $translator;
@@ -512,7 +516,7 @@ final class SettingsService
     private function validateAnalytics(array $values): array|string
     {
         $privacyId = (int) ($values['legal.privacy_page'] ?? 0);
-        if ($privacyId > 0 && \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPage($privacyId) === null) {
+        if ($privacyId > 0 && $this->entryQuery->publishedPage($privacyId) === null) {
             $values['legal.privacy_page'] = '0';
         }
 
@@ -538,8 +542,8 @@ final class SettingsService
         $mode = (string) ($values['site.access_mode'] ?? SiteAccess::MODE_OPEN);
         $newPassword = trim((string) $this->request->post('site_access_password')->value());
         $remove = trim((string) $this->request->post('site_access_password_remove')->asString()) === '1';
-        $currentHash = (string) \App\Repositories\SettingsLocator::get()->get('site.access_password_hash', '');
-        $currentVersion = max(1, (int) \App\Repositories\SettingsLocator::get()->get('site.access_version', '1'));
+        $currentHash = (string) $this->settings->get('site.access_password_hash', '');
+        $currentVersion = max(1, (int) $this->settings->get('site.access_version', '1'));
 
         $hash = $currentHash;
         if ($remove) {

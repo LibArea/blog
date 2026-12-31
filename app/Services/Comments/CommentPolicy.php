@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Comments;
 
+use App\Models\EntryAuthor;
+use App\Models\User;
 use App\Services\Security\Gate;
 
 /**
@@ -21,8 +23,12 @@ final class CommentPolicy
     public const EDIT_MINUTES = 15;
 
     /** @param array<string, mixed>|null $viewer текущий пользователь или null для гостя */
-    public function __construct(private readonly ?array $viewer)
-    {
+    public function __construct(
+        private readonly ?array $viewer,
+        private readonly User $user,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly Gate $gate,
+    ) {
     }
 
     /** Есть ли у зрителя право модерации комментариев. */
@@ -34,13 +40,13 @@ final class CommentPolicy
 
         $id = (int) ($this->viewer['id'] ?? 0);
 
-        return $id > 0 && Gate::allows($id, 'comment.moderate', $this->viewer);
+        return $id > 0 && $this->gate->allows($id, 'comment.moderate', $this->viewer);
     }
 
     /** Администратор. */
     public function isAdmin(): bool
     {
-        return $this->viewer !== null && \App\Bootstrap\BaseContainer::instance()->user()->isAdmin($this->viewer);
+        return $this->viewer !== null && $this->user->isAdmin($this->viewer);
     }
 
     /**
@@ -72,7 +78,7 @@ final class CommentPolicy
 
         $postId = (int) ($post['id'] ?? 0);
         if ($postId > 0) {
-            $coAuthors = \App\Bootstrap\BaseContainer::instance()->entryAuthor()->forPost($postId);
+            $coAuthors = $this->entryAuthor->forPost($postId);
             foreach ($coAuthors as $author) {
                 if ((int) $author['id'] === $viewerId) {
                     return true;

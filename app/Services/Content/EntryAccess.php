@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Session;
 use App\Models\AccessGrant;
+use App\Models\EntryAuthor;
 use App\Services\Security\ContentPolicy;
 use App\Services\Settings\BlogMode;
 
@@ -14,6 +15,14 @@ use App\Services\Settings\BlogMode;
  */
 final class EntryAccess
 {
+    public function __construct(
+        private readonly Session $session,
+        private readonly AccessGrant $accessGrant,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly ContentPolicy $contentPolicy,
+    ) {
+    }
+
     public const PUBLIC = 'public';
 
     public const UNLISTED = 'unlisted';
@@ -111,7 +120,7 @@ final class EntryAccess
      * @param array<string, mixed> $post
      * @param array<string, mixed>|null $user
      */
-    public static function canSeePage(array $post, ?array $user): bool
+    public function canSeePage(array $post, ?array $user): bool
     {
         $visibility = self::normalizeVisibility((string) ($post['visibility'] ?? self::PUBLIC));
 
@@ -124,17 +133,17 @@ final class EntryAccess
         }
 
         if ($visibility === self::PRIVATE) {
-            return $user !== null && self::canManage($post, $user);
+            return $user !== null && $this->canManage($post, $user);
         }
 
         if ($visibility === self::PASSWORD) {
-            if ($user !== null && self::canManage($post, $user)) {
+            if ($user !== null && $this->canManage($post, $user)) {
                 return true;
             }
 
             $hash = (string) ($post['password_hash'] ?? '');
             $id = (int) ($post['id'] ?? 0);
-            $stored = BaseContainer::instance()->appSession()->get('post_unlock_' . $id);
+            $stored = $this->session->get('post_unlock_' . $id);
 
             return $id > 0 && $hash !== '' && is_string($stored)
                 && hash_equals(self::token($hash), $stored);
@@ -152,9 +161,9 @@ final class EntryAccess
      * @param array<string, mixed> $post
      * @param array<string, mixed>|null $user
      */
-    public static function canView(array $post, ?array $user): bool
+    public function canView(array $post, ?array $user): bool
     {
-        if (!self::canSeePage($post, $user)) {
+        if (!$this->canSeePage($post, $user)) {
             return false;
         }
 
@@ -162,11 +171,11 @@ final class EntryAccess
             return true;
         }
 
-        if ($user !== null && self::canManage($post, $user)) {
+        if ($user !== null && $this->canManage($post, $user)) {
             return true;
         }
 
-        return self::hasPurchase($post, $user);
+        return $this->hasPurchase($post, $user);
     }
 
     /**
@@ -175,7 +184,7 @@ final class EntryAccess
      * @param array<string, mixed> $post
      * @param array<string, mixed>|null $user
      */
-    public static function hasPurchase(array $post, ?array $user): bool
+    public function hasPurchase(array $post, ?array $user): bool
     {
         $userId = $user !== null ? (int) ($user['id'] ?? 0) : 0;
         $postId = (int) ($post['id'] ?? 0);
@@ -184,7 +193,7 @@ final class EntryAccess
             return false;
         }
 
-        return BaseContainer::instance()->accessGrant()->hasActive($userId, AccessGrant::RESOURCE_POST, $postId);
+        return $this->accessGrant->hasActive($userId, AccessGrant::RESOURCE_POST, $postId);
     }
 
     /** @param array<string, mixed> $post */
@@ -203,19 +212,19 @@ final class EntryAccess
     }
 
     /** @param array<string, mixed> $post */
-    public static function unlock(array $post): void
+    public function unlock(array $post): void
     {
         $id = (int) ($post['id'] ?? 0);
         $hash = (string) ($post['password_hash'] ?? '');
         if ($id > 0 && $hash !== '') {
-            BaseContainer::instance()->appSession()->set('post_unlock_' . $id, self::token($hash));
+            $this->session->set('post_unlock_' . $id, self::token($hash));
         }
     }
 
-    public static function lock(int $postId): void
+    public function lock(int $postId): void
     {
         if ($postId > 0) {
-            BaseContainer::instance()->appSession()->set('post_unlock_' . $postId, null);
+            $this->session->set('post_unlock_' . $postId, null);
         }
     }
 
@@ -225,7 +234,7 @@ final class EntryAccess
      * @param array<string, mixed> $post
      * @param array<string, mixed> $user
      */
-    public static function canManage(array $post, array $user): bool
+    public function canManage(array $post, array $user): bool
     {
         $userId = (int) ($user['id'] ?? 0);
         if ($userId < 1) {
@@ -237,13 +246,13 @@ final class EntryAccess
         }
 
         $postId = (int) ($post['id'] ?? 0);
-        if ($postId > 0 && BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $userId)) {
+        if ($postId > 0 && $this->entryAuthor->isCoAuthor($postId, $userId)) {
             return true;
         }
 
         $type = (string) ($post['type'] ?? 'post');
 
-        return ContentPolicy::canManageTypeOrEditContent($type, $userId, $user);
+        return $this->contentPolicy->canManageTypeOrEditContent($type, $userId, $user);
     }
 
     private static function token(string $hash): string

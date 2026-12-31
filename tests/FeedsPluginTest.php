@@ -2,11 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap\ContainerFactory;
+use App\Bootstrap\ContainerInterface;
+use App\Models\Db;
+use App\Models\EntryFeedQuery;
+use App\Services\Feed\FeedQuery;
 use App\Services\Feed\FeedRegistry;
+use App\Services\Feed\FeedVisibility;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginManager;
+use App\Services\Security\Gate;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -14,10 +21,54 @@ use PHPUnit\Framework\TestCase;
  */
 final class FeedsPluginTest extends TestCase
 {
+    private function registry(): FeedRegistry
+    {
+        $registry = ContainerFactory::getSingleton(FeedRegistry::class);
+        if (!$registry instanceof FeedRegistry) {
+            throw new \RuntimeException('FeedRegistry is not available');
+        }
+
+        return $registry;
+    }
+
+    private function feedVisibility(): FeedVisibility
+    {
+        $visibility = ContainerFactory::getSingleton(FeedVisibility::class);
+        if (!$visibility instanceof FeedVisibility) {
+            throw new \RuntimeException('FeedVisibility is not available');
+        }
+
+        return $visibility;
+    }
+
+    private function feedQuery(): FeedQuery
+    {
+        return new FeedQuery(new EntryFeedQuery(Db::adapter()));
+    }
+
+    private function gate(): Gate
+    {
+        $gate = ContainerFactory::getSingleton(Gate::class);
+        if (!$gate instanceof Gate) {
+            throw new \RuntimeException('Gate is not available');
+        }
+
+        return $gate;
+    }
+
+    private function pluginContainer(): ContainerInterface
+    {
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('feedRegistry')->willReturn($this->registry());
+        $container->method('gate')->willReturn($this->gate());
+
+        return $container;
+    }
+
     protected function tearDown(): void
     {
         PluginManager::forgetDiscovered();
-        FeedRegistry::reset();
+        $this->registry()->reset();
     }
 
     public function testManifestAndFilesAreValid(): void
@@ -25,7 +76,7 @@ final class FeedsPluginTest extends TestCase
         $root = dirname(__DIR__) . '/plugins/feeds';
         $this->assertDirectoryExists($root);
 
-        $manager = new PluginManager(new HookManager(), dirname(__DIR__) . '/plugins');
+        $manager = new PluginManager(new HookManager(), SettingsFactory::make(), dirname(__DIR__) . '/plugins');
         $manifest = $manager->manifest('feeds');
 
         $this->assertNotNull($manifest);
@@ -101,7 +152,7 @@ final class FeedsPluginTest extends TestCase
         $root = dirname(__DIR__) . '/plugins/feeds';
         require_once $root . '/plugin.php';
 
-        $plugin = new Plugins\Feeds\Plugin(new HookManager());
+        $plugin = new Plugins\Feeds\Plugin(new HookManager(), $this->pluginContainer());
         $base = [['label' => 'Профиль', 'url' => '/account']];
         $GLOBALS['routeMap']['get']['plugin.feeds.posts'] = '/feeds/my-posts';
         $GLOBALS['routeMap']['get']['plugin.feeds.stats'] = '/feeds/stats';
@@ -133,23 +184,23 @@ final class FeedsPluginTest extends TestCase
         require_once $root . '/PopularFeed.php';
         require_once $root . '/plugin.php';
 
-        FeedRegistry::reset();
-        $myFeed = new Plugins\Feeds\MyFeed();
-        FeedRegistry::register($myFeed);
-        FeedRegistry::register(new Plugins\Feeds\PopularFeed());
+        $this->registry()->reset();
+        $myFeed = new Plugins\Feeds\MyFeed($this->feedVisibility(), $this->feedQuery());
+        $this->registry()->register($myFeed);
+        $this->registry()->register(new Plugins\Feeds\PopularFeed($this->feedVisibility(), $this->feedQuery()));
 
-        $this->assertSame(['my', 'latest', 'popular'], array_keys(FeedRegistry::all()));
+        $this->assertSame(['my', 'latest', 'popular'], array_keys($this->registry()->all()));
         $this->assertFalse($myFeed->isAvailableFor(null));
         $this->assertFalse($myFeed->isAvailableFor(['id' => 0]));
         $this->assertTrue($myFeed->isAvailableFor(['id' => 7]));
 
-        $plugin = new Plugins\Feeds\Plugin(new HookManager());
+        $plugin = new Plugins\Feeds\Plugin(new HookManager(), $this->pluginContainer());
         $this->assertInstanceOf(AbstractPlugin::class, $plugin);
         $this->assertSame('my', $plugin->defaultFeed('latest', ['id' => 7]));
         $this->assertSame('latest', $plugin->defaultFeed('latest', null));
         $this->assertSame('latest', $plugin->defaultFeed('latest', ['id' => 0]));
 
-        FeedRegistry::reset();
+        $this->registry()->reset();
         $this->assertSame('latest', $plugin->defaultFeed('latest', ['id' => 7]));
     }
 }

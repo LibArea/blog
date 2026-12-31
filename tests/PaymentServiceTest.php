@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Models\AccessGrant;
 use App\Models\Db;
+use App\Models\EntryAuthor;
+use App\Models\EntryQuery;
+use App\Models\Payment;
+use App\Models\PaymentEvent;
 use App\Models\PaymentOrder;
 use App\Services\Payments\PaymentService;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +20,19 @@ require_once __DIR__ . '/Support/MockDatabase.php';
  */
 final class PaymentServiceTest extends TestCase
 {
+    private function service(MockDatabase $mock): PaymentService
+    {
+        return new PaymentService(
+            $mock,
+            new EntryQuery($mock),
+            new EntryAuthor($mock),
+            new AccessGrant($mock),
+            new PaymentOrder($mock),
+            new Payment($mock),
+            new PaymentEvent($mock),
+        );
+    }
+
     protected function tearDown(): void
     {
         Db::setAdapter(null);
@@ -35,9 +53,11 @@ final class PaymentServiceTest extends TestCase
         $mock->rowsForNext([]);
         $mock->rowsForNext([]);
         $mock->rowsForNext([]);
+        $mock->rowsForNext([['locked' => 1]]);
+        $mock->rowsForNext([]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->createPostOrder(42, 5);
+        $result = $this->service($mock)->createPostOrder(42, 5);
 
         $this->assertTrue($result['ok']);
         $this->assertSame(1, $result['order_id']);
@@ -58,6 +78,8 @@ final class PaymentServiceTest extends TestCase
         $this->assertSame(42, $insert[1][4]);
         $this->assertSame('Закрытая статья', $insert[1][5]);
         $this->assertSame(29900, $insert[1][6]);
+        $this->assertTrue($mock->executedPrefix('SELECT GET_LOCK'));
+        $this->assertTrue($mock->executedPrefix('SELECT RELEASE_LOCK'));
     }
 
     public function testCreatePostOrderReusesPendingOrderWithSameSnapshot(): void
@@ -71,12 +93,13 @@ final class PaymentServiceTest extends TestCase
         ]);
         $mock->rowsForNext([]);
         $mock->rowsForNext([]);
+        $mock->rowsForNext([['locked' => 1]]);
         $mock->rowsForNext([
             ['id' => 17, 'user_id' => 5, 'kind' => 'post', 'resource_type' => 'post', 'resource_id' => 42, 'amount' => 29900, 'currency' => 'RUB', 'status' => 'pending'],
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->createPostOrder(42, 5);
+        $result = $this->service($mock)->createPostOrder(42, 5);
 
         $this->assertTrue($result['ok']);
         $this->assertSame(17, $result['order_id']);
@@ -95,7 +118,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->createPostOrder(42, 5);
+        $result = $this->service($mock)->createPostOrder(42, 5);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('not_paid', $result['error']);
@@ -107,7 +130,7 @@ final class PaymentServiceTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $service = new PaymentService();
+        $service = $this->service($mock);
         $this->assertSame('amount_invalid', $service->createDonation(['amount' => 50])['error']);
         $this->assertSame('email_invalid', $service->createDonation([
             'amount' => 50000,
@@ -142,7 +165,7 @@ final class PaymentServiceTest extends TestCase
         $mock = new MockDatabase();
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->createDonation([
+        $result = $this->service($mock)->createDonation([
             'amount' => 30000,
             'user_id' => 7,
             'resource_type' => 'author',
@@ -213,7 +236,7 @@ final class PaymentServiceTest extends TestCase
         $mock->rowsForNext([]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('demo', 'pay-1', 29900, 'RUB');
+        $result = $this->service($mock)->completePayment('demo', 'pay-1', 29900, 'RUB');
 
         $this->assertTrue($result['ok']);
         $this->assertFalse($result['duplicate']);
@@ -264,7 +287,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('demo', 'pay-1');
+        $result = $this->service($mock)->completePayment('demo', 'pay-1');
 
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['duplicate']);
@@ -282,7 +305,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('demo', 'pay-1', 100);
+        $result = $this->service($mock)->completePayment('demo', 'pay-1', 100);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('amount_mismatch', $result['error']);
@@ -299,7 +322,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('robokassa', '42', 29900, 'RUB');
+        $result = $this->service($mock)->completePayment('robokassa', '42', 29900, 'RUB');
 
         $this->assertFalse($result['ok']);
         $this->assertSame('currency_mismatch', $result['error']);
@@ -324,7 +347,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('demo', 'pay-1', 29900, 'RUB');
+        $result = $this->service($mock)->completePayment('demo', 'pay-1', 29900, 'RUB');
 
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['duplicate']);
@@ -368,7 +391,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->completePayment('demo', 'pay-1', 29900, 'RUB');
+        $result = $this->service($mock)->completePayment('demo', 'pay-1', 29900, 'RUB');
 
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['duplicate']);
@@ -389,7 +412,7 @@ final class PaymentServiceTest extends TestCase
         $mock->rowsForNext([['ok' => 1]]); // отмена заказа
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+        $result = $this->service($mock)->cancelPayment('yookassa', 'pay-1');
 
         $this->assertTrue($result['ok']);
         $this->assertFalse($result['duplicate']);
@@ -415,7 +438,7 @@ final class PaymentServiceTest extends TestCase
         $mock->rowsForNext([['active' => 1]]);   // есть другая pending-попытка
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+        $result = $this->service($mock)->cancelPayment('yookassa', 'pay-1');
 
         $this->assertTrue($result['ok']);
         $this->assertFalse($result['order_cancelled']);
@@ -435,7 +458,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+        $result = $this->service($mock)->cancelPayment('yookassa', 'pay-1');
 
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['duplicate']);
@@ -454,7 +477,7 @@ final class PaymentServiceTest extends TestCase
         ]);
         Db::setAdapter($mock);
 
-        $result = (new PaymentService())->cancelPayment('yookassa', 'pay-1');
+        $result = $this->service($mock)->cancelPayment('yookassa', 'pay-1');
 
         $this->assertTrue($result['ok']);
         $this->assertTrue($result['duplicate']);

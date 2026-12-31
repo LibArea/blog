@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
+use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\Sanitizer\BlockRule;
 use App\Services\EditorJs\Sanitizer\ChecklistRule;
 use App\Services\EditorJs\Sanitizer\EmbedRule;
@@ -192,7 +192,7 @@ final class EditorJsSanitizer
     /** Хуки: переданные явно (тесты) или из контейнера (обычный запрос). */
     private function hooks(): HookManager
     {
-        return $this->hooks ?? BaseContainer::instance()->hooks();
+        return $this->hooks ?? new HookManager();
     }
 
     /** @return list<BlockRule> */
@@ -207,7 +207,7 @@ final class EditorJsSanitizer
             new TableRule(),
             new LinkRule(),
             new EntryLinkRule(),
-            new EmbedRule(),
+            new EmbedRule(new EmbedResolver($this->hooks ?? new HookManager())),
         ];
     }
 }

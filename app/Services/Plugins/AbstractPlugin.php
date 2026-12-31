@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
+use App\Bootstrap\ContainerInterface;
 use App\Services\Hooks\HookManager;
 
 /**
@@ -26,9 +27,21 @@ abstract class AbstractPlugin
 {
     protected HookManager $hooks;
 
-    public function __construct(HookManager $hooks)
-    {
+    public function __construct(
+        HookManager $hooks,
+        protected readonly ?ContainerInterface $pluginContainer = null,
+    ) {
         $this->hooks = $hooks;
+    }
+
+    /** Сервисы приложения, переданные загрузчиком плагинов. */
+    protected function services(): ContainerInterface
+    {
+        if ($this->pluginContainer === null) {
+            throw new \RuntimeException('Plugin services are not available');
+        }
+
+        return $this->pluginContainer;
     }
 
     /** Регистрация хуков плагина. Вызывается при загрузке активных плагинов. */
@@ -78,6 +91,13 @@ abstract class AbstractPlugin
     /** Настройки плагина из манифеста. */
     protected function settings(): PluginSettings
     {
-        return PluginSettings::for($this->slug());
+        $services = $this->services();
+        $manifest = $services->plugins()->manifest($this->slug());
+
+        return new PluginSettings(
+            $this->slug(),
+            (array) ($manifest['settings']['fields'] ?? []),
+            $services->typedSettings(),
+        );
     }
 }

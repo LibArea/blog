@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
+use App\Models\Comment;
+use App\Models\Entry;
+use App\Models\EntryAuthor;
+use App\Models\EntryMeta;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Services\Settings\TypedSettings;
 use App\Services\System\Version;
 use PharData;
 use RuntimeException;
@@ -24,8 +33,19 @@ final class ContentExport
     /** Настройки, которые нельзя выносить за пределы сайта. */
     private const SECRET_SETTING = '/secret|token|password|pass$|_key$/i';
 
-    public function __construct(private readonly string $root)
-    {
+    public function __construct(
+        private readonly string $root,
+        private readonly Entry $entry,
+        private readonly Taxonomy $taxonomy,
+        private readonly Comment $comment,
+        private readonly User $user,
+        private readonly Media $media,
+        private readonly MenuItem $menuItem,
+        private readonly EntryMeta $entryMeta,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly Version $version,
+        private readonly TypedSettings $settings,
+    ) {
     }
 
     /**
@@ -43,15 +63,15 @@ final class ContentExport
             return ['ok' => false, 'error' => 'Не удалось создать ' . $dir];
         }
 
-        $entries = \App\Bootstrap\BaseContainer::instance()->entry()->allForExport();
-        $terms = \App\Bootstrap\BaseContainer::instance()->taxonomy()->allForExport();
-        $links = \App\Bootstrap\BaseContainer::instance()->taxonomy()->relationshipsForExport();
-        $comments = \App\Bootstrap\BaseContainer::instance()->comment()->allForExport();
-        $users = \App\Bootstrap\BaseContainer::instance()->user()->allForExport();
-        $media = \App\Bootstrap\BaseContainer::instance()->media()->allForExport();
-        $menu = \App\Bootstrap\BaseContainer::instance()->menuItem()->allForExport();
-        $postMeta = \App\Bootstrap\BaseContainer::instance()->entryMeta()->allForExport();
-        $postAuthors = \App\Bootstrap\BaseContainer::instance()->entryAuthor()->allForExport();
+        $entries = $this->entry->allForExport();
+        $terms = $this->taxonomy->allForExport();
+        $links = $this->taxonomy->relationshipsForExport();
+        $comments = $this->comment->allForExport();
+        $users = $this->user->allForExport();
+        $media = $this->media->allForExport();
+        $menu = $this->menuItem->allForExport();
+        $postMeta = $this->entryMeta->allForExport();
+        $postAuthors = $this->entryAuthor->allForExport();
 
         [$settings, $omitted] = $this->settings();
 
@@ -91,7 +111,7 @@ final class ContentExport
                 'format' => 'libarea-blog-export',
                 'format_version' => 2,
                 'engine' => Version::current(),
-                'schema' => Version::schema(),
+                'schema' => $this->version->schema(),
                 'exported_at' => date('c'),
                 'counts' => [
                     'posts' => count(array_filter($entries, static fn (array $p): bool => ($p['type'] ?? 'post') === 'post')),
@@ -186,7 +206,7 @@ final class ContentExport
      */
     private function settings(): array
     {
-        $rows = \App\Repositories\SettingsLocator::get()->all();
+        $rows = $this->settings->all();
 
         $settings = [];
         $omitted = [];

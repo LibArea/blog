@@ -35,6 +35,19 @@ final class HlebDatabaseAdapter implements DatabaseContract
     }
 
     /**
+     * Экранировать строковый литерал для SQL-фрагмента (PDO::quote).
+     */
+    public function quote(string $value): string
+    {
+        $quoted = HlebDb::getPdoInstance()->quote($value);
+        if ($quoted === false) {
+            throw new \RuntimeException('Не удалось экранировать строку для SQL.');
+        }
+
+        return $quoted;
+    }
+
+    /**
      * Существует ли таблица в базе (проверка метаданных схемы).
      */
     public function hasTable(string $table): bool

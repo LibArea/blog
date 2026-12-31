@@ -48,7 +48,8 @@
         ]
     },
     "config": {
-        "optimize-autoloader": true
+        "optimize-autoloader": true,
+        "process-timeout": 600
     },
     "scripts": {
         "post-create-project-cmd": [
@@ -57,6 +58,7 @@
         "test": "@test:unit",
         "test:unit": "@php vendor/bin/phpunit --testsuite unit",
         "test:integration": "@php vendor/bin/phpunit --testsuite integration",
+        "test:smoke": "@php vendor/bin/phpunit --testsuite integration --group smoke --colors=never",
         "test:all": "@php vendor/bin/phpunit",
         "stan": "@php vendor/bin/phpstan analyse -c phpstan.neon --no-progress",
         "lint": "@php vendor/bin/php-cs-fixer fix --dry-run --diff --config=.php-cs-fixer.dist.php",
@@ -64,6 +66,7 @@
         "framework-layer": "@php bin/check-framework-in-services.php --check",
         "controller-layer": "@php bin/check-controller-request.php --check",
         "sql-columns": "@php bin/check-sql-columns.php --check",
+        "static-services": "@php bin/check-static-services.php --check",
         "check": [
             "@lint",
             "@stan",
@@ -71,7 +74,8 @@
             "@db-layer",
             "@framework-layer",
             "@controller-layer",
-            "@sql-columns"
+            "@sql-columns",
+            "@static-services"
         ]
     },
     "require-dev": {

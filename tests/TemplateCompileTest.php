@@ -7,6 +7,8 @@ use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
+require_once __DIR__ . '/Support/TwigExtensionFactory.php';
+
 /**
  * Каждый шаблон темы должен компилироваться: опечатка в теге или обращение
  * к незарегистрированной функции ловятся до выкладки.
@@ -54,7 +56,7 @@ final class TemplateCompileTest extends TestCase
         foreach ($themes as $themeDir) {
             $loader = new FilesystemLoader([$themeDir, dirname(__DIR__) . '/themes/default']);
             $twig = new Environment($loader, ['cache' => false, 'strict_variables' => true, 'autoescape' => 'html']);
-            $twig->addExtension(new MyBlogTwigExtension());
+            $twig->addExtension(TwigExtensionFactory::make());
 
             foreach ($this->templateNames($themeDir) as $name) {
                 try {

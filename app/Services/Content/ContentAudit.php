@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\EntryContent;
+use App\Models\EntryQuery;
 use App\Models\EntryStats;
+use App\Models\Taxonomy;
 
 /**
  * Отчёт по качеству контента: чего не хватает записям и куда ведут
@@ -15,8 +17,12 @@ use App\Models\EntryStats;
  */
 final class ContentAudit
 {
-    public function __construct(private readonly EntryStats $stats)
-    {
+    public function __construct(
+        private readonly EntryStats $stats,
+        private readonly Taxonomy $taxonomy,
+        private readonly EntryQuery $entryQuery,
+        private readonly EntryContent $entryContent,
+    ) {
     }
 
     /** Служебные адреса, которые существуют всегда. */
@@ -43,10 +49,10 @@ final class ContentAudit
 
         $categories = [];
         if ($ids !== []) {
-            $categories = \App\Bootstrap\BaseContainer::instance()->taxonomy()->categoryForPosts($ids);
+            $categories = $this->taxonomy->categoryForPosts($ids);
         }
 
-        $slugs = \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedSlugs();
+        $slugs = $this->entryQuery->publishedSlugs();
 
         $report = [
             'total' => count($rows),
@@ -113,7 +119,7 @@ final class ContentAudit
     /** Сколько картинок в тексте без alt (или с пустым alt). */
     private function imagesWithoutAlt(string $contentJson): int
     {
-        $html = EntryContent::contentHtml(['content_json' => $contentJson]);
+        $html = $this->entryContent->contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -138,7 +144,7 @@ final class ContentAudit
      */
     private function links(string $contentJson): array
     {
-        $html = EntryContent::contentHtml(['content_json' => $contentJson]);
+        $html = $this->entryContent->contentHtml(['content_json' => $contentJson]);
 
         $doc = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
@@ -197,7 +203,7 @@ final class ContentAudit
                 return 'пустая ссылка на термин';
             }
 
-            return \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($first === 'category' ? 'category' : 'tag', $parts[1]) === null
+            return $this->taxonomy->findBySlug($first === 'category' ? 'category' : 'tag', $parts[1]) === null
                 ? 'таксономия не найдена'
                 : null;
         }

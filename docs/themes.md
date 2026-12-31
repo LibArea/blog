@@ -4,6 +4,8 @@
 Движок ищет шаблон сначала в активной теме, потом в `themes/default`, поэтому новая тема
 может переопределить только то, что ей действительно нужно.
 
+Краткая шпаргалка по папке и общим секциям — [`themes/README.md`](../themes/README.md).
+
 - Активная тема хранится в настройке `site.theme` (`settings.setting_key`).
 - Переключение — «Админка → Оформление»: там же установка из ZIP, удаление, акцент, шрифт, ширина и шапка.
 - Если тема удалена или её манифест битый, движок молча возвращается к `default`.
@@ -40,6 +42,33 @@ themes/journal/
 `assets/vendor/{название}/` и не смешивайте с собственным `theme.css`:
 например, в `notebook` так лежит `assets/vendor/twentyeleven/base.css` с лицензией
 и README. Подключение — через `theme_asset('vendor/twentyeleven/base.css')`.
+
+## Общие Twig-секции и CSS
+
+`themes/_shared/` — не тема (у неё нет `theme.json`), а набор общих Twig-секций с
+namespace `@shared`. Если одинаковый блок нужен нескольким темам, вынесите его в
+`themes/_shared/blog/sections/<имя>.twig` и подключите из темы:
+
+```twig
+{% extends 'layout.twig' %}
+
+{% block content %}
+{% include '@shared/blog/sections/archive.twig' %}
+{% endblock %}
+```
+
+Секция содержит только разметку внутри `content`, без `{% extends %}` и `{% block %}`;
+каркас и `layout.twig` остаются у темы. Обычные include внутри неё (`blog/parts/...`)
+по-прежнему ищутся в активной теме, затем в `default`.
+
+Сейчас общие секции `contact`, `subscribe`, `page`, `archive`, `author`, `categories`,
+`category`, `search`, `tag` используют темы `medium` и `minimal`. При изменении общей
+секции проверяйте все темы, которые её подключают.
+
+Для CSS у `medium` и `minimal` есть общий базовый файл
+`public/assets/css/theme-base.css`: он подключается после `theme.css` темы и до
+`medium.css` / `minimal.css`. Уникальные правила остаются в CSS конкретной темы; при
+изменении общего файла проверяйте обе темы через smoke-тест.
 
 ## Базовый шаблон для плагинов
 
@@ -241,7 +270,9 @@ CSP без `'unsafe-inline'`:
 
 Порядок стилей во всех темах одинаковый: `layers.css` → `public-base.css` →
 `vendor_head` → `/theme.css` (токены) → `theme.css` темы → CSS конкретной темы →
-`utilities.css` → `head`. Плагины подключают свои стили в `head`.
+`utilities.css` → `head`. У `medium` и `minimal` перед CSS конкретной темы
+подключается общий `public/assets/css/theme-base.css`. Плагины подключают свои стили
+в `head`.
 
 Файлы разложены по каскадным слоям `@layer tokens, base, vendor, theme, components,
 shared, utilities, plugins, overrides` (порядок объявляет `layers.css`). Слой `vendor`

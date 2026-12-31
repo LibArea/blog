@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Bootstrap\ContainerFactory;
+use App\Contracts\Session;
+use App\Models\User;
+use App\Models\UserQuery;
+use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
-use App\Bootstrap\BaseContainer;
 use App\Services\I18n\TranslatorService;
+use App\Services\OAuth\OAuthService;
 use App\Services\Security\Gate;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Аутентификация читателей: вход/выход через PHP-сессию.
@@ -16,6 +22,16 @@ use App\Services\Security\Gate;
  */
 final class AuthService
 {
+    public function __construct(
+        private readonly Session $session,
+        private readonly UserQuery $userQuery,
+        private readonly User $userModel,
+        private readonly HookManager $hooks,
+        private readonly Gate $gate,
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     public const SESSION_ID = 'user_id';
 
     /** Сессионный маркер: id пользователя, ожидающего второй шаг 2FA. */
@@ -51,13 +67,17 @@ final class AuthService
      */
     public static function current(): ?array
     {
-        return (new self())->user();
+        $auth = ContainerFactory::getSingleton(self::class);
+
+        return $auth instanceof self ? $auth->user() : null;
     }
 
     /** Id текущего авторизованного пользователя или null. */
     public static function currentId(): ?int
     {
-        return (new self())->id();
+        $auth = ContainerFactory::getSingleton(self::class);
+
+        return $auth instanceof self ? $auth->id() : null;
     }
 
     private static bool $loaded = false;
@@ -81,7 +101,7 @@ final class AuthService
 
     public function id(): ?int
     {
-        $id = BaseContainer::instance()->appSession()->get(self::SESSION_ID);
+        $id = $this->session->get(self::SESSION_ID);
 
         return $id === null ? null : (int) $id;
     }
@@ -103,13 +123,13 @@ final class AuthService
             return self::$current = null;
         }
 
-        $user = BaseContainer::instance()->userQuery()->findById($id);
-        if ($user === null || !BaseContainer::instance()->user()->isActive($user)) {
+        $user = $this->userQuery->findById($id);
+        if ($user === null || !$this->userModel->isActive($user)) {
             return self::$current = null;
         }
 
         $fingerprint = self::passwordFingerprint($user);
-        $stored = (string) BaseContainer::instance()->appSession()->get(self::SESSION_PASSWORD);
+        $stored = (string) $this->session->get(self::SESSION_PASSWORD);
 
         if ($stored !== '' && !hash_equals($stored, $fingerprint)) {
             // Пароль сменили (например, через сброс) — прежняя сессия недействительна.
@@ -120,7 +140,7 @@ final class AuthService
 
         if ($stored === '') {
             // Сессия выдана до появления отпечатка: принимаем и запоминаем.
-            BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, $fingerprint);
+            $this->session->set(self::SESSION_PASSWORD, $fingerprint);
         }
 
         return self::$current = $user;
@@ -129,9 +149,9 @@ final class AuthService
     /** Запомнить отпечаток пароля в текущей сессии после плановой смены. */
     public function rememberPasswordHash(int $userId): void
     {
-        $user = BaseContainer::instance()->userQuery()->findById($userId);
+        $user = $this->userQuery->findById($userId);
         if ($user !== null) {
-            BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
+            $this->session->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
         }
     }
 
@@ -156,14 +176,14 @@ final class AuthService
 
         $id = $this->id();
 
-        return self::$avatar = $id === null ? null : BaseContainer::instance()->userQuery()->avatarPath($id);
+        return self::$avatar = $id === null ? null : $this->userQuery->avatarPath($id);
     }
 
     public function isAdmin(): bool
     {
         $user = $this->user();
 
-        return $user !== null && BaseContainer::instance()->user()->isAdmin($user);
+        return $user !== null && $this->userModel->isAdmin($user);
     }
 
     /** Есть ли у текущего пользователя capability (см. config/capabilities.php). */
@@ -171,14 +191,14 @@ final class AuthService
     {
         $id = $this->id();
 
-        return $id !== null && Gate::allows($id, $cap, $this->user());
+        return $id !== null && $this->gate->allows($id, $cap, $this->user());
     }
 
     public function isModerator(): bool
     {
         $user = $this->user();
 
-        return $user !== null && BaseContainer::instance()->user()->isModerator($user);
+        return $user !== null && $this->userModel->isModerator($user);
     }
 
     /**
@@ -190,54 +210,54 @@ final class AuthService
     {
         // Запомнить выбор на случай двухшагового входа (2FA): флаг переживает
         // шаги, т.к. применяется в login().
-        BaseContainer::instance()->appSession()->set(self::SESSION_REMEMBER, $remember);
+        $this->session->set(self::SESSION_REMEMBER, $remember);
 
-        $user = BaseContainer::instance()->userQuery()->findByEmail($email);
+        $user = $this->userQuery->findByEmail($email);
 
         if ($user === null) {
             // Тратим столько же времени, сколько на реальную проверку:
             // иначе по скорости ответа видно, существует ли адрес.
-            BaseContainer::instance()->user()->fakePasswordCheck($password);
+            $this->userModel->fakePasswordCheck($password);
 
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
 
-        if (!BaseContainer::instance()->user()->verifyPassword($user, $password)) {
+        if (!$this->userModel->verifyPassword($user, $password)) {
             // Совместимость с аккаунтами, созданными старыми HTML-формами:
             // раньше asString() превращал & " < > в сущности до хеширования.
             $legacy = htmlspecialchars($password, ENT_QUOTES, 'UTF-8');
-            if ($legacy === $password || !BaseContainer::instance()->user()->verifyPassword($user, $legacy)) {
+            if ($legacy === $password || !$this->userModel->verifyPassword($user, $legacy)) {
                 return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
             }
 
-            BaseContainer::instance()->user()->setPassword((int) $user['id'], $password);
-            $user = BaseContainer::instance()->userQuery()->findById((int) $user['id']) ?? $user;
+            $this->userModel->setPassword((int) $user['id'], $password);
+            $user = $this->userQuery->findById((int) $user['id']) ?? $user;
         }
 
         // Алгоритм или стоимость хеша могли устареть — переносим на актуальные.
         // Если хеш обновился, перечитываем пользователя: вход сохраняет отпечаток
         // пароля в сессии, и со старым хешем он не совпадёт со следующим запросом.
-        if (BaseContainer::instance()->user()->rehashPasswordIfNeeded($user, $password)) {
-            $user = BaseContainer::instance()->userQuery()->findById((int) $user['id']) ?? $user;
+        if ($this->userModel->rehashPasswordIfNeeded($user, $password)) {
+            $user = $this->userQuery->findById((int) $user['id']) ?? $user;
         }
 
-        if (!BaseContainer::instance()->user()->isActive($user)) {
+        if (!$this->userModel->isActive($user)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_not_active')];
         }
 
-        if (BaseContainer::instance()->userQuery()->isBanned((int) $user['id'])) {
+        if ($this->userQuery->isBanned((int) $user['id'])) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.account_banned')];
         }
 
         // 2FA: если пользователь обязан/захочет ввести код — не входим сразу,
         // а запоминаем и ждём второй шаг.
         if ($this->totpRequiredFor($user)) {
-            BaseContainer::instance()->appSession()->set(self::SESSION_PENDING_2FA, (int) $user['id']);
+            $this->session->set(self::SESSION_PENDING_2FA, (int) $user['id']);
 
             return ['ok' => false, 'need_2fa' => true];
         }
 
-        BaseContainer::instance()->user()->touchLogin((int) $user['id'], $_SERVER['REMOTE_ADDR'] ?? null);
+        $this->userModel->touchLogin((int) $user['id'], $_SERVER['REMOTE_ADDR'] ?? null);
         $this->login($user);
 
         return ['ok' => true];
@@ -250,11 +270,11 @@ final class AuthService
      */
     public function totpRequiredFor(array $user): bool
     {
-        if (!BaseContainer::instance()->user()->totpEnabled($user)) {
+        if (!$this->userModel->totpEnabled($user)) {
             return false;
         }
 
-        $role = BaseContainer::instance()->user()->role($user);
+        $role = $this->userModel->role($user);
         $allowed = $this->allowedRoles();
 
         return in_array($role, $allowed, true);
@@ -285,11 +305,11 @@ final class AuthService
      */
     public function totpRecommended(array $user): bool
     {
-        if (BaseContainer::instance()->user()->totpEnabled($user)) {
+        if ($this->userModel->totpEnabled($user)) {
             return false;
         }
 
-        return in_array(BaseContainer::instance()->user()->role($user), $this->requiredRoles(), true);
+        return in_array($this->userModel->role($user), $this->requiredRoles(), true);
     }
 
     /**
@@ -299,7 +319,7 @@ final class AuthService
      */
     public function totpAllowedFor(array $user): bool
     {
-        $role = BaseContainer::instance()->user()->role($user);
+        $role = $this->userModel->role($user);
 
         return in_array($role, $this->allowedRoles(), true)
             || in_array($role, $this->requiredRoles(), true);
@@ -310,7 +330,7 @@ final class AuthService
     {
         return array_values(array_filter(array_map(
             'trim',
-            explode(',', (string) \App\Repositories\SettingsLocator::get()->value($key))
+            explode(',', $this->settings->value($key))
         )));
     }
 
@@ -321,27 +341,27 @@ final class AuthService
      */
     public function completeTwoFactor(string $code): array
     {
-        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_PENDING_2FA);
+        $id = (int) $this->session->get(self::SESSION_PENDING_2FA);
         if ($id <= 0) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
 
-        $user = BaseContainer::instance()->userQuery()->findById($id);
-        if ($user === null || !BaseContainer::instance()->user()->totpEnabled($user)) {
+        $user = $this->userQuery->findById($id);
+        if ($user === null || !$this->userModel->totpEnabled($user)) {
             return ['ok' => false, 'error' => TranslatorService::instance()->t('auth.bad_credentials')];
         }
 
-        $secret = BaseContainer::instance()->user()->totpSecret($user);
-        $recovery = BaseContainer::instance()->user()->totpRecovery($user);
+        $secret = $this->userModel->totpSecret($user);
+        $recovery = $this->userModel->totpRecovery($user);
 
         if ($secret !== null) {
             $step = \App\Services\Security\Totp::matchedStep($secret, $code);
 
             // Код из окна ±1 шаг живёт до 90 секунд: без проверки шага его
             // можно использовать повторно (перехваченный код, повтор запроса).
-            if ($step !== null && BaseContainer::instance()->user()->consumeTotpStep($id, $step)) {
+            if ($step !== null && $this->userModel->consumeTotpStep($id, $step)) {
                 $this->clearPending();
-                BaseContainer::instance()->user()->touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
+                $this->userModel->touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
                 $this->login($user);
 
                 return ['ok' => true];
@@ -351,9 +371,9 @@ final class AuthService
         if ($recovery !== []) {
             [$left, $ok] = \App\Services\Security\Totp::verifyAndConsumeRecovery($recovery, $code);
             if ($ok) {
-                BaseContainer::instance()->user()->setTotpRecovery($id, $left);
+                $this->userModel->setTotpRecovery($id, $left);
                 $this->clearPending();
-                BaseContainer::instance()->user()->touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
+                $this->userModel->touchLogin($id, $_SERVER['REMOTE_ADDR'] ?? null);
                 $this->login($user);
 
                 return ['ok' => true];
@@ -366,14 +386,14 @@ final class AuthService
     /** Есть ли ожидающий второй шаг. */
     public function hasPendingTwoFactor(): bool
     {
-        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_PENDING_2FA);
+        $id = (int) $this->session->get(self::SESSION_PENDING_2FA);
 
         return $id > 0;
     }
 
     private function clearPending(): void
     {
-        BaseContainer::instance()->appSession()->set(self::SESSION_PENDING_2FA, null);
+        $this->session->set(self::SESSION_PENDING_2FA, null);
     }
 
     /**
@@ -387,16 +407,16 @@ final class AuthService
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
-        BaseContainer::instance()->appSession()->set(self::SESSION_ID, (int) $user['id']);
-        BaseContainer::instance()->appSession()->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
-        BaseContainer::instance()->appSession()->set('user_name', (string) $user['username']);
-        BaseContainer::instance()->appSession()->set('user_role', BaseContainer::instance()->user()->role($user));
-        BaseContainer::instance()->appSession()->set('is_banned', BaseContainer::instance()->userQuery()->isBanned((int) $user['id']));
+        $this->session->set(self::SESSION_ID, (int) $user['id']);
+        $this->session->set(self::SESSION_PASSWORD, self::passwordFingerprint($user));
+        $this->session->set('user_name', (string) $user['username']);
+        $this->session->set('user_role', $this->userModel->role($user));
+        $this->session->set('is_banned', $this->userQuery->isBanned((int) $user['id']));
 
         // «Запомнить меня»: делаем cookie сессии долгоживущей (переживает
         // закрытие браузера). Флаг мог быть проставлен первым шагом входа.
-        if (BaseContainer::instance()->appSession()->get(self::SESSION_REMEMBER)) {
-            BaseContainer::instance()->appSession()->set(self::SESSION_REMEMBER, null);
+        if ($this->session->get(self::SESSION_REMEMBER)) {
+            $this->session->set(self::SESSION_REMEMBER, null);
             $this->persistSessionCookie(self::REMEMBER_SECONDS);
         } else {
             // Галочку сняли — снимаем и прошлый долгий вход, иначе сессия
@@ -411,13 +431,16 @@ final class AuthService
 
         // Если перед входом паролем начинался OAuth-вход, привязываем внешний аккаунт.
         try {
-            \App\Services\OAuth\OAuthService::attachPending($user);
+            $oauth = ContainerFactory::getSingleton(OAuthService::class);
+            if ($oauth instanceof OAuthService) {
+                $oauth->attachPending($user);
+            }
         } catch (\Throwable) {
             // Привязка не должна мешать входу.
         }
 
         // Плагины узнают о входе: и после пароля, и после второго шага 2FA.
-        BaseContainer::instance()->hooks()->doAction(Hooks::USER_LOGIN, $user);
+        $this->hooks->doAction(Hooks::USER_LOGIN, $user);
     }
 
     /**
@@ -478,10 +501,10 @@ final class AuthService
     public function logout(): void
     {
         // Id нужен плагинам уже после очистки сессии, поэтому запоминаем заранее.
-        $id = (int) BaseContainer::instance()->appSession()->get(self::SESSION_ID);
+        $id = (int) $this->session->get(self::SESSION_ID);
 
         $this->clearRememberFlag();
-        BaseContainer::instance()->appSession()->clear();
+        $this->session->clear();
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
             $this->persistSessionCookie(0);
@@ -492,6 +515,6 @@ final class AuthService
         self::$avatarLoaded = false;
         self::$avatar = null;
 
-        BaseContainer::instance()->hooks()->doAction(Hooks::USER_LOGOUT, $id);
+        $this->hooks->doAction(Hooks::USER_LOGOUT, $id);
     }
 }

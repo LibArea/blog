@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
-use App\Bootstrap\BaseContainer;
+use App\Services\Settings\TypedSettings;
 
 /**
  * CSS-переменные активной темы отдельным файлом.
@@ -15,20 +15,22 @@ use App\Bootstrap\BaseContainer;
  */
 final class ThemeVars
 {
+    public function __construct(
+        private readonly ThemeManager $themes,
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     /** CSS с переменными темы и акцентом. */
-    public static function css(): string
+    public function css(): string
     {
         $vars = [
-            '--m-accent-base' => self::clean((string) \App\Repositories\SettingsLocator::get()->get('design.accent', '#4f46e5')),
+            '--m-accent-base' => self::clean((string) $this->settings->get('design.accent', '#4f46e5')),
         ];
 
-        try {
-            $themes = BaseContainer::instance()->themes();
-            foreach ($themes->tokens($themes->active()) as $name => $value) {
-                $vars['--theme-' . self::name((string) $name)] = self::clean((string) $value);
-            }
-        } catch (\Throwable) {
-            // Вне запроса (юнит-тесты) контейнера нет — остаётся только акцент.
+        $themes = $this->themes;
+        foreach ($themes->tokens($themes->active()) as $name => $value) {
+            $vars['--theme-' . self::name((string) $name)] = self::clean((string) $value);
         }
 
         $body = '';
@@ -42,17 +44,10 @@ final class ThemeVars
     }
 
     /** Версия CSS для ссылки: меняется вместе с настройками оформления. */
-    public static function version(): string
+    public function version(): string
     {
-        $accent = (string) \App\Repositories\SettingsLocator::get()->get('design.accent', '#4f46e5');
-        $tokens = '';
-
-        try {
-            $themes = BaseContainer::instance()->themes();
-            $tokens = (string) json_encode($themes->tokens($themes->active()));
-        } catch (\Throwable) {
-            // Без контейнера версия считается по акценту.
-        }
+        $accent = (string) $this->settings->get('design.accent', '#4f46e5');
+        $tokens = (string) json_encode($this->themes->tokens($this->themes->active()));
 
         return substr(sha1($accent . '|' . $tokens), 0, 12);
     }

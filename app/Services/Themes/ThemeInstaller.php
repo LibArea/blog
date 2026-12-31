@@ -20,8 +20,10 @@ final class ThemeInstaller
     public const MAX_FILES = 2000;
     public const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
 
-    public function __construct(private readonly ThemeManager $themes)
-    {
+    public function __construct(
+        private readonly ThemeManager $themes,
+        private readonly ?Audit $audit = null,
+    ) {
     }
 
     /**
@@ -69,7 +71,7 @@ final class ThemeInstaller
                 return ['status' => 'error', 'error' => 'admin.theme_unpack_failed'];
             }
 
-            Audit::log('theme.install', 'theme', null, ['slug' => $slug]);
+            $this->audit?->log('theme.install', 'theme', null, ['slug' => $slug]);
 
             return ['status' => 'ok', 'slug' => $slug];
         } finally {
@@ -110,7 +112,7 @@ final class ThemeInstaller
             return ['status' => 'error', 'error' => 'admin.theme_delete_failed'];
         }
 
-        Audit::log('theme.delete', 'theme', null, ['slug' => $slug]);
+        $this->audit?->log('theme.delete', 'theme', null, ['slug' => $slug]);
 
         return ['status' => 'ok'];
     }

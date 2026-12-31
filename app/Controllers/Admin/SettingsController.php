@@ -7,11 +7,9 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\HlebRequestAdapter;
 use App\Models\Reaction;
-use App\Services\Admin\LegalPages;
 use App\Services\Admin\SettingsService;
 use App\Services\Admin\SettingsTabs;
 use App\Services\Cache\PageCache;
-use App\Services\Content\EntryTypes;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\Locales;
@@ -70,20 +68,20 @@ final class SettingsController extends Controller
         }
 
         $typeSettings = [];
-        foreach (EntryTypes::all() as $type => $config) {
+        foreach ($this->container->entryTypes()->all() as $type => $config) {
             $type = (string) $type;
             $typeSettings[] = [
                 'key' => $type,
                 'label' => $this->t((string) ($config['label'] ?? ('type.' . $type))),
                 'flags' => [
-                    'public' => EntryTypes::isPublic($type),
-                    'feed' => EntryTypes::inFeed($type),
-                    'comments' => EntryTypes::hasComments($type),
-                    'search' => EntryTypes::inSearch($type),
-                    'sitemap' => EntryTypes::inSitemap($type),
-                    'best_answer' => EntryTypes::hasBestAnswer($type),
+                    'public' => $this->container->entryTypes()->isPublic($type),
+                    'feed' => $this->container->entryTypes()->inFeed($type),
+                    'comments' => $this->container->entryTypes()->hasComments($type),
+                    'search' => $this->container->entryTypes()->inSearch($type),
+                    'sitemap' => $this->container->entryTypes()->inSitemap($type),
+                    'best_answer' => $this->container->entryTypes()->hasBestAnswer($type),
                 ],
-                'commentsSort' => EntryTypes::commentsSort($type),
+                'commentsSort' => $this->container->entryTypes()->commentsSort($type),
             ];
         }
 
@@ -104,11 +102,11 @@ final class SettingsController extends Controller
             'hashIsSet' => (string) $settings->get('site.access_password_hash', '') !== '',
             'oauthProviders' => $oauthProviders,
             'reactionKinds' => Reaction::KINDS,
-            'publishedPages' => LegalPages::publishedPages(),
-            'privacyPage' => LegalPages::privacyPage(),
-            'legalNeedsPolicy' => LegalPages::needsPolicy(),
-            'analyticsNeedsPolicy' => LegalPages::analyticsNeedsPolicy(),
-            'captchaNeedsPolicy' => LegalPages::captchaNeedsPolicy(),
+            'publishedPages' => $this->container->legalPages()->publishedPages(),
+            'privacyPage' => $this->container->legalPages()->privacyPage(),
+            'legalNeedsPolicy' => $this->container->legalPages()->needsPolicy(),
+            'analyticsNeedsPolicy' => $this->container->legalPages()->analyticsNeedsPolicy(),
+            'captchaNeedsPolicy' => $this->container->legalPages()->captchaNeedsPolicy(),
             'authRoles' => [
                 ['key' => 'admin', 'name' => $this->t('role.admin')],
                 ['key' => 'moderator', 'name' => $this->t('role.moderator')],
@@ -182,10 +180,10 @@ final class SettingsController extends Controller
         }
         $initialBack = route('admin.settings.index') . (self::isTab($requestedTab) ? '?tab=' . $requestedTab : '');
 
-        $result = (new SettingsService(
+        $result = $this->container->settingsService(
             new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
-        ))->collect();
+        )->collect();
 
         $back = route('admin.settings.index') . (self::isTab((string) $result['section']) ? '?tab=' . $result['section'] : '');
 
@@ -206,7 +204,7 @@ final class SettingsController extends Controller
             ContentI18n::refreshRoutesCache();
         }
 
-        Audit::log('settings.save', 'settings', null, ['section' => $result['section']]);
+        $this->container->auditService()->log('settings.save', 'settings', null, ['section' => $result['section']]);
         $this->container->hooks()->doAction(Hooks::SETTINGS_SAVED, $result['values'], $result['section']);
         $this->container->appSession()->setFlash('admin', $this->t('admin.settings_saved'));
         $this->container->appRedirect()->to($back);
@@ -225,12 +223,13 @@ final class SettingsController extends Controller
             $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=mail');
         }
 
-        if (!\App\Services\Mail\Mailer::configured()) {
+        $mailer = $this->container->mailer();
+        if (!$mailer->configured()) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.mail_not_configured'));
             $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=mail');
         }
 
-        $ok = \App\Services\Mail\Mailer::send(
+        $ok = $mailer->send(
             $to,
             $this->t('admin.mail_test_subject'),
             $this->t('admin.mail_test_body', ['site' => htmlspecialchars($this->container->typedSettings()->value('site.name'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')])

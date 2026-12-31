@@ -4,18 +4,30 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\Comment;
+use App\Models\EntryAuthor;
 use App\Models\EntryContent;
+use App\Models\EntryMeta;
+use App\Models\EntryQuery;
+use App\Models\Reaction;
 use App\Models\Subscription;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
+use App\Models\Webmention;
+use App\Services\Auth\AuthService;
 use App\Services\Comments\CommentOrder;
 use App\Services\Comments\CommentPolicy;
 use App\Services\EditorJsRenderer;
 use App\Services\Hooks\Hooks;
+use App\Services\Hooks\HookManager;
 use App\Services\Payments\DonationSettings;
 use App\Services\Profile\DonationUrl;
 use App\Services\Reactions\ActorKey;
 use App\Services\Reactions\ReactionSettings;
 use App\Services\Settings\BlogMode;
+use App\Services\Security\Gate;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Данные шаблона страницы записи: контент и SEO, комментарии с правами
@@ -26,50 +38,70 @@ use App\Services\Settings\BlogMode;
  */
 final class EntryViewData
 {
+    public function __construct(
+        private readonly HookManager $hooks,
+        private readonly TypedSettings $settings,
+        private readonly UserQuery $userQuery,
+        private readonly User $user,
+        private readonly EditorJsRenderer $editorJsRenderer,
+        private readonly EntryContent $entryContent,
+        private readonly Comment $comment,
+        private readonly AuthService $auth,
+        private readonly Subscription $subscription,
+        private readonly Reaction $reaction,
+        private readonly EntryMeta $entryMeta,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly EntryQuery $entryQuery,
+        private readonly Taxonomy $taxonomy,
+        private readonly Webmention $webmention,
+        private readonly EntryTranslations $entryTranslations,
+        private readonly Gate $gate,
+    ) {
+    }
+
     /**
-     * @param array<string, mixed> $post запись после EntryContent::decorate()
+     * @param array<string, mixed> $post запись после сборки карточки (EntryContent::decorate())
      * @param string $commentsSortParam сырое значение параметра ?comments=
      * @return array<string, mixed> переменные шаблона
      */
-    public static function build(array $post, string $commentsSortParam = ''): array
+    public function build(array $post, string $commentsSortParam = ''): array
     {
-        $container = BaseContainer::instance();
-        $hooks = $container->hooks();
-        $settings = $container->typedSettings();
+        $hooks = $this->hooks;
+        $settings = $this->settings;
         $postId = (int) $post['id'];
         $postType = (string) ($post['type'] ?? 'post');
 
         $authorId = (int) ($post['author_id'] ?? 0);
         $author = null;
         if ($authorId > 0) {
-            $authorRow = $container->userQuery()->findById($authorId);
+            $authorRow = $this->userQuery->findById($authorId);
             if ($authorRow !== null) {
                 $author = $authorRow;
                 $author['avatar_path'] = (string) ($post['author_avatar_path'] ?? '');
-                $author['about'] = $container->user()->about($authorRow);
+                $author['about'] = $this->user->about($authorRow);
             }
         }
         $isCollective = BlogMode::isCollective();
         $authorDonateUrl = $isCollective && $author !== null
-            && DonationSettings::mode() !== DonationSettings::OFF
+            && DonationSettings::mode() === DonationSettings::AUTHOR
             ? DonationUrl::display((string) ($author['donate_url'] ?? ''))
             : '';
 
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, EntryContent::contentHtml($post), $post),
+            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, $this->entryContent->contentHtml($post), $post),
             $post
         );
         $postTitle = (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_TITLE, (string) $post['title'], $post);
 
         $rawContent = (string) ($post['content_json'] ?? '');
-        $renderer = new EditorJsRenderer();
+        $renderer = $this->editorJsRenderer;
 
-        $approved = $container->comment()->approvedForPost($postId);
+        $approved = $this->comment->approvedForPost($postId);
         $commentsMode = $settings->value('comments.mode') === 'flat' ? 'flat' : 'threaded';
         $commentsSort = trim($commentsSortParam) !== ''
             ? CommentOrder::normalize($commentsSortParam)
             : EntryTypes::commentsSort($postType);
-        $authService = $container->auth();
+        $authService = $this->auth;
         $commentsEnabled = $settings->flag('comments.enabled')
             && EntryTypes::hasComments($postType);
         $commentsClosed = (int) ($post['comments_closed'] ?? 0) === 1;
@@ -77,12 +109,12 @@ final class EntryViewData
         $canReply = $authService->check() && $commentsEnabled && !$commentsClosed;
         $viewerId = $authService->id();
         $authorSubscribed = $viewerId !== null && $authorId > 0
-            && isset($container->subscription()->subscribedTargets($viewerId, Subscription::AUTHOR, [$authorId])[$authorId]);
+            && isset($this->subscription->subscribedTargets($viewerId, Subscription::AUTHOR, [$authorId])[$authorId]);
 
-        $rootIds = $container->comment()->rootIdsFor($approved);
+        $rootIds = $this->comment->rootIdsFor($approved);
         $subscribedRoots = [];
         if ($commentsMode !== 'flat' && $viewerId !== null && $approved !== []) {
-            $subscribedRoots = $container->subscription()->subscribedTargets(
+            $subscribedRoots = $this->subscription->subscribedTargets(
                 $viewerId,
                 Subscription::COMMENT_THREAD,
                 array_values(array_unique(array_values($rootIds)))
@@ -97,7 +129,7 @@ final class EntryViewData
         $commentReactionKinds = ReactionSettings::kinds('comment');
         $reactionCounts = [];
         $reactionActor = null;
-        $reactionModel = $container->reaction();
+        $reactionModel = $this->reaction;
 
         if ($reactionsEnabled) {
             $reactionCounts = $reactionModel->countsForTarget('post', $postId);
@@ -106,13 +138,13 @@ final class EntryViewData
 
         // Права считает сервер: тема только показывает кнопки.
         $viewer = $authService->check() ? $authService->user() : null;
-        $policy = new CommentPolicy($viewer);
+        $policy = new CommentPolicy($viewer, $this->user, $this->entryAuthor, $this->gate);
         $bestEnabled = EntryTypes::hasBestAnswer($postType);
         $authorEmail = '';
         if ($bestEnabled) {
             $emailMeta = EntryTypes::authorEmailMeta($postType);
             if ($emailMeta !== '') {
-                $authorEmail = (string) $container->entryMeta()->get($postId, $emailMeta, '');
+                $authorEmail = (string) $this->entryMeta->get($postId, $emailMeta, '');
             }
         }
         $canMarkBest = $bestEnabled && $policy->canMarkBest($post, $authorEmail);
@@ -153,12 +185,12 @@ final class EntryViewData
             unset($c);
         }
 
-        $commentTree = $commentsMode === 'flat' ? $approved : $container->comment()->tree($approved);
+        $commentTree = $commentsMode === 'flat' ? $approved : $this->comment->tree($approved);
         $orderedComments = CommentOrder::sort($commentTree, $commentsSort);
         if ($bestEnabled) {
             $orderedComments = self::pinBest($orderedComments);
         }
-        $translations = EntryTranslations::translationsFor($post);
+        $translations = $this->entryTranslations->translationsFor($post);
 
         $seoTitle = (string) (($post['seo_title'] ?? '') !== '' ? $post['seo_title'] : $postTitle);
         $description = (string) $hooks->applyFilters(
@@ -191,9 +223,9 @@ final class EntryViewData
             'language_links' => EntryTranslations::languageLinks($post, $translations),
             'content_html' => $content,
             'toc' => $renderer->headings($rawContent),
-            'related' => EntryContent::decorate($container->entryQuery()->related($postId, 3)),
-            'tags' => $container->taxonomy()->forPost($postId),
-            'mentions' => $settings->flag('webmention.enabled') ? $container->webmention()->approvedForPost($postId) : [],
+            'related' => $this->entryContent->decorate($this->entryQuery->related($postId, 3)),
+            'tags' => $this->taxonomy->forPost($postId),
+            'mentions' => $settings->flag('webmention.enabled') ? $this->webmention->approvedForPost($postId) : [],
             'comments' => $orderedComments,
             'comments_flat' => $commentsMode === 'flat',
             'comments_sort' => $commentsSort,

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Services\Admin\EntryAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
@@ -32,9 +31,9 @@ final class PageController extends Controller
     {
         $limit = 50;
         $userId = (int) ($this->container->auth())->id();
-        $managesAll = ContentPolicy::canManageType('page', $userId);
+        $managesAll = $this->container->contentPolicy()->canManageType('page', $userId);
         $authorId = $managesAll ? null : $userId;
-        $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
+        $sectionIds = $managesAll ? [] : $this->container->contentPolicy()->moderatedCategoryIds($userId);
         $localeFilter = $this->adminLocaleFilter();
         $missing = $localeFilter === 'missing';
         $locale = $localeFilter === 'all' || $localeFilter === '' ? null : ($missing ? ContentI18n::defaultLocale() : $localeFilter);
@@ -135,7 +134,7 @@ final class PageController extends Controller
         });
 
         $this->invalidatePostGroup($id);
-        Audit::log('page.create', 'post', $id);
+        $this->container->auditService()->log('page.create', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.page_created'));
         $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
     }
@@ -211,15 +210,16 @@ final class PageController extends Controller
         });
 
         if (!$updated) {
-            (new EntryAdminService($forms, $this->container->entryPersistence()))->saveConflictAutosave($id, $data, $userId);
+            ($this->container->entryAdminService($forms))->saveConflictAutosave($id, $data, $userId);
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.post_version_conflict'));
             $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
 
             return;
         }
 
+        $this->container->entryAutosave()->clear($id, $userId);
         $this->invalidatePostGroup($id);
-        Audit::log('page.update', 'post', $id);
+        $this->container->auditService()->log('page.update', 'post', $id);
         $savedMessage = $this->t('admin.page_saved');
         if ($forms->contentState() === 'clear') {
             $savedMessage .= ' ' . $this->t('admin.content_cleared');
@@ -260,7 +260,7 @@ final class PageController extends Controller
         }
 
         try {
-            $result = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
+            $result = ($this->container->entryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $id]));
@@ -271,7 +271,7 @@ final class PageController extends Controller
         if ($result['id'] < 1) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
-        Audit::log('page.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
+        $this->container->auditService()->log('page.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
         $this->container->appSession()->setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
         $this->container->appRedirect()->to(route('admin.pages.edit', ['id' => $result['id']]));
     }
@@ -300,7 +300,7 @@ final class PageController extends Controller
         }
 
         $this->container->entry()->softDelete($id);
-        Audit::log('page.delete', 'post', $id);
+        $this->container->auditService()->log('page.delete', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.page_deleted'));
         $this->container->appRedirect()->to(route('admin.pages.index'));
     }
@@ -322,7 +322,7 @@ final class PageController extends Controller
             }
         }
         $this->invalidatePostGroup($id);
-        Audit::log('page.restore', 'post', $id);
+        $this->container->auditService()->log('page.restore', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.page_restored'));
         $this->container->appRedirect()->to(route('admin.pages.index') . '?status=deleted');
     }

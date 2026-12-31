@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Seo;
 
+use App\Models\EntryAdminQuery;
 use App\Services\Content\EntryTypes;
 use App\Services\Http\Url;
 
@@ -16,6 +17,10 @@ use App\Services\Http\Url;
  */
 final class IndexNow
 {
+    public function __construct(private readonly EntryAdminQuery $entryAdminQuery)
+    {
+    }
+
     public const ENDPOINT = 'https://api.indexnow.org/indexnow';
 
     private const TIMEOUT = 4;
@@ -162,14 +167,14 @@ final class IndexNow
     }
 
     /** Хук post.saved: отправить URL опубликованной записи. */
-    public static function notifyPostSaved(int $id): void
+    public function notifyPostSaved(int $id): void
     {
         try {
             if (!self::enabled()) {
                 return;
             }
 
-            $row = self::postRow($id);
+            $row = $this->postRow($id);
             if ($row === null) {
                 return;
             }
@@ -184,14 +189,14 @@ final class IndexNow
     }
 
     /** Хук post.deleted: сообщить поисковикам, что адрес больше не актуален. */
-    public static function notifyPostDeleted(int $id): void
+    public function notifyPostDeleted(int $id): void
     {
         try {
             if (!self::enabled()) {
                 return;
             }
 
-            $row = self::postRow($id);
+            $row = $this->postRow($id);
             if ($row === null) {
                 return;
             }
@@ -206,10 +211,10 @@ final class IndexNow
     }
 
     /** @return array<string, mixed>|null */
-    private static function postRow(int $id): ?array
+    private function postRow(int $id): ?array
     {
         try {
-            $row = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->indexRow($id);
+            $row = $this->entryAdminQuery->indexRow($id);
         } catch (\Throwable) {
             return null;
         }

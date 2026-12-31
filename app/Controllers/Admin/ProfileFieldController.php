@@ -52,7 +52,7 @@ final class ProfileFieldController extends Controller
     /** Удалить поле профиля и его значения (POST). */
     public function profileFieldDelete(): void
     {
-        ProfileFields::remove(trim((string) $this->request()->post('key')->asString()));
+        $this->container->profileFields()->remove(trim((string) $this->request()->post('key')->asString()));
         $this->container->appSession()->setFlash('admin', $this->t('admin.profile_field_deleted'));
 
         $this->container->appRedirect()->to(route('admin.users.profile-fields.index'));

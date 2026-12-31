@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\EditorJs;
 
 use App\Models\EntryContent;
+use App\Models\EntryQuery;
 use App\Services\Content\EntryAccess;
+use App\Services\Hooks\HookManager;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use App\Services\Images\ImageProcessor;
@@ -19,6 +21,12 @@ use App\Services\Images\ImageProcessor;
  */
 final class EntryLinkResolver
 {
+    public function __construct(
+        private readonly EntryQuery $entryQuery,
+        private readonly HookManager $hooks,
+    ) {
+    }
+
     /**
      * @return array{post_id:int,url:string,title:string,excerpt:string,image:string}|null
      */
@@ -29,12 +37,12 @@ final class EntryLinkResolver
             return null;
         }
 
-        $post = \App\Bootstrap\BaseContainer::instance()->entryQuery()->findPublishedPostForLink($parsed['slug'], $parsed['locale']);
+        $post = $this->entryQuery->findPublishedPostForLink($parsed['slug'], $parsed['locale']);
         if ($post === null) {
             return null;
         }
 
-        return self::payload($post);
+        return $this->payload($post);
     }
 
     /**
@@ -108,7 +116,7 @@ final class EntryLinkResolver
      * @param array<string, mixed> $post
      * @return array{post_id:int,url:string,title:string,excerpt:string,image:string}|null
      */
-    private static function payload(array $post): ?array
+    private function payload(array $post): ?array
     {
         $id = (int) ($post['id'] ?? 0);
         $slug = trim((string) ($post['slug'] ?? ''));
@@ -132,7 +140,7 @@ final class EntryLinkResolver
                 $locale !== '' ? $locale : null
             ),
             'title' => $title,
-            'excerpt' => EntryContent::cardExcerpt($post),
+            'excerpt' => EntryContent::cardExcerpt($post, null, $this->hooks),
             'image' => $image !== '' ? ImageProcessor::variantPath($image, 640) : '',
         ];
     }

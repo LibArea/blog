@@ -49,7 +49,7 @@ final class MessageController extends Controller
         }
 
         $this->container->contactMessage()->markRead($id);
-        Audit::log('contact.read', 'contact_message', $id);
+        $this->container->auditService()->log('contact.read', 'contact_message', $id);
 
         $this->container->appRedirect()->to(route('admin.messages.index'));
     }
@@ -58,7 +58,7 @@ final class MessageController extends Controller
     {
 
         $count = $this->container->contactMessage()->markAllRead();
-        Audit::log('contact.read_all', 'contact_message', null, ['count' => $count]);
+        $this->container->auditService()->log('contact.read_all', 'contact_message', null, ['count' => $count]);
 
         $this->container->appSession()->setFlash('admin', $this->t('admin.messages_all_read', ['count' => $count]));
         $this->container->appRedirect()->to(route('admin.messages.index'));
@@ -75,7 +75,7 @@ final class MessageController extends Controller
         }
 
         $this->container->contactMessage()->delete($id);
-        Audit::log('contact.delete', 'contact_message', $id);
+        $this->container->auditService()->log('contact.delete', 'contact_message', $id);
 
         $this->container->appRedirect()->to(route('admin.messages.index'));
     }

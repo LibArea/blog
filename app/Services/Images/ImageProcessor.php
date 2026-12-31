@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Images;
 
+use App\Services\Settings\TypedSettings;
+
 /**
  * Обработка изображений при загрузке:
  *  - конвертация в WebP (современный сжатый формат),
@@ -34,9 +36,12 @@ final class ImageProcessor
 
     private readonly GdTransformer $gd;
 
-    public function __construct(?UploadGuard $guard = null, ?GdTransformer $gd = null)
-    {
-        $this->guard = $guard ?? new UploadGuard();
+    public function __construct(
+        private readonly TypedSettings $settings,
+        ?UploadGuard $guard = null,
+        ?GdTransformer $gd = null,
+    ) {
+        $this->guard = $guard ?? new UploadGuard($settings);
         $this->gd = $gd ?? new GdTransformer();
     }
 
@@ -114,7 +119,7 @@ final class ImageProcessor
 
         $baseImg = $this->gd->resize($src, $maxWidth);
         $baseName = $base . '.webp';
-        if (!imagewebp($baseImg, $abs . '/' . $baseName, self::quality())) {
+        if (!imagewebp($baseImg, $abs . '/' . $baseName, $this->quality())) {
             throw new UploadException('Не удалось сохранить изображение.');
         }
         $baseW = imagesx($baseImg);
@@ -127,7 +132,7 @@ final class ImageProcessor
                 continue;
             }
             $variant = $this->gd->resize($src, $width);
-            imagewebp($variant, $abs . '/' . $base . '-' . $width . '.webp', self::quality());
+            imagewebp($variant, $abs . '/' . $base . '-' . $width . '.webp', $this->quality());
             imagedestroy($variant);
         }
 
@@ -181,7 +186,7 @@ final class ImageProcessor
         $base = bin2hex(random_bytes(8));
         $main = $this->gd->resize($square, self::AVATAR_SIZE);
         $baseName = $base . '.webp';
-        if (!imagewebp($main, $abs . '/' . $baseName, self::quality())) {
+        if (!imagewebp($main, $abs . '/' . $baseName, $this->quality())) {
             throw new UploadException('Не удалось сохранить изображение.');
         }
         $width = imagesx($main);
@@ -189,7 +194,7 @@ final class ImageProcessor
         imagedestroy($main);
 
         $small = $this->gd->resize($square, self::AVATAR_SMALL);
-        imagewebp($small, $abs . '/' . $base . '-' . self::AVATAR_SMALL . '.webp', self::quality());
+        imagewebp($small, $abs . '/' . $base . '-' . self::AVATAR_SMALL . '.webp', $this->quality());
         imagedestroy($small);
         imagedestroy($square);
 
@@ -229,10 +234,10 @@ final class ImageProcessor
     }
 
     /** Качество WebP (настройка media.quality). */
-    private static function quality(): int
+    private function quality(): int
     {
         try {
-            return \App\Repositories\SettingsLocator::get()->number('media.quality', 40, 95);
+            return $this->settings->number('media.quality', 40, 95);
         } catch (\Throwable) {
             return self::DEFAULT_QUALITY;
         }

@@ -30,8 +30,10 @@ final class Comment
     /** Предельная длина текста комментария. */
     public const MAX_LENGTH = 5000;
 
-    public function __construct(private readonly Database $db)
-    {
+    public function __construct(
+        private readonly Database $db,
+        private readonly ?Reaction $reaction = null,
+    ) {
     }
 
     /**
@@ -480,7 +482,7 @@ final class Comment
      */
     public function delete(int $id): void
     {
-        \App\Bootstrap\BaseContainer::instance()->reaction()->clearFor('comment', $id);
+        ($this->reaction ?? new Reaction($this->db))->clearFor('comment', $id);
 
         $this->db->run(
             "UPDATE `" . self::TABLE . "` SET `deleted_at` = NOW(), `updated_at` = NOW()

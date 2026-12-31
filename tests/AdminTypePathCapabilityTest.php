@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap\ContainerFactory;
 use App\Middlewares\AdminMiddleware;
 use App\Services\Content\EntryTypes;
+use App\Services\Content\EntryTypesService;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,26 +22,41 @@ final class AdminTypePathCapabilityTest extends TestCase
         EntryTypes::forget();
     }
 
+    private function types(): EntryTypesService
+    {
+        $service = ContainerFactory::getSingleton(EntryTypesService::class);
+        if (!$service instanceof EntryTypesService) {
+            throw new RuntimeException('EntryTypesService is not configured');
+        }
+
+        return $service;
+    }
+
+    private function capabilityForPath(string $adminPath): ?string
+    {
+        return AdminMiddleware::capabilityForPath($adminPath, $this->types());
+    }
+
     public function testContentSectionsUseTypeCapability(): void
     {
-        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/entries'));
-        $this->assertSame(EntryTypes::capability('post'), AdminMiddleware::capabilityForPath('/entries/26/edit'));
-        $this->assertSame(EntryTypes::capability('page'), AdminMiddleware::capabilityForPath('/pages/create'));
-        $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/questions'));
-        $this->assertSame(EntryTypes::capability('question'), AdminMiddleware::capabilityForPath('/type/question/27/edit'));
+        $this->assertSame(EntryTypes::capability('post'), $this->capabilityForPath('/entries'));
+        $this->assertSame(EntryTypes::capability('post'), $this->capabilityForPath('/entries/26/edit'));
+        $this->assertSame(EntryTypes::capability('page'), $this->capabilityForPath('/pages/create'));
+        $this->assertSame(EntryTypes::capability('question'), $this->capabilityForPath('/questions'));
+        $this->assertSame(EntryTypes::capability('question'), $this->capabilityForPath('/type/question/27/edit'));
     }
 
     public function testOtherSectionsKeepStaticCapability(): void
     {
-        $this->assertSame('media.manage', AdminMiddleware::capabilityForPath('/media'));
-        $this->assertSame('settings.manage', AdminMiddleware::capabilityForPath('/settings'));
-        $this->assertSame('import.run', AdminMiddleware::capabilityForPath('/import'));
+        $this->assertSame('media.manage', $this->capabilityForPath('/media'));
+        $this->assertSame('settings.manage', $this->capabilityForPath('/settings'));
+        $this->assertSame('import.run', $this->capabilityForPath('/import'));
     }
 
     public function testUnknownPathHasNoCapability(): void
     {
-        $this->assertNull(AdminMiddleware::capabilityForPath('/reviews'));
-        $this->assertNull(AdminMiddleware::capabilityForPath('/'));
+        $this->assertNull($this->capabilityForPath('/reviews'));
+        $this->assertNull($this->capabilityForPath('/'));
     }
 
     public function testDeclaredTypeCapabilityReplacesDefault(): void
@@ -53,7 +70,7 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('settings.manage', AdminMiddleware::capabilityForPath('/entries/1/edit'));
+        $this->assertSame('settings.manage', $this->capabilityForPath('/entries/1/edit'));
     }
 
     public function testCustomTypeAdminUrlUsesItsOwnCapability(): void
@@ -68,10 +85,10 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews'));
-        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews/42/edit'));
-        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/type/review'));
-        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/type/review/42/edit'));
+        $this->assertSame('review.manage', $this->capabilityForPath('/reviews'));
+        $this->assertSame('review.manage', $this->capabilityForPath('/reviews/42/edit'));
+        $this->assertSame('review.manage', $this->capabilityForPath('/type/review'));
+        $this->assertSame('review.manage', $this->capabilityForPath('/type/review/42/edit'));
     }
 
     public function testCustomTypeWithoutAdminUrlHasNoOwnPath(): void
@@ -85,8 +102,8 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertNull(AdminMiddleware::capabilityForPath('/notes'));
-        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/type/note'));
+        $this->assertNull($this->capabilityForPath('/notes'));
+        $this->assertSame('content.edit', $this->capabilityForPath('/type/note'));
     }
 
     public function testCustomTypeDoesNotBreakBuiltinAndStaticPaths(): void
@@ -108,8 +125,8 @@ final class AdminTypePathCapabilityTest extends TestCase
             ]),
         ]);
 
-        $this->assertSame('content.edit', AdminMiddleware::capabilityForPath('/entries'));
-        $this->assertSame('media.manage', AdminMiddleware::capabilityForPath('/media'));
-        $this->assertSame('review.manage', AdminMiddleware::capabilityForPath('/reviews'));
+        $this->assertSame('content.edit', $this->capabilityForPath('/entries'));
+        $this->assertSame('media.manage', $this->capabilityForPath('/media'));
+        $this->assertSame('review.manage', $this->capabilityForPath('/reviews'));
     }
 }

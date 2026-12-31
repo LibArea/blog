@@ -43,7 +43,7 @@ final class EntryActionsController extends Controller
 
         if (in_array($action, ['publish', 'draft'], true)) {
             $done = $this->container->entry()->setStatusMany($ids, $action === 'publish' ? 'published' : 'draft');
-            Audit::log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
+            $this->container->auditService()->log('post.bulk_status', 'post', null, ['action' => $action, 'ids' => $ids]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.bulk_updated', ['count' => $done]));
         } elseif ($action === 'trash') {
             foreach ($ids as $id) {
@@ -52,7 +52,7 @@ final class EntryActionsController extends Controller
                     $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::ENTRY_DELETED, $id);
                 }
             }
-            Audit::log('post.bulk_trash', 'post', null, ['ids' => $ids]);
+            $this->container->auditService()->log('post.bulk_trash', 'post', null, ['ids' => $ids]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.bulk_trashed', ['count' => $done]));
         } else {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.unknown_action'));
@@ -72,7 +72,7 @@ final class EntryActionsController extends Controller
             $this->container->hooks()->doAction(\App\Services\Hooks\Hooks::ENTRY_DELETED, $id);
         }
 
-        Audit::log('post.delete', 'post', $id);
+        $this->container->auditService()->log('post.delete', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.post_moved_trash'));
         $this->container->appRedirect()->to(route('admin.dashboard'));
     }
@@ -83,7 +83,7 @@ final class EntryActionsController extends Controller
         $this->authorizeRecordOfType($id, 'post');
 
         $this->container->entry()->restore($id);
-        Audit::log('post.restore', 'post', $id);
+        $this->container->auditService()->log('post.restore', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.post_restored'));
         $this->container->appRedirect()->to(route('admin.entries.index') . '?status=deleted');
     }

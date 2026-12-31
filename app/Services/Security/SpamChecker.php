@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Services\Settings\TypedSettings;
+
 /**
  * Эвристики антиспама для комментариев.
  *
@@ -19,9 +21,14 @@ final class SpamChecker
     public const PENDING = 'pending';
     public const SPAM = 'spam';
 
-    public static function mode(): string
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
+    public function mode(): string
     {
-        $mode = \App\Repositories\SettingsLocator::get()->value('antispam.mode');
+        $mode = $this->settings->value('antispam.mode');
 
         return in_array($mode, self::MODES, true) ? $mode : 'soft';
     }
@@ -32,14 +39,14 @@ final class SpamChecker
      * @param array{content: string, is_guest: bool, seconds: int|null, honeypot: string, links: int} $ctx
      * @return array{verdict: 'ham'|'pending'|'spam', reason: string}
      */
-    public static function check(array $ctx): array
+    public function check(array $ctx): array
     {
         return self::evaluate($ctx + [
-            'mode' => self::mode(),
-            'honeypot_enabled' => \App\Repositories\SettingsLocator::get()->flag('antispam.honeypot'),
-            'min_seconds' => \App\Repositories\SettingsLocator::get()->number('antispam.min_seconds', 0, 60),
-            'max_links' => \App\Repositories\SettingsLocator::get()->number('antispam.max_links', 0, 20),
-            'stopwords' => \App\Repositories\SettingsLocator::get()->value('antispam.stopwords'),
+            'mode' => $this->mode(),
+            'honeypot_enabled' => $this->settings->flag('antispam.honeypot'),
+            'min_seconds' => $this->settings->number('antispam.min_seconds', 0, 60),
+            'max_links' => $this->settings->number('antispam.max_links', 0, 20),
+            'stopwords' => $this->settings->value('antispam.stopwords'),
         ]);
     }
 

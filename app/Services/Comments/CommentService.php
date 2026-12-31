@@ -6,10 +6,14 @@ namespace App\Services\Comments;
 
 use App\Services\Hooks\Hooks;
 use App\Models\Comment;
-use App\Bootstrap\BaseContainer;
+use App\Models\EntryQuery;
+use App\Models\User;
+use App\Models\UserQuery;
+use App\Services\Auth\AuthService;
 use App\Services\Http\Url;
 use App\Services\Hooks\HookManager;
 use App\Services\Mail\Mailer;
+use App\Services\Notifications\Notify;
 use App\Services\Comments\NotificationRules;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
@@ -19,6 +23,7 @@ use App\Contracts\Request;
 use App\Services\Content\ContentNotFoundException;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryTypes;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Приём комментариев: проверки, анти-спам, выбор родителя, сохранение
@@ -35,6 +40,18 @@ final class CommentService
     public function __construct(
         private readonly Request $request,
         private readonly HookManager $hooks,
+        private readonly EntryQuery $entryQuery,
+        private readonly AuthService $auth,
+        private readonly User $userModel,
+        private readonly Comment $comment,
+        private readonly Notify $notify,
+        private readonly UserQuery $userQuery,
+        private readonly EntryAccess $entryAccess,
+        private readonly Throttle $throttle,
+        private readonly TypedSettings $settings,
+        private readonly \App\Services\Security\SpamChecker $spamChecker,
+        private readonly \App\Services\Security\Captcha $captcha,
+        private readonly \App\Services\Mail\Mailer $mailer,
         \Closure $translator,
     ) {
         $this->t = $translator;
@@ -53,12 +70,12 @@ final class CommentService
         // комментарии. Запись ищем сразу: даже при ошибке формы возврат должен
         // вести на страницу того типа, где была форма (у вопроса свой маршрут).
         $post = $slug !== ''
-            ? BaseContainer::instance()->entryQuery()->findPublishedAnyVisibilityAmong(EntryTypes::commentableTypes(), $slug)
+            ? $this->entryQuery->findPublishedAnyVisibilityAmong(EntryTypes::commentableTypes(), $slug)
             : null;
         $type = (string) ($post['type'] ?? 'post');
         $postId = (int) ($post['id'] ?? 0);
 
-        if (!\App\Repositories\SettingsLocator::get()->flag('comments.enabled')) {
+        if (!$this->settings->flag('comments.enabled')) {
             return ['status' => 'error', 'error' => ($this->t)('comment.disabled'), 'slug' => $slug, 'moderation' => false, 'type' => $type, 'entry_id' => $postId];
         }
         $result = ['status' => 'silent', 'error' => null, 'slug' => $slug, 'moderation' => false, 'type' => $type, 'entry_id' => $postId];
@@ -69,33 +86,33 @@ final class CommentService
 
         // Скрытое поле-ловушка: заполнено — точно бот.
         $honeypot = trim((string) $this->request->post('website')->asString());
-        if (\App\Repositories\SettingsLocator::get()->flag('antispam.honeypot') && $honeypot !== '') {
+        if ($this->settings->flag('antispam.honeypot') && $honeypot !== '') {
             return $result;
         }
 
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->auth;
         $user = $auth->check() ? $auth->user() : null;
 
         // Капча — только гостям: вошедший пользователь уже подтвердил себя входом.
-        if ($user === null && Captcha::enabledFor('comment') && !Captcha::verify((string) $this->request->post(Captcha::fieldName())->asString())) {
+        if ($user === null && $this->captcha->enabledFor('comment') && !$this->captcha->verify((string) $this->request->post($this->captcha->fieldName())->asString())) {
             return ['status' => 'error', 'error' => ($this->t)('error.not_robot')] + $result;
         }
 
         // Лимит частоты: настраивается в разделе «Антиспам».
-        $rateCount = \App\Repositories\SettingsLocator::get()->number('antispam.rate_count', 1, 100);
-        $rateWindow = \App\Repositories\SettingsLocator::get()->number('antispam.rate_window', 60, 86400);
-        if (!Throttle::attempt('comment:' . Throttle::ip(), $rateCount, $rateWindow)) {
+        $rateCount = $this->settings->number('antispam.rate_count', 1, 100);
+        $rateWindow = $this->settings->number('antispam.rate_window', 60, 86400);
+        if (!$this->throttle->attempt('comment:' . Throttle::ip(), $rateCount, $rateWindow)) {
             return ['status' => 'error', 'error' => ($this->t)('comment.too_many')] + $result;
         }
 
         $content = trim((string) $this->request->post('content')->asString());
-        $minLength = \App\Repositories\SettingsLocator::get()->number('comments.min_length', 1, 500);
+        $minLength = $this->settings->number('comments.min_length', 1, 500);
         if (mb_strlen($content) < $minLength) {
             return ['status' => 'error', 'error' => ($this->t)('comment.too_short')] + $result;
         }
         $content = mb_substr($content, 0, Comment::MAX_LENGTH);
 
-        if ($post === null || !EntryTypes::isPublic($type) || !EntryAccess::canView($post, $user)) {
+        if ($post === null || !EntryTypes::isPublic($type) || !$this->entryAccess->canView($post, $user)) {
             throw new ContentNotFoundException(($this->t)('error.404.title'));
         }
 
@@ -104,11 +121,11 @@ final class CommentService
         }
 
 
-        if ($user === null && !\App\Repositories\SettingsLocator::get()->flag('comments.guests_allowed')) {
+        if ($user === null && !$this->settings->flag('comments.guests_allowed')) {
             return ['status' => 'error', 'error' => ($this->t)('comment.reg_only')] + $result;
         }
 
-        if ($user !== null && !BaseContainer::instance()->user()->isEmailVerified($user)) {
+        if ($user !== null && !$this->userModel->isEmailVerified($user)) {
             return ['status' => 'error', 'error' => ($this->t)('auth.email_not_verified')] + $result;
         }
 
@@ -145,7 +162,7 @@ final class CommentService
 
         // Эвристики антиспама: ловушка, скорость заполнения, ссылки, стоп-слова.
         $started = $this->request->post('comment_started')->asPositiveInt();
-        $spam = SpamChecker::check([
+        $spam = $this->spamChecker->check([
             'content' => $content,
             'is_guest' => $user === null,
             'seconds' => $started > 0 ? max(0, time() - $started) : null,
@@ -156,12 +173,12 @@ final class CommentService
         // Премодерация нужна для гостей: у авторизованных есть аккаунт,
         // их проще забанить, чем проверять каждое сообщение вручную.
         $moderation = $spam['verdict'] !== SpamChecker::HAM
-            || ($user === null && \App\Repositories\SettingsLocator::get()->flag('comments.moderation'));
+            || ($user === null && $this->settings->flag('comments.moderation'));
         $status = $spam['verdict'] === SpamChecker::SPAM
             ? Comment::STATUS_SPAM
             : ($moderation ? Comment::STATUS_PENDING : Comment::STATUS_APPROVED);
 
-        $commentId = BaseContainer::instance()->comment()->create([
+        $commentId = $this->comment->create([
             'entry_id' => (int) $post['id'],
             'parent_id' => $parentId > 0 ? $parentId : null,
             'user_id' => $user['id'] ?? null,
@@ -198,7 +215,7 @@ final class CommentService
                 'status' => $status,
             ];
 
-            $notify = new \App\Services\Notifications\Notify();
+            $notify = $this->notify;
             if ($status === Comment::STATUS_APPROVED) {
                 $notify->publishedComment($newComment, $post);
                 if (EntryTypes::notifyFirstComment($type)) {
@@ -227,7 +244,7 @@ final class CommentService
      */
     public function notifyApproved(int $commentId): void
     {
-        $comment = BaseContainer::instance()->comment()->find($commentId);
+        $comment = $this->comment->find($commentId);
         if ($comment === null
             || !empty($comment['deleted_at'])
             || (string) ($comment['status'] ?? '') !== Comment::STATUS_APPROVED
@@ -235,7 +252,7 @@ final class CommentService
             return;
         }
 
-        $post = BaseContainer::instance()->entryQuery()->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
+        $post = $this->entryQuery->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
         if ($post === null) {
             return;
         }
@@ -253,7 +270,7 @@ final class CommentService
 
         $type = (string) ($post['type'] ?? '');
         if (EntryTypes::notifyFirstComment($type)) {
-            (new \App\Services\Notifications\Notify())->firstComment((int) $post['id'], $comment);
+            $this->notify->firstComment((int) $post['id'], $comment);
         }
     }
 
@@ -269,7 +286,7 @@ final class CommentService
         }
 
         // Обычный (плоский) режим — вся переписка одним списком.
-        if (\App\Repositories\SettingsLocator::get()->value('comments.mode') === 'flat') {
+        if ($this->settings->value('comments.mode') === 'flat') {
             return 0;
         }
 
@@ -278,13 +295,13 @@ final class CommentService
             return -1;
         }
 
-        $parent = BaseContainer::instance()->comment()->find($parentId);
+        $parent = $this->comment->find($parentId);
         if ($parent === null || (int) $parent['entry_id'] !== $postId) {
             return 0;
         }
 
-        $maxDepth = \App\Repositories\SettingsLocator::get()->number('comments.max_depth', 1, 5);
-        $parentDepth = BaseContainer::instance()->comment()->depth($parentId);
+        $maxDepth = $this->settings->number('comments.max_depth', 1, 5);
+        $parentDepth = $this->comment->depth($parentId);
 
         // Ответ глубже лимита крепим к последнему разрешённому уровню
         // (глубина от корня — как у Comment::depth(), корень = 1).
@@ -295,7 +312,7 @@ final class CommentService
             }
             $stepsUp = $parentDepth - $targetRootDepth + 1;
 
-            return BaseContainer::instance()->comment()->ancestorAtDepth($parentId, $stepsUp) ?? 0;
+            return $this->comment->ancestorAtDepth($parentId, $stepsUp) ?? 0;
         }
 
         return $parentId;
@@ -312,7 +329,7 @@ final class CommentService
             return;
         }
 
-        $parent = BaseContainer::instance()->comment()->find($parentId);
+        $parent = $this->comment->find($parentId);
         if ($parent === null) {
             return;
         }
@@ -322,7 +339,7 @@ final class CommentService
             return;
         }
 
-        $recipient = BaseContainer::instance()->userQuery()->findById($recipientId);
+        $recipient = $this->userQuery->findById($recipientId);
         if ($recipient === null) {
             return;
         }
@@ -331,7 +348,7 @@ final class CommentService
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || (int) ($recipient['notify_replies'] ?? 1) !== 1) {
             return;
         }
-        if (!Mailer::configured()) {
+        if (!$this->mailer->configured()) {
             return;
         }
 
@@ -348,7 +365,7 @@ final class CommentService
                 . '</a>';
             $body = ($this->t)('comment.mail_reply_intro', ['title' => '«' . $title . '»'])
                 . '<p><b>' . $authorName . ':</b><br>' . $bodyText . '</p><p>' . $linkHtml . '</p>';
-            Mailer::send($email, ($this->t)('comment.mail_reply_subject'), $body);
+            $this->mailer->send($email, ($this->t)('comment.mail_reply_subject'), $body);
         } catch (\Throwable) {
             // Уведомление не должно мешать публикации комментария.
         }
@@ -362,7 +379,7 @@ final class CommentService
      */
     private function ownerIdOf(string $email): ?int
     {
-        $user = BaseContainer::instance()->userQuery()->findByEmail($email);
+        $user = $this->userQuery->findByEmail($email);
 
         return $user !== null ? (int) ($user['id'] ?? 0) : null;
     }
@@ -377,12 +394,12 @@ final class CommentService
      */
     private function notifyAdmin(array $post, string $author, string $content, string $authorEmail = '', ?int $authorId = null): void
     {
-        if (!\App\Repositories\SettingsLocator::get()->flag('mail.notify_comments')) {
+        if (!$this->settings->flag('mail.notify_comments')) {
             return;
         }
 
-        $to = \App\Repositories\SettingsLocator::get()->value('mail.notify_email');
-        if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !Mailer::configured()) {
+        $to = $this->settings->value('mail.notify_email');
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !$this->mailer->configured()) {
             return;
         }
 
@@ -404,7 +421,7 @@ final class CommentService
             $body = ($this->t)('comment.mail_intro', ['title' => '«' . $title . '»'])
                 . '<p><b>' . $authorName . ':</b><br>' . $bodyText . '</p><p>' . $linkHtml . '</p>';
 
-            Mailer::send($to, ($this->t)('comment.mail_subject'), $body);
+            $this->mailer->send($to, ($this->t)('comment.mail_subject'), $body);
         } catch (\Throwable) {
             // Уведомление не должно мешать публикации комментария.
         }

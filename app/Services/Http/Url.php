@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Http;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\RuntimeConfig;
 
 /**
  * Абсолютные адреса для sitemap, RSS, OpenGraph и canonical.
@@ -113,7 +113,7 @@ final class Url
     private static function allowedHostPatterns(): array
     {
         try {
-            $patterns = BaseContainer::instance()->runtimeConfig()->param('common', 'allowed.hosts');
+            $patterns = RuntimeConfig::param('common', 'allowed.hosts');
         } catch (\Throwable) {
             return [];
         }

@@ -13,6 +13,8 @@ use Hleb\Http404NotFoundException;
  *
  * Нужна, чтобы тема оставалась самодостаточной папкой: её CSS, JS и картинки
  * лежат внутри `themes/{slug}/assets/`, а не размазаны по `public/assets/`.
+ * Общие базовые стили (`layers.css`, `public-base.css`, `theme-base.css`)
+ * подключаются из `public/assets/css` и документированы в `themes/README.md`.
  * Файлы отдаются только из объявленной папки и только известных типов.
  */
 final class ThemeAssetController extends Controller

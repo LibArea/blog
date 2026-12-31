@@ -57,6 +57,8 @@ final class EditorJsToMarkdown
             'code' => $this->code($data),
             'table' => $this->table($data),
             'image' => $this->image($data),
+            'gallery' => $this->gallery($data),
+            'postLink' => $this->postLink($data),
             'delimiter' => '---',
             'linkTool', 'link' => $this->link($data),
             'embed' => $this->embed($data),
@@ -214,6 +216,48 @@ final class EditorJsToMarkdown
         $md = '![' . $alt . '](' . $url . ')';
 
         return $caption !== '' ? $md . "\n\n*" . $caption . '*' : $md;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function gallery(array $data): string
+    {
+        $parts = [];
+        foreach ((array) ($data['images'] ?? []) as $image) {
+            if (!is_array($image)) {
+                continue;
+            }
+            $file = is_array($image['file'] ?? null) ? $image['file'] : [];
+            $url = trim((string) ($image['url'] ?? $file['url'] ?? ''));
+            if ($url === '') {
+                continue;
+            }
+            $alt = trim(strip_tags((string) ($image['alt'] ?? '')));
+            $caption = trim(strip_tags((string) ($image['caption'] ?? '')));
+            $md = '![' . $alt . '](' . $url . ')';
+            if ($caption !== '' && $caption !== $alt) {
+                $md .= "\n\n*" . $caption . '*';
+            }
+            $parts[] = $md;
+        }
+
+        return implode("\n\n", $parts);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function postLink(array $data): string
+    {
+        $url = trim((string) ($data['url'] ?? ''));
+        if ($url === '') {
+            return '';
+        }
+        $title = trim((string) ($data['title'] ?? ''));
+        $md = '[' . ($title !== '' ? $title : $url) . '](' . $url . ')';
+        $excerpt = trim((string) ($data['excerpt'] ?? ''));
+        if ($excerpt !== '') {
+            $md .= "\n\n" . $excerpt;
+        }
+
+        return $md;
     }
 
     /** @param array<string, mixed> $data */

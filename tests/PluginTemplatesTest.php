@@ -57,7 +57,7 @@ final class PluginTemplatesTest extends TestCase
             }
         }
 
-        return new PluginManager(new HookManager(), $this->dir);
+        return new PluginManager(new HookManager(), SettingsFactory::make(), $this->dir);
     }
 
     public function testTemplateInTemplatesFolderIsAccepted(): void

@@ -14,6 +14,9 @@ namespace App\Models;
  */
 final class PublishedScope
 {
+    private const ALIAS_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*$/';
+    private const TYPE_PATTERN = '/^[A-Za-z0-9_-]+$/';
+
     /**
      * @param string $alias псевдоним таблицы `posts` (например, 'p'); пустая строка — без псевдонима
      * @param string|null $type тип записи (post, page, ...); null — условие по типу не добавляется
@@ -21,14 +24,17 @@ final class PublishedScope
      */
     public static function where(string $alias = 'p', ?string $type = 'post', bool $publicVisibility = true): string
     {
+        if ($alias !== '' && preg_match(self::ALIAS_PATTERN, $alias) !== 1) {
+            throw new \InvalidArgumentException('Недопустимый псевдоним таблицы.');
+        }
         $p = $alias === '' ? '' : $alias . '.';
         $parts = [];
 
         if ($type !== null && $type !== '') {
-            if (preg_match('/^[A-Za-z0-9_-]+$/', $type) !== 1) {
+            if (preg_match(self::TYPE_PATTERN, $type) !== 1) {
                 throw new \InvalidArgumentException('Недопустимый тип записи.');
             }
-            $parts[] = $p . '`type` = ' . "'" . $type . "'";
+            $parts[] = $p . '`type` = ' . Db::adapter()->quote($type);
         }
 
         $parts[] = $p . "`status` = 'published'";

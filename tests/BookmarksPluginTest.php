@@ -21,7 +21,7 @@ final class BookmarksPluginTest extends TestCase
         $root = dirname(__DIR__) . '/plugins/bookmarks';
         $this->assertDirectoryExists($root);
 
-        $manager = new PluginManager(new HookManager(), dirname(__DIR__) . '/plugins');
+        $manager = new PluginManager(new HookManager(), SettingsFactory::make(), dirname(__DIR__) . '/plugins');
         $manifest = $manager->manifest('bookmarks');
 
         $this->assertNotNull($manifest);

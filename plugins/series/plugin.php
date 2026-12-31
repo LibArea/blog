@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Plugins\Series;
 
 use App\Services\Hooks\Hooks;
-use App\Bootstrap\BaseContainer;
 use App\Services\Auth\AuthService;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginAssets;
@@ -62,7 +61,7 @@ final class Plugin extends AbstractPlugin
     {
         $postId = (int) ($post['id'] ?? 0);
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields', $this->fieldData($postId));
+        echo $this->services()->viewFinder()->render('@plugin-series/fields', $this->fieldData($postId));
     }
 
     /**
@@ -76,7 +75,7 @@ final class Plugin extends AbstractPlugin
             ? (int) ($context['entry_id'] ?? $context['post_id'] ?? 0)
             : 0;
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-series/fields-publish', $this->fieldData($postId));
+        echo $this->services()->viewFinder()->render('@plugin-series/fields-publish', $this->fieldData($postId));
     }
 
     /**
@@ -212,7 +211,7 @@ final class Plugin extends AbstractPlugin
         $settings = $this->settings();
         $title = $current['title'];
 
-        return BaseContainer::instance()->viewFinder()->render('@plugin-series/block', [
+        return $this->services()->viewFinder()->render('@plugin-series/block', [
             'title' => $title !== '' ? $title : $current['slug'],
             'slug' => $current['slug'],
             'parts' => $parts,

@@ -20,9 +20,13 @@ final class FeedRegistry
     public const DEFAULT = 'latest';
 
     /** @var array<string, FeedProvider>|null */
-    private static ?array $providers = null;
+    private ?array $providers = null;
 
-    public static function register(FeedProvider $provider): void
+    public function __construct(private readonly LatestFeed $latestFeed)
+    {
+    }
+
+    public function register(FeedProvider $provider): void
     {
         $id = $provider->id();
 
@@ -30,21 +34,21 @@ final class FeedRegistry
             throw new \InvalidArgumentException('Некорректный id ленты: ' . $id);
         }
 
-        self::init();
+        $this->init();
 
-        if (isset(self::$providers[$id])) {
+        if (isset($this->providers[$id])) {
             throw new \InvalidArgumentException('Лента уже зарегистрирована: ' . $id);
         }
 
-        self::$providers[$id] = $provider;
+        $this->providers[$id] = $provider;
     }
 
     /** @return array<string, FeedProvider> */
-    public static function all(): array
+    public function all(): array
     {
-        self::init();
+        $this->init();
 
-        $providers = self::$providers ?? [];
+        $providers = $this->providers ?? [];
         uasort($providers, static function (FeedProvider $a, FeedProvider $b): int {
             return [$a->priority(), $a->id()] <=> [$b->priority(), $b->id()];
         });
@@ -52,32 +56,32 @@ final class FeedRegistry
         return $providers;
     }
 
-    public static function get(string $id): ?FeedProvider
+    public function get(string $id): ?FeedProvider
     {
-        self::init();
+        $this->init();
 
-        return self::$providers[$id] ?? null;
+        return $this->providers[$id] ?? null;
     }
 
-    public static function default(): FeedProvider
+    public function default(): FeedProvider
     {
-        self::init();
+        $this->init();
 
-        return self::$providers[self::DEFAULT] ?? new LatestFeed();
+        return $this->providers[self::DEFAULT] ?? $this->latestFeed;
     }
 
     /** Сбросить реестр (тесты; после сброса снова только встроенная лента). */
-    public static function reset(): void
+    public function reset(): void
     {
-        self::$providers = null;
+        $this->providers = null;
     }
 
-    private static function init(): void
+    private function init(): void
     {
-        if (self::$providers !== null) {
+        if ($this->providers !== null) {
             return;
         }
 
-        self::$providers = [self::DEFAULT => new LatestFeed()];
+        $this->providers = [self::DEFAULT => $this->latestFeed];
     }
 }

@@ -19,8 +19,14 @@ use App\Services\Security\Audit;
  */
 final class ImportAdminService
 {
-    public function __construct(private readonly string $root)
-    {
+    /**
+     * @param \Closure(int): WordPressImporter $wordpressImporterFactory
+     */
+    public function __construct(
+        private readonly ContentImport $contentImport,
+        private readonly \Closure $wordpressImporterFactory,
+        private readonly Audit $audit,
+    ) {
     }
 
     /**
@@ -36,7 +42,7 @@ final class ImportAdminService
             return ['ok' => false, 'message' => $this->t($upload['error'], $upload['params'])];
         }
 
-        $result = (new ContentImport($this->root))
+        $result = $this->contentImport
             ->import($upload['path'], $adminId, $upload['extension'], $preserveRoles);
 
         if ($result['ok'] === false) {
@@ -48,7 +54,7 @@ final class ImportAdminService
             ];
         }
 
-        Audit::log('content.import_export', 'settings', null, [
+        $this->audit->log('content.import_export', 'settings', null, [
             'posts' => $result['posts'],
             'pages' => $result['pages'],
             'comments' => $result['comments'],
@@ -100,7 +106,7 @@ final class ImportAdminService
         }
 
         try {
-            $stats = (new WordPressImporter($adminId))->importFile($upload['path']);
+            $stats = ($this->wordpressImporterFactory)($adminId)->importFile($upload['path']);
         } catch (ImportException $e) {
             return [
                 'ok' => false,
@@ -122,7 +128,7 @@ final class ImportAdminService
             ];
         }
 
-        Audit::log('content.import', 'settings', null, [
+        $this->audit->log('content.import', 'settings', null, [
             'posts' => $stats['posts'],
             'pages' => $stats['pages'],
             'comments' => $stats['comments'],

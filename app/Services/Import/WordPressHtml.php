@@ -15,8 +15,12 @@ use App\Services\Content\EditorJsSanitizer;
  */
 final class WordPressHtml
 {
+    public function __construct(private readonly EditorJsSanitizer $sanitizer)
+    {
+    }
+
     /** @return array<int, array<string, mixed>> */
-    public static function blocks(string $html): array
+    public function blocks(string $html): array
     {
         $html = trim($html);
         if ($html === '') {
@@ -53,9 +57,9 @@ final class WordPressHtml
         return $blocks;
     }
 
-    public static function toEditorJson(string $html): ?string
+    public function toEditorJson(string $html): ?string
     {
-        $blocks = self::blocks($html);
+        $blocks = $this->blocks($html);
         if ($blocks === []) {
             return null;
         }
@@ -68,7 +72,7 @@ final class WordPressHtml
             return null;
         }
 
-        return (new EditorJsSanitizer())->sanitize($json);
+        return $this->sanitizer->sanitize($json);
     }
 
     /**

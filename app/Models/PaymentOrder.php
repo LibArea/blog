@@ -181,6 +181,26 @@ final class PaymentOrder
         return $statement->rowCount() > 0;
     }
 
+    /** Атомарный именованный lock MySQL для сериализации оформления заказа. */
+    public function acquireNamedLock(string $name, int $timeoutSeconds = 10): bool
+    {
+        $row = $this->db->run(
+            'SELECT GET_LOCK(?, ?) AS `locked`',
+            [$name, max(0, $timeoutSeconds)]
+        )->fetch();
+
+        return is_array($row) && (int) ($row['locked'] ?? 0) === 1;
+    }
+
+    public function releaseNamedLock(string $name): void
+    {
+        try {
+            $this->db->run('SELECT RELEASE_LOCK(?)', [$name])->fetch();
+        } catch (\Throwable) {
+            // соединение могло закрыться — блокировка снимется автоматически
+        }
+    }
+
     public function markCancelled(int $id): bool
     {
         if ($id < 1) {

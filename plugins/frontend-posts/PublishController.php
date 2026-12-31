@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryCreator;
 use App\Services\Content\EntryTypes;
@@ -162,7 +161,7 @@ final class PublishController extends PluginController
         if (trim($url) === '') {
             $payload = ['ok' => false, 'error' => 'invalid'];
         } else {
-            $post = (new EntryLinkResolver())->resolve($url);
+            $post = $this->container->entryLinkResolver()->resolve($url);
             $payload = $post === null
                 ? ['ok' => false, 'error' => 'not_found']
                 : ['ok' => true, 'post' => $post];
@@ -199,7 +198,7 @@ final class PublishController extends PluginController
         if (trim($url) === '') {
             $payload = ['ok' => false, 'error' => 'invalid'];
         } else {
-            $embed = (new EmbedResolver())->resolve($url);
+            $embed = $this->container->embedResolver()->resolve($url);
             $payload = $embed === null
                 ? ['ok' => false, 'error' => 'unsupported']
                 : ['ok' => true, 'embed' => $embed];
@@ -227,7 +226,7 @@ final class PublishController extends PluginController
         }
 
         $userId = (int) ($user['id'] ?? 0);
-        if ($userId < 1 || !Throttle::attempt('content.create.post:' . $userId, 20, 600)) {
+        if ($userId < 1 || !$this->container->throttle()->attempt('content.create.post:' . $userId, 20, 600)) {
             $this->flash(self::FLASH_ERROR, $labels['errors']['rate_limited']);
             $this->redirect(route('plugin.frontend-posts.index'));
 
@@ -235,6 +234,7 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        $input['category_id'] = $this->normalizeCategoryId((int) $input['category_id'], ContentI18n::defaultLocale());
         if (!BlogMode::paidPostsEnabled()) {
             $input['price'] = 0;
             $input['currency'] = 'RUB';
@@ -246,7 +246,7 @@ final class PublishController extends PluginController
         }
         $state = $this->formState($input);
         $result = $this->executeSave(
-            static fn (): array => BaseContainer::instance()->entryCreator()->create($input, $userId),
+            fn (): array => $this->container->entryCreator()->create($input, $userId),
             fn (array $messages): string => $this->renderPage(array_merge($this->pageData($user), $state, [
                 'errors' => $messages,
             ])),
@@ -317,6 +317,12 @@ final class PublishController extends PluginController
         }
 
         $input = $this->inputFromRequest();
+        $postLocale = (string) ($post['locale'] ?? '');
+        if ($postLocale === '') {
+            $postLocale = ContentI18n::defaultLocale();
+        }
+        $existingCategory = (int) $this->formFromPost($post)['category_id'];
+        $input['category_id'] = $this->normalizeCategoryId((int) $input['category_id'], $postLocale, $existingCategory);
         if (!BlogMode::paidPostsEnabled()) {
             $input['price'] = EntryAccess::price($post);
             $input['currency'] = EntryAccess::currency($post);
@@ -336,7 +342,7 @@ final class PublishController extends PluginController
         $userId = (int) ($user['id'] ?? 0);
 
         $result = $this->executeSave(
-            static fn (): array => BaseContainer::instance()->entryUpdater()->update($id, $input, $userId, $expectedVersion),
+            fn (): array => $this->container->entryUpdater()->update($id, $input, $userId, $expectedVersion),
             fn (array $messages): string => $this->renderPage($this->editPageParams($post, $user, $labels, array_merge($state, [
                 'errors' => $messages,
                 'post_version' => $formVersion,
@@ -370,12 +376,23 @@ final class PublishController extends PluginController
         }
 
         $this->container->entry()->softDelete($id);
-        Audit::log('post.delete', 'post', $id);
+        $this->container->auditService()->log('post.delete', 'post', $id);
         $this->container->hooks()->doAction(Hooks::ENTRY_DELETED, $id);
         $this->flash(self::FLASH_SUCCESS, $labels['success_deleted']);
         $this->redirect(route('plugin.frontend-posts.index'));
 
         return '';
+    }
+
+    /** Рубрика должна принадлежать языку записи (или её переводу). */
+    private function normalizeCategoryId(int $categoryId, string $locale, int $fallback = 0): int
+    {
+        if ($categoryId < 1) {
+            return 0;
+        }
+        $resolved = $this->container->taxonomy()->categoryForLocale($categoryId, $locale);
+
+        return $resolved ?? $fallback;
     }
 
     /**
@@ -394,7 +411,7 @@ final class PublishController extends PluginController
                 $this->container->entryAuthor()->forPost((int) ($post['id'] ?? 0))
             );
 
-        return array_merge($this->pageData($user), [
+        return array_merge($this->pageData($user, (string) ($post['locale'] ?? '')), [
             'co_author_users' => $this->coauthorUsers($coAuthorIds),
             'has_password' => $this->hasPostPassword((int) ($post['id'] ?? 0)),
             'mode' => 'edit',

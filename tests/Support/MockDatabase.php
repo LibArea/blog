@@ -102,6 +102,11 @@ final class MockDatabase implements Database
         return $callback();
     }
 
+    public function quote(string $value): string
+    {
+        return "'" . str_replace("'", "''", $value) . "'";
+    }
+
     public function hasTable(string $table): bool
     {
         return true;

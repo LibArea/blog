@@ -87,10 +87,10 @@ trait TermAdminHelpers
         // управления пользователями (обычно администратор).
         $canManageModerators = $id !== null
             && $type === Taxonomy::CATEGORY
-            && Gate::allowsCurrent('user.manage');
+            && $this->container->gate()->allowsCurrent('user.manage');
         if ($id !== null && $canManageModerators) {
             $params['users'] = $this->container->userQuery()->forAdminPage('', 500, 0)[0];
-            $params['moderatorIds'] = SectionModerators::usersForCategory($id);
+            $params['moderatorIds'] = $this->container->sectionModerators()->usersForCategory($id);
         }
         $params['canManageModerators'] = $canManageModerators;
 
@@ -144,7 +144,7 @@ trait TermAdminHelpers
 
         // Модераторы раздела: назначать может только пользователь с правом
         // управления пользователями, иначе поле формы игнорируется.
-        if ($type === Taxonomy::CATEGORY && Gate::allowsCurrent('user.manage')) {
+        if ($type === Taxonomy::CATEGORY && $this->container->gate()->allowsCurrent('user.manage')) {
             $rawModerators = $this->request()->post('moderators')->value();
             $selected = is_array($rawModerators) ? array_map('intval', $rawModerators) : [];
             $allowed = array_map(
@@ -152,9 +152,9 @@ trait TermAdminHelpers
                 $this->container->userQuery()->forAdminPage('', 500, 0)[0]
             );
             $selected = array_values(array_intersect($selected, $allowed));
-            SectionModerators::setUsersForCategory($id, $selected);
+            $this->container->sectionModerators()->setUsersForCategory($id, $selected);
             Gate::clearCache();
-            Audit::log('category.moderators', 'taxonomy', $id, ['user_ids' => $selected]);
+            $this->container->auditService()->log('category.moderators', 'taxonomy', $id, ['user_ids' => $selected]);
         }
 
         $this->forgetTermPages($type, (string) ($term['slug'] ?? ''), $data['slug'], $id);
@@ -202,7 +202,7 @@ trait TermAdminHelpers
             }
 
             try {
-                $image = (new ImageProcessor())->storeUpload($file, 'uploads/taxonomies');
+                $image = (new ImageProcessor($this->container->typedSettings()))->storeUpload($file, 'uploads/taxonomies');
             } catch (\Throwable $e) {
                 $this->container->appSession()->setFlash('admin_error', $e->getMessage());
                 $this->container->appRedirect()->to($formPath);
@@ -331,7 +331,7 @@ trait TermAdminHelpers
             $locale,
             $group
         );
-        Audit::log('taxonomy.translate', 'taxonomy', $newId, ['source_id' => $id, 'locale' => $locale]);
+        $this->container->auditService()->log('taxonomy.translate', 'taxonomy', $newId, ['source_id' => $id, 'locale' => $locale]);
         $this->forgetTermPages($type, (string) $term['slug'], (string) $term['slug'], $newId, $group);
         $this->container->hooks()->doAction(Hooks::TERM_SAVED, $newId, $type, 'created');
         $this->container->appSession()->setFlash('admin', $this->t('admin.translation_created'));

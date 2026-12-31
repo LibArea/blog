@@ -8,6 +8,8 @@ use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginManager;
 use App\Services\Plugins\PluginText;
 use App\Services\Themes\MyBlogTwigExtension;
+
+require_once __DIR__ . '/Support/TwigExtensionFactory.php';
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
@@ -27,7 +29,7 @@ final class FrontendPostsPluginTest extends TestCase
         $root = dirname(__DIR__) . '/plugins/frontend-posts';
         $this->assertDirectoryExists($root);
 
-        $manager = new PluginManager(new HookManager(), dirname(__DIR__) . '/plugins');
+        $manager = new PluginManager(new HookManager(), SettingsFactory::make(), dirname(__DIR__) . '/plugins');
         $manifest = $manager->manifest('frontend-posts');
 
         $this->assertNotNull($manifest, 'Плагин должен находиться в plugins/frontend-posts');
@@ -69,7 +71,7 @@ final class FrontendPostsPluginTest extends TestCase
         $loader = new FilesystemLoader([$root . '/themes/default']);
         $loader->addPath($root . '/plugins/frontend-posts/templates', 'plugin-frontend-posts');
         $twig = new Environment($loader, ['cache' => false, 'strict_variables' => true, 'autoescape' => 'html']);
-        $twig->addExtension(new MyBlogTwigExtension());
+        $twig->addExtension(TwigExtensionFactory::make());
 
         $template = $twig->load('@plugin-frontend-posts/publish.twig');
 

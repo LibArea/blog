@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 use App\Http\Request;
 use App\Models\Db;
+use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryAutosave;
+use App\Models\MenuItem;
+use App\Models\Taxonomy;
 use App\Services\Admin\EntryFormService;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
@@ -12,6 +17,8 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
+require_once __DIR__ . '/Support/SessionMock.php';
+require_once __DIR__ . '/Support/RedirectMock.php';
 
 final class EntryFormServiceTest extends TestCase
 {
@@ -25,7 +32,21 @@ final class EntryFormServiceTest extends TestCase
 
     private function service(array $post): EntryFormService
     {
-        return new EntryFormService(new Request($post), static fn (string $key): string => $key);
+        $db = Db::adapter();
+
+        return new EntryFormService(
+            new Request($post),
+            new SessionMock(),
+            new RedirectMock(),
+            new Taxonomy($db),
+            new Entry($db),
+            new EntryAdminQuery($db),
+            new EntryAutosave($db),
+            new MenuItem($db),
+            new \App\Services\Content\EntryTaxonomies(new Taxonomy($db)),
+            new \App\Services\Content\EditorJsSanitizer(new \App\Services\Hooks\HookManager()),
+            static fn (string $key): string => $key
+        );
     }
 
     private function csrfToken(): string

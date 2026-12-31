@@ -20,7 +20,10 @@ final class ThemeAdminService
 {
     public function __construct(
         private readonly ThemeManager $themes,
-        private readonly TypedSettings $settings
+        private readonly TypedSettings $settings,
+        private readonly Audit $audit,
+        private readonly ThemeInstaller $installer,
+        private readonly ImageProcessor $images,
     ) {
     }
 
@@ -43,7 +46,7 @@ final class ThemeAdminService
             return ['ok' => false, 'message' => $this->t('admin.theme_zip_bad')];
         }
 
-        $result = (new ThemeInstaller($this->themes))->install((string) $file['tmp_name']);
+        $result = $this->installer->install((string) $file['tmp_name']);
         if ($result['status'] === 'error') {
             return [
                 'ok' => false,
@@ -78,7 +81,7 @@ final class ThemeAdminService
      */
     public function delete(string $slug): array
     {
-        $result = (new ThemeInstaller($this->themes))->delete($slug);
+        $result = $this->installer->delete($slug);
         if ($result['status'] === 'error') {
             return [
                 'ok' => false,
@@ -98,7 +101,7 @@ final class ThemeAdminService
     {
         $removed = $this->settings->removePrefix('design.');
 
-        Audit::log('settings.reset', 'settings', null, ['section' => 'design', 'keys' => $removed]);
+        $this->audit->log('settings.reset', 'settings', null, ['section' => 'design', 'keys' => $removed]);
 
         return ['ok' => true, 'message' => $this->t('admin.design_reset_done')];
     }
@@ -168,7 +171,7 @@ final class ThemeAdminService
             return $logoError;
         }
 
-        Audit::log('settings.save', 'settings', null, ['section' => 'design']);
+        $this->audit->log('settings.save', 'settings', null, ['section' => 'design']);
 
         return ['ok' => true, 'message' => $this->t('admin.settings_saved')];
     }
@@ -186,7 +189,7 @@ final class ThemeAdminService
 
         if (is_array($file) && (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
             try {
-                $image = (new ImageProcessor())->storeUpload($file, 'uploads/branding');
+                $image = $this->images->storeUpload($file, 'uploads/branding');
             } catch (UploadException $e) {
                 return ['ok' => false, 'message' => $e->getMessage()];
             } catch (\Throwable $e) {

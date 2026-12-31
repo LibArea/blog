@@ -36,6 +36,15 @@ final class PluginMigrator
             return ['ok' => true, 'output' => '', 'ran' => false];
         }
 
+        $collision = self::collision($slug, $this->root);
+        if ($collision !== null) {
+            return [
+                'ok' => false,
+                'output' => 'журнал миграций уже используется плагином ' . $collision,
+                'ran' => false,
+            ];
+        }
+
         $autoload = $this->root . '/vendor/autoload.php';
         if (!is_file($autoload)) {
             return ['ok' => false, 'output' => 'Не найден vendor/autoload.php', 'ran' => false];
@@ -45,7 +54,7 @@ final class PluginMigrator
 
         Env::load($this->root . '/.env');
 
-        $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+        $table = self::migrationTable($slug);
 
         try {
             $pdo = new PDO(
@@ -59,10 +68,31 @@ final class PluginMigrator
             );
 
             $applied = (new HlebMigrationAdapter())->run($pdo, $migrations, $table);
+            (new \App\Services\System\LegacyDataMigrator($pdo))->importSeriesMeta();
 
             return ['ok' => true, 'output' => implode(', ', $applied), 'ran' => $applied !== []];
         } catch (Throwable $e) {
             return ['ok' => false, 'output' => $e->getMessage(), 'ran' => false];
         }
+    }
+
+    /** Имя таблицы журнала миграций плагина (единое для активации и CLI). */
+    public static function migrationTable(string $slug): string
+    {
+        return 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+    }
+
+    /** Другой плагин на диске, претендующий на тот же журнал миграций. */
+    public static function collision(string $slug, string $root): ?string
+    {
+        $table = self::migrationTable($slug);
+        foreach (glob(rtrim($root, '/\\') . '/plugins/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $other = basename($dir);
+            if ($other !== $slug && self::migrationTable($other) === $table) {
+                return $other;
+            }
+        }
+
+        return null;
     }
 }

@@ -19,7 +19,8 @@ final class PluginAdminService
 {
     public function __construct(
         private readonly PluginManager $manager,
-        private readonly TypedSettings $settings
+        private readonly TypedSettings $settings,
+        private readonly PluginInstaller $installer,
     ) {
     }
 
@@ -42,7 +43,7 @@ final class PluginAdminService
             return ['ok' => false, 'message' => $this->t('admin.plugin_zip_bad')];
         }
 
-        $result = (new PluginInstaller($this->pluginsPath()))->install((string) $file['tmp_name']);
+        $result = $this->installer->install((string) $file['tmp_name']);
         if ($result['status'] === 'error') {
             return [
                 'ok' => false,
@@ -84,7 +85,7 @@ final class PluginAdminService
             return ['ok' => false, 'message' => $this->t('admin.plugin_delete_active')];
         }
 
-        $result = (new PluginInstaller($this->pluginsPath()))->delete($slug);
+        $result = $this->installer->delete($slug);
         if ($result['status'] === 'error') {
             return [
                 'ok' => false,
@@ -125,11 +126,6 @@ final class PluginAdminService
         $this->manager->deactivate($slug);
 
         return ['ok' => true, 'message' => $this->t('admin.plugin_disabled_msg', ['slug' => $slug])];
-    }
-
-    private function pluginsPath(): string
-    {
-        return dirname(__DIR__, 3) . '/plugins';
     }
 
     /** @param array<string, mixed> $params */

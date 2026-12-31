@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Themes;
 
+use App\Services\Settings\TypedSettings;
+
 /**
  * Управление темами: поиск установленных тем, проверка манифеста, выбор активной.
  *
@@ -44,8 +46,9 @@ final class ThemeManager
     /** @var array<string, array{slug:string,name:string,version:string,author:string,description:string,templates:array<int,string>,preview:?string,parent:?string,tokens:array<string,string>,supports:array<string,bool>,errors:array<int,string>,warnings:array<int,string>}>|null */
     private static ?array $themesCache = null;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
         $this->themesPath = dirname(__DIR__, 3) . '/themes';
     }
 
@@ -198,7 +201,7 @@ final class ThemeManager
 
     public function active(): string
     {
-        $configured = trim((string) \App\Repositories\SettingsLocator::get()->get(self::SETTING_KEY, ''));
+        $configured = trim((string) $this->settings->get(self::SETTING_KEY, ''));
 
         return $this->exists($configured) ? $configured : self::BASE;
     }
@@ -209,7 +212,7 @@ final class ThemeManager
             return false;
         }
 
-        \App\Repositories\SettingsLocator::get()->set(self::SETTING_KEY, $slug);
+        $this->settings->set(self::SETTING_KEY, $slug);
 
         return true;
     }

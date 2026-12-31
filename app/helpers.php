@@ -9,12 +9,15 @@
 
 declare(strict_types=1);
 
-use App\Bootstrap\BaseContainer;
+use App\Bootstrap\ContainerFactory;
+use App\Models\RuntimeConfig;
+use App\Models\UrlRouter;
 use App\Repositories\SettingsLocator;
+use App\Services\Auth\AuthService;
+use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\ContentPolicy;
-use App\Services\Security\Gate;
 
 if (!function_exists('setting')) {
     /**
@@ -36,7 +39,14 @@ if (!function_exists('app_name')) {
      */
     function app_name(): string
     {
-        $name = setting('site.name', BaseContainer::instance()->runtimeConfig()->main('app.name'));
+        $default = null;
+        try {
+            $default = RuntimeConfig::main('app.name');
+        } catch (\Throwable) {
+            // Конфиг фреймворка недоступен вне приложения — работает только настройка БД.
+        }
+
+        $name = setting('site.name', $default);
         if (is_string($name) && trim($name) !== '') {
             return $name;
         }
@@ -71,7 +81,7 @@ if (!function_exists('route')) {
      */
     function route(string $name, array $params = [], string $method = 'get'): string
     {
-        return BaseContainer::instance()->urlRouter()->route($name, $params, $method);
+        return UrlRouter::route($name, $params, $method);
     }
 }
 
@@ -128,11 +138,14 @@ if (!function_exists('new_post_url')) {
         $url = '';
 
         try {
-            $auth = BaseContainer::instance()->auth();
-            $user = $auth->user();
+            $user = AuthService::current();
             $userId = (int) ($user['id'] ?? 0);
+            $policy = ContainerFactory::getSingleton(ContentPolicy::class);
 
-            if ($user !== null && $userId > 0 && ContentPolicy::canCreateType('post', $userId, $user)) {
+            if ($user !== null && $userId > 0
+                && $policy instanceof ContentPolicy
+                && $policy->canCreateType('post', $userId, $user)
+            ) {
                 try {
                     $url = route('admin.entries.create');
                 } catch (\Throwable) {
@@ -140,7 +153,12 @@ if (!function_exists('new_post_url')) {
                 }
             }
 
-            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_ENTRY_NEW_URL, $url);
+            $hooks = ContainerFactory::getSingleton(HookManager::class);
+            if (!$hooks instanceof HookManager) {
+                return $url;
+            }
+
+            $filtered = $hooks->applyFilters(Hooks::FILTER_ENTRY_NEW_URL, $url);
 
             return is_string($filtered) ? $filtered : $url;
         } catch (\Throwable) {
@@ -166,10 +184,13 @@ if (!function_exists('post_edit_url')) {
             $postId = (int) ($post['id'] ?? 0);
             if ($postId > 0) {
                 try {
-                    $auth = BaseContainer::instance()->auth();
-                    $user = $auth->user();
+                    $user = AuthService::current();
                     $userId = (int) ($user['id'] ?? 0);
-                    if ($user !== null && $userId > 0 && ContentPolicy::canManagePost($post, $userId, $user)) {
+                    $policy = ContainerFactory::getSingleton(ContentPolicy::class);
+                    if ($user !== null && $userId > 0
+                        && $policy instanceof ContentPolicy
+                        && $policy->canManagePost($post, $userId, $user)
+                    ) {
                         $type = (string) ($post['type'] ?? 'post');
                         $url = match ($type) {
                             'post' => '/admin/entries/' . $postId . '/edit',
@@ -184,7 +205,12 @@ if (!function_exists('post_edit_url')) {
         }
 
         try {
-            $filtered = BaseContainer::instance()->hooks()->applyFilters(Hooks::FILTER_ENTRY_EDIT_URL, $url, $post);
+            $hooks = ContainerFactory::getSingleton(HookManager::class);
+            if (!$hooks instanceof HookManager) {
+                return $url;
+            }
+
+            $filtered = $hooks->applyFilters(Hooks::FILTER_ENTRY_EDIT_URL, $url, $post);
 
             return is_string($filtered) ? $filtered : $url;
         } catch (\Throwable) {

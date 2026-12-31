@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin\Concerns;
 
-use App\Services\Content\EntryTypes;
 use Hleb\Http404NotFoundException;
 
 /**
@@ -29,8 +28,8 @@ trait TypeRecordHelpers
     /** @return array<string, mixed> */
     private function type(string $type): array
     {
-        $definition = EntryTypes::definition($type);
-        if ($definition === null || !isset(EntryTypes::adminTypes()[$type])) {
+        $definition = $this->container->entryTypes()->definition($type);
+        if ($definition === null || !isset($this->container->entryTypes()->adminTypes()[$type])) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
 

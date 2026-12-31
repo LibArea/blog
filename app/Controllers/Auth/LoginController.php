@@ -49,13 +49,14 @@ final class LoginController extends Controller
     public function login(): void
     {
 
-        $form = LoginRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
+        $captcha = $this->container->captcha();
+        $form = LoginRequest::fromRequest(new HlebRequestAdapter($this->request()), $captcha->fieldName());
 
         if (($error = $form->firstError()) !== null) {
             $this->backWithError($error['field'], $error['message'], route('login'));
         }
 
-        if (Captcha::enabledFor('login') && !Captcha::verify($form->captchaToken())) {
+        if ($captcha->enabledFor('login') && !$captcha->verify($form->captchaToken())) {
             $this->backWithError('form', $this->t('error.not_robot'), route('login'));
         }
 
@@ -63,8 +64,8 @@ final class LoginController extends Controller
         // распределённый перебор одного логина разными IP тоже ограничен.
         $throttleKey = 'login:' . Throttle::ip();
         $accountKey = 'login.account:' . hash('sha256', mb_strtolower($form->email()));
-        $ipAllowed = Throttle::attempt($throttleKey, 10, 600);
-        $accountAllowed = Throttle::attempt($accountKey, 10, 900);
+        $ipAllowed = $this->container->throttle()->attempt($throttleKey, 10, 600);
+        $accountAllowed = $this->container->throttle()->attempt($accountKey, 10, 900);
         if (!$ipAllowed || !$accountAllowed) {
             $this->backWithError('form', $this->t('auth.too_many_login'), route('login'));
         }
@@ -72,8 +73,8 @@ final class LoginController extends Controller
         $result = $this->service()->attempt($form->email(), $form->password(), $form->remember());
 
         if (!empty($result['need_2fa'])) {
-            Throttle::clear($throttleKey);
-            Throttle::clear($accountKey);
+            $this->container->throttle()->clear($throttleKey);
+            $this->container->throttle()->clear($accountKey);
             $this->container->appRedirect()->to(route('login.2fa'));
         }
 
@@ -81,8 +82,8 @@ final class LoginController extends Controller
             $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), route('login'));
         }
 
-        Throttle::clear($throttleKey);
-        Throttle::clear($accountKey);
+        $this->container->throttle()->clear($throttleKey);
+        $this->container->throttle()->clear($accountKey);
 
         $this->container->appRedirect()->to(route('account.index'));
     }
@@ -122,8 +123,8 @@ final class LoginController extends Controller
         $ipKey = '2fa:' . Throttle::ip();
         $pendingId = (int) $this->container->appSession()->get(AuthService::SESSION_PENDING_2FA);
         $accountKey = '2fa.account:' . $pendingId;
-        $ipAllowed = Throttle::attempt($ipKey, 5, 300);
-        $accountAllowed = Throttle::attempt($accountKey, 5, 900);
+        $ipAllowed = $this->container->throttle()->attempt($ipKey, 5, 300);
+        $accountAllowed = $this->container->throttle()->attempt($accountKey, 5, 900);
         if (!$ipAllowed || !$accountAllowed) {
             $this->backWithError('form', $this->t('auth.too_many_login'), route('login.2fa'));
         }
@@ -134,8 +135,8 @@ final class LoginController extends Controller
             $this->backWithError('form', $result['error'] ?? $this->t('auth.login_failed'), route('login.2fa'));
         }
 
-        Throttle::clear($ipKey);
-        Throttle::clear($accountKey);
+        $this->container->throttle()->clear($ipKey);
+        $this->container->throttle()->clear($accountKey);
         $this->container->appRedirect()->to(route('account.index'));
     }
 

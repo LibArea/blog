@@ -43,11 +43,14 @@ final class ResponseHeaders
 
         // Домены капчи разрешаем, только если она настроена и включена.
         try {
-            $captchaSources = Captcha::cspSources();
-            if ($captchaSources !== []) {
-                $cspScript = array_merge($cspScript, $captchaSources['script']);
-                $cspFrame = array_merge($cspFrame, $captchaSources['frame']);
-                $cspConnect = array_merge($cspConnect, $captchaSources['connect']);
+            $captcha = \App\Bootstrap\ContainerFactory::getSingleton(Captcha::class);
+            if ($captcha instanceof Captcha) {
+                $captchaSources = $captcha->cspSources();
+                if ($captchaSources !== []) {
+                    $cspScript = array_merge($cspScript, $captchaSources['script']);
+                    $cspFrame = array_merge($cspFrame, $captchaSources['frame']);
+                    $cspConnect = array_merge($cspConnect, $captchaSources['connect']);
+                }
             }
         } catch (\Throwable) {
             // Настройки недоступны — оставляем строгий CSP.
@@ -55,9 +58,12 @@ final class ResponseHeaders
 
         // Счётчики аналитики добавляют свои домены только когда включены.
         try {
-            $analyticsSources = Analytics::cspSources();
-            $cspScript = array_merge($cspScript, $analyticsSources['script']);
-            $cspConnect = array_merge($cspConnect, $analyticsSources['connect']);
+            $analytics = \App\Bootstrap\ContainerFactory::getSingleton(Analytics::class);
+            if ($analytics instanceof Analytics) {
+                $analyticsSources = $analytics->cspSources();
+                $cspScript = array_merge($cspScript, $analyticsSources['script']);
+                $cspConnect = array_merge($cspConnect, $analyticsSources['connect']);
+            }
         } catch (\Throwable) {
             // Без аналитики CSP остаётся строгим.
         }
@@ -97,7 +103,8 @@ final class ResponseHeaders
 
         // Запрет индексации: явный флаг site.noindex или любой закрытый режим.
         try {
-            if (SiteAccess::noindex()) {
+            $siteAccess = \App\Bootstrap\ContainerFactory::getSingleton(SiteAccess::class);
+            if ($siteAccess instanceof SiteAccess && $siteAccess->noindex()) {
                 header('X-Robots-Tag: noindex, nofollow');
             }
         } catch (\Throwable) {

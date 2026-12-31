@@ -32,12 +32,29 @@ final class CategoryHeadCssTest extends TestCase
             $path = $this->root() . '/themes/' . $theme . '/blog/category.twig';
             $this->assertFileExists($path);
 
-            $twig = (string) file_get_contents($path);
+            $twig = $this->templateSource($path);
 
             $this->assertTrue(
                 str_contains($twig, 'logo_path') || str_contains($twig, 'logo:'),
                 "Тема {$theme} не выводит и не передаёт логотип категории"
             );
         }
+    }
+
+    /** Содержимое шаблона вместе с подключёнными @shared-секциями. */
+    private function templateSource(string $path): string
+    {
+        $twig = is_file($path) ? (string) file_get_contents($path) : '';
+        if (preg_match_all('/@shared\/([A-Za-z0-9_.\/-]+\.twig)/', $twig, $matches) > 0) {
+            $sharedRoot = $this->root() . '/themes/_shared/';
+            foreach ($matches[1] as $relative) {
+                $shared = $sharedRoot . $relative;
+                if (is_file($shared)) {
+                    $twig .= "\n" . (string) file_get_contents($shared);
+                }
+            }
+        }
+
+        return $twig;
     }
 }

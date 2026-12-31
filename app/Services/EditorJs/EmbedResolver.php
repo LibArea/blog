@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\EditorJs;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Hooks\Hooks;
 use App\Services\Hooks\HookManager;
 
@@ -39,12 +38,9 @@ final class EmbedResolver
             $raw = [];
         }
 
-        $hooks = $this->hooks();
-        if ($hooks !== null) {
-            $raw = $hooks->applyFilters(Hooks::FILTER_EMBED_RULES, $raw);
-            if (!is_array($raw)) {
-                $raw = [];
-            }
+        $raw = $this->hooks()->applyFilters(Hooks::FILTER_EMBED_RULES, $raw);
+        if (!is_array($raw)) {
+            $raw = [];
         }
 
         $rules = [];
@@ -202,16 +198,8 @@ final class EmbedResolver
         return null;
     }
 
-    private function hooks(): ?HookManager
+    private function hooks(): HookManager
     {
-        if ($this->hooks !== null) {
-            return $this->hooks;
-        }
-
-        try {
-            return BaseContainer::instance()->hooks();
-        } catch (\Throwable) {
-            return null;
-        }
+        return $this->hooks ?? new HookManager();
     }
 }

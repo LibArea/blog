@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\FrontendPosts;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\EntryTypes;
 use App\Services\Hooks\Hooks;
@@ -33,14 +32,14 @@ final class Plugin extends AbstractPlugin
      */
     public function newPostUrl(mixed $url): string
     {
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->services()->auth();
         $user = $auth->user();
         if ($user === null) {
             return '';
         }
 
         $id = (int) ($user['id'] ?? 0);
-        if ($id > 0 && (Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user))) {
+        if ($id > 0 && ($this->services()->gate()->allows($id, 'content.create', $user) || $this->services()->gate()->allows($id, 'content.edit', $user))) {
             return route('plugin.frontend-posts.index');
         }
 
@@ -84,7 +83,7 @@ final class Plugin extends AbstractPlugin
             return $fallback;
         }
 
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->services()->auth();
         $user = $auth->user();
         if ($user === null) {
             return $fallback;
@@ -94,9 +93,9 @@ final class Plugin extends AbstractPlugin
         $canManage = $userId > 0 && ContentAccess::canManage(
             $post,
             $userId,
-            Gate::allows($userId, EntryTypes::capability('post'), $user),
-            Gate::allows($userId, 'content.create', $user),
-            BaseContainer::instance()->entryAuthor()->isCoAuthor($postId, $userId)
+            $this->services()->gate()->allows($userId, EntryTypes::capability('post'), $user),
+            $this->services()->gate()->allows($userId, 'content.create', $user),
+            $this->services()->entryAuthor()->isCoAuthor($postId, $userId)
         );
 
         return $canManage ? route('plugin.frontend-posts.edit', ['id' => $postId]) : $fallback;

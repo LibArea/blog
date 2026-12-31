@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugins\Karma;
 
 use App\Models\Db;
+use App\Models\EntryQuery;
 use App\Models\EntrySelect;
 use App\Models\PublishedScope;
 use App\Services\Feed\FeedProvider;
@@ -15,6 +16,10 @@ use App\Services\Pagination\PageRows;
  */
 final class KarmaFeed implements FeedProvider
 {
+    public function __construct(private readonly EntryQuery $entryQuery)
+    {
+    }
+
     public const ID = 'karma';
 
     public function id(): string
@@ -52,7 +57,7 @@ final class KarmaFeed implements FeedProvider
         [$entries, $total] = PageRows::split((array) $rows);
 
         if ($entries === [] && $offset > 0) {
-            $total = \App\Bootstrap\BaseContainer::instance()->entryQuery()->countPage(PublishedScope::where());
+            $total = $this->entryQuery->countPage(PublishedScope::where());
         }
 
         return [$entries, $total];

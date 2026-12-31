@@ -4,18 +4,37 @@ declare(strict_types=1);
 
 namespace App\Services\OAuth;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
+use App\Contracts\Session;
+use App\Models\OAuthIdentity;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Auth\AccountMailer;
 use App\Services\Auth\AuthService;
+use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Вход через внешних провайдеров: state/PKCE, привязка аккаунтов и сессия.
  */
 final class OAuthService
 {
+    public function __construct(
+        private readonly Session $session,
+        private readonly UserQuery $userQuery,
+        private readonly User $userModel,
+        private readonly OAuthIdentity $oauthIdentity,
+        private readonly Database $database,
+        private readonly HookManager $hooks,
+        private readonly AuthService $auth,
+        private readonly TypedSettings $settings,
+        private readonly \App\Services\Mail\Mailer $mailer,
+    ) {
+    }
+
     /** Ожидающий подтверждения вход: провайдер, state, verifier, время и режим привязки. */
     private const PENDING_KEY = 'oauth_pending';
 
@@ -29,7 +48,7 @@ final class OAuthService
     /**
      * Собрать адрес авторизации и сохранить state/PKCE в сессии.
      */
-    public static function startUrl(string $providerId, ?int $linkUserId = null): ?string
+    public function startUrl(string $providerId, ?int $linkUserId = null): ?string
     {
         $provider = OAuthRegistry::get($providerId);
         if ($provider === null || !$provider->isEnabled()) {
@@ -39,7 +58,7 @@ final class OAuthService
         $state = bin2hex(random_bytes(16));
         $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
 
-        BaseContainer::instance()->appSession()->set(self::PENDING_KEY, [
+        $this->session->set(self::PENDING_KEY, [
             'provider' => $providerId,
             'state' => $state,
             'verifier' => $verifier,
@@ -66,14 +85,14 @@ final class OAuthService
      * @param array<string, mixed> $query параметры callback (code, state, device_id, error)
      * @return array{status:string, redirect:string, flash:string, message:string}
      */
-    public static function callback(string $providerId, array $query): array
+    public function callback(string $providerId, array $query): array
     {
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
         $provider = OAuthRegistry::get($providerId);
 
-        $pending = BaseContainer::instance()->appSession()->get(self::PENDING_KEY);
+        $pending = $this->session->get(self::PENDING_KEY);
         $pending = is_array($pending) ? $pending : null;
-        BaseContainer::instance()->appSession()->set(self::PENDING_KEY, null);
+        $this->session->set(self::PENDING_KEY, null);
 
         $linkMode = $pending !== null && (int) ($pending['link_user_id'] ?? 0) > 0;
         $errorRedirect = $linkMode ? route('account.index') : route('login');
@@ -113,10 +132,10 @@ final class OAuthService
 
         $linkUserId = (int) ($pending['link_user_id'] ?? 0);
         if ($linkUserId > 0) {
-            return self::attachToLoggedIn($providerId, $identity, $linkUserId);
+            return $this->attachToLoggedIn($providerId, $identity, $linkUserId);
         }
 
-        return self::loginOrRegister($provider, $identity);
+        return $this->loginOrRegister($provider, $identity);
     }
 
     /**
@@ -124,9 +143,9 @@ final class OAuthService
      *
      * @param array<string, mixed> $user
      */
-    public static function attachPending(array $user): void
+    public function attachPending(array $user): void
     {
-        $pending = BaseContainer::instance()->appSession()->get(self::PENDING_LINK_KEY);
+        $pending = $this->session->get(self::PENDING_LINK_KEY);
         if (!is_array($pending)) {
             return;
         }
@@ -138,13 +157,13 @@ final class OAuthService
 
         $ts = (int) ($pending['ts'] ?? 0);
         if ($ts < time() - self::LINK_TTL) {
-            BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
+            $this->session->set(self::PENDING_LINK_KEY, null);
 
             return;
         }
 
         if (!array_key_exists('email', $user)) {
-            $user = BaseContainer::instance()->userQuery()->findById($userId) ?? $user;
+            $user = $this->userQuery->findById($userId) ?? $user;
         }
 
         $providerId = (string) ($pending['provider'] ?? '');
@@ -153,15 +172,15 @@ final class OAuthService
         $userEmail = mb_strtolower(trim((string) ($user['email'] ?? '')));
 
         if ($providerId === '' || $providerUserId === '' || $email === '' || $userEmail !== $email) {
-            BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
+            $this->session->set(self::PENDING_LINK_KEY, null);
 
             return;
         }
 
-        BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, null);
+        $this->session->set(self::PENDING_LINK_KEY, null);
 
-        if (BaseContainer::instance()->oauthIdentity()->link($userId, $providerId, $providerUserId, $email)) {
-            BaseContainer::instance()->appSession()->setFlash('account_success', TranslatorService::instance()->t('oauth.linked'));
+        if ($this->oauthIdentity->link($userId, $providerId, $providerUserId, $email)) {
+            $this->session->setFlash('account_success', TranslatorService::instance()->t('oauth.linked'));
         }
     }
 
@@ -197,32 +216,32 @@ final class OAuthService
      * @param array{id:string, email:?string, name:?string, email_verified:bool} $identity
      * @return array{status:string, redirect:string, flash:string, message:string}
      */
-    private static function attachToLoggedIn(string $providerId, array $identity, int $userId): array
+    private function attachToLoggedIn(string $providerId, array $identity, int $userId): array
     {
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
-        $user = BaseContainer::instance()->userQuery()->findById($userId);
+        $user = $this->userQuery->findById($userId);
         if ($user === null) {
             return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
         }
 
-        $existing = BaseContainer::instance()->oauthIdentity()->findByProvider($providerId, $identity['id']);
+        $existing = $this->oauthIdentity->findByProvider($providerId, $identity['id']);
         if ($existing !== null) {
             if ((int) $existing['user_id'] !== $userId) {
                 return self::result('error', route('account.index'), 'account_error', $t('oauth.error_identity_taken'));
             }
 
-            BaseContainer::instance()->oauthIdentity()->touchLogin((int) $existing['id']);
+            $this->oauthIdentity->touchLogin((int) $existing['id']);
 
             return self::result('ok', route('account.index'), 'account_success', $t('oauth.already_linked'));
         }
 
-        if (!BaseContainer::instance()->oauthIdentity()->link($userId, $providerId, $identity['id'], $identity['email'])) {
+        if (!$this->oauthIdentity->link($userId, $providerId, $identity['id'], $identity['email'])) {
             return self::result('error', route('account.index'), 'account_error', $t('oauth.error_generic'));
         }
 
-        $row = BaseContainer::instance()->oauthIdentity()->findForUser($userId, $providerId);
+        $row = $this->oauthIdentity->findForUser($userId, $providerId);
         if ($row !== null) {
-            BaseContainer::instance()->oauthIdentity()->touchLogin((int) $row['id']);
+            $this->oauthIdentity->touchLogin((int) $row['id']);
         }
 
         return self::result('ok', route('account.index'), 'account_success', $t('oauth.linked'));
@@ -232,19 +251,19 @@ final class OAuthService
      * @param array{id:string, email:?string, name:?string, email_verified:bool} $identity
      * @return array{status:string, redirect:string, flash:string, message:string}
      */
-    private static function loginOrRegister(OAuthProvider $provider, array $identity): array
+    private function loginOrRegister(OAuthProvider $provider, array $identity): array
     {
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
         $providerId = $provider->id();
 
-        $existing = BaseContainer::instance()->oauthIdentity()->findByProvider($providerId, $identity['id']);
+        $existing = $this->oauthIdentity->findByProvider($providerId, $identity['id']);
         if ($existing !== null) {
-            $user = BaseContainer::instance()->userQuery()->findById((int) $existing['user_id']);
+            $user = $this->userQuery->findById((int) $existing['user_id']);
             if ($user === null) {
                 return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
             }
 
-            return self::loginUser($user, (int) $existing['id']);
+            return $this->loginUser($user, (int) $existing['id']);
         }
 
         $email = $identity['email'];
@@ -252,10 +271,10 @@ final class OAuthService
             return self::result('error', route('login'), 'form', $t('oauth.error_no_email'));
         }
 
-        $user = BaseContainer::instance()->userQuery()->findByEmail($email);
+        $user = $this->userQuery->findByEmail($email);
         if ($user !== null) {
             if (!$identity['email_verified']) {
-                BaseContainer::instance()->appSession()->set(self::PENDING_LINK_KEY, [
+                $this->session->set(self::PENDING_LINK_KEY, [
                     'provider' => $providerId,
                     'provider_user_id' => $identity['id'],
                     'email' => $email,
@@ -270,20 +289,20 @@ final class OAuthService
                 );
             }
 
-            if (!BaseContainer::instance()->user()->isActive($user) || BaseContainer::instance()->userQuery()->isBanned((int) $user['id'])) {
+            if (!$this->userModel->isActive($user) || $this->userQuery->isBanned((int) $user['id'])) {
                 return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
             }
 
-            if (!BaseContainer::instance()->oauthIdentity()->link((int) $user['id'], $providerId, $identity['id'], $email)) {
+            if (!$this->oauthIdentity->link((int) $user['id'], $providerId, $identity['id'], $email)) {
                 return self::result('error', route('login'), 'form', $t('oauth.error_identity_taken'));
             }
 
-            $row = BaseContainer::instance()->oauthIdentity()->findByProvider($providerId, $identity['id']);
+            $row = $this->oauthIdentity->findByProvider($providerId, $identity['id']);
 
-            return self::loginUser($user, $row !== null ? (int) $row['id'] : null);
+            return $this->loginUser($user, $row !== null ? (int) $row['id'] : null);
         }
 
-        if (!(bool) \App\Repositories\SettingsLocator::get()->get('site.registration_enabled', true)) {
+        if (!(bool) $this->settings->get('site.registration_enabled', true)) {
             return self::result('error', route('login'), 'form', $t('oauth.error_registration_disabled'));
         }
 
@@ -291,16 +310,16 @@ final class OAuthService
             return self::result('error', route('login'), 'form', $t('oauth.error_email_invalid'));
         }
 
-        if (BaseContainer::instance()->userQuery()->emailExists($email)) {
+        if ($this->userQuery->emailExists($email)) {
             return self::result('error', route('login'), 'form', $t('oauth.error_email_taken'));
         }
 
-        $username = self::uniqueUsername($identity['name'], $email);
+        $username = $this->uniqueUsername($identity['name'], $email);
         $password = password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT) ?: '';
 
         try {
-            $userId = (int) BaseContainer::instance()->database()->transaction(static function () use ($username, $email, $password, $providerId, $identity, $provider): int {
-                $id = BaseContainer::instance()->user()->create([
+            $userId = (int) $this->database->transaction(function () use ($username, $email, $password, $providerId, $identity, $provider): int {
+                $id = $this->userModel->create([
                     'username' => $username,
                     'email' => $email,
                     'password' => $password,
@@ -310,7 +329,7 @@ final class OAuthService
                     'email_verified' => $identity['email_verified'] ? 1 : 0,
                 ]);
 
-                if (!BaseContainer::instance()->oauthIdentity()->link($id, $providerId, $identity['id'], $email)) {
+                if (!$this->oauthIdentity->link($id, $providerId, $identity['id'], $email)) {
                     throw new \RuntimeException('Не удалось привязать внешний аккаунт.');
                 }
 
@@ -322,25 +341,25 @@ final class OAuthService
             return self::result('error', route('login'), 'form', $t('oauth.error_generic'));
         }
 
-        $newUser = BaseContainer::instance()->userQuery()->findById($userId);
+        $newUser = $this->userQuery->findById($userId);
         if ($newUser === null) {
             return self::result('error', route('login'), 'form', $t('oauth.error_generic'));
         }
 
         if (!$identity['email_verified']) {
             try {
-                $token = BaseContainer::instance()->user()->issueEmailVerification($userId);
-                (new AccountMailer())->sendVerification($userId, $email, $username, $token);
+                $token = $this->userModel->issueEmailVerification($userId);
+                (new AccountMailer($this->mailer))->sendVerification($userId, $email, $username, $token);
             } catch (\Throwable) {
                 // Письмо не должно мешать входу.
             }
         }
 
-        $row = BaseContainer::instance()->oauthIdentity()->findByProvider($providerId, $identity['id']);
+        $row = $this->oauthIdentity->findByProvider($providerId, $identity['id']);
 
-        $result = self::loginUser($newUser, $row !== null ? (int) $row['id'] : null);
+        $result = $this->loginUser($newUser, $row !== null ? (int) $row['id'] : null);
         if ($result['status'] === 'ok') {
-            BaseContainer::instance()->hooks()->doAction(Hooks::USER_REGISTERED, $userId, $email, $username);
+            $this->hooks->doAction(Hooks::USER_REGISTERED, $userId, $email, $username);
         }
 
         return $result;
@@ -350,32 +369,32 @@ final class OAuthService
      * @param array<string, mixed> $user
      * @return array{status:string, redirect:string, flash:string, message:string}
      */
-    private static function loginUser(array $user, ?int $identityId): array
+    private function loginUser(array $user, ?int $identityId): array
     {
         $t = static fn (string $key, array $params = []): string => TranslatorService::instance()->t($key, $params);
         $userId = (int) ($user['id'] ?? 0);
 
-        if ($userId < 1 || !BaseContainer::instance()->user()->isActive($user) || BaseContainer::instance()->userQuery()->isBanned($userId)) {
+        if ($userId < 1 || !$this->userModel->isActive($user) || $this->userQuery->isBanned($userId)) {
             return self::result('error', route('login'), 'form', $t('oauth.error_account_blocked'));
         }
 
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->auth;
         if ($auth->totpRequiredFor($user)) {
-            BaseContainer::instance()->appSession()->set(AuthService::SESSION_PENDING_2FA, $userId);
+            $this->session->set(AuthService::SESSION_PENDING_2FA, $userId);
 
             return self::result('need_2fa', route('login.2fa'), '', '');
         }
 
         if ($identityId !== null) {
-            BaseContainer::instance()->oauthIdentity()->touchLogin($identityId);
+            $this->oauthIdentity->touchLogin($identityId);
         }
-        BaseContainer::instance()->user()->touchLogin($userId, $_SERVER['REMOTE_ADDR'] ?? null);
+        $this->userModel->touchLogin($userId, $_SERVER['REMOTE_ADDR'] ?? null);
         $auth->login($user);
 
         return self::result('ok', route('account.index'), '', '');
     }
 
-    private static function uniqueUsername(?string $name, string $email): string
+    private function uniqueUsername(?string $name, string $email): string
     {
         $source = trim((string) $name);
         if ($source === '') {
@@ -391,7 +410,7 @@ final class OAuthService
 
         $candidate = $base;
         $suffix = 0;
-        while (BaseContainer::instance()->userQuery()->usernameExists($candidate)) {
+        while ($this->userQuery->usernameExists($candidate)) {
             $suffix++;
             $candidate = $base . $suffix;
         }

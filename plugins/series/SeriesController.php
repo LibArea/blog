@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Series;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Plugins\PluginText;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -28,7 +27,7 @@ final class SeriesController extends Controller
 
         $title = Plugin::seriesTitle($slug);
 
-        return BaseContainer::instance()->viewFinder()->render('@plugin-series/page', [
+        return $this->container->viewFinder()->render('@plugin-series/page', [
             'title' => $title,
             'series_title' => $title,
             'slug' => $slug,

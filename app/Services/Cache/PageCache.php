@@ -11,7 +11,8 @@ use App\Services\I18n\TranslatorService;
  * Страничный кэш для анонимных GET-запросов.
  *
  * Готовый HTML складывается в storage/cache/pages и отдаётся без запросов
- * к базе и без рендера Twig. Условия кэширования:
+ * к базе и без рендера Twig. Ключ зависит от языка, хоста, темы и mtime её
+ * CSS-файлов, версии приложения и включённости реакций. Условия кэширования:
  *   - метод GET;
  *   - у посетителя нет cookie сессии (значит, он не авторизован);
  *   - ответ — HTML со статусом 200.
@@ -52,6 +53,13 @@ final class PageCache
      */
     private const NONCE_PLACEHOLDER = '{{CSP_NONCE}}';
 
+    /** Контекст запроса для ключа и тегов (заполняет ControllerEvent из DI-контейнера). */
+    private static ?string $contextTheme = null;
+
+    private static string $contextThemeCss = '';
+
+    private static string $contextActor = '';
+
     /** Ответы вроде превью черновика не кэшируются. */
     private static bool $disabled = false;
 
@@ -63,6 +71,18 @@ final class PageCache
 
     /** @var array<string, true> теги, добавленные текущим контроллером */
     private static array $requestTags = [];
+
+    /**
+     * Задать тему, отпечаток её CSS и ключ посетителя на время запроса.
+     * Контекст вычисляет ControllerEvent через контейнер; сам кэш к нему
+     * не обращается.
+     */
+    public static function setContext(string $theme, string $themeCss = '', string $actor = ''): void
+    {
+        self::$contextTheme = $theme;
+        self::$contextThemeCss = $themeCss;
+        self::$contextActor = $actor;
+    }
 
     /**
      * Добавить теги к сохраняемой странице.
@@ -170,13 +190,10 @@ final class PageCache
         // Хост в ключе: canonical/og/ссылки строятся от HTTP_HOST, поэтому
         // ответ, сгенерированный для чужого Host, не должен отдаваться другим.
         $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
-        // Тема в ключе: после смены оформления старый HTML не должен отдаваться до TTL.
-        $theme = '';
-        try {
-            $theme = \App\Bootstrap\BaseContainer::instance()->themes()->active();
-        } catch (\Throwable) {
-            // Вне запроса (юнит-тесты) контейнера нет — ключ остаётся прежним.
-        }
+        // Тема и версии её CSS в ключе: после правки theme.css старый HTML
+        // не должен отдаваться до истечения TTL. Контекст задаёт ControllerEvent.
+        $theme = self::$contextTheme ?? '';
+        $themeCss = self::$contextTheme === null ? '' : self::$contextThemeCss;
 
         // Версия приложения в ключе: после обновления файлов старая разметка
         // (например, инлайн-стиль без nonce) не должна отдаваться из кэша.
@@ -188,17 +205,9 @@ final class PageCache
 
         // Активная реакция гостя зависит от посетителя (IP+UA): при включённых
         // реакциях такой HTML нельзя делить между разными гостями.
-        $actor = '';
-        try {
-            if (\App\Services\Reactions\ReactionSettings::enabled('post')
-                || \App\Services\Reactions\ReactionSettings::enabled('comment')) {
-                $actor = \App\Services\Reactions\ActorKey::forVisitor(null);
-            }
-        } catch (\Throwable) {
-            // Вне запроса/БД ключ остаётся общим.
-        }
+        $actor = self::$contextTheme === null ? '' : self::$contextActor;
 
-        return sha1($locale . '|' . $host . '|' . $theme . '|' . $version . '|' . $actor . '|' . $uri);
+        return sha1($locale . '|' . $host . '|' . $theme . $themeCss . '|' . $version . '|' . $actor . '|' . $uri);
     }
 
     /** Заменить nonce текущего запроса меткой — так HTML сохраняется в кэш. */
@@ -379,12 +388,7 @@ final class PageCache
             $tags[] = $tag;
         }
 
-        $theme = '';
-        try {
-            $theme = \App\Bootstrap\BaseContainer::instance()->themes()->active();
-        } catch (\Throwable) {
-            // Вне запроса (юнит-тесты) контейнера нет.
-        }
+        $theme = self::$contextTheme ?? '';
         if ($theme !== '') {
             $tags[] = CacheTags::theme($theme);
         }

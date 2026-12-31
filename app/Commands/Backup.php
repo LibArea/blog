@@ -54,7 +54,7 @@ class Backup extends Task
             }
         } elseif (!empty($result['s3_error'])) {
             echo 'S3: ' . $result['s3_error'] . PHP_EOL;
-        } elseif (S3Storage::configured()) {
+        } elseif (\App\Bootstrap\ContainerFactory::getSingleton(S3Storage::class) instanceof S3Storage && \App\Bootstrap\ContainerFactory::getSingleton(S3Storage::class)->configured()) {
             echo 'Внешнее хранилище (S3): не загружено' . PHP_EOL;
         }
         echo 'Восстановление: php console restore ' . basename($result['path']) . PHP_EOL;

@@ -38,7 +38,7 @@ final class WebmentionController extends Controller
     {
         PageCache::disable();
 
-        $service = new WebmentionService();
+        $service = $this->container->webmentionService();
         $sourceValue = $this->request()->post('source')->value();
         $targetValue = $this->request()->post('target')->value();
         $source = is_scalar($sourceValue) ? (string) $sourceValue : '';
@@ -60,7 +60,7 @@ final class WebmentionController extends Controller
         }
 
         if ($result['status'] === WebmentionService::ACCEPTED && empty($result['error'])) {
-            Audit::log('webmention.receive', 'webmention', null, ['source' => $source]);
+            $this->container->auditService()->log('webmention.receive', 'webmention', null, ['source' => $source]);
         }
 
         $json = json_encode([

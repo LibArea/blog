@@ -29,7 +29,11 @@ use App\Services\Security\Csrf;
     {
         $manifest = $this->manifestOr404($slug);
         $this->requireCapability($manifest);
-        $store = new PluginSettings($slug, (array) ($manifest['settings']['fields'] ?? []));
+        $store = new PluginSettings(
+            $slug,
+            (array) ($manifest['settings']['fields'] ?? []),
+            $this->container->typedSettings(),
+        );
 
         $custom = (string) ($manifest['settings']['template'] ?? '');
         $template = 'admin/plugins/settings';
@@ -63,7 +67,11 @@ use App\Services\Security\Csrf;
         $this->requireCapability($manifest);
 
 
-        $store = new PluginSettings($slug, (array) ($manifest['settings']['fields'] ?? []));
+        $store = new PluginSettings(
+            $slug,
+            (array) ($manifest['settings']['fields'] ?? []),
+            $this->container->typedSettings(),
+        );
         $displayName = $this->pluginName($slug, $manifest);
 
         if ($this->request()->post('action')->asString() === 'reset') {

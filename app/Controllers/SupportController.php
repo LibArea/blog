@@ -52,7 +52,7 @@ final class SupportController extends Controller
 
         $userId = (int) ($this->container->auth())->id();
         $throttleKey = 'support:start:' . ($userId > 0 ? 'u' . $userId : Throttle::ip());
-        if (!Throttle::attempt($throttleKey, 10, 600)) {
+        if (!$this->container->throttle()->attempt($throttleKey, 10, 600)) {
             $this->failAndBack('rate_limited', $back);
         }
 
@@ -78,7 +78,7 @@ final class SupportController extends Controller
             }
         }
 
-        $service = new PaymentService();
+        $service = $this->container->paymentService();
         $result = $service->createDonation([
             'amount' => $amount,
             'currency' => 'RUB',
@@ -213,7 +213,7 @@ final class SupportController extends Controller
         }
 
         if ($remote['status'] === 'canceled') {
-            (new PaymentService())->cancelPayment(
+            ($this->container->paymentService())->cancelPayment(
                 $gateway->id(),
                 (string) $payment['provider_payment_id'],
                 null,
@@ -227,7 +227,7 @@ final class SupportController extends Controller
             return;
         }
 
-        (new PaymentService())->completePayment(
+        ($this->container->paymentService())->completePayment(
             $gateway->id(),
             (string) $payment['provider_payment_id'],
             $remote['amount'],

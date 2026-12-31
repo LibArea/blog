@@ -59,7 +59,7 @@ final class ProfileController extends Controller
             'about' => $this->container->user()->about($user),
             'is_collective' => BlogMode::isCollective(),
             'donate_url' => $this->container->user()->donateUrl($user),
-            'profile_fields' => ProfileFields::formFields((int) $user['id']),
+            'profile_fields' => $this->container->profileFields()->formFields((int) $user['id']),
             'localeOptions' => Locales::options(),
             'oauth_linked' => $this->oauthLinked((int) $user['id']),
             'oauth_available' => $this->oauthAvailable((int) $user['id']),
@@ -111,7 +111,7 @@ final class ProfileController extends Controller
 
         $removed = $this->container->oauthIdentity()->unlink((int) $user['id'], $provider);
         if ($removed > 0) {
-            Audit::log('auth.oauth_unlink', 'user', (int) $user['id'], ['provider' => $provider]);
+            $this->container->auditService()->log('auth.oauth_unlink', 'user', (int) $user['id'], ['provider' => $provider]);
             $this->container->appSession()->setFlash('account_success', $this->t('oauth.unlinked'));
         } else {
             $this->container->appSession()->setFlash('account_error', $this->t('oauth.error_not_linked'));
@@ -129,7 +129,7 @@ final class ProfileController extends Controller
         $user = $this->requireUser();
         $show = trim((string) $this->request()->post('show_author_page')->asString()) === '1';
         $this->container->user()->setShowAuthorPage((int) $user['id'], $show);
-        Audit::log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
+        $this->container->auditService()->log('auth.author_page', 'user', (int) $user['id'], ['show' => $show]);
         $this->container->appSession()->setFlash('account_success', $this->t('auth.author_page_saved'));
 
         $this->container->appRedirect()->to(route('account.index'));
@@ -143,7 +143,7 @@ final class ProfileController extends Controller
         $user = $this->requireUser();
 
         // Проверка текущего пароля при смене email — не даём увести вход.
-        if (!Throttle::attempt('profile:' . Throttle::ip(), 10, 600)) {
+        if (!$this->container->throttle()->attempt('profile:' . Throttle::ip(), 10, 600)) {
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
@@ -201,7 +201,7 @@ final class ProfileController extends Controller
         if ($isCollective) {
             $this->container->user()->setDonateUrl((int) $user['id'], $donateUrl);
         }
-        ProfileFields::save((int) $user['id'], $profileInput);
+        $this->container->profileFields()->save((int) $user['id'], $profileInput);
 
         $locale = Locales::canonical((string) $this->request()->post('locale')->asString());
         if ($locale !== null) {
@@ -217,13 +217,13 @@ final class ProfileController extends Controller
         if ($emailChanged) {
             $this->container->user()->resetEmailVerification((int) $user['id']);
             $verifyToken = $this->container->user()->issueEmailVerification((int) $user['id']);
-            $mailer = new AccountMailer();
+            $mailer = $this->container->accountMailer();
             $mailer->sendVerification((int) $user['id'], $form->email(), $form->username(), $verifyToken);
             $mailer->sendEmailChanged($oldEmail, $form->username(), $form->email());
         }
         $this->container->hooks()->doAction(Hooks::AUTH_PROFILE_SAVED, $user, $this->request());
 
-        Audit::log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
+        $this->container->auditService()->log('user.profile', 'user', (int) $user['id'], ['email_changed' => $emailChanged]);
 
         $this->container->appSession()->set('user_name', $form->username());
         $this->container->appSession()->setFlash('account_success', $this->t('auth.profile_saved'));
@@ -237,7 +237,7 @@ final class ProfileController extends Controller
     {
         $user = $this->requireUser();
 
-        if (!Throttle::attempt('password:' . Throttle::ip(), 5, 600)) {
+        if (!$this->container->throttle()->attempt('password:' . Throttle::ip(), 5, 600)) {
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
@@ -253,7 +253,7 @@ final class ProfileController extends Controller
 
         $this->container->user()->setPassword((int) $user['id'], $form->password());
         $this->service()->rememberPasswordHash((int) $user['id']);
-        Audit::log('user.password', 'user', (int) $user['id']);
+        $this->container->auditService()->log('user.password', 'user', (int) $user['id']);
         $this->container->appSession()->setFlash('account_success', $this->t('auth.password_changed'));
         $this->container->appRedirect()->to(route('account.index'));
     }
@@ -269,7 +269,7 @@ final class ProfileController extends Controller
         }
 
         try {
-            $image = (new ImageProcessor())->storeAvatar($file, (int) $user['id']);
+            $image = (new ImageProcessor($this->container->typedSettings()))->storeAvatar($file, (int) $user['id']);
         } catch (UploadException $e) {
             $this->backWithError('account_error', $e->getMessage(), route('account.index'));
         } catch (\Throwable $e) {
@@ -299,7 +299,7 @@ final class ProfileController extends Controller
             $this->deleteAvatarMedia($previousAvatar);
         }
         $this->container->hooks()->doAction(Hooks::MEDIA_UPLOADED, $mediaId, $image);
-        Audit::log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
+        $this->container->auditService()->log('user.avatar', 'user', (int) $user['id'], ['media_id' => $mediaId]);
         $this->container->appSession()->setFlash('account_success', $this->t('auth.avatar_saved'));
         $this->container->appRedirect()->to(route('account.index'));
     }
@@ -316,7 +316,7 @@ final class ProfileController extends Controller
             $this->deleteAvatarMedia($previousAvatar);
         }
 
-        Audit::log('user.avatar_removed', 'user', (int) $user['id']);
+        $this->container->auditService()->log('user.avatar_removed', 'user', (int) $user['id']);
         $this->container->appSession()->setFlash('account_success', $this->t('auth.avatar_removed'));
         $this->container->appRedirect()->to(route('account.index'));
     }

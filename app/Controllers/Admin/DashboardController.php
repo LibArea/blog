@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Services\Admin\Dashboard as DashboardService;
-use App\Services\Admin\LegalPages;
 use App\Services\Auth\AuthService;
 use App\Services\Security\ContentPolicy;
 use Hleb\Base\Controller;
@@ -23,8 +21,8 @@ final class DashboardController extends Controller
     {
         // Без права на чужие записи дашборд считает только свои.
         $userId = (int) ($this->container->auth())->id();
-        $authorId = ContentPolicy::canManageType('post', $userId) ? null : $userId;
-        $service = new DashboardService($authorId, $this->container->entryStats(), $this->container->entryViewDaily());
+        $authorId = $this->container->contentPolicy()->canManageType('post', $userId) ? null : $userId;
+        $service = $this->container->dashboardService($authorId);
 
         return $this->adminRender('admin/dashboard', [
             'title' => $this->t('dashboard.title'),
@@ -37,8 +35,8 @@ final class DashboardController extends Controller
             'recent_messages' => $service->recentMessages(4),
             'scheduled' => $service->scheduled(7, 4),
             'system' => $service->system(),
-            'legalNeedsPolicy' => LegalPages::needsPolicy(),
-            'privacyPage' => LegalPages::privacyPage(),
+            'legalNeedsPolicy' => $this->container->legalPages()->needsPolicy(),
+            'privacyPage' => $this->container->legalPages()->privacyPage(),
         ]);
     }
 }

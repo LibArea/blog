@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Images;
 
 use App\Services\Http\PayloadLimit;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Проверка файла из `$_FILES` до чтения пикселей.
@@ -13,6 +14,11 @@ final class UploadGuard
 {
     /** Максимальный размер файла по умолчанию, байт. */
     public const MAX_BYTES = 12 * 1024 * 1024;
+
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
 
     /**
      * @param array<string, mixed> $file
@@ -36,17 +42,17 @@ final class UploadGuard
             throw new UploadException('Файл не загружен.');
         }
 
-        $limitMb = self::limitMegabytes();
+        $limitMb = $this->limitMegabytes();
         if ((int) ($file['size'] ?? 0) > $limitMb * 1024 * 1024) {
             throw new UploadException('Файл больше ' . $limitMb . ' МБ.');
         }
     }
 
     /** Лимит размера файла в мегабайтах (настройка media.max_mb). */
-    private static function limitMegabytes(): int
+    private function limitMegabytes(): int
     {
         try {
-            return \App\Repositories\SettingsLocator::get()->number('media.max_mb', 1, 64);
+            return $this->settings->number('media.max_mb', 1, 64);
         } catch (\Throwable) {
             return (int) (self::MAX_BYTES / 1024 / 1024);
         }

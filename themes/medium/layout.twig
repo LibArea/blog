@@ -54,8 +54,8 @@
     {% block vendor_head %}{% endblock %}
     <link rel="stylesheet" href="{{ route('theme.css') }}?v={{ theme_css_version() }}">
     <link rel="stylesheet" href="{{ theme_asset('theme.css') }}">
-    <link rel="stylesheet" href="{{ theme_asset('base.css') }}">
-    <link rel="stylesheet" href="{{ theme_asset('medium.css') }}?v={{ theme_css_version() }}">
+    <link rel="stylesheet" href="{{ asset('css/theme-base.css') }}?v={{ asset_version('css/theme-base.css') }}">
+    <link rel="stylesheet" href="{{ theme_asset('medium.css') }}">
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}

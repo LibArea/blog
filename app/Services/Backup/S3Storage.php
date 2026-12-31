@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Backup;
 
 use App\Services\Backup\S3\S3Client;
+use App\Services\Settings\TypedSettings;
 use RuntimeException;
 use Throwable;
 
@@ -29,47 +30,52 @@ final class S3Storage
 {
     public const KEEP_DEFAULT = 7;
 
-    public static function configured(): bool
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
+    public function configured(): bool
     {
         try {
-            if (!\App\Repositories\SettingsLocator::get()->flag('backup.s3_enabled')) {
+            if (!$this->settings->flag('backup.s3_enabled')) {
                 return false;
             }
         } catch (Throwable) {
             return false;
         }
 
-        return self::requiredSettings();
+        return $this->requiredSettings();
     }
 
     /** Все обязательные настройки заполнены? */
-    public static function requiredSettings(): bool
+    public function requiredSettings(): bool
     {
         try {
-            return trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_endpoint', '')) !== ''
-                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_region', '')) !== ''
-                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_bucket', '')) !== ''
-                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_access_key', '')) !== ''
-                && trim((string) \App\Repositories\SettingsLocator::get()->get('backup.s3_secret_key', '')) !== '';
+            return trim((string) $this->settings->get('backup.s3_endpoint', '')) !== ''
+                && trim((string) $this->settings->get('backup.s3_region', '')) !== ''
+                && trim((string) $this->settings->get('backup.s3_bucket', '')) !== ''
+                && trim((string) $this->settings->get('backup.s3_access_key', '')) !== ''
+                && trim((string) $this->settings->get('backup.s3_secret_key', '')) !== '';
         } catch (Throwable) {
             return false;
         }
     }
 
     /** Клиент для текущих настроек или null, если хранилище не настроено. */
-    public static function client(): ?S3Client
+    public function client(): ?S3Client
     {
-        if (!self::configured()) {
+        if (!$this->configured()) {
             return null;
         }
 
         return new S3Client(
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_endpoint', ''),
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_region', ''),
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_bucket', ''),
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_access_key', ''),
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_secret_key', ''),
-            (string) \App\Repositories\SettingsLocator::get()->get('backup.s3_prefix', ''),
+            (string) $this->settings->get('backup.s3_endpoint', ''),
+            (string) $this->settings->get('backup.s3_region', ''),
+            (string) $this->settings->get('backup.s3_bucket', ''),
+            (string) $this->settings->get('backup.s3_access_key', ''),
+            (string) $this->settings->get('backup.s3_secret_key', ''),
+            (string) $this->settings->get('backup.s3_prefix', ''),
         );
     }
 
@@ -80,7 +86,7 @@ final class S3Storage
      */
     public function store(string $localFile): array
     {
-        $client = self::client();
+        $client = $this->client();
         if ($client === null) {
             return ['ok' => false, 'uploaded' => null, 'removed' => 0, 'error' => 'Внешнее хранилище не настроено.'];
         }
@@ -102,7 +108,7 @@ final class S3Storage
         // Ротация в хранилище ведётся отдельно от локальной. Свежий объект
         // исключаем из кандидатов на удаление и оставляем до keep − 1 старых.
         try {
-            $removed = $this->prune($client, (int) \App\Repositories\SettingsLocator::get()->number('backup.s3_keep', 1, 365), $uploaded);
+            $removed = $this->prune($client, $this->settings->number('backup.s3_keep', 1, 365), $uploaded);
         } catch (Throwable $e) {
             return [
                 'ok' => true,
@@ -120,7 +126,7 @@ final class S3Storage
      */
     public function ping(): array
     {
-        $client = self::client();
+        $client = $this->client();
         if ($client === null) {
             return ['ok' => false, 'error' => 'Внешнее хранилище не настроено.'];
         }

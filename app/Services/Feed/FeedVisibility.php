@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Feed;
 
-use App\Bootstrap\BaseContainer;
+use App\Services\Auth\AuthService;
 use App\Models\PublishedScope;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryTypes;
@@ -26,6 +26,13 @@ use App\Services\Security\ContentPolicy;
  */
 final class FeedVisibility
 {
+    public function __construct(
+        private readonly AuthService $auth,
+        private readonly HookManager $hooks,
+        private readonly ContentPolicy $contentPolicy,
+    ) {
+    }
+
     public const SCOPE_FEED = 'feed';
 
     public const SCOPE_CATEGORY = 'category';
@@ -45,15 +52,9 @@ final class FeedVisibility
      *
      * @return array<string, mixed>|null
      */
-    public static function viewer(): ?array
+    public function viewer(): ?array
     {
-        try {
-            $auth = BaseContainer::instance()->auth();
-
-            return $auth->check() ? $auth->user() : null;
-        } catch (\Throwable) {
-            return null;
-        }
+        return $this->auth->check() ? $this->auth->user() : null;
     }
 
     /**
@@ -67,7 +68,7 @@ final class FeedVisibility
      * @param ?HookManager $hooks null — хуки из контейнера (в юнит-тестах без контейнера их нет)
      * @return array{sql: string, params: array<int, mixed>}
      */
-    public static function condition(?array $viewer, string $scope = self::SCOPE_FEED, ?HookManager $hooks = null): array
+    public function condition(?array $viewer, string $scope = self::SCOPE_FEED, ?HookManager $hooks = null): array
     {
         $sql = PublishedScope::where('p', null, false);
         $params = [];
@@ -85,7 +86,7 @@ final class FeedVisibility
             $params[] = $userId;
             $params[] = $userId;
 
-            $managedTypes = self::managedTypes($viewer, $userId);
+            $managedTypes = $this->managedTypes($viewer, $userId);
             if ($managedTypes !== []) {
                 $private[] = 'p.`type` IN (' . implode(', ', array_fill(0, count($managedTypes), '?')) . ')';
                 foreach ($managedTypes as $type) {
@@ -98,7 +99,7 @@ final class FeedVisibility
 
         $sql .= "\n               AND (" . $visibility . ')';
 
-        return self::applyFilter(['sql' => $sql, 'params' => $params], $viewer, $scope, $hooks);
+        return $this->applyFilter(['sql' => $sql, 'params' => $params], $viewer, $scope, $hooks);
     }
 
     /**
@@ -125,7 +126,7 @@ final class FeedVisibility
      * @param array<string, mixed> $viewer
      * @return list<string>
      */
-    private static function managedTypes(array $viewer, int $userId): array
+    private function managedTypes(array $viewer, int $userId): array
     {
         $types = ['post'];
         foreach (EntryTypes::publicTypes() as $type => $config) {
@@ -134,7 +135,7 @@ final class FeedVisibility
 
         $managed = [];
         foreach (array_values(array_unique($types)) as $type) {
-            if (ContentPolicy::canManageTypeOrEditContent($type, $userId, $viewer)) {
+            if ($this->contentPolicy->canManageTypeOrEditContent($type, $userId, $viewer)) {
                 $managed[] = $type;
             }
         }
@@ -147,12 +148,9 @@ final class FeedVisibility
      * @param array<string, mixed>|null $viewer
      * @return array{sql: string, params: array<int, mixed>}
      */
-    private static function applyFilter(array $condition, ?array $viewer, string $scope, ?HookManager $hooks): array
+    private function applyFilter(array $condition, ?array $viewer, string $scope, ?HookManager $hooks): array
     {
-        $hooks ??= self::hooks();
-        if ($hooks === null) {
-            return $condition;
-        }
+        $hooks ??= $this->hooks;
 
         $filtered = $hooks->applyFilters(Hooks::FILTER_FEED_VISIBILITY, $condition, $viewer, ['scope' => $scope]);
         if (!is_array($filtered)) {
@@ -168,12 +166,4 @@ final class FeedVisibility
         return ['sql' => $sql, 'params' => array_values($params)];
     }
 
-    private static function hooks(): ?HookManager
-    {
-        try {
-            return BaseContainer::instance()->hooks();
-        } catch (\Throwable) {
-            return null;
-        }
-    }
 }

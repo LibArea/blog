@@ -14,4 +14,12 @@ define('APP_ROOT', realpath(__DIR__));
 require_once __DIR__ . '/app/Bootstrap/Bootstrap.php';
 \App\Bootstrap\Bootstrap::init(APP_ROOT);
 
+$commandName = (string) ($argv[1] ?? '');
+if (!in_array($commandName, ['update', 'restore'], true)
+    && !\App\Services\System\WriteGate::acquireShared(APP_ROOT)
+) {
+    fwrite(STDERR, "Сервис обновляется. Повторите команду позже.\n");
+    exit(1);
+}
+
 require realpath(__DIR__ . '/vendor/phphleb/framework/console.php');

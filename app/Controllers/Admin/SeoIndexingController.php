@@ -97,7 +97,7 @@ final class SeoIndexingController extends Controller
                 break;
         }
 
-        Audit::log('settings.indexing', 'settings', null, ['action' => $action, 'ok' => $ok]);
+        $this->container->auditService()->log('settings.indexing', 'settings', null, ['action' => $action, 'ok' => $ok]);
         $this->container->appSession()->setFlash($ok ? 'admin' : 'admin_error', $message);
         $this->container->appRedirect()->to(route('admin.settings.index') . '?tab=seo');
     }

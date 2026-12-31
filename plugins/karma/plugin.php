@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Karma;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
 use App\Services\Feed\FeedRegistry;
@@ -33,8 +32,8 @@ final class Plugin extends AbstractPlugin
         $this->addAction(Hooks::AUTHOR_PROFILE_CARD, $this->profileBadge(...));
         $this->addAction(Hooks::HEADER_ACTIONS, $this->headerBadge(...));
 
-        if (FeedRegistry::get(KarmaFeed::ID) === null) {
-            FeedRegistry::register(new KarmaFeed());
+        if ($this->services()->feedRegistry()->get(KarmaFeed::ID) === null) {
+            $this->services()->feedRegistry()->register(new KarmaFeed($this->services()->entryQuery()));
         }
     }
 
@@ -112,7 +111,7 @@ final class Plugin extends AbstractPlugin
             return;
         }
 
-        $user = BaseContainer::instance()->auth()->user();
+        $user = $this->services()->auth()->user();
         if ($user === null) {
             return;
         }

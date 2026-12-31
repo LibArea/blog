@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Models\EntryQuery;
 use App\Services\Content\AuthorEntries;
 use App\Services\Hooks\HookManager;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
+require_once __DIR__ . '/Support/SessionMock.php';
 
 /**
  * Фильтр `author.posts`: плагин подменяет выборку и сортировку на странице
@@ -12,6 +17,19 @@ use PHPUnit\Framework\TestCase;
  */
 final class AuthorPostsTest extends TestCase
 {
+    private function entries(): AuthorEntries
+    {
+        $db = new MockDatabase();
+        $hooks = new HookManager();
+        $moderators = new \App\Services\Security\SectionModerators(new \App\Models\SectionModerator($db));
+        $gate = new \App\Services\Security\Gate(new \App\Models\UserQuery($db), new \App\Models\User($db), $moderators);
+        $policy = new \App\Services\Security\ContentPolicy($gate, new \App\Models\Taxonomy($db), new \App\Models\EntryAuthor($db), $moderators);
+        $auth = new \App\Services\Auth\AuthService(new SessionMock(), new \App\Models\UserQuery($db), new \App\Models\User($db), $hooks, $gate, SettingsFactory::make());
+        $visibility = new \App\Services\Feed\FeedVisibility($auth, $hooks, $policy);
+
+        return new AuthorEntries(new EntryQuery($db), $visibility);
+    }
+
     public function testFilterReplacesFetchAndGetsAuthor(): void
     {
         $hooks = new HookManager();
@@ -29,7 +47,7 @@ final class AuthorPostsTest extends TestCase
             };
         });
 
-        $fetch = AuthorEntries::fetch($hooks, $author);
+        $fetch = $this->entries()->fetch($hooks, $author);
         $page = $fetch(5, 10);
 
         self::assertSame($author, $seenAuthor);
@@ -42,7 +60,7 @@ final class AuthorPostsTest extends TestCase
         $hooks = new HookManager();
         $hooks->addFilter('author.entries', static fn (): string => 'not a callable');
 
-        $fetch = AuthorEntries::fetch($hooks, ['id' => 1, 'username' => 'bob']);
+        $fetch = $this->entries()->fetch($hooks, ['id' => 1, 'username' => 'bob']);
 
         self::assertIsCallable($fetch);
     }

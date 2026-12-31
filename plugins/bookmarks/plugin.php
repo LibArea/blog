@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Bookmarks;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Auth\AuthService;
 use App\Services\Hooks\Hooks;
 use App\Services\Plugins\AbstractPlugin;
@@ -102,7 +101,7 @@ final class Plugin extends AbstractPlugin
             return;
         }
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-bookmarks/button', [
+        echo $this->services()->viewFinder()->render('@plugin-bookmarks/button', [
             'post_id' => $postId,
             'bookmarked' => isset($this->ids($userId)[$postId]),
             'compact' => true,
@@ -128,12 +127,12 @@ final class Plugin extends AbstractPlugin
         }
 
         try {
-            [$items, $total] = (new BookmarkService())->page($userId, $user, 5, 0);
+            [$items, $total] = $this->bookmarkService()->page($userId, $user, 5, 0);
         } catch (\Throwable) {
             return;
         }
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-bookmarks/account', [
+        echo $this->services()->viewFinder()->render('@plugin-bookmarks/account', [
             'items' => $items,
             'total' => $total,
             'csrf' => Csrf::token(),
@@ -174,7 +173,7 @@ final class Plugin extends AbstractPlugin
         }
 
         try {
-            (new BookmarkService())->deleteForPost($id);
+            $this->bookmarkService()->deleteForPost($id);
         } catch (\Throwable) {
             // Таблица ещё не создана или БД недоступна — запись просто не попадёт в список.
         }
@@ -185,13 +184,22 @@ final class Plugin extends AbstractPlugin
     {
         if ($this->bookmarkedIds === null) {
             try {
-                $this->bookmarkedIds = (new BookmarkService())->idsForUser($userId);
+                $this->bookmarkedIds = $this->bookmarkService()->idsForUser($userId);
             } catch (\Throwable) {
                 $this->bookmarkedIds = [];
             }
         }
 
         return $this->bookmarkedIds;
+    }
+
+    private function bookmarkService(): BookmarkService
+    {
+        return new BookmarkService(
+            $this->services()->feedVisibility(),
+            $this->services()->feedQuery(),
+            $this->services()->entryContent(),
+        );
     }
 
     private function flashMessage(): ?string

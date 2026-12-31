@@ -38,7 +38,7 @@ final class FeedSettingsController extends PluginController
         }
         $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
 
-        $result = (new SubscriptionService())->authorsPage($userId, $query, $page, 20);
+        $result = (new SubscriptionService($this->container->subscription()))->authorsPage($userId, $query, $page, 20);
 
         $items = [];
         foreach ($result['items'] as $item) {

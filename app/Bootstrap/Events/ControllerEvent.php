@@ -17,6 +17,7 @@ use App\Services\Security\Csrf;
 use App\Services\Security\CsrfGuard;
 use App\Services\Security\ResponseHeaders;
 use App\Services\I18n\TranslatorService;
+use App\Services\System\WriteGate;
 use Hleb\Base\Event;
 use Hleb\Constructor\Attributes\Dependency;
 use Hleb\Static\Response;
@@ -24,6 +25,8 @@ use Hleb\Static\Response;
 #[Dependency]
 final class ControllerEvent extends Event
 {
+    private bool $pageCacheContextReady = false;
+
     /**
      * Перед вызовом метода контроллера.
      *
@@ -37,6 +40,15 @@ final class ControllerEvent extends Event
      */
     public function before(string $class, string $method, array $arguments): array|false
     {
+        $requestPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        $isWrite = ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || str_starts_with($requestPath, '/cron/');
+        if ($isWrite && !WriteGate::acquireShared(dirname(__DIR__, 3))) {
+            Response::setHeader('Retry-After', '30');
+            Response::set(TranslatorService::instance()->t('error.service_updating'), 503);
+
+            return false;
+        }
+
         $csrf = new CsrfGuard();
         if ($csrf->required() && !$csrf->passed()) {
             $this->rejectCsrf($csrf);
@@ -51,7 +63,7 @@ final class ControllerEvent extends Event
             PageCache::flush();
         }
 
-        $this->container->plugins()->boot();
+        $this->container->plugins()->boot($this->container);
 
         // Шорткод [donate] в тексте страницы: кнопка поддержки проекта.
         $this->container->hooks()->addFilter(
@@ -61,21 +73,24 @@ final class ControllerEvent extends Event
         );
 
         // IndexNow: уведомляем Яндекс и Bing при изменении опубликованных записей.
-        $this->container->hooks()->addAction(Hooks::ENTRY_SAVED, static function (int $id, array $data = [], bool $isNew = false): void {
-            IndexNow::notifyPostSaved($id);
+        $indexNow = $this->container->indexNow();
+        $this->container->hooks()->addAction(Hooks::ENTRY_SAVED, static function (int $id, array $data = [], bool $isNew = false) use ($indexNow): void {
+            $indexNow->notifyPostSaved($id);
         });
-        $this->container->hooks()->addAction(Hooks::ENTRY_DELETED, static function (int $id): void {
-            IndexNow::notifyPostDeleted($id);
+        $this->container->hooks()->addAction(Hooks::ENTRY_DELETED, static function (int $id) use ($indexNow): void {
+            $indexNow->notifyPostDeleted($id);
         });
 
         // Баннер согласия идёт раньше аналитики: consent.js должен успеть
         // определить настройки до загрузки счётчиков.
-        $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
-            echo Consent::head();
+        $consent = $this->container->consent();
+        $this->container->hooks()->addAction(Hooks::HEAD_END, static function () use ($consent): void {
+            echo $consent->head();
         });
         // Аналитика выводится в стандартную точку head.end, которую вызывают темы.
-        $this->container->hooks()->addAction(Hooks::HEAD_END, static function (): void {
-            echo Analytics::head();
+        $analytics = $this->container->analytics();
+        $this->container->hooks()->addAction(Hooks::HEAD_END, static function () use ($analytics): void {
+            echo $analytics->head();
         });
 
         if ($this->maintenanceBlocked()) {
@@ -87,12 +102,13 @@ final class ControllerEvent extends Event
         }
 
         if (PageCache::allowed()) {
+            $this->preparePageCacheContext();
             $key = PageCache::key();
             $cached = PageCache::read($key);
             if ($cached !== null) {
                 $postId = PageCache::postIdFor($key);
                 if ($postId !== null) {
-                    EntryViews::record($postId);
+                    $this->container->entryViews()->record($postId);
                 }
                 $this->serveCached($cached);
             }
@@ -143,6 +159,7 @@ final class ControllerEvent extends Event
             && Response::getStatus() === 200
             && $this->isHtmlResponse()
         ) {
+            $this->preparePageCacheContext();
             PageCache::write(PageCache::key(), $result);
             $etagSource = PageCache::normalize($result);
 
@@ -164,7 +181,7 @@ final class ControllerEvent extends Event
         // а /healthz должен отвечать быстро.
         $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
         if (!str_starts_with($path, '/cron/') && $path !== '/healthz') {
-            (new Maintenance())->scheduleAfterResponse();
+            $this->container->maintenanceService()->scheduleAfterResponse();
         }
     }
 
@@ -201,6 +218,45 @@ final class ControllerEvent extends Event
     private function isDebug(): bool
     {
         return Env::debug();
+    }
+
+    /**
+     * Передать PageCache тему, отпечаток её CSS и признак персонального
+     * представления гостя. Кэш сам к контейнеру и настройкам не обращается.
+     */
+    private function preparePageCacheContext(): void
+    {
+        if ($this->pageCacheContextReady) {
+            return;
+        }
+        $this->pageCacheContextReady = true;
+
+        $themes = $this->container->themes();
+        $theme = $themes->active();
+        $themeCss = '';
+        foreach ($themes->chain($theme) as $slug) {
+            $files = glob($themes->path($slug) . '/assets/*.css') ?: [];
+            sort($files);
+            foreach ($files as $file) {
+                $themeCss .= '|' . $slug . '/' . basename($file) . ':' . (int) @filemtime($file);
+            }
+        }
+        $sharedCss = dirname(__DIR__, 3) . '/public/assets/css/theme-base.css';
+        if (is_file($sharedCss)) {
+            $themeCss .= '|theme-base:' . (int) @filemtime($sharedCss);
+        }
+
+        $actor = '';
+        try {
+            if (\App\Services\Reactions\ReactionSettings::enabled('post')
+                || \App\Services\Reactions\ReactionSettings::enabled('comment')) {
+                $actor = \App\Services\Reactions\ActorKey::forVisitor(null);
+            }
+        } catch (\Throwable) {
+            // Вне запроса/БД ключ остаётся общим.
+        }
+
+        PageCache::setContext($theme, $themeCss, $actor);
     }
 
     /**
@@ -281,7 +337,7 @@ final class ControllerEvent extends Event
 
         // Открытый режим, исключённые пути и уже разблокированный паролем
         // сайт не требуют проверки пользователя.
-        if (!SiteAccess::blocks($path, false)) {
+        if (!$this->container->siteAccess()->blocks($path, false)) {
             return false;
         }
 
@@ -294,7 +350,7 @@ final class ControllerEvent extends Event
             $authenticated = false;
         }
 
-        if (!SiteAccess::blocks($path, $authenticated)) {
+        if (!$this->container->siteAccess()->blocks($path, $authenticated)) {
             return false;
         }
 
@@ -308,7 +364,7 @@ final class ControllerEvent extends Event
             return true;
         }
 
-        $this->container->appRedirect()->to(SiteAccess::mode() === SiteAccess::MODE_PASSWORD ? route('site.access') : route('login'));
+        $this->container->appRedirect()->to($this->container->siteAccess()->mode() === SiteAccess::MODE_PASSWORD ? route('site.access') : route('login'));
 
         return true;
     }
@@ -320,7 +376,7 @@ final class ControllerEvent extends Event
     private function maintenanceBlocked(): bool
     {
         try {
-            if (!\App\Repositories\SettingsLocator::get()->flag('service.maintenance')) {
+            if (!$this->container->typedSettings()->flag('service.maintenance')) {
                 return false;
             }
         } catch (\Throwable) {
@@ -339,7 +395,7 @@ final class ControllerEvent extends Event
             $auth = $this->container->auth();
             $user = $auth->user();
 
-            return $user === null || !\App\Bootstrap\BaseContainer::instance()->user()->isAdmin($user);
+            return $user === null || !$this->container->user()->isAdmin($user);
         } catch (\Throwable) {
             return false;
         }

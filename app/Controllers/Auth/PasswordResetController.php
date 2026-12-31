@@ -46,7 +46,7 @@ final class PasswordResetController extends Controller
     public function forgot(): void
     {
 
-        if (!Throttle::attempt('forgot:' . Throttle::ip(), 3, 3600)) {
+        if (!$this->container->throttle()->attempt('forgot:' . Throttle::ip(), 3, 3600)) {
             $this->backWithError('form', $this->t('auth.too_many_forgot'), route('forgot'));
         }
 
@@ -56,7 +56,8 @@ final class PasswordResetController extends Controller
             $this->backWithError('form', $this->t('error.invalid_email'), route('forgot'));
         }
 
-        if (!Mailer::configured()) {
+        $mailer = $this->container->mailer();
+        if (!$mailer->configured()) {
             $this->backWithError('form', $this->t('auth.mail_not_configured'), route('forgot'));
         }
 
@@ -75,7 +76,7 @@ final class PasswordResetController extends Controller
                 . $this->t('auth.reset_mail_hint')
                 . '</p>';
 
-            Mailer::send($email, $this->t('auth.reset_mail_subject'), $body);
+            $mailer->send($email, $this->t('auth.reset_mail_subject'), $body);
         }
 
         $this->container->appSession()->setFlash('form_success', $this->t('auth.reset_sent_hint'));

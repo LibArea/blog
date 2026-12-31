@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Analytics;
 
+use App\Services\Settings\TypedSettings;
+
 /**
  * Включённые счётчики аналитики, их CSP-домены и HTML-маркер для шапки.
  *
@@ -12,16 +14,21 @@ namespace App\Services\Analytics;
  */
 final class Analytics
 {
+    public function __construct(
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     /**
      * @return array<int, array{provider: string, id: string, src: string}>
      */
-    public static function enabled(): array
+    public function enabled(): array
     {
         $items = [];
 
         foreach (AnalyticsRegistry::all() as $provider) {
             try {
-                $counterId = trim((string) \App\Repositories\SettingsLocator::get()->get($provider->settingKey(), ''));
+                $counterId = trim((string) $this->settings->get($provider->settingKey(), ''));
             } catch (\Throwable) {
                 continue;
             }
@@ -50,13 +57,13 @@ final class Analytics
      *
      * @return array{script: array<int, string>, connect: array<int, string>}
      */
-    public static function cspSources(): array
+    public function cspSources(): array
     {
         $sources = ['script' => [], 'connect' => []];
 
         foreach (AnalyticsRegistry::all() as $provider) {
             try {
-                $counterId = trim((string) \App\Repositories\SettingsLocator::get()->get($provider->settingKey(), ''));
+                $counterId = trim((string) $this->settings->get($provider->settingKey(), ''));
             } catch (\Throwable) {
                 continue;
             }
@@ -77,9 +84,9 @@ final class Analytics
     }
 
     /** Маркер и загрузчик счётчиков; пустая строка, если аналитика выключена. */
-    public static function head(): string
+    public function head(): string
     {
-        $items = self::enabled();
+        $items = $this->enabled();
 
         if ($items === []) {
             return '';

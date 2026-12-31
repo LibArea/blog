@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Bootstrap\BaseContainer;
+use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\Renderer\BlockRenderer;
 use App\Services\EditorJs\Renderer\ChecklistRenderer;
 use App\Services\EditorJs\Renderer\CodeRenderer;
@@ -59,7 +59,7 @@ final class EditorJsRenderer
             new GalleryRenderer(),
             new LinkRenderer(),
             new EntryLinkRenderer(),
-            new EmbedRenderer(),
+            new EmbedRenderer(new EmbedResolver($this->hooks ?? new HookManager())),
             new TableRenderer(),
         ];
     }
@@ -179,6 +179,6 @@ final class EditorJsRenderer
      */
     private function hooks(): HookManager
     {
-        return $this->hooks ?? BaseContainer::instance()->hooks();
+        return $this->hooks ?? new HookManager();
     }
 }

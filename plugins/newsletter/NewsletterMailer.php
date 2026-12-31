@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Plugins\Newsletter;
 
+use App\Bootstrap\ContainerFactory;
+use App\Models\Db;
+use App\Models\EntryAdminQuery;
 use App\Repositories\SettingsLocator;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
@@ -15,6 +18,10 @@ use App\Services\Plugins\PluginSettings;
  */
 final class NewsletterMailer
 {
+    public function __construct(private readonly ?EntryAdminQuery $entryAdminQuery = null)
+    {
+    }
+
     private const SLUG = 'newsletter';
 
     /**
@@ -26,7 +33,7 @@ final class NewsletterMailer
     {
         $email = strtolower(trim((string) ($subscriber['email'] ?? '')));
         $token = trim((string) ($subscriber['token'] ?? ''));
-        if ($email === '' || $token === '' || !Mailer::configured()) {
+        if ($email === '' || $token === '' || !$this->mailer()->configured()) {
             return false;
         }
 
@@ -40,7 +47,7 @@ final class NewsletterMailer
             . '<p style="font-size:13px;color:#6b7280">' . self::e($this->t('mail_confirm_ignore')) . '</p>';
 
         try {
-            return Mailer::send($email, $this->subject($subject), $this->layout($subject, $body));
+            return $this->mailer()->send($email, $this->subject($subject), $this->layout($subject, $body));
         } catch (\Throwable) {
             return false;
         }
@@ -55,12 +62,12 @@ final class NewsletterMailer
     public function sendCampaign(array $campaign, array $subscriber): bool
     {
         $email = strtolower(trim((string) ($subscriber['email'] ?? '')));
-        if ($email === '' || !Mailer::configured()) {
+        if ($email === '' || !$this->mailer()->configured()) {
             return false;
         }
 
         $postId = (int) ($campaign['entry_id'] ?? 0);
-        $post = $postId > 0 ? \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findById($postId) : null;
+        $post = $postId > 0 ? $this->adminQuery()->findById($postId) : null;
         if ($post === null || !(new NewsletterService())->isPublishable($post)) {
             return false;
         }
@@ -102,7 +109,7 @@ final class NewsletterMailer
         }
 
         try {
-            return Mailer::send($email, $this->subject($subject), $this->layout($subject, $body), $headers);
+            return $this->mailer()->send($email, $this->subject($subject), $this->layout($subject, $body), $headers);
         } catch (\Throwable) {
             return false;
         }
@@ -143,6 +150,16 @@ final class NewsletterMailer
         }
     }
 
+    private function mailer(): Mailer
+    {
+        $mailer = ContainerFactory::getSingleton(Mailer::class);
+        if (!$mailer instanceof Mailer) {
+            throw new \RuntimeException('Mailer is not configured');
+        }
+
+        return $mailer;
+    }
+
     private function siteName(): string
     {
         $name = trim((string) SettingsLocator::get()->value('site.name'));
@@ -162,6 +179,11 @@ final class NewsletterMailer
             . '<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;padding:28px 32px">'
             . $content
             . '</div></body></html>';
+    }
+
+    private function adminQuery(): EntryAdminQuery
+    {
+        return $this->entryAdminQuery ?? new EntryAdminQuery(Db::adapter());
     }
 
     private static function e(string $value): string

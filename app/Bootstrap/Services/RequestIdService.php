@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Bootstrap\Services;
 
-use App\Bootstrap\BaseContainer;
 use App\Bootstrap\ContainerFactory;
 use App\Bootstrap\ContainerInterface;
 use Hleb\Static\System;
@@ -19,9 +18,6 @@ use Hleb\Static\System;
 class RequestIdService implements RequestIdInterface
 {
     /**
-     * @see BaseContainer::requestId() - receiving from the container using the designated method.
-     *                                 - получение из контейнера по назначенному методу.
-     *
      * @see ContainerInterface::requestId() - assignment of a method in the container interface.
      *                                       - назначение метода в интерфейсе контейнера.
      *

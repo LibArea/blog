@@ -14,7 +14,6 @@ use App\Controllers\Concerns\Translates;
 use Hleb\Base\Controller;
 use Hleb\Static\Cookies;
 use Hleb\Static\Request;
-use App\Models\EntryContent;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\FeedVisibility;
 use App\Services\Feed\ViewerAwareFeed;
@@ -34,23 +33,23 @@ class HomeController extends Controller
     {
         $page = $this->pageNumber();
         $perPage = $this->postsPerPage();
-        $viewer = FeedVisibility::viewer();
+        $viewer = $this->container->feedVisibility()->viewer();
 
         // Ленту выбирает провайдер; без sort или с неизвестным id — лента
         // по умолчанию (плагин может подменить её хуком feed.default).
         $sort = trim((string) ($this->container->request()->get('sort')?->asString() ?? ''));
-        $provider = FeedRegistry::get($sort);
+        $provider = $this->container->feedRegistry()->get($sort);
         if ($provider instanceof ViewerAwareFeed && !$provider->isAvailableFor($viewer)) {
             $this->container->appRedirect()->to(\App\Services\Http\Url::content('/'));
         }
         if ($provider === null) {
-            $default = FeedRegistry::default();
+            $default = $this->container->feedRegistry()->default();
             $defaultId = (string) $this->container->hooks()->applyFilters(
                 Hooks::FILTER_FEED_DEFAULT,
                 $default->id(),
                 $viewer
             );
-            $provider = FeedRegistry::get($defaultId) ?? $default;
+            $provider = $this->container->feedRegistry()->get($defaultId) ?? $default;
         }
 
         [$pager, $entries] = Paginator::load(
@@ -60,7 +59,7 @@ class HomeController extends Controller
         );
 
         $feeds = [];
-        foreach (FeedRegistry::all() as $id => $feed) {
+        foreach ($this->container->feedRegistry()->all() as $id => $feed) {
             if ($feed instanceof ViewerAwareFeed && !$feed->isAvailableFor($viewer)) {
                 continue;
             }
@@ -68,13 +67,13 @@ class HomeController extends Controller
             $feeds[$id] = preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
         }
 
-        $entries = EntryContent::decorate($entries, $viewer);
+        $entries = $this->container->entryContent()->decorate($entries, $viewer);
 
         // Темам с полными записями в ленте нужен готовый HTML — считаем его
         // один раз здесь, а не в шаблоне. У закрытых записей текста нет.
         $hasCodeBlocks = false;
         foreach ($entries as &$entry) {
-            $entry['content_html'] = empty($entry['is_locked']) ? EntryContent::contentHtml($entry) : '';
+            $entry['content_html'] = empty($entry['is_locked']) ? $this->container->entryContent()->contentHtml($entry) : '';
             if (!$hasCodeBlocks
                 && $entry['content_html'] !== ''
                 && preg_match('/class="[^"]*code-block/', $entry['content_html']) === 1

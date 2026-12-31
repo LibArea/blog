@@ -27,6 +27,11 @@ final class RuntimeDatabaseAdapter implements Database
         return Db::adapter()->lastId();
     }
 
+    public function quote(string $value): string
+    {
+        return Db::adapter()->quote($value);
+    }
+
     public function transaction(callable $callback): mixed
     {
         return Db::adapter()->transaction($callback);

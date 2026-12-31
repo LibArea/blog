@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Content;
 
+use App\Models\EntryQuery;
 use App\Services\I18n\ContentI18n;
 use App\Services\I18n\ContentLocale;
 use App\Services\I18n\Locales;
@@ -17,13 +18,17 @@ use App\Services\I18n\Locales;
  */
 final class EntryTranslations
 {
+    public function __construct(private readonly EntryQuery $entryQuery)
+    {
+    }
+
     /**
      * Опубликованные переводы записи — один запрос на страницу.
      *
      * @param array<string, mixed> $post
      * @return array<int, array<string, mixed>>
      */
-    public static function translationsFor(array $post): array
+    public function translationsFor(array $post): array
     {
         $switcher = ContentI18n::enabled() && count(ContentI18n::contentLocales()) >= 2;
         if (!$switcher && !ContentI18n::hreflangEnabled()) {
@@ -35,7 +40,7 @@ final class EntryTranslations
             return [];
         }
 
-        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->translationsForPost($post);
+        return $this->entryQuery->translationsForPost($post);
     }
 
     /**

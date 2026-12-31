@@ -19,6 +19,12 @@ use App\Services\Feed\FeedVisibility;
  */
 final class PopularFeed implements FeedProvider
 {
+    public function __construct(
+        private readonly FeedVisibility $feedVisibility,
+        private readonly FeedQuery $feedQuery,
+    ) {
+    }
+
     public const ID = 'popular';
 
     public function id(): string
@@ -38,9 +44,9 @@ final class PopularFeed implements FeedProvider
 
     public function page(int $limit, int $offset): array
     {
-        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+        $condition = $this->feedVisibility->condition($this->feedVisibility->viewer(), FeedVisibility::SCOPE_FEED);
 
-        return FeedQuery::page(
+        return $this->feedQuery->page(
             $condition,
             $limit,
             $offset,

@@ -3,11 +3,16 @@
 declare(strict_types=1);
 
 use App\Models\Db;
+use App\Models\EntryAuthor;
 use App\Models\SectionModerator;
 use App\Models\Settings;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryTypes;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
@@ -34,6 +39,15 @@ final class ContentPolicyTest extends TestCase
         Settings::clearCache();
         SectionModerator::clearCache();
         Gate::clearCache();
+    }
+
+    private function policy(): ContentPolicy
+    {
+        $db = Db::adapter();
+        $moderators = new SectionModerators(new SectionModerator($db));
+        $gate = new Gate(new UserQuery($db), new User($db), $moderators);
+
+        return new ContentPolicy($gate, new Taxonomy($db), new EntryAuthor($db), $moderators);
     }
 
     /** @return array<string, mixed> */
@@ -87,18 +101,18 @@ final class ContentPolicyTest extends TestCase
         $user = $this->user($userId, 'user');
 
         // Глобальных прав у роли user нет, но в своём разделе — есть.
-        $this->assertFalse(ContentPolicy::canManageType('post', $userId, $user));
-        $this->assertTrue(ContentPolicy::canAccessTypeSection('post', $userId, $user));
-        $this->assertFalse(ContentPolicy::canAccessTypeSection('page', $userId, $user));
-        $this->assertTrue(ContentPolicy::canPublishType('post', 7, $userId, $user));
-        $this->assertFalse(ContentPolicy::canPublishType('post', 8, $userId, $user));
+        $this->assertFalse($this->policy()->canManageType('post', $userId, $user));
+        $this->assertTrue($this->policy()->canAccessTypeSection('post', $userId, $user));
+        $this->assertFalse($this->policy()->canAccessTypeSection('page', $userId, $user));
+        $this->assertTrue($this->policy()->canPublishType('post', 7, $userId, $user));
+        $this->assertFalse($this->policy()->canPublishType('post', 8, $userId, $user));
 
         $post = $this->post(10, 1);
-        $this->assertTrue(ContentPolicy::canModeratePost($post, $userId, $user));
-        $this->assertTrue(ContentPolicy::canManagePost($post, $userId, $user));
+        $this->assertTrue($this->policy()->canModeratePost($post, $userId, $user));
+        $this->assertTrue($this->policy()->canManagePost($post, $userId, $user));
         // Назначение модератора раздела действует только с контекстом категории,
         // а не как глобальное право типа.
-        $this->assertFalse(ContentPolicy::canManageTypeOrEditContent('post', $userId, $user));
+        $this->assertFalse($this->policy()->canManageTypeOrEditContent('post', $userId, $user));
     }
 
     public function testContentCreateAllowsManagingOwnButNotModeration(): void
@@ -107,19 +121,19 @@ final class ContentPolicyTest extends TestCase
         $userId = 900052;
         $user = $this->user($userId, 'author');
 
-        $this->assertTrue(ContentPolicy::canCreateType('post', $userId, $user));
-        $this->assertTrue(ContentPolicy::canAccessTypeSection('post', $userId, $user));
-        $this->assertFalse(ContentPolicy::canManageType('post', $userId, $user));
-        $this->assertFalse(ContentPolicy::canModeratePost($this->post(10, $userId), $userId, $user));
+        $this->assertTrue($this->policy()->canCreateType('post', $userId, $user));
+        $this->assertTrue($this->policy()->canAccessTypeSection('post', $userId, $user));
+        $this->assertFalse($this->policy()->canManageType('post', $userId, $user));
+        $this->assertFalse($this->policy()->canModeratePost($this->post(10, $userId), $userId, $user));
 
-        $this->assertTrue(ContentPolicy::canManagePost($this->post(10, $userId), $userId, $user));
-        $this->assertFalse(ContentPolicy::canManagePost($this->post(11, 1), $userId, $user));
+        $this->assertTrue($this->policy()->canManagePost($this->post(10, $userId), $userId, $user));
+        $this->assertFalse($this->policy()->canManagePost($this->post(11, 1), $userId, $user));
 
         // Страницы закрыты правом page.manage: content.create их не открывает.
-        $this->assertFalse(ContentPolicy::canCreateType('page', $userId, $user));
-        $this->assertFalse(ContentPolicy::canAccessTypeSection('page', $userId, $user));
-        $this->assertFalse(ContentPolicy::canManagePost($this->post(12, $userId, 'page'), $userId, $user));
-        $this->assertFalse(ContentPolicy::canManageTypeOrEditContent('page', $userId, $user));
+        $this->assertFalse($this->policy()->canCreateType('page', $userId, $user));
+        $this->assertFalse($this->policy()->canAccessTypeSection('page', $userId, $user));
+        $this->assertFalse($this->policy()->canManagePost($this->post(12, $userId, 'page'), $userId, $user));
+        $this->assertFalse($this->policy()->canManageTypeOrEditContent('page', $userId, $user));
     }
 
     public function testAdminCanManageEverything(): void
@@ -128,13 +142,13 @@ final class ContentPolicyTest extends TestCase
         $adminId = 900053;
         $admin = $this->user($adminId, 'admin');
 
-        $this->assertTrue(ContentPolicy::canManageType('review', $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canModeratePost($this->post(10, 1, 'review'), $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canManagePost($this->post(10, 1, 'review'), $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canManageTypeOrEditContent('review', $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canCreateType('page', $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canAccessTypeSection('page', $adminId, $admin));
-        $this->assertTrue(ContentPolicy::canManagePost($this->post(10, 1, 'page'), $adminId, $admin));
+        $this->assertTrue($this->policy()->canManageType('review', $adminId, $admin));
+        $this->assertTrue($this->policy()->canModeratePost($this->post(10, 1, 'review'), $adminId, $admin));
+        $this->assertTrue($this->policy()->canManagePost($this->post(10, 1, 'review'), $adminId, $admin));
+        $this->assertTrue($this->policy()->canManageTypeOrEditContent('review', $adminId, $admin));
+        $this->assertTrue($this->policy()->canCreateType('page', $adminId, $admin));
+        $this->assertTrue($this->policy()->canAccessTypeSection('page', $adminId, $admin));
+        $this->assertTrue($this->policy()->canManagePost($this->post(10, 1, 'page'), $adminId, $admin));
     }
 
     public function testUnverifiedAuthorCannotCreateOrManagePosts(): void
@@ -144,8 +158,8 @@ final class ContentPolicyTest extends TestCase
         $user = $this->user($userId, 'author');
         $user['email_verified_at'] = null;
 
-        $this->assertFalse(ContentPolicy::canCreateType('post', $userId, $user));
-        $this->assertFalse(ContentPolicy::canAccessTypeSection('post', $userId, $user));
-        $this->assertFalse(ContentPolicy::canManagePost($this->post(10, $userId), $userId, $user));
+        $this->assertFalse($this->policy()->canCreateType('post', $userId, $user));
+        $this->assertFalse($this->policy()->canAccessTypeSection('post', $userId, $user));
+        $this->assertFalse($this->policy()->canManagePost($this->post(10, $userId), $userId, $user));
     }
 }

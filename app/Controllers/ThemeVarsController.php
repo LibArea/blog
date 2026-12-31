@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Services\Themes\ThemeVars;
 use Hleb\Base\Controller;
 use Hleb\Static\Response;
 
@@ -18,7 +17,7 @@ final class ThemeVarsController extends Controller
 {
     public function css(): string
     {
-        $css = ThemeVars::css();
+        $css = $this->container->themeVars()->css();
         $etag = '"' . sha1($css) . '"';
 
         Response::setHeader('Content-Type', 'text/css; charset=utf-8');

@@ -8,7 +8,6 @@ use App\Models\ContactMessage;
 use App\Services\Auth\AuthService;
 use App\Controllers\Concerns\FiltersSeo;
 use App\Controllers\Concerns\Translates;
-use App\Services\Notifications\Notify;
 use App\Services\Security\Captcha;
 use App\Services\Security\SpamChecker;
 use App\Services\Security\Throttle;
@@ -91,7 +90,7 @@ use Hleb\Base\Controller;
             $this->container->appRedirect()->to(content_route('contact') . '?sent=1');
         }
 
-        if (!Throttle::attempt('contact:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
+        if (!$this->container->throttle()->attempt('contact:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
             $this->container->appRedirect()->to(content_route('contact') . '?error=too_many');
         }
 
@@ -105,13 +104,14 @@ use Hleb\Base\Controller;
 
         // Капча — как у комментариев: только для гостей, включённая в настройках
         // и настроенная целиком (провайдер и оба ключа).
-        if ($user === null && Captcha::enabledFor('contact')
-            && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
+        $captcha = $this->container->captcha();
+        if ($user === null && $captcha->enabledFor('contact')
+            && !$captcha->verify((string) $request->post($captcha->fieldName())->asString())) {
             $this->container->appRedirect()->to(content_route('contact') . '?error=captcha');
         }
 
         $started = $request->post('contact_started')->asPositiveInt();
-        $spam = SpamChecker::check([
+        $spam = $this->container->spamChecker()->check([
             'content' => $subject . ' ' . $text,
             'is_guest' => $user === null,
             'seconds' => $started > 0 ? max(0, time() - $started) : null,
@@ -136,7 +136,7 @@ use Hleb\Base\Controller;
 
         $message = $this->container->contactMessage()->find($id);
         if ($message !== null) {
-            (new Notify())->contactMessage($message);
+            $this->container->notify()->contactMessage($message);
         }
 
         $this->container->appRedirect()->to(content_route('contact') . '?sent=1');

@@ -36,7 +36,7 @@ final class SubscribeController extends PluginController
 
         $ipKey = 'newsletter:sub:ip:' . Throttle::ip();
         $mailKey = 'newsletter:sub:mail:' . sha1(strtolower($email));
-        if (!Throttle::attempt($ipKey, 10, 600) || ($email !== '' && !Throttle::attempt($mailKey, 3, 600))) {
+        if (!$this->container->throttle()->attempt($ipKey, 10, 600) || ($email !== '' && !$this->container->throttle()->attempt($mailKey, 3, 600))) {
             $this->redirect('/subscribe?newsletter=wait');
 
             return '';

@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap\ContainerFactory;
+use App\Bootstrap\ContainerInterface;
+use App\Models\Db;
+use App\Models\EntryQuery;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
@@ -11,15 +15,34 @@ use PHPUnit\Framework\TestCase;
 
 final class KarmaPluginTest extends TestCase
 {
+    private function registry(): FeedRegistry
+    {
+        $registry = ContainerFactory::getSingleton(FeedRegistry::class);
+        if (!$registry instanceof FeedRegistry) {
+            throw new \RuntimeException('FeedRegistry is not available');
+        }
+
+        return $registry;
+    }
+
+    private function pluginContainer(): ContainerInterface
+    {
+        $container = $this->createMock(ContainerInterface::class);
+        $container->method('feedRegistry')->willReturn($this->registry());
+        $container->method('entryQuery')->willReturn(new EntryQuery(Db::adapter()));
+
+        return $container;
+    }
+
     protected function tearDown(): void
     {
         PluginManager::forgetDiscovered();
-        FeedRegistry::reset();
+        $this->registry()->reset();
     }
 
     public function testManifestIsValid(): void
     {
-        $manager = new PluginManager(new HookManager(), dirname(__DIR__) . '/plugins');
+        $manager = new PluginManager(new HookManager(), SettingsFactory::make(), dirname(__DIR__) . '/plugins');
         $manifest = $manager->manifest('karma');
 
         $this->assertNotNull($manifest);
@@ -43,7 +66,7 @@ final class KarmaPluginTest extends TestCase
         require_once $root . '/plugin.php';
 
         $hooks = new HookManager();
-        $plugin = new Plugins\Karma\Plugin($hooks);
+        $plugin = new Plugins\Karma\Plugin($hooks, $this->pluginContainer());
         $plugin->setMeta(['slug' => 'karma']);
         $plugin->register();
 
@@ -53,8 +76,8 @@ final class KarmaPluginTest extends TestCase
         $this->assertTrue($hooks->hasAction(Hooks::ENTRY_CARD_AFTER));
         $this->assertTrue($hooks->hasAction(Hooks::AUTHOR_PROFILE_CARD));
         $this->assertTrue($hooks->hasAction(Hooks::HEADER_ACTIONS));
-        $this->assertInstanceOf(Plugins\Karma\KarmaFeed::class, FeedRegistry::get('karma'));
-        $this->assertSame('plugin.karma.feed_label', FeedRegistry::get('karma')?->label());
+        $this->assertInstanceOf(Plugins\Karma\KarmaFeed::class, $this->registry()->get('karma'));
+        $this->assertSame('plugin.karma.feed_label', $this->registry()->get('karma')?->label());
     }
 
     public function testDeltaMath(): void

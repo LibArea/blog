@@ -61,14 +61,15 @@ final class RegisterController extends Controller
     public function register(): void
     {
 
-        if (Captcha::enabledFor('register') && !Captcha::verify((string) $this->request()->post(Captcha::fieldName())->asString())) {
+        $captcha = $this->container->captcha();
+        if ($captcha->enabledFor('register') && !$captcha->verify((string) $this->request()->post($captcha->fieldName())->asString())) {
             $this->backWithError('form', $this->t('error.not_robot'), route('register'));
         }
 
-        $form = RegisterRequest::fromRequest(new HlebRequestAdapter($this->request()), Captcha::fieldName());
+        $form = RegisterRequest::fromRequest(new HlebRequestAdapter($this->request()), $captcha->fieldName());
 
         // Не больше 5 регистраций с одного адреса за час.
-        if (!Throttle::attempt('register:' . Throttle::ip(), 5, 3600)) {
+        if (!$this->container->throttle()->attempt('register:' . Throttle::ip(), 5, 3600)) {
             $this->backWithError('form', $this->t('auth.too_many_register'), route('register'));
         }
 
@@ -94,7 +95,7 @@ final class RegisterController extends Controller
         ]);
 
         $token = $this->container->user()->issueEmailVerification($id);
-        (new AccountMailer())->sendVerification($id, $form->email(), $form->username(), $token);
+        $this->container->accountMailer()->sendVerification($id, $form->email(), $form->username(), $token);
 
         $this->container->hooks()->doAction(Hooks::AUTH_REGISTER_SAVED, $id, $this->request());
 
@@ -136,7 +137,7 @@ final class RegisterController extends Controller
     {
         $user = $this->requireUser();
 
-        if (!Throttle::attempt('verify:' . Throttle::ip(), 5, 3600)) {
+        if (!$this->container->throttle()->attempt('verify:' . Throttle::ip(), 5, 3600)) {
             $this->backWithError('account_error', $this->t('auth.too_many_attempts'), route('account.index'));
         }
 
@@ -145,7 +146,7 @@ final class RegisterController extends Controller
         }
 
         $token = $this->container->user()->issueEmailVerification((int) $user['id']);
-        (new AccountMailer())->sendVerification((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
+        $this->container->accountMailer()->sendVerification((int) $user['id'], (string) $user['email'], (string) $user['username'], $token);
         $this->container->appSession()->setFlash('account_success', $this->t('auth.verify_sent'));
         $this->container->appRedirect()->to(route('account.index'));
     }

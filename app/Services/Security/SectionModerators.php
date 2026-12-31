@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\SectionModerator;
 use App\Services\Content\EntryTypes;
 
 /**
@@ -20,26 +20,30 @@ use App\Services\Content\EntryTypes;
  */
 final class SectionModerators
 {
+    public function __construct(private readonly SectionModerator $sectionModerator)
+    {
+    }
+
     /** Права, которые модератор раздела получает в пределах своего раздела без контекста типа. */
     public const CONTENT_CAPABILITIES = ['content.edit', 'comment.moderate'];
 
     /** @return array<int, list<int>> userId => list<categoryId> */
-    public static function all(): array
+    public function all(): array
     {
-        return BaseContainer::instance()->sectionModerator()->all();
+        return $this->sectionModerator->all();
     }
 
     /** @return list<int> */
-    public static function categoriesOf(int $userId): array
+    public function categoriesOf(int $userId): array
     {
-        return BaseContainer::instance()->sectionModerator()->categoriesForUser($userId);
+        return $this->sectionModerator->categoriesForUser($userId);
     }
 
-    public static function isModerator(int $userId, int $categoryId): bool
+    public function isModerator(int $userId, int $categoryId): bool
     {
         return $userId > 0
             && $categoryId > 0
-            && in_array($categoryId, self::categoriesOf($userId), true);
+            && in_array($categoryId, $this->categoriesOf($userId), true);
     }
 
     /**
@@ -47,15 +51,15 @@ final class SectionModerators
      *
      * @param array<int, mixed> $categoryIds
      */
-    public static function setForUser(int $userId, array $categoryIds): void
+    public function setForUser(int $userId, array $categoryIds): void
     {
-        BaseContainer::instance()->sectionModerator()->replaceForUser($userId, $categoryIds);
+        $this->sectionModerator->replaceForUser($userId, $categoryIds);
     }
 
     /** @return list<int> id пользователей-модераторов раздела */
-    public static function usersForCategory(int $categoryId): array
+    public function usersForCategory(int $categoryId): array
     {
-        return BaseContainer::instance()->sectionModerator()->usersForCategory($categoryId);
+        return $this->sectionModerator->usersForCategory($categoryId);
     }
 
     /**
@@ -63,9 +67,9 @@ final class SectionModerators
      *
      * @param array<int, mixed> $userIds
      */
-    public static function setUsersForCategory(int $categoryId, array $userIds): void
+    public function setUsersForCategory(int $categoryId, array $userIds): void
     {
-        BaseContainer::instance()->sectionModerator()->replaceForCategory($categoryId, $userIds);
+        $this->sectionModerator->replaceForCategory($categoryId, $userIds);
     }
 
     /**

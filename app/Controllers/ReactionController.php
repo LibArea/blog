@@ -9,7 +9,6 @@ use App\Models\Reaction;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
-use App\Services\Content\EntryAccess;
 use App\Services\Hooks\Hooks;
 use App\Services\Http\BinaryResponse;
 use App\Services\I18n\TranslatorService;
@@ -52,7 +51,7 @@ final class ReactionController extends Controller
         }
 
         $mode = ReactionSettings::mode($type);
-        $allowed = self::allowedKinds($mode);
+        $allowed = $this->allowedKinds($mode);
 
         if ($mode === 'likes') {
             $kind = 'like';
@@ -65,7 +64,7 @@ final class ReactionController extends Controller
             if (!$this->container->typedSettings()->flag('reactions.guests')) {
                 $this->fail('reaction.guests_only', 403, $headers);
             }
-            if (!Throttle::attempt('reaction:' . Throttle::ip(), 60, 600)) {
+            if (!$this->container->throttle()->attempt('reaction:' . Throttle::ip(), 60, 600)) {
                 $this->fail('reaction.too_many', 429, $headers);
             }
         }
@@ -111,9 +110,9 @@ final class ReactionController extends Controller
      *
      * @return array<int, string>
      */
-    public static function allowedKinds(string $mode): array
+    private function allowedKinds(string $mode): array
     {
-        return ReactionSettings::kindsForMode($mode, \App\Repositories\SettingsLocator::get()->string('reactions.kinds', 'like'));
+        return ReactionSettings::kindsForMode($mode, $this->container->typedSettings()->string('reactions.kinds', 'like'));
     }
 
     /**
@@ -137,7 +136,7 @@ final class ReactionController extends Controller
         if ($type === 'entry') {
             $post = $this->container->entryQuery()->findPublishedAnyVisibilityById($targetId);
 
-            return $post !== null && EntryAccess::canView($post, $viewer);
+            return $post !== null && $this->container->entryAccess()->canView($post, $viewer);
         }
 
         $comment = $this->container->comment()->find($targetId);
@@ -150,7 +149,7 @@ final class ReactionController extends Controller
 
         $post = $this->container->entryQuery()->findPublishedAnyVisibilityById((int) ($comment['entry_id'] ?? 0), null);
 
-        return $post !== null && EntryAccess::canView($post, $viewer);
+        return $post !== null && $this->container->entryAccess()->canView($post, $viewer);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Bootstrap\ContainerFactory;
 use App\Services\Feed\FeedProvider;
 use App\Services\Feed\FeedRegistry;
 use App\Services\Feed\LatestFeed;
@@ -13,14 +14,24 @@ use PHPUnit\Framework\TestCase;
  */
 final class FeedRegistryTest extends TestCase
 {
+    private function registry(): FeedRegistry
+    {
+        $registry = ContainerFactory::getSingleton(FeedRegistry::class);
+        if (!$registry instanceof FeedRegistry) {
+            throw new \RuntimeException('FeedRegistry is not available');
+        }
+
+        return $registry;
+    }
+
     protected function setUp(): void
     {
-        FeedRegistry::reset();
+        $this->registry()->reset();
     }
 
     protected function tearDown(): void
     {
-        FeedRegistry::reset();
+        $this->registry()->reset();
     }
 
     private function provider(string $id, int $priority = 20): FeedProvider
@@ -54,48 +65,48 @@ final class FeedRegistryTest extends TestCase
 
     public function testLatestIsRegisteredByDefault(): void
     {
-        $this->assertInstanceOf(LatestFeed::class, FeedRegistry::get('latest'));
-        $this->assertSame('latest', FeedRegistry::default()->id());
+        $this->assertInstanceOf(LatestFeed::class, $this->registry()->get('latest'));
+        $this->assertSame('latest', $this->registry()->default()->id());
     }
 
     public function testCustomProviderIsRegisteredAndOrdered(): void
     {
-        FeedRegistry::register($this->provider('hot', 20));
-        FeedRegistry::register($this->provider('top', 5));
+        $this->registry()->register($this->provider('hot', 20));
+        $this->registry()->register($this->provider('top', 5));
 
-        $ids = array_keys(FeedRegistry::all());
+        $ids = array_keys($this->registry()->all());
 
         $this->assertSame(['top', 'latest', 'hot'], $ids);
     }
 
     public function testGetReturnsProviderById(): void
     {
-        FeedRegistry::register($this->provider('hot'));
+        $this->registry()->register($this->provider('hot'));
 
-        $this->assertSame('hot', FeedRegistry::get('hot')?->id());
-        $this->assertNull(FeedRegistry::get('missing'));
+        $this->assertSame('hot', $this->registry()->get('hot')?->id());
+        $this->assertNull($this->registry()->get('missing'));
     }
 
     public function testInvalidIdIsRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        FeedRegistry::register($this->provider('Hot Feed'));
+        $this->registry()->register($this->provider('Hot Feed'));
     }
 
     public function testDuplicateIdIsRejected(): void
     {
-        FeedRegistry::register($this->provider('hot'));
+        $this->registry()->register($this->provider('hot'));
 
         $this->expectException(InvalidArgumentException::class);
-        FeedRegistry::register($this->provider('hot'));
+        $this->registry()->register($this->provider('hot'));
     }
 
     public function testResetRemovesCustomProviders(): void
     {
-        FeedRegistry::register($this->provider('hot'));
-        FeedRegistry::reset();
+        $this->registry()->register($this->provider('hot'));
+        $this->registry()->reset();
 
-        $this->assertNull(FeedRegistry::get('hot'));
-        $this->assertSame('latest', FeedRegistry::default()->id());
+        $this->assertNull($this->registry()->get('hot'));
+        $this->assertSame('latest', $this->registry()->default()->id());
     }
 }

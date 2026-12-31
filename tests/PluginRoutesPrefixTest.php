@@ -37,7 +37,7 @@ final class PluginRoutesPrefixTest extends TestCase
         file_put_contents($this->dir . '/probe/routes.php', '<?php');
         file_put_contents($this->dir . '/probe/plugin.json', json_encode($manifest + ['name' => 'Проба'], JSON_UNESCAPED_UNICODE));
 
-        return new PluginManager(new HookManager(), $this->dir);
+        return new PluginManager(new HookManager(), SettingsFactory::make(), $this->dir);
     }
 
     private function routes(array|string $routes): array

@@ -60,7 +60,7 @@ final class BookmarkController extends PluginController
         $limit = 20;
         $page = max(1, (int) ($this->request()->get('page')?->asPositiveInt() ?? 1));
 
-        $service = new BookmarkService();
+        $service = $this->bookmarkService();
         [$items, $total] = $service->page($userId, $user, $limit, ($page - 1) * $limit);
         $pages = max(1, (int) ceil($total / $limit));
         if ($page > $pages) {
@@ -122,7 +122,7 @@ final class BookmarkController extends PluginController
         }
 
         $userId = (int) ($user['id'] ?? 0);
-        $bookmarked = (new BookmarkService())->toggle($userId, $postId);
+        $bookmarked = $this->bookmarkService()->toggle($userId, $postId);
 
         if ($this->isAjax()) {
             return $this->json(['ok' => true, 'bookmarked' => $bookmarked]);
@@ -142,7 +142,7 @@ final class BookmarkController extends PluginController
      */
     private function findBookmarkable(int $postId, array $user): ?array
     {
-        $condition = FeedVisibility::condition($user, FeedVisibility::SCOPE_FEED);
+        $condition = $this->container->feedVisibility()->condition($user, FeedVisibility::SCOPE_FEED);
         $row = Db::run(
             "SELECT p.`id`, p.`type`, p.`slug` FROM `entries` p
              WHERE p.`id` = ? AND p.`type` = 'post' AND " . $condition['sql'] . ' LIMIT 1',
@@ -158,6 +158,15 @@ final class BookmarkController extends PluginController
         $return = trim((string) $this->request()->post('return')->asString());
 
         return in_array($return, ['post', 'bookmarks', 'account'], true) ? $return : 'post';
+    }
+
+    private function bookmarkService(): BookmarkService
+    {
+        return new BookmarkService(
+            $this->container->feedVisibility(),
+            $this->container->feedQuery(),
+            $this->container->entryContent(),
+        );
     }
 
     /**

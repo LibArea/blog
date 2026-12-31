@@ -21,6 +21,12 @@ use App\Services\Feed\ViewerAwareFeed;
  */
 final class MyFeed implements FeedProvider, ViewerAwareFeed
 {
+    public function __construct(
+        private readonly FeedVisibility $feedVisibility,
+        private readonly FeedQuery $feedQuery,
+    ) {
+    }
+
     public const ID = 'my';
 
     public function id(): string
@@ -51,9 +57,9 @@ final class MyFeed implements FeedProvider, ViewerAwareFeed
             return [[], 0];
         }
 
-        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+        $condition = $this->feedVisibility->condition($this->feedVisibility->viewer(), FeedVisibility::SCOPE_FEED);
 
-        return FeedQuery::page(
+        return $this->feedQuery->page(
             $condition,
             $limit,
             $offset,

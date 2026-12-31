@@ -11,9 +11,6 @@ use App\Models\EntryQuery;
 use App\Services\Auth\AuthService;
 use App\Services\Cache\CacheTags;
 use App\Services\Cache\PageCache;
-use App\Services\Content\EntryTypes;
-use App\Services\Content\EntryViewData;
-use App\Services\Notifications\Notify;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Captcha;
 use App\Services\Security\Csrf;
@@ -68,7 +65,7 @@ final class QuestionsController extends Controller
             ]
         );
 
-        $entries = EntryContent::decorate($entries);
+        $entries = $this->container->entryContent()->decorate($entries);
         $bestPosts = $this->container->comment()->bestForPosts(array_map(
             static fn (array $p): int => (int) ($p['id'] ?? 0),
             $entries
@@ -76,7 +73,7 @@ final class QuestionsController extends Controller
         // Темы с полными записями в ленте (notebook) ждут готовый HTML.
         foreach ($entries as &$entry) {
             $entry['has_best_answer'] = isset($bestPosts[(int) ($entry['id'] ?? 0)]);
-            $entry['content_html'] = empty($entry['is_locked']) ? EntryContent::contentHtml($entry) : '';
+            $entry['content_html'] = empty($entry['is_locked']) ? $this->container->entryContent()->contentHtml($entry) : '';
         }
         unset($entry);
         PageCache::addTag(CacheTags::QUESTIONS);
@@ -103,22 +100,22 @@ final class QuestionsController extends Controller
         }
 
         if (EntryQuery::isFallbackLocale($question)) {
-            $this->container->appRedirect()->to(EntryTypes::url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
+            $this->container->appRedirect()->to($this->container->entryTypes()->url('question', (string) $question['slug'], (string) ($question['locale'] ?? '')), 301);
         }
 
-        $question = EntryContent::decorate([$question])[0];
+        $question = $this->container->entryContent()->decorate([$question])[0];
         PageCache::addTag(CacheTags::post((int) $question['id']));
 
         // Ответы — обычные комментарии к вопросу: страница собирается общим
         // способом, как у записи любого типа с включёнными комментариями.
         $commentsSort = (string) ($this->request()->get('comments')?->asString() ?? '');
-        $vars = EntryViewData::build($question, $commentsSort);
+        $vars = $this->container->entryViewData()->build($question, $commentsSort);
 
         return $this->container->viewFinder()->render('questions/post', array_merge($vars, [
             'title' => (string) $question['title'],
             'seo' => [
                 'title' => (string) $question['title'],
-                'description' => (string) EntryContent::cardExcerpt($question),
+                'description' => (string) EntryContent::cardExcerpt($question, null, $this->container->hooks()),
             ],
             'question' => $question,
         ]));
@@ -146,7 +143,7 @@ final class QuestionsController extends Controller
             'sent' => (string) $this->request()->get('sent')?->asString() === '1',
             'error' => (string) $this->request()->get('error')?->asString(''),
             'csrf' => Csrf::token(),
-            'captcha' => $user === null && Captcha::enabledFor('questions') ? Captcha::widget('questions') : '',
+            'captcha' => $user === null && $this->container->captcha()->enabledFor('questions') ? $this->container->captcha()->widget('questions') : '',
         ]);
     }
 
@@ -165,7 +162,7 @@ final class QuestionsController extends Controller
             $this->container->appRedirect()->to(content_route('questions.ask') . '?sent=1');
         }
 
-        if (!Throttle::attempt('questions:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
+        if (!$this->container->throttle()->attempt('questions:' . Throttle::ip(), self::RATE_LIMIT, self::RATE_WINDOW)) {
             $this->container->appRedirect()->to(content_route('questions.ask') . '?error=too_many');
             return;
         }
@@ -189,8 +186,9 @@ final class QuestionsController extends Controller
             return;
         }
 
-        if ($user === null && Captcha::enabledFor('questions')
-            && !Captcha::verify((string) $request->post(Captcha::fieldName())->asString())) {
+        $captcha = $this->container->captcha();
+        if ($user === null && $captcha->enabledFor('questions')
+            && !$captcha->verify((string) $request->post($captcha->fieldName())->asString())) {
             $this->container->appRedirect()->to(content_route('questions.ask') . '?error=captcha');
             return;
         }
@@ -198,7 +196,7 @@ final class QuestionsController extends Controller
         $started = $request->post('question_started')->asPositiveInt();
         $seconds = $started > 0 ? max(0, time() - $started) : null;
 
-        $spam = SpamChecker::check([
+        $spam = $this->container->spamChecker()->check([
             'content' => $title . ' ' . $text,
             'is_guest' => $user === null,
             'seconds' => $seconds,
@@ -230,12 +228,12 @@ final class QuestionsController extends Controller
         ]);
 
         $this->container->entryMeta()->set($id, 'question_name', $user['username'] ?? $name);
-        $emailMeta = EntryTypes::authorEmailMeta('question') ?: 'question_email';
+        $emailMeta = $this->container->entryTypes()->authorEmailMeta('question') ?: 'question_email';
         if ($email !== '') {
             $this->container->entryMeta()->set($id, $emailMeta, $email);
         }
 
-        (new Notify())->questionPending($id, $title);
+        $this->container->notify()->questionPending($id, $title);
 
         $this->container->appSession()->setFlash('questions', $this->t('questions.thanks'));
 
@@ -245,7 +243,7 @@ final class QuestionsController extends Controller
     /** Публичный список и страницы вопросов существуют только при включённой публичности. */
     private function requirePublic(): void
     {
-        if (!EntryTypes::isPublic('question')) {
+        if (!$this->container->entryTypes()->isPublic('question')) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
     }

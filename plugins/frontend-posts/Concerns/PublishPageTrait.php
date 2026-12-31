@@ -200,14 +200,14 @@ trait PublishPageTrait
      * @param array<string, mixed> $user
      * @return array<string, mixed>
      */
-    private function pageData(array $user): array
+    private function pageData(array $user, ?string $locale = null): array
     {
         return [
             'logged_in' => true,
             'can_publish' => $this->canPublish($user),
             'can_media' => $this->canMedia($user),
             'paid_posts_enabled' => BlogMode::paidPostsEnabled(),
-            'categories' => $this->categories(),
+            'categories' => $this->categories($locale),
             'co_author_users' => $this->coauthorUsers(),
         ];
     }
@@ -218,7 +218,7 @@ trait PublishPageTrait
         $id = (int) ($user['id'] ?? 0);
 
         return $id > 0
-            && (Gate::allows($id, 'content.create', $user) || Gate::allows($id, 'content.edit', $user));
+            && ($this->container->gate()->allows($id, 'content.create', $user) || $this->container->gate()->allows($id, 'content.edit', $user));
     }
 
     /** @param array<string, mixed> $user */
@@ -227,7 +227,7 @@ trait PublishPageTrait
         $id = (int) ($user['id'] ?? 0);
 
         return $id > 0
-            && (Gate::allows($id, 'media.manage', $user) || Gate::allows($id, 'media.upload', $user));
+            && ($this->container->gate()->allows($id, 'media.manage', $user) || $this->container->gate()->allows($id, 'media.upload', $user));
     }
 
     /**
@@ -248,7 +248,7 @@ trait PublishPageTrait
             return 0;
         }
 
-        if (Gate::allows($userId, 'media.manage', $user)) {
+        if ($this->container->gate()->allows($userId, 'media.manage', $user)) {
             return $coverId;
         }
 
@@ -257,7 +257,7 @@ trait PublishPageTrait
             return 0;
         }
 
-        if (Gate::allows($userId, 'media.upload', $user)
+        if ($this->container->gate()->allows($userId, 'media.upload', $user)
             && (int) ($media['user_id'] ?? 0) === $userId) {
             return $coverId;
         }
@@ -290,11 +290,11 @@ trait PublishPageTrait
     }
 
     /** @return list<array{id:int,name:string}> */
-    private function categories(): array
+    private function categories(?string $locale = null): array
     {
         $categories = [];
 
-        foreach ($this->container->taxonomy()->all(Taxonomy::CATEGORY) as $category) {
+        foreach ($this->container->taxonomy()->all(Taxonomy::CATEGORY, $locale) as $category) {
             $categories[] = [
                 'id' => (int) ($category['id'] ?? 0),
                 'name' => (string) ($category['name'] ?? ''),

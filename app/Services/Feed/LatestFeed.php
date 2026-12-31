@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Feed;
 
+use App\Models\EntryQuery;
+
 /**
  * Встроенная лента главной: опубликованные записи по дате публикации.
  */
 final class LatestFeed implements FeedProvider
 {
+    public function __construct(
+        private readonly EntryQuery $entryQuery,
+        private readonly FeedVisibility $feedVisibility,
+    ) {
+    }
+
     public function id(): string
     {
         return FeedRegistry::DEFAULT;
@@ -21,9 +29,9 @@ final class LatestFeed implements FeedProvider
 
     public function page(int $limit, int $offset): array
     {
-        $condition = FeedVisibility::condition(FeedVisibility::viewer(), FeedVisibility::SCOPE_FEED);
+        $condition = $this->feedVisibility->condition($this->feedVisibility->viewer(), FeedVisibility::SCOPE_FEED);
 
-        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->visibleFeedPage($condition, $limit, $offset);
+        return $this->entryQuery->visibleFeedPage($condition, $limit, $offset);
     }
 
     public function priority(): int

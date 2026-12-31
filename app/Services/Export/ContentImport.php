@@ -4,9 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services\Export;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
+use App\Models\Comment;
 use App\Models\Entry;
+use App\Models\EntryAuthor;
 use App\Models\EntryMeta;
+use App\Models\Media;
+use App\Models\MenuItem;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryAccess;
 use App\Services\Content\EntryTypes;
 use App\Services\I18n\ContentI18n;
@@ -35,8 +42,19 @@ final class ContentImport
 
     public const MAX_BYTES = 64 * 1024 * 1024;
 
-    public function __construct(private readonly string $root)
-    {
+    public function __construct(
+        private readonly string $root,
+        private readonly Database $database,
+        private readonly UserQuery $userQuery,
+        private readonly User $userModel,
+        private readonly Media $media,
+        private readonly Taxonomy $taxonomy,
+        private readonly Entry $entry,
+        private readonly EntryMeta $entryMeta,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly Comment $comment,
+        private readonly MenuItem $menuItem,
+    ) {
     }
 
     /**
@@ -61,7 +79,7 @@ final class ContentImport
         $warnings = [];
 
         try {
-            $result = BaseContainer::instance()->database()->transaction(function () use ($json, $fallbackAuthor, $preserveRoles, &$warnings): array {
+            $result = $this->database->transaction(function () use ($json, $fallbackAuthor, $preserveRoles, &$warnings): array {
                 return $this->importAll($json, $fallbackAuthor, $preserveRoles, $warnings);
             });
         } catch (\Throwable) {
@@ -119,7 +137,10 @@ final class ContentImport
         $termCount = $this->importTerms($terms, $skipped, $termMap);
 
         // 4. Записи и страницы.
-        [$postMap, $postsCount, $pagesCount] = $this->importPosts($entries, $userMap, $mediaMap, $fallbackAuthor, $warnings, $skipped);
+        [$postMap, $postsCount, $pagesCount, $entryGroupMap, $groupUrls, $imported] = $this->importPosts($entries, $userMap, $mediaMap, $fallbackAuthor, $warnings, $skipped);
+
+        // 4а. Внутренние карточки postLink получают новые ID и адреса.
+        $this->rewritePostLinks($imported, $postMap);
 
         // 4б. Метаданные и соавторы записей (пересчёт post_id и user_id).
         $this->importPostMeta($postMeta, $postMap);
@@ -132,7 +153,7 @@ final class ContentImport
         $commentsCount = $this->importComments($comments, $postMap, $userMap, $skipped);
 
         // 7. Меню.
-        $menuCount = $this->importMenu($menu, $skipped);
+        $menuCount = $this->importMenu($menu, $skipped, $entryGroupMap, $groupUrls);
 
         return [
             'ok' => true,
@@ -165,7 +186,7 @@ final class ContentImport
                 continue;
             }
 
-            $existing = \App\Bootstrap\BaseContainer::instance()->userQuery()->findByEmail($email);
+            $existing = $this->userQuery->findByEmail($email);
             if ($existing !== null) {
                 $userMap[$oldId] = (int) $existing['id'];
 
@@ -185,7 +206,7 @@ final class ContentImport
                 $role = 'user';
             }
 
-            $userMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->user()->importCreate([
+            $userMap[$oldId] = $this->userModel->importCreate([
                 'username' => $username,
                 'email' => $email,
                 'role' => $role,
@@ -223,14 +244,14 @@ final class ContentImport
 
             // Тот же файл уже в медиатеке — переиспользуем запись,
             // иначе повторный импорт упирается в уникальность пути.
-            $existingMedia = \App\Bootstrap\BaseContainer::instance()->media()->findIdByPath($path);
+            $existingMedia = $this->media->findIdByPath($path);
             if ($existingMedia !== null) {
                 $mediaMap[(int) ($item['id'] ?? 0)] = $existingMedia;
 
                 continue;
             }
 
-            $mediaMap[(int) ($item['id'] ?? 0)] = \App\Bootstrap\BaseContainer::instance()->media()->importCreate([
+            $mediaMap[(int) ($item['id'] ?? 0)] = $this->media->importCreate([
                 'disk' => (string) ($item['disk'] ?? 'local'),
                 'user_id' => $userMap[(int) ($item['user_id'] ?? 0)] ?? null,
                 'purpose' => (string) ($item['purpose'] ?? 'post'),
@@ -257,6 +278,8 @@ final class ContentImport
     {
         $termCount = 0;
         $groupMap = [];
+        $pending = [];
+        $taxonomyModel = $this->taxonomy;
 
         foreach ($terms as $term) {
             $oldId = (int) ($term['id'] ?? 0);
@@ -273,31 +296,44 @@ final class ContentImport
                 $locale = ContentI18n::defaultLocale();
             }
             $oldGroup = trim((string) ($term['translation_group'] ?? ''));
-            $group = $oldGroup !== '' ? ($groupMap[$oldGroup] ??= \App\Models\Taxonomy::newTranslationGroup()) : null;
-
-            $taxonomyModel = \App\Bootstrap\BaseContainer::instance()->taxonomy();
             $existing = $taxonomyModel->findBySlugExact($taxonomy, $slug, $locale);
             if ($existing !== null) {
                 $termMap[$oldId] = (int) $existing['id'];
+                $existingGroup = trim((string) ($existing['translation_group'] ?? ''));
+                if ($oldGroup !== '' && $existingGroup !== '' && !isset($groupMap[$oldGroup])) {
+                    $groupMap[$oldGroup] = $existingGroup;
+                }
 
                 continue;
             }
+            $pending[] = ['oldId' => $oldId, 'taxonomy' => $taxonomy, 'slug' => $slug, 'locale' => $locale,
+                'oldGroup' => $oldGroup, 'term' => $term];
+        }
 
+        foreach ($pending as $item) {
+            $group = null;
+            if ($item['oldGroup'] !== '') {
+                if (!isset($groupMap[$item['oldGroup']])) {
+                    $groupMap[$item['oldGroup']] = \App\Models\Taxonomy::newTranslationGroup();
+                }
+                $group = $groupMap[$item['oldGroup']];
+            }
+            $term = $item['term'];
             $newId = $taxonomyModel->createTaxonomy(
-                $taxonomy,
-                (string) ($term['name'] ?? $slug),
-                $slug,
+                $item['taxonomy'],
+                (string) ($term['name'] ?? $item['slug']),
+                $item['slug'],
                 (string) ($term['description'] ?? ''),
                 isset($term['seo_title']) ? (string) $term['seo_title'] : null,
                 isset($term['seo_description']) ? (string) $term['seo_description'] : null,
                 isset($term['color']) ? (string) $term['color'] : null,
-                $locale,
+                $item['locale'],
                 $group,
             );
             if (isset($term['logo_path']) && trim((string) $term['logo_path']) !== '') {
                 $taxonomyModel->setLogo($newId, (string) $term['logo_path']);
             }
-            $termMap[$oldId] = $newId;
+            $termMap[$item['oldId']] = $newId;
             $termCount++;
         }
 
@@ -309,12 +345,14 @@ final class ContentImport
      * @param array<int, int> $userMap
      * @param array<int, int> $mediaMap
      * @param list<string> $warnings
-     * @return array{0: array<int, int>, 1: int, 2: int} карта старых id, число записей и число страниц
+     * @return array{0: array<int, int>, 1: int, 2: int, 3: array<string, string>, 4: array<string, array<string, string>>, 5: array<int, array{id:int,type:string,slug:string,locale:string}>}
      */
     private function importPosts(array $entries, array $userMap, array $mediaMap, int $fallbackAuthor, array &$warnings, int &$skipped): array
     {
         $postMap = [];
         $groupMap = [];
+        $groupUrls = [];
+        $imported = [];
         $postsCount = 0;
         $pagesCount = 0;
 
@@ -365,7 +403,7 @@ final class ContentImport
             $slug = $this->uniqueSlug((string) ($entry['slug'] ?? ''), $title, $locale);
             $contentJson = $entry['content_json'] ?? null;
 
-            $postMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->entry()->importCreate([
+            $newId = $this->entry->importCreate([
                 'type' => $type,
                 'locale' => $locale,
                 'translation_group' => $translationGroup,
@@ -389,6 +427,11 @@ final class ContentImport
                 'updated_at' => (string) ($entry['updated_at'] ?? date('Y-m-d H:i:s')),
                 'deleted_at' => $entry['deleted_at'] ?? null,
             ]);
+            $postMap[$oldId] = $newId;
+            $imported[$oldId] = ['id' => $newId, 'type' => $type, 'slug' => $slug, 'locale' => $locale];
+            if ($oldGroup !== '' && $type === 'page') {
+                $groupUrls[$oldGroup][$locale] = EntryTypes::url($type, $slug, $locale);
+            }
 
             if ($type === 'page') {
                 $pagesCount++;
@@ -397,7 +440,49 @@ final class ContentImport
             }
         }
 
-        return [$postMap, $postsCount, $pagesCount];
+        return [$postMap, $postsCount, $pagesCount, $groupMap, $groupUrls, $imported];
+    }
+
+    /**
+     * Обновить внутренние карточки postLink после переноса всех записей.
+     *
+     * @param array<int, array{id:int,type:string,slug:string,locale:string}> $imported
+     * @param array<int, int> $postMap
+     */
+    private function rewritePostLinks(array $imported, array $postMap): void
+    {
+        foreach ($imported as $source) {
+            $id = $source['id'];
+            $raw = $this->entry->importContentJson($id);
+            if ($raw === null || $raw === '') {
+                continue;
+            }
+            $decoded = json_decode($raw, true);
+            if (!is_array($decoded) || !isset($decoded['blocks']) || !is_array($decoded['blocks'])) {
+                continue;
+            }
+            $changed = false;
+            foreach ($decoded['blocks'] as $index => $block) {
+                if (!is_array($block) || ($block['type'] ?? '') !== 'postLink' || !is_array($block['data'] ?? null)) {
+                    continue;
+                }
+                $oldTarget = (int) ($block['data']['post_id'] ?? 0);
+                $target = $imported[$oldTarget] ?? null;
+                if ($target === null || !isset($postMap[$oldTarget])) {
+                    continue;
+                }
+                $decoded['blocks'][$index]['data']['post_id'] = $postMap[$oldTarget];
+                $decoded['blocks'][$index]['data']['url'] = EntryTypes::url($target['type'], $target['slug'], $target['locale']);
+                $changed = true;
+            }
+            if (!$changed) {
+                continue;
+            }
+            $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (is_string($encoded)) {
+                $this->entry->importUpdateContent($id, $encoded);
+            }
+        }
     }
 
     /**
@@ -421,7 +506,7 @@ final class ContentImport
             }
 
             try {
-                \App\Bootstrap\BaseContainer::instance()->entryMeta()->set($newPostId, $key, $value);
+                $this->entryMeta->set($newPostId, $key, $value);
             } catch (Throwable) {
                 // Некорректное значение метаданных не должно срывать импорт.
             }
@@ -444,7 +529,7 @@ final class ContentImport
 
             $role = trim((string) ($row['role'] ?? 'coauthor'));
             $role = mb_substr($role !== '' ? $role : 'coauthor', 0, 20);
-            \App\Bootstrap\BaseContainer::instance()->entryAuthor()->attach($newPostId, $newUserId, $role);
+            $this->entryAuthor->attach($newPostId, $newUserId, $role);
         }
     }
 
@@ -474,10 +559,10 @@ final class ContentImport
                     $newTermId = $termMap[$oldTermId];
                 } else {
                     $locale = Locales::canonical((string) ($term['locale'] ?? ''));
-                    $found = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlugExact($taxonomy, $slug, $locale);
+                    $found = $this->taxonomy->findBySlugExact($taxonomy, $slug, $locale);
                     if ($found === null && $locale === null) {
                         $warnings[] = 'export.import_term_ambiguous';
-                        $found = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($taxonomy, $slug);
+                        $found = $this->taxonomy->findBySlug($taxonomy, $slug);
                     }
                     if ($found === null) {
                         continue;
@@ -485,7 +570,7 @@ final class ContentImport
                     $newTermId = (int) $found['id'];
                 }
 
-                \App\Bootstrap\BaseContainer::instance()->taxonomy()->attachIgnore($newPostId, $newTermId);
+                $this->taxonomy->attachIgnore($newPostId, $newTermId);
             }
         }
     }
@@ -517,7 +602,7 @@ final class ContentImport
                 ? (string) $comment['status']
                 : 'approved';
 
-            $commentMap[$oldId] = \App\Bootstrap\BaseContainer::instance()->comment()->importCreate([
+            $commentMap[$oldId] = $this->comment->importCreate([
                 'entry_id' => $newPostId,
                 'user_id' => $userMap[(int) ($comment['user_id'] ?? 0)] ?? null,
                 'author_name' => $comment['author_name'] ?? null,
@@ -540,7 +625,7 @@ final class ContentImport
             $newId = $commentMap[$oldId] ?? 0;
             $newParent = $commentMap[$oldParent] ?? 0;
             if ($newId > 0 && $newParent > 0) {
-                \App\Bootstrap\BaseContainer::instance()->comment()->setParent($newId, $newParent);
+                $this->comment->setParent($newId, $newParent);
             }
         }
 
@@ -550,7 +635,7 @@ final class ContentImport
         // снимаем остальные отметки.
         foreach ($bestCandidates as $newPostId => $candidates) {
             foreach ($candidates as $newCommentId) {
-                if (\App\Bootstrap\BaseContainer::instance()->comment()->setBest($newPostId, $newCommentId)) {
+                if ($this->comment->setBest($newPostId, $newCommentId)) {
                     break;
                 }
             }
@@ -561,9 +646,11 @@ final class ContentImport
 
     /**
      * @param array<int, mixed> $menu
+     * @param array<string, string> $groupMap
+     * @param array<string, array<string, string>> $groupUrls
      * @return int число импортированных пунктов меню
      */
-    private function importMenu(array $menu, int &$skipped): int
+    private function importMenu(array $menu, int &$skipped, array $groupMap = [], array $groupUrls = []): int
     {
         $menuCount = 0;
 
@@ -575,10 +662,28 @@ final class ContentImport
                 continue;
             }
 
-            \App\Bootstrap\BaseContainer::instance()->menuItem()->importCreate([
+            $oldGroup = trim((string) ($item['entry_group'] ?? ''));
+            $entryGroup = $oldGroup !== '' ? ($groupMap[$oldGroup] ?? null) : null;
+            $url = (string) ($item['url'] ?? '/');
+            if ($oldGroup !== '' && isset($groupUrls[$oldGroup]) && $groupUrls[$oldGroup] !== []) {
+                $urls = $groupUrls[$oldGroup];
+                $path = (string) (parse_url($url, PHP_URL_PATH) ?: $url);
+                $segments = explode('/', trim($path, '/'));
+                $candidate = isset($segments[0]) ? Locales::canonical((string) $segments[0]) : null;
+                if ($candidate !== null && isset($urls[$candidate])) {
+                    $url = $urls[$candidate];
+                } elseif (isset($urls[ContentI18n::defaultLocale()])) {
+                    $url = $urls[ContentI18n::defaultLocale()];
+                } else {
+                    $url = (string) reset($urls);
+                }
+            }
+
+            $this->menuItem->importCreate([
                 'menu' => (string) ($item['menu'] ?? 'main'),
                 'label' => $label,
-                'url' => (string) ($item['url'] ?? '/'),
+                'url' => $url,
+                'entry_group' => $entryGroup,
                 'target' => (string) ($item['target'] ?? ''),
                 'sort_order' => (int) ($item['sort_order'] ?? 0),
                 'is_active' => (int) ($item['is_active'] ?? 1),
@@ -725,8 +830,8 @@ final class ContentImport
             return 'user';
         }
 
-        $actor = $actorId > 0 ? \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($actorId) : null;
-        $actorRole = $actor !== null ? \App\Bootstrap\BaseContainer::instance()->user()->role($actor) : '';
+        $actor = $actorId > 0 ? $this->userQuery->findById($actorId) : null;
+        $actorRole = $actor !== null ? $this->userModel->role($actor) : '';
         if ($actorRole === '' || !RoleRegistry::canAssignRole($actorRole, null, $requested)) {
             return 'user';
         }
@@ -796,7 +901,7 @@ final class ContentImport
             $slug = trim($title) !== '' ? $title : 'item-' . bin2hex(random_bytes(3));
         }
 
-        return \App\Bootstrap\BaseContainer::instance()->entry()->uniqueSlug($slug, null, $locale);
+        return $this->entry->uniqueSlug($slug, null, $locale);
     }
 
     private function uniqueUsername(string $username): string
@@ -809,7 +914,7 @@ final class ContentImport
         $base = $username;
         $suffix = 1;
 
-        while (\App\Bootstrap\BaseContainer::instance()->userQuery()->usernameExists($username)) {
+        while ($this->userQuery->usernameExists($username)) {
             $suffix++;
             $username = $base . $suffix;
         }

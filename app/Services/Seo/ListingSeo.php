@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Seo;
 
 use App\Services\Hooks\Hooks;
-use App\Bootstrap\BaseContainer;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Заголовок, описание и robots для страниц-списков: категория, тег, архив, список категорий.
@@ -22,6 +22,12 @@ use App\Services\I18n\TranslatorService;
  */
 final class ListingSeo
 {
+    public function __construct(
+        private readonly HookManager $hooks,
+        private readonly TypedSettings $settings,
+    ) {
+    }
+
     /** Предел длины meta description: дальше поисковик обрезает сам. */
     public const MAX_DESCRIPTION = 160;
 
@@ -32,11 +38,11 @@ final class ListingSeo
      * @param array<string, mixed> $term
      * @return array{title: string, description: string, robots: string|null}
      */
-    public static function category(array $term, int $total, int $page = 1): array
+    public function category(array $term, int $total, int $page = 1): array
     {
         $name = trim((string) ($term['name'] ?? ''));
 
-        return self::make(
+        return $this->make(
             self::t('seo.category_title', ['name' => $name]),
             (string) ($term['seo_title'] ?? ''),
             (string) ($term['seo_description'] ?? ''),
@@ -52,12 +58,12 @@ final class ListingSeo
      * @param array<string, mixed> $term
      * @return array{title: string, description: string, robots: string|null}
      */
-    public static function tag(array $term, int $total, int $page = 1): array
+    public function tag(array $term, int $total, int $page = 1): array
     {
         $name = trim((string) ($term['name'] ?? ''));
-        $minimum = \App\Repositories\SettingsLocator::get()->number('seo.tags_min_posts', 0, 50);
+        $minimum = $this->settings->number('seo.tags_min_posts', 0, 50);
 
-        return self::make(
+        return $this->make(
             self::t('seo.tag_title', ['name' => $name]),
             (string) ($term['seo_title'] ?? ''),
             (string) ($term['seo_description'] ?? ''),
@@ -70,9 +76,9 @@ final class ListingSeo
     }
 
     /** @return array{title: string, description: string, robots: string|null} */
-    public static function archive(int $total, int $page = 1): array
+    public function archive(int $total, int $page = 1): array
     {
-        return self::make(
+        return $this->make(
             self::t('seo.archive_title'),
             '',
             '',
@@ -85,11 +91,11 @@ final class ListingSeo
     }
 
     /** @return array{title: string, description: string, robots: string|null} */
-    public static function archiveMonth(int $year, int $month, int $total, int $page = 1): array
+    public function archiveMonth(int $year, int $month, int $total, int $page = 1): array
     {
         $label = str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.' . $year;
 
-        return self::make(
+        return $this->make(
             self::t('seo.archive_month_title', ['month' => $label]),
             '',
             '',
@@ -102,9 +108,9 @@ final class ListingSeo
     }
 
     /** @return array{title: string, description: string, robots: string|null} */
-    public static function categories(int $total): array
+    public function categories(int $total): array
     {
-        return self::make(
+        return $this->make(
             self::t('seo.categories_title'),
             '',
             '',
@@ -123,11 +129,11 @@ final class ListingSeo
      * @param array<string, mixed> $author
      * @return array{title: string, description: string, robots: string|null}
      */
-    public static function author(array $author, int $total, int $page = 1): array
+    public function author(array $author, int $total, int $page = 1): array
     {
         $name = trim((string) ($author['username'] ?? ''));
 
-        return self::make(
+        return $this->make(
             self::t('seo.author_title', ['name' => $name]),
             '',
             '',
@@ -148,7 +154,7 @@ final class ListingSeo
      * @param array<string, mixed> $context Что за страница: type и её ключ (slug, год, месяц)
      * @return array{title: string, description: string, robots: string|null}
      */
-    private static function make(
+    private function make(
         string $titleTemplate,
         string $ownTitle,
         string $ownSeoDescription,
@@ -175,18 +181,9 @@ final class ListingSeo
 
         return [
             'title' => $title,
-            'description' => self::filterDescription(self::shorten($description, self::MAX_DESCRIPTION), $context),
+            'description' => $this->filterDescription(self::shorten($description, self::MAX_DESCRIPTION), $context),
             'robots' => $robots,
         ];
-    }
-
-    /** Хуки для тестов; в обычной работе берутся из контейнера при первом обращении. */
-    private static ?HookManager $hooks = null;
-
-    /** Подменить менеджер хуков (тесты). */
-    public static function useHooks(?HookManager $hooks): void
-    {
-        self::$hooks = $hooks;
     }
 
     /**
@@ -194,18 +191,9 @@ final class ListingSeo
      *
      * @param array<string, mixed> $context
      */
-    private static function filterDescription(string $description, array $context): string
+    private function filterDescription(string $description, array $context): string
     {
-        $hooks = self::$hooks;
-        if ($hooks === null) {
-            try {
-                $hooks = BaseContainer::instance()->hooks();
-            } catch (\Throwable) {
-                return $description;
-            }
-        }
-
-        return (string) $hooks->applyFilters(Hooks::FILTER_SEO_DESCRIPTION, $description, $context);
+        return (string) $this->hooks->applyFilters(Hooks::FILTER_SEO_DESCRIPTION, $description, $context);
     }
 
     /** Обрезка по границе слова с многоточием. */

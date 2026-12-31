@@ -32,11 +32,11 @@ final class MediaController extends Controller
 
         $userId = AuthService::currentId();
         if ($userId === null
-            || (!Gate::allowsCurrent('media.manage') && !Gate::allowsCurrent('media.upload'))) {
+            || (!$this->container->gate()->allowsCurrent('media.manage') && !$this->container->gate()->allowsCurrent('media.upload'))) {
             return $this->json(['success' => 0, 'message' => $t->t('error.403.title')], 403);
         }
 
-        if (!Throttle::attempt('media.upload:' . $userId, 30, 600)) {
+        if (!$this->container->throttle()->attempt('media.upload:' . $userId, 30, 600)) {
             return $this->json(['success' => 0, 'message' => $t->t('error.too_many_requests')], 429);
         }
 
@@ -46,7 +46,7 @@ final class MediaController extends Controller
         }
 
         try {
-            $image = (new MediaUploadService())->upload($file, $userId);
+            $image = $this->container->mediaUploadService()->upload($file, $userId);
         } catch (UploadException $e) {
             return $this->json(['success' => 0, 'message' => $e->getMessage()]);
         } catch (\Throwable $e) {

@@ -11,6 +11,8 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
+require_once __DIR__ . '/Support/SessionMock.php';
+require_once __DIR__ . '/Support/RedirectMock.php';
 
 final class EntryTranslationTest extends TestCase
 {
@@ -136,11 +138,20 @@ final class EntryTranslationTest extends TestCase
             'locales' => ['ru', 'en'],
         ]);
 
+        $db = new MockDatabase();
         $forms = new EntryFormService(
             new \App\Http\Request([]),
+            new SessionMock(),
+            new RedirectMock(),
+            new \App\Models\Taxonomy($db),
+            new Entry($db),
+            new \App\Models\EntryAdminQuery($db),
+            new \App\Models\EntryAutosave($db),
+            new \App\Models\MenuItem($db),
+            new \App\Services\Content\EntryTaxonomies(new \App\Models\Taxonomy($db)),
+            new \App\Services\Content\EditorJsSanitizer(new \App\Services\Hooks\HookManager()),
             static fn (string $key): string => $key
         );
-        $db = new MockDatabase();
         $persistence = new \App\Services\Content\EntryPersistence(
             $db,
             new Entry($db),
@@ -150,7 +161,17 @@ final class EntryTranslationTest extends TestCase
             new \App\Models\EntrySlug($db),
             new \App\Services\Content\EntryTaxonomies(new \App\Models\Taxonomy($db)),
         );
-        $service = new EntryAdminService($forms, $persistence);
+        $service = new EntryAdminService(
+            $forms,
+            $persistence,
+            $db,
+            new \App\Models\EntryAdminQuery($db),
+            new Entry($db),
+            new \App\Models\Taxonomy($db),
+            new \App\Models\EntryAuthor($db),
+            new \App\Models\EntryAutosave($db),
+            new \App\Models\EntryRevision($db),
+        );
 
         $this->expectException(\InvalidArgumentException::class);
         $service->createTranslation(1, 'de', 1);

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Content;
 
 use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\Media;
+use App\Models\Taxonomy;
 
 /**
  * Проверка и нормализация полей записи для сервисов создания и редактирования.
@@ -14,6 +17,15 @@ use App\Models\Entry;
  */
 final class EntryInput
 {
+    public function __construct(
+        private readonly EditorJsSanitizer $sanitizer,
+        private readonly Entry $entry,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly Media $media,
+        private readonly Taxonomy $taxonomy,
+    ) {
+    }
+
     public const MAX_TITLE = 200;
     public const MAX_EXCERPT = 500;
     public const MAX_TAGS = 10;
@@ -32,7 +44,7 @@ final class EntryInput
      *     seo_title: ?string, seo_description: ?string, published_at: ?string
      * }}
      */
-    public static function prepare(array $input, ?int $excludeId = null, ?string $locale = null): array
+    public function prepare(array $input, ?int $excludeId = null, ?string $locale = null): array
     {
         $title = trim((string) ($input['title'] ?? ''));
         $excerpt = mb_substr(trim((string) ($input['excerpt'] ?? '')), 0, self::MAX_EXCERPT);
@@ -46,7 +58,7 @@ final class EntryInput
             $errors[] = 'title_too_long';
         }
 
-        $checked = (new EditorJsSanitizer())->sanitizeChecked($rawContent);
+        $checked = $this->sanitizer->sanitizeChecked($rawContent);
         if ($checked['json'] === null) {
             $errors[] = self::contentErrorCode($checked['error']);
         }
@@ -61,7 +73,7 @@ final class EntryInput
             $errors[] = 'seo_description_too_long';
         }
 
-        $coverId = self::coverId($input['cover_id'] ?? null, $errors);
+        $coverId = $this->coverId($input['cover_id'] ?? null, $errors);
         $publishedAt = self::publishedAt($input['published_at'] ?? null, $status, $errors);
 
         $rawPrice = $input['price'] ?? 0;
@@ -71,7 +83,7 @@ final class EntryInput
         }
         $currency = EntryAccess::normalizeCurrency((string) ($input['currency'] ?? 'RUB'));
         $visibility = EntryAccess::normalizeVisibility((string) ($input['visibility'] ?? EntryAccess::PUBLIC));
-        $passwordHash = self::passwordHash($input, $visibility, $excludeId, $errors);
+        $passwordHash = $this->passwordHash($input, $visibility, $excludeId, $errors);
 
         if ($errors !== []) {
             return ['ok' => false, 'errors' => $errors, 'data' => null];
@@ -90,10 +102,10 @@ final class EntryInput
                 'price' => max(0, $price),
                 'currency' => $currency,
                 'title' => $title,
-                'slug' => \App\Bootstrap\BaseContainer::instance()->entry()->uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId, $locale),
+                'slug' => $this->entry->uniqueSlug($slugInput !== '' ? $slugInput : $title, $excludeId, $locale),
                 'excerpt' => $excerpt !== '' ? $excerpt : null,
                 'content_json' => (string) $checked['json'],
-                'category_id' => self::categoryId($input['category_id'] ?? null),
+                'category_id' => $this->categoryId($input['category_id'] ?? null),
                 'tags' => self::parseTags($input['tags'] ?? ''),
                 'cover_id' => $coverId,
                 'seo_title' => $seoTitle !== '' ? $seoTitle : null,
@@ -129,7 +141,7 @@ final class EntryInput
      * @param array<string, mixed> $input
      * @param list<string> $errors
      */
-    private static function passwordHash(array $input, string $visibility, ?int $excludeId, array &$errors): ?string
+    private function passwordHash(array $input, string $visibility, ?int $excludeId, array &$errors): ?string
     {
         if ($visibility !== EntryAccess::PASSWORD) {
             return null;
@@ -138,7 +150,7 @@ final class EntryInput
         $existing = '';
         if ($excludeId !== null && $excludeId > 0) {
             try {
-                $existing = (string) \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->passwordHash($excludeId);
+                $existing = (string) $this->entryAdminQuery->passwordHash($excludeId);
             } catch (\Throwable) {
                 $existing = '';
             }
@@ -164,14 +176,14 @@ final class EntryInput
     }
 
     /** @param list<string> $errors */
-    private static function coverId(mixed $raw, array &$errors): ?int
+    private function coverId(mixed $raw, array &$errors): ?int
     {
         $id = (int) $raw;
         if ($id < 1) {
             return null;
         }
 
-        if (\App\Bootstrap\BaseContainer::instance()->media()->find($id) === null) {
+        if ($this->media->find($id) === null) {
             $errors[] = 'cover_not_found';
 
             return null;
@@ -215,16 +227,16 @@ final class EntryInput
         };
     }
 
-    private static function categoryId(mixed $raw): ?int
+    private function categoryId(mixed $raw): ?int
     {
         $id = (int) $raw;
         if ($id < 1) {
             return null;
         }
 
-        $category = \App\Bootstrap\BaseContainer::instance()->taxonomy()->find($id);
+        $category = $this->taxonomy->find($id);
 
-        return $category !== null && (string) ($category['taxonomy'] ?? '') === \App\Models\Taxonomy::CATEGORY
+        return $category !== null && (string) ($category['taxonomy'] ?? '') === Taxonomy::CATEGORY
             ? $id
             : null;
     }

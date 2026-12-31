@@ -90,6 +90,7 @@ return [
     'demo.banner' => 'Demo mode: data is reset periodically, do not store anything important here.',
     'error.session_expired' => 'Session expired, please try again.',
     'error.session_short' => 'Session expired.',
+    'error.service_updating' => 'The service is being updated. Please try again later.',
     'error.too_many_requests' => 'Too many requests, try again later.',
     'error.invalid_email' => 'Invalid email address.',
     'error.not_robot' => 'Please confirm you are not a robot.',

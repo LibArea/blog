@@ -90,7 +90,7 @@ final class TwoFactorController extends Controller
 
         $this->container->appSession()->set('totp_setup_secret', null);
         $this->container->appSession()->set('totp_setup_recovery', null);
-        Audit::log('auth.totp_enabled', 'user', (int) $user['id']);
+        $this->container->auditService()->log('auth.totp_enabled', 'user', (int) $user['id']);
         $this->container->appSession()->setFlash('form_success', $this->t('auth.totp_enabled_ok'));
 
         $this->container->appRedirect()->to(route('account.index'));
@@ -139,7 +139,7 @@ final class TwoFactorController extends Controller
         }
 
         $this->container->user()->disableTotp((int) $user['id']);
-        Audit::log('auth.totp_disabled', 'user', (int) $user['id']);
+        $this->container->auditService()->log('auth.totp_disabled', 'user', (int) $user['id']);
         $this->container->appSession()->setFlash('form_success', $this->t('auth.totp_disabled_ok'));
 
         $this->container->appRedirect()->to(route('account.index'));

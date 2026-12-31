@@ -50,7 +50,7 @@ final class UserController extends Controller
         $customRoles = RoleRegistry::custom();
         $customRoleUsers = [];
         foreach (array_keys($customRoles) as $slug) {
-            $customRoleUsers[$slug] = RoleRegistry::usersCount($slug);
+            $customRoleUsers[$slug] = $this->container->roleRegistry()->usersCount($slug);
         }
         $capLabels = [];
         foreach (Gate::known() as $cap) {
@@ -72,7 +72,7 @@ final class UserController extends Controller
             'me' => $me,
             'roleCaps' => $roleCaps,
             'managedCaps' => RoleRegistry::MANAGED_CAPS,
-            'roleOptions' => RoleRegistry::assignableRoles($me),
+            'roleOptions' => $this->container->roleRegistry()->assignableRoles($me),
             'customRoles' => $customRoles,
             'customRoleUsers' => $customRoleUsers,
             'knownCaps' => Gate::known(),
@@ -114,13 +114,13 @@ final class UserController extends Controller
             'title' => $this->t('admin.user_edit_title'),
             'active' => 'users',
             'user' => $user,
-            'roleOptions' => RoleRegistry::assignableRoles((int) ($this->container->auth())->id()),
+            'roleOptions' => $this->container->roleRegistry()->assignableRoles((int) ($this->container->auth())->id()),
             'about' => $this->container->user()->about($user),
             'is_collective' => BlogMode::isCollective(),
             'donate_url' => $this->container->user()->donateUrl($user),
-            'profile_fields' => ProfileFields::formFields($id),
+            'profile_fields' => $this->container->profileFields()->formFields($id),
             'categories' => $this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY),
-            'userCategories' => SectionModerators::categoriesOf($id),
+            'userCategories' => $this->container->sectionModerators()->categoriesOf($id),
             'csrf' => Csrf::token(),
         ]);
     }
@@ -203,7 +203,7 @@ final class UserController extends Controller
         $me = (int) ($this->container->auth())->id();
         $currentRole = $this->container->user()->role($user);
 
-        if (!RoleRegistry::canUserAssignRole($me, $currentRole, $role)) {
+        if (!$this->container->roleRegistry()->canUserAssignRole($me, $currentRole, $role)) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_forbidden'));
             $this->container->appRedirect()->to($back);
 
@@ -231,17 +231,17 @@ final class UserController extends Controller
         if ($isCollective) {
             $this->container->user()->setDonateUrl($id, $donateUrl);
         }
-        ProfileFields::save($id, $profileInput);
+        $this->container->profileFields()->save($id, $profileInput);
 
         // Разделы (категории), которые пользователь модерирует.
         $rawSections = $this->request()->post('section_categories')->value();
         $selectedSections = is_array($rawSections) ? array_map('intval', $rawSections) : [];
         $knownSections = array_map(static fn (array $category): int => (int) $category['id'], $this->container->taxonomy()->allForAdmin(Taxonomy::CATEGORY));
         $selectedSections = array_values(array_intersect($selectedSections, $knownSections));
-        SectionModerators::setForUser($id, $selectedSections);
+        $this->container->sectionModerators()->setForUser($id, $selectedSections);
         Gate::clearCache();
 
-        Audit::log('user.update', 'user', $id, [
+        $this->container->auditService()->log('user.update', 'user', $id, [
             'email_changed' => strcasecmp($email, (string) ($user['email'] ?? '')) !== 0,
             'section_moderators' => $selectedSections,
         ]);
@@ -262,12 +262,12 @@ final class UserController extends Controller
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_self'));
         } elseif (!in_array($role, User::ROLES, true)) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.unknown_role'));
-        } elseif (!RoleRegistry::canUserAssignRole($me, $this->container->user()->role($user), $role)) {
+        } elseif (!$this->container->roleRegistry()->canUserAssignRole($me, $this->container->user()->role($user), $role)) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.user_role_forbidden'));
         } elseif ($this->container->user()->role($user) === 'admin' && $role !== 'admin' && $this->container->userQuery()->countAdmins() <= 1) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_demote_last_admin'));
         } elseif ($this->container->user()->setRole($id, $role)) {
-            Audit::log('user.role', 'user', $id, ['role' => $role]);
+            $this->container->auditService()->log('user.role', 'user', $id, ['role' => $role]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.role_updated'));
         }
 
@@ -297,7 +297,7 @@ final class UserController extends Controller
         } else {
             $until = $days > 0 ? date('Y-m-d H:i:s', time() + $days * 86400) : null;
             $this->container->user()->ban($id, $reason !== '' ? $reason : null, $until, $me);
-            Audit::log('user.ban', 'user', $id, ['days' => $days, 'reason' => $reason]);
+            $this->container->auditService()->log('user.ban', 'user', $id, ['days' => $days, 'reason' => $reason]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.user_banned'));
         }
 
@@ -308,7 +308,7 @@ final class UserController extends Controller
     public function userUnban(int $id): void
     {
         $this->container->user()->unban($id, (int) ($this->container->auth())->id());
-        Audit::log('user.unban', 'user', $id);
+        $this->container->auditService()->log('user.unban', 'user', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.ban_lifted'));
 
         $this->container->appRedirect()->to(route('admin.users.index'));
@@ -328,7 +328,7 @@ final class UserController extends Controller
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.cannot_delete_last_admin'));
         } else {
             $this->container->user()->delete($id, $me);
-            Audit::log('user.delete', 'user', $id);
+            $this->container->auditService()->log('user.delete', 'user', $id);
             $this->container->appSession()->setFlash('admin', $this->t('admin.user_deleted'));
         }
 

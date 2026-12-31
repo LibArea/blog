@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Analytics;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\EntryQuery;
+use App\Models\EntryViewDaily;
 use App\Services\Security\SessionPolicy;
 
 /**
@@ -18,6 +19,12 @@ use App\Services\Security\SessionPolicy;
  */
 final class EntryViews
 {
+    public function __construct(
+        private readonly EntryViewDaily $entryViewDaily,
+        private readonly EntryQuery $entryQuery,
+    ) {
+    }
+
     private const COOKIE = 'mts_seen';
 
     /** Сколько id записей помним в cookie за текущие сутки. */
@@ -26,7 +33,7 @@ final class EntryViews
     private const BOT_PATTERN = '/bot|crawl|spider|slurp|yandex|google|bing|ahrefs|semrush|facebookexternalhit|telegram|vkshare|twitterbot|applebot|duckduckbot|baiduspider|petalbot|curl\/|wget\/|python-requests|go-http-client|headless|monitoring/i';
 
     /** Засчитать просмотр записи (GET, не бот, раз в сутки на посетителя). true — если засчитан. */
-    public static function record(int $postId): bool
+    public function record(int $postId): bool
     {
         if ($postId < 1 || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
             return false;
@@ -44,10 +51,10 @@ final class EntryViews
         }
 
         try {
-            BaseContainer::instance()->entryViewDaily()->increment($postId, $today);
+            $this->entryViewDaily->increment($postId, $today);
             // Просмотр — не редакционное изменение: не даём ON UPDATE
             // CURRENT_TIMESTAMP сдвинуть дату последней правки записи.
-            BaseContainer::instance()->entryQuery()->incrementViews($postId);
+            $this->entryQuery->incrementViews($postId);
         } catch (\Throwable) {
             // Таблица ещё не мигрирована или БД недоступна — выдачу не ломаем.
             return false;

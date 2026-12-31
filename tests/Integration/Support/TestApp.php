@@ -11,7 +11,19 @@ declare(strict_types=1);
  */
 final class TestApp
 {
-    private const RUN_TIMEOUT_SECONDS = 120;
+    /**
+     * Установка на медленном локальном MySQL может занимать несколько минут,
+     * поэтому по умолчанию ждём 10 минут; переопределяется TEST_APP_RUN_TIMEOUT.
+     */
+    private const RUN_TIMEOUT_SECONDS = 600;
+
+    private const TEMPLATE_VERSION = 1;
+
+    /** Сколько часов можно переиспользовать сохранённый шаблон между процессами. */
+    private const TEMPLATE_TTL_SECONDS = 21600;
+
+    /** Через сколько минут брошенные БД и каталоги считаются мусором упавших тестов. */
+    private const STALE_ARTIFACT_SECONDS = 1800;
 
     public string $dir;
     public string $db;
@@ -32,13 +44,21 @@ final class TestApp
     private ?array $snapshot = null;
 
     /**
-     * Шаблонная база после установки: один раз на процесс PHPUnit.
+     * Шаблонная база после установки; метаданные храним на диске,
+     * чтобы переиспользовать шаблон между процессами PHPUnit.
      *
      * @var array{db:string, env:string, lock:string}|null
      */
     private static ?array $template = null;
 
-    private static bool $templateCleanupRegistered = false;
+    private static bool $templateLoaded = false;
+
+    private static bool $cleanupRegistered = false;
+
+    private static bool $staleCleanupDone = false;
+
+    /** @var array<int, self> */
+    private static array $active = [];
 
     /**
      * @param array<string, string> $env
@@ -119,6 +139,12 @@ final class TestApp
     public static function create(): self
     {
         $env = self::databaseEnv();
+        self::cleanupStaleArtifacts($env);
+        if (!self::$templateLoaded) {
+            self::$template = self::loadTemplate($env);
+            self::$templateLoaded = true;
+        }
+
         $db = 'myblog_it_' . bin2hex(random_bytes(4));
         $dir = sys_get_temp_dir() . '/myblog-it-' . bin2hex(random_bytes(4));
 
@@ -130,6 +156,15 @@ final class TestApp
         file_put_contents($dir . '/storage/.htaccess', "Require all denied\n");
 
         $app = new self($dir, $db, $env);
+        self::$active[spl_object_id($app)] = $app;
+        if (!self::$cleanupRegistered) {
+            self::$cleanupRegistered = true;
+            register_shutdown_function(static function (): void {
+                foreach (self::$active as $activeApp) {
+                    $activeApp->stop();
+                }
+            });
+        }
 
         try {
             if (self::$template === null) {
@@ -185,13 +220,234 @@ final class TestApp
             throw new RuntimeException('Не удалось подготовить шаблонную БД: ' . $e->getMessage(), 0, $e);
         }
 
-        self::$template = ['db' => $templateDb, 'env' => $env, 'lock' => $lock];
+        $template = ['db' => $templateDb, 'env' => $env, 'lock' => $lock];
 
-        if (!self::$templateCleanupRegistered) {
-            self::$templateCleanupRegistered = true;
-            register_shutdown_function(static function (): void {
-                self::dropTemplate();
-            });
+        try {
+            self::persistTemplate($app->env, $template);
+        } catch (Throwable $e) {
+            self::dropDatabaseForEnv($app->env, $templateDb);
+            throw $e;
+        }
+
+        self::$template = $template;
+    }
+
+    /**
+     * Ключ шаблона: проект, доступ к тестовой БД и отпечаток миграций/установщика.
+     *
+     * @param array<string, string> $env
+     */
+    private static function templatePath(array $env): string
+    {
+        $key = sha1(implode('|', [
+            dirname(__DIR__, 3),
+            (string) ($env['DB_HOST'] ?? ''),
+            (string) ($env['DB_PORT'] ?? ''),
+            (string) ($env['DB_USER'] ?? ''),
+            hash('sha256', (string) ($env['DB_PASS'] ?? '')),
+            self::schemaFingerprint(),
+        ]));
+
+        return sys_get_temp_dir() . '/myblog-it-template-' . $key . '.json';
+    }
+
+    private static function schemaFingerprint(): string
+    {
+        $root = dirname(__DIR__, 3);
+        $files = array_merge(
+            glob($root . '/db/migrations/*.php') ?: [],
+            glob($root . '/plugins/*/migrations/*.php') ?: [],
+            [$root . '/bin/install.php', $root . '/app/Services/Installer.php']
+        );
+        $files = array_values(array_filter($files, 'is_file'));
+        sort($files);
+        $context = hash_init('sha256');
+        foreach ($files as $file) {
+            hash_update($context, str_replace('\\', '/', substr($file, strlen($root))) . '|');
+            @hash_update_file($context, $file);
+        }
+
+        return hash_final($context);
+    }
+
+    /**
+     * @param array<string, string> $env
+     * @param array{db:string, env:string, lock:string} $template
+     */
+    private static function persistTemplate(array $env, array $template): void
+    {
+        $payload = [
+            'version' => self::TEMPLATE_VERSION,
+            'db' => $template['db'],
+            'env' => $template['env'],
+            'lock' => $template['lock'],
+            'created_at' => time(),
+        ];
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($json)) {
+            throw new RuntimeException('Не удалось сериализовать метаданные шаблона.');
+        }
+
+        $path = self::templatePath($env);
+        $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (file_put_contents($tmp, $json) === false) {
+            throw new RuntimeException('Не удалось сохранить метаданные шаблона.');
+        }
+        @chmod($tmp, 0600);
+        if (is_file($path)) {
+            @unlink($path);
+        }
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new RuntimeException('Не удалось записать метаданные шаблона.');
+        }
+    }
+
+    /**
+     * @param array<string, string> $env
+     * @return array{db:string, env:string, lock:string}|null
+     */
+    private static function loadTemplate(array $env): ?array
+    {
+        $path = self::templatePath($env);
+        if (!is_file($path)) {
+            return null;
+        }
+
+        $raw = @file_get_contents($path);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)
+            || (int) ($data['version'] ?? 0) !== self::TEMPLATE_VERSION
+            || !is_string($data['db'] ?? null)
+            || !is_string($data['env'] ?? null)
+            || !is_string($data['lock'] ?? null)
+        ) {
+            @unlink($path);
+
+            return null;
+        }
+
+        $age = time() - (int) ($data['created_at'] ?? 0);
+        if ($age > self::TEMPLATE_TTL_SECONDS || !self::databaseExists($env, $data['db'])) {
+            self::dropDatabaseForEnv($env, $data['db']);
+            @unlink($path);
+
+            return null;
+        }
+
+        return ['db' => $data['db'], 'env' => $data['env'], 'lock' => $data['lock']];
+    }
+
+    /** @param array<string, string> $env */
+    private static function serverPdo(array $env): PDO
+    {
+        return new PDO(
+            'mysql:host=' . ($env['DB_HOST'] ?? '') . ';port=' . (int) ($env['DB_PORT'] ?? 3306) . ';charset=utf8mb4',
+            (string) ($env['DB_USER'] ?? ''),
+            (string) ($env['DB_PASS'] ?? ''),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]
+        );
+    }
+
+    /** @param array<string, string> $env */
+    private static function databaseExists(array $env, string $db): bool
+    {
+        if (!preg_match('/^myblog_it_[A-Za-z0-9_]+$/', $db)) {
+            return false;
+        }
+        try {
+            $stmt = self::serverPdo($env)->prepare(
+                'SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = ?'
+            );
+            $stmt->execute([$db]);
+
+            return (int) $stmt->fetchColumn() > 0;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** @param array<string, string> $env */
+    private static function dropDatabaseForEnv(array $env, string $db): void
+    {
+        if (!preg_match('/^myblog_it_[A-Za-z0-9_]+$/', $db)) {
+            return;
+        }
+        try {
+            self::serverPdo($env)->exec('DROP DATABASE IF EXISTS `' . $db . '`');
+        } catch (Throwable) {
+            /* база могла не создаться или соединение уже закрыто */
+        }
+    }
+
+    /**
+     * Очистка брошенных после аварийного завершения тестовых БД и каталогов.
+     *
+     * @param array<string, string> $env
+     */
+    private static function cleanupStaleArtifacts(array $env): void
+    {
+        if (self::$staleCleanupDone || ($env['DB_HOST'] ?? '') === '') {
+            return;
+        }
+        self::$staleCleanupDone = true;
+        $now = time();
+        $protected = [];
+
+        foreach (glob(sys_get_temp_dir() . '/myblog-it-template-*.json') ?: [] as $file) {
+            $raw = @file_get_contents($file);
+            $data = is_string($raw) ? json_decode($raw, true) : null;
+            $age = $now - (int) @filemtime($file);
+            if (!is_array($data) || $age > self::TEMPLATE_TTL_SECONDS) {
+                if (is_array($data) && is_string($data['db'] ?? null)) {
+                    self::dropDatabaseForEnv($env, $data['db']);
+                }
+                @unlink($file);
+                continue;
+            }
+            if (is_string($data['db'] ?? null)) {
+                $protected[$data['db']] = true;
+            }
+        }
+
+        foreach (glob(sys_get_temp_dir() . '/myblog-it-*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $age = $now - (int) @filemtime($dir);
+            $db = null;
+            $envFile = $dir . '/.env';
+            if (is_file($envFile)) {
+                $content = @file_get_contents($envFile);
+                if (is_string($content) && preg_match('/^DB_NAME=([^\r\n]+)/m', $content, $m) === 1) {
+                    $db = trim($m[1]);
+                }
+            }
+            if ($age > self::STALE_ARTIFACT_SECONDS) {
+                if ($db !== null) {
+                    self::dropDatabaseForEnv($env, $db);
+                }
+                self::removeTree($dir);
+            } elseif ($db !== null) {
+                $protected[$db] = true;
+            }
+        }
+
+        try {
+            $pdo = self::serverPdo($env);
+            $databases = $pdo->query("SHOW DATABASES LIKE 'myblog\\_it\\_%'")->fetchAll(PDO::FETCH_COLUMN);
+            $stmt = $pdo->prepare('SELECT MAX(create_time) FROM information_schema.tables WHERE table_schema = ?');
+            foreach ($databases as $db) {
+                $db = (string) $db;
+                if (!preg_match('/^myblog_it_[A-Za-z0-9_]+$/', $db) || isset($protected[$db])) {
+                    continue;
+                }
+                $stmt->execute([$db]);
+                $max = $stmt->fetchColumn();
+                $created = $max !== null && $max !== false ? strtotime((string) $max) : false;
+                if ($created === false || $created < $now - self::STALE_ARTIFACT_SECONDS) {
+                    $pdo->exec('DROP DATABASE IF EXISTS `' . $db . '`');
+                }
+            }
+        } catch (Throwable) {
+            /* очистка не должна ронять запуск тестов */
         }
     }
 
@@ -262,29 +518,6 @@ final class TestApp
             }
         } finally {
             $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-        }
-    }
-
-    private static function dropTemplate(): void
-    {
-        $template = self::$template;
-        self::$template = null;
-
-        if ($template === null) {
-            return;
-        }
-
-        try {
-            $env = self::databaseEnv();
-            $pdo = new PDO(
-                'mysql:host=' . $env['DB_HOST'] . ';port=' . (int) $env['DB_PORT'] . ';charset=utf8mb4',
-                $env['DB_USER'],
-                $env['DB_PASS'],
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-            );
-            $pdo->exec('DROP DATABASE IF EXISTS `' . $template['db'] . '`');
-        } catch (Throwable) {
-            /* при завершении процесса ошибка очистки не должна ронять прогон */
         }
     }
 
@@ -444,18 +677,14 @@ final class TestApp
 
     public function stop(): void
     {
+        unset(self::$active[spl_object_id($this)]);
         if (is_resource($this->server)) {
             @proc_terminate($this->server);
             @proc_close($this->server);
             $this->server = null;
         }
 
-        try {
-            $this->pdo()->exec('DROP DATABASE IF EXISTS `' . $this->db . '`');
-        } catch (Throwable) {
-            /* база могла не создаться */
-        }
-
+        self::dropDatabaseForEnv($this->env, $this->db);
         self::removeTree($this->dir);
     }
 
@@ -564,7 +793,23 @@ final class TestApp
         }
 
         if ($timedOut) {
+            $status = proc_get_status($process);
+            $pid = (int) ($status['pid'] ?? 0);
             @proc_terminate($process);
+            if ($pid > 0 && DIRECTORY_SEPARATOR === '\\') {
+                $killer = @proc_open(
+                    ['taskkill', '/F', '/T', '/PID', (string) $pid],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes
+                );
+                if (is_resource($killer)) {
+                    @stream_get_contents($pipes[1]);
+                    @stream_get_contents($pipes[2]);
+                    @fclose($pipes[1]);
+                    @fclose($pipes[2]);
+                    @proc_close($killer);
+                }
+            }
             usleep(200000);
             $status = proc_get_status($process);
             if ($status['running']) {
@@ -654,9 +899,12 @@ final class TestApp
         );
 
         foreach ($items as $item) {
-            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+            $itemPath = $item->getPathname();
+            @chmod($itemPath, $item->isDir() ? 0777 : 0666);
+            $item->isDir() ? @rmdir($itemPath) : @unlink($itemPath);
         }
 
+        @chmod($path, 0777);
         @rmdir($path);
     }
 }

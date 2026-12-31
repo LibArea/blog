@@ -65,7 +65,7 @@ final class CommentsController extends Controller
             $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), route('account.comments'));
         }
 
-        $result = (new CommentActions(new CommentPolicy($user)))->edit(
+        $result = ($this->container->commentActionsService($this->container->commentPolicy($user)))->edit(
             $comment,
             (string) $this->request()->post('content')->asString(),
             $this->container->typedSettings()->number('comments.min_length', 1, 500)
@@ -93,7 +93,7 @@ final class CommentsController extends Controller
             $this->backWithError('account_error', $this->t('auth.comment_edit_expired'), route('account.comments'));
         }
 
-        $result = (new CommentActions(new CommentPolicy($user)))->delete($comment);
+        $result = ($this->container->commentActionsService($this->container->commentPolicy($user)))->delete($comment);
 
         if ($result['status'] === 'error') {
             $this->backWithError('account_error', $this->t((string) ($result['error'] ?? 'error.action_failed')), route('account.comments'));

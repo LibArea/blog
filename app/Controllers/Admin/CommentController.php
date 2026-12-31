@@ -50,7 +50,7 @@ final class CommentController extends Controller
      */
     public function commentsDeleted(): string
     {
-        if (!Gate::allowsCurrent('comment.view_deleted')) {
+        if (!$this->container->gate()->allowsCurrent('comment.view_deleted')) {
             $this->container->appRedirect()->to(route('admin.comments.index'));
         }
 
@@ -72,7 +72,7 @@ final class CommentController extends Controller
     /** Вернуть комментарий из корзины. */
     public function commentRestore(): void
     {
-        if (!Gate::allowsCurrent('comment.view_deleted')) {
+        if (!$this->container->gate()->allowsCurrent('comment.view_deleted')) {
             $this->container->appRedirect()->to(route('admin.comments.index'));
         }
 
@@ -81,7 +81,7 @@ final class CommentController extends Controller
 
         if ($id > 0) {
             $this->container->comment()->restore($id);
-            Audit::log('comment.restore', 'comment', $id);
+            $this->container->auditService()->log('comment.restore', 'comment', $id);
             $this->container->appSession()->setFlash('admin', $this->t('admin.comment_restored'));
         }
 
@@ -99,20 +99,19 @@ final class CommentController extends Controller
         $wasApproved = $existing !== null && (string) ($existing['status'] ?? '') === Comment::STATUS_APPROVED;
 
         if ($id > 0 && $this->container->comment()->setStatus($id, $status)) {
-            Audit::log('comment.status', 'comment', $id, ['status' => $status]);
+            $this->container->auditService()->log('comment.status', 'comment', $id, ['status' => $status]);
 
             // Одобрение — сообщаем автору и участникам ветки (на сайте).
             if ($status === Comment::STATUS_APPROVED) {
-                (new \App\Services\Notifications\Notify())->commentApproved($id);
+                $this->container->notify()->commentApproved($id);
 
                 // Письмо о первом ответе уходит только при фактическом переходе
                 // в approved: у ожидавшего модерации комментария оно не отправлялось.
                 if (!$wasApproved) {
-                    (new \App\Services\Comments\CommentService(
+                    $this->container->commentService(
                         new HlebRequestAdapter($this->request()),
-                        $this->container->hooks(),
                         fn (string $key, array $params = []): string => $this->t($key, $params)
-                    ))->notifyApproved($id);
+                    )->notifyApproved($id);
                 }
             }
 
@@ -157,7 +156,7 @@ final class CommentController extends Controller
         }
 
         if ($this->container->comment()->update($id, $content)) {
-            Audit::log('comment.update', 'comment', $id);
+            $this->container->auditService()->log('comment.update', 'comment', $id);
             $this->container->appSession()->setFlash('admin', $this->t('admin.comment_edited'));
         }
 
@@ -174,7 +173,7 @@ final class CommentController extends Controller
 
         if ($id > 0) {
             $this->container->comment()->delete($id);
-            Audit::log('comment.delete', 'comment', $id);
+            $this->container->auditService()->log('comment.delete', 'comment', $id);
             $this->container->hooks()->doAction(Hooks::COMMENT_DELETED, $id, 'admin');
             $this->container->appSession()->setFlash('admin', $this->t('admin.comment_deleted'));
         }

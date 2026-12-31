@@ -38,7 +38,7 @@ final class PluginAdminMenuTest extends TestCase
             file_put_contents($path . '/plugin.json', json_encode($manifest, JSON_UNESCAPED_UNICODE));
         }
 
-        return new PluginManager(new HookManager(), $this->dir);
+        return new PluginManager(new HookManager(), SettingsFactory::make(), $this->dir);
     }
 
     public function testSingleMenuEntryIsNormalized(): void

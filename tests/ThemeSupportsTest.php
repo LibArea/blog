@@ -20,7 +20,7 @@ final class ThemeSupportsTest extends TestCase
 
     private function themes(): ThemeManager
     {
-        return new ThemeManager();
+        return new ThemeManager(SettingsFactory::make());
     }
 
     public function testDefaultThemeHasNoSidebar(): void

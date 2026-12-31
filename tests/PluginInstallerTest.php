@@ -34,6 +34,14 @@ final class PluginInstallerTest extends TestCase
         }
     }
 
+    private function installer(): PluginInstaller
+    {
+        $settings = SettingsFactory::make();
+        $settings->set('plugins.require_signature', '0');
+
+        return new PluginInstaller($this->plugins, $settings);
+    }
+
     public function testInstallsValidPlugin(): void
     {
         $zip = $this->zip([
@@ -42,7 +50,7 @@ final class PluginInstallerTest extends TestCase
             'demo/assets/app.js' => 'console.log(1);',
         ]);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('ok', $result['status']);
         $this->assertSame('demo', $result['slug']);
@@ -55,7 +63,7 @@ final class PluginInstallerTest extends TestCase
     {
         $zip = $this->zip(['demo/plugin.php' => '<?php']);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_zip_no_manifest', $result['error']);
@@ -68,7 +76,7 @@ final class PluginInstallerTest extends TestCase
             'other/plugin.json' => '{"name":"Other"}',
         ]);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_zip_no_root', $result['error']);
@@ -81,7 +89,7 @@ final class PluginInstallerTest extends TestCase
             'demo/../../evil.php' => '<?php',
         ]);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_zip_bad', $result['error']);
@@ -92,7 +100,7 @@ final class PluginInstallerTest extends TestCase
     {
         $zip = $this->zip(['Плагин/plugin.json' => '{"name":"X"}']);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_bad_slug', $result['error']);
@@ -105,7 +113,7 @@ final class PluginInstallerTest extends TestCase
 
         $zip = $this->zip(['demo/plugin.json' => '{"name":"New"}']);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_exists', $result['error']);
@@ -116,7 +124,7 @@ final class PluginInstallerTest extends TestCase
     {
         $zip = $this->zip(['demo/plugin.json' => '{"name":"Demo","api":99}']);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_requires_unmet', $result['error']);
@@ -126,7 +134,7 @@ final class PluginInstallerTest extends TestCase
     {
         $zip = $this->zip(['demo/plugin.json' => '{broken']);
 
-        $result = (new PluginInstaller($this->plugins))->install($zip);
+        $result = ($this->installer())->install($zip);
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_manifest_invalid', $result['error']);
@@ -135,7 +143,7 @@ final class PluginInstallerTest extends TestCase
     public function testDeletesInstalledPlugin(): void
     {
         $zip = $this->zip(['demo/plugin.json' => '{"name":"Demo"}', 'demo/assets/app.js' => 'x']);
-        $installer = new PluginInstaller($this->plugins);
+        $installer = $this->installer();
         $this->assertSame('ok', $installer->install($zip)['status']);
 
         $result = $installer->delete('demo');
@@ -146,7 +154,7 @@ final class PluginInstallerTest extends TestCase
 
     public function testDeleteRefusesMissingPlugin(): void
     {
-        $result = (new PluginInstaller($this->plugins))->delete('nope');
+        $result = ($this->installer())->delete('nope');
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_not_found', $result['error']);
@@ -154,7 +162,7 @@ final class PluginInstallerTest extends TestCase
 
     public function testDeleteRefusesBadSlug(): void
     {
-        $result = (new PluginInstaller($this->plugins))->delete('../plugins');
+        $result = ($this->installer())->delete('../plugins');
 
         $this->assertSame('error', $result['status']);
         $this->assertSame('admin.plugin_bad_slug', $result['error']);
@@ -167,7 +175,7 @@ final class PluginInstallerTest extends TestCase
         @mkdir($this->plugins . '/drop', 0775, true);
         file_put_contents($this->plugins . '/drop/plugin.json', '{"name":"Drop"}');
 
-        $installer = new PluginInstaller($this->plugins);
+        $installer = $this->installer();
         $this->assertSame('ok', $installer->delete('drop')['status']);
 
         $this->assertDirectoryDoesNotExist($this->plugins . '/drop');

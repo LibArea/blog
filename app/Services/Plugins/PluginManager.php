@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
+use App\Bootstrap\ContainerInterface;
 use App\Services\Cache\PageCache;
 use App\Services\Hooks\HookManager;
 use App\Services\Hooks\Hooks;
+use App\Services\Settings\TypedSettings;
 use App\Services\System\Version;
 
 /**
@@ -75,6 +77,7 @@ final class PluginManager
 
     public function __construct(
         private readonly HookManager $hooks,
+        private readonly TypedSettings $settings,
         ?string $pluginsPath = null,
         ?PluginLog $log = null,
     ) {
@@ -190,20 +193,8 @@ final class PluginManager
      */
     public function enabled(): array
     {
-        return self::enabledSlugs();
-    }
-
-    /**
-     * Включённые плагины из настройки plugins.enabled — единый разбор для
-     * менеджера и реестра типов плагинов. Пустая/отсутствующая настройка
-     * означает, что не активен ни один плагин.
-     *
-     * @return list<string>
-     */
-    public static function enabledSlugs(): array
-    {
         try {
-            $raw = \App\Repositories\SettingsLocator::get()->get(self::SETTING_KEY, null);
+            $raw = $this->settings->get(self::SETTING_KEY, null);
         } catch (\Throwable) {
             // БД недоступна (например, сборка кэша маршрутов в консоли):
             // берём последний сохранённый список, а не роняем весь сайт.
@@ -265,6 +256,11 @@ final class PluginManager
         if ($manifest === null) {
             return false;
         }
+        if (($manifest['compatible'] ?? true) === false) {
+            $this->log->error($slug, (string) ($manifest['incompatible'] ?? 'плагин несовместим с этой версией ядра'));
+
+            return false;
+        }
 
         $migration = (new PluginMigrator(dirname(__DIR__, 3)))->run($slug, (string) $manifest['dir']);
         if (!$migration['ok']) {
@@ -312,7 +308,7 @@ final class PluginManager
     /**
      * Загрузить и зарегистрировать активные плагины (однократно за запрос).
      */
-    public function boot(): void
+    public function boot(?ContainerInterface $container = null): void
     {
         if ($this->booted) {
             return;
@@ -324,7 +320,7 @@ final class PluginManager
             if ($manifest === null) {
                 continue;
             }
-            $this->loader->load($manifest);
+            $this->loader->load($manifest, $container);
         }
     }
 
@@ -336,6 +332,28 @@ final class PluginManager
     public function errors(): array
     {
         return $this->log->errors();
+    }
+
+    /** Проверить совместимость плагина в каталоге до запуска его схемы. */
+    public static function isDirectoryCompatible(string $dir): bool
+    {
+        $file = rtrim($dir, '/\\') . '/plugin.json';
+        if (!is_file($file)) {
+            return true;
+        }
+        $raw = @file_get_contents($file);
+        if ($raw === false) {
+            return false;
+        }
+        if (str_starts_with($raw, "\xEF\xBB\xBF")) {
+            $raw = substr($raw, 3);
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return false;
+        }
+
+        return self::compatibilityError($data) === null;
     }
 
     /**
@@ -420,7 +438,7 @@ final class PluginManager
     {
         $encoded = json_encode(array_values(array_unique($slugs)), JSON_UNESCAPED_UNICODE);
 
-        \App\Repositories\SettingsLocator::get()->set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
+        $this->settings->set(self::SETTING_KEY, is_string($encoded) ? $encoded : '[]');
         self::writeEnabledCache($slugs);
 
         // Включение плагина может менять главную (ленты), меню и шаблоны:

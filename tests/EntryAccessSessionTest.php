@@ -2,10 +2,21 @@
 
 declare(strict_types=1);
 
+use App\Models\AccessGrant;
+use App\Models\Db;
+use App\Models\EntryAuthor;
+use App\Models\SectionModerator;
+use App\Models\Taxonomy;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryAccess;
-use App\Models\Session;
+use App\Services\Security\ContentPolicy;
+use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 require_once __DIR__ . '/Support/SessionMock.php';
 
 /**
@@ -16,9 +27,14 @@ require_once __DIR__ . '/Support/SessionMock.php';
  */
 final class EntryAccessSessionTest extends TestCase
 {
-    protected function tearDown(): void
+    private function access(SessionMock $session): EntryAccess
     {
-        Session::setAdapter(null);
+        $db = new MockDatabase();
+        $moderators = new SectionModerators(new SectionModerator($db));
+        $gate = new Gate(new UserQuery($db), new User($db), $moderators);
+        $policy = new ContentPolicy($gate, new Taxonomy($db), new EntryAuthor($db), $moderators);
+
+        return new EntryAccess($session, new AccessGrant($db), new EntryAuthor($db), $policy);
     }
 
     private function passwordPost(int $id, string $hash): array
@@ -28,52 +44,52 @@ final class EntryAccessSessionTest extends TestCase
 
     public function testPasswordPostDeniedWhenNotUnlocked(): void
     {
-        Session::setAdapter(new SessionMock());
+        $access = $this->access(new SessionMock());
         $post = $this->passwordPost(1, password_hash('secret', PASSWORD_DEFAULT));
 
-        $this->assertFalse(EntryAccess::canView($post, null));
+        $this->assertFalse($access->canView($post, null));
     }
 
     public function testUnlockAllowsViewing(): void
     {
         $mock = new SessionMock();
-        Session::setAdapter($mock);
+        $access = $this->access($mock);
 
         $hash = password_hash('secret', PASSWORD_DEFAULT);
         $post = $this->passwordPost(1, $hash);
 
-        EntryAccess::unlock($post);
+        $access->unlock($post);
 
-        $this->assertTrue(EntryAccess::canView($post, null));
+        $this->assertTrue($access->canView($post, null));
         $this->assertArrayHasKey('post_unlock_1', $mock->dump());
     }
 
     public function testLockRemovesUnlock(): void
     {
         $mock = new SessionMock();
-        Session::setAdapter($mock);
+        $access = $this->access($mock);
 
         $post = $this->passwordPost(1, password_hash('secret', PASSWORD_DEFAULT));
-        EntryAccess::unlock($post);
-        EntryAccess::lock(1);
+        $access->unlock($post);
+        $access->lock(1);
 
-        $this->assertFalse(EntryAccess::canView($post, null));
+        $this->assertFalse($access->canView($post, null));
         $this->assertArrayNotHasKey('post_unlock_1', $mock->dump());
     }
 
     public function testUnlockKeyIsScopedToPostId(): void
     {
         $mock = new SessionMock();
-        Session::setAdapter($mock);
+        $access = $this->access($mock);
 
         $hash = password_hash('secret', PASSWORD_DEFAULT);
         $postA = $this->passwordPost(5, $hash);
         $postB = $this->passwordPost(6, $hash);
 
-        EntryAccess::unlock($postA);
+        $access->unlock($postA);
 
         // Разблокировка поста 5 не открывает пост 6
-        $this->assertTrue(EntryAccess::canView($postA, null));
-        $this->assertFalse(EntryAccess::canView($postB, null));
+        $this->assertTrue($access->canView($postA, null));
+        $this->assertFalse($access->canView($postB, null));
     }
 }

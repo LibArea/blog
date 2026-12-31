@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/vendor/autoload.php';
+require_once __DIR__ . '/Support/SettingsFactory.php';
 
 // Юнит-тестам не нужен полный контейнер HLEB, но сервисы строят URL по именам
 // маршрутов. Резолвер ниже читает те же routes/map.php, что и приложение.

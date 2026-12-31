@@ -12,7 +12,7 @@ final class PluginManifestTest extends TestCase
 
     private function manager(): PluginManager
     {
-        return self::$manager ??= new PluginManager(new HookManager());
+        return self::$manager ??= new PluginManager(new HookManager(), SettingsFactory::make());
     }
 
     public function testDiscoversExamplePlugin(): void

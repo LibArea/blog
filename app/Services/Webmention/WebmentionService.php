@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Webmention;
 
+use App\Models\EntryQuery;
 use App\Models\Webmention;
+use App\Services\Notifications\Notify;
 use App\Services\Security\Throttle;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Обработка входящих Webmention.
@@ -28,8 +31,15 @@ final class WebmentionService
 
     private readonly WebmentionParser $parser;
 
-    public function __construct(?WebmentionFetcher $fetcher = null, ?WebmentionParser $parser = null)
-    {
+    public function __construct(
+        private readonly Webmention $webmention,
+        private readonly EntryQuery $entryQuery,
+        private readonly Notify $notify,
+        private readonly Throttle $throttle,
+        private readonly TypedSettings $settings,
+        ?WebmentionFetcher $fetcher = null,
+        ?WebmentionParser $parser = null,
+    ) {
         $this->fetcher = $fetcher ?? new WebmentionFetcher();
         $this->parser = $parser ?? new WebmentionParser();
     }
@@ -40,7 +50,7 @@ final class WebmentionService
     public function handle(string $source, string $target, string $ip = ''): array
     {
         // 1. Приём выключен.
-        if (!\App\Repositories\SettingsLocator::get()->flag('webmention.enabled')) {
+        if (!$this->settings->flag('webmention.enabled')) {
             return ['status' => 400, 'error' => 'webmention.disabled'];
         }
 
@@ -63,21 +73,21 @@ final class WebmentionService
 
         // 3. Анти-спам: лимит приёма с IP.
         $ip = $ip !== '' ? $ip : Throttle::ip();
-        $rateCount = \App\Repositories\SettingsLocator::get()->number('webmention.rate_count', 1, 200);
-        $rateWindow = \App\Repositories\SettingsLocator::get()->number('webmention.rate_window', 60, 86400);
-        if (!Throttle::attempt('webmention:' . $ip, $rateCount, $rateWindow)) {
+        $rateCount = $this->settings->number('webmention.rate_count', 1, 200);
+        $rateWindow = $this->settings->number('webmention.rate_window', 60, 86400);
+        if (!$this->throttle->attempt('webmention:' . $ip, $rateCount, $rateWindow)) {
             return ['status' => self::RATE_LIMITED, 'error' => 'webmention.rate_limited'];
         }
 
         // 4. Дубликат — уже принимали.
-        if (\App\Bootstrap\BaseContainer::instance()->webmention()->exists($source, $target)) {
+        if ($this->webmention->exists($source, $target)) {
             return ['status' => self::ACCEPTED, 'error' => null, 'updated' => true];
         }
 
         // 5. Проверка достоверности источника (опционально, формат microformats2).
         $meta = ['type' => 'mention', 'author_name' => null, 'author_url' => null, 'content_text' => null];
 
-        if (\App\Repositories\SettingsLocator::get()->flag('webmention.verify_source')) {
+        if ($this->settings->flag('webmention.verify_source')) {
             $html = $this->fetch($source);
             if ($html === '') {
                 return ['status' => 400, 'error' => 'webmention.unreachable_source'];
@@ -89,9 +99,9 @@ final class WebmentionService
         }
 
         // 6. Модерация: вкл — pending, выкл — сразу approved.
-        $status = \App\Repositories\SettingsLocator::get()->flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
+        $status = $this->settings->flag('webmention.moderation') ? Webmention::STATUS_PENDING : Webmention::STATUS_APPROVED;
 
-        \App\Bootstrap\BaseContainer::instance()->webmention()->create([
+        $this->webmention->create([
             'entry_id' => (int) $post['id'],
             'source' => $source,
             'target' => $target,
@@ -104,7 +114,7 @@ final class WebmentionService
         ]);
 
         // Уведомления на сайте: агрегат для модерации или сообщение автору.
-        $notify = new \App\Services\Notifications\Notify();
+        $notify = $this->notify;
         if ($status === Webmention::STATUS_PENDING) {
             $notify->webmentionPending((string) ($post['title'] ?? ''));
         } else {
@@ -135,7 +145,7 @@ final class WebmentionService
         // Якоря/параметры игнорируем; слаг — единственный сегмент (посты в корне).
         $slug = (string) explode('/', $slug)[0];
 
-        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->findBySlug($slug);
+        return $this->entryQuery->findBySlug($slug);
     }
 
     /** Загрузить HTML страницы с таймаутом. */

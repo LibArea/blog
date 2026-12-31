@@ -545,12 +545,17 @@ php bin/lang-scan.php --check  # used translation keys are translated, ru/en key
 
 Unit tests need no database. Integration tests (`tests/Integration`) start the built-in PHP
 server on a separate database: the project is copied to a temporary directory, the first stand
-of a run is installed via `bin/install.php`, and later stands receive a copy of its template
-database without rerunning migrations; then login and dashboard, admin access, the API, backups
-and secrets, section moderation and the moderation queue, themes, hooks, the `frontend-posts`
-and `share-buttons` plugins and `/healthz` are checked. Integration tests require an explicit
-`TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER` and `TEST_DB_PASS`; the working `.env` is never
-used as a fallback. Without `TEST_DB_HOST`, or when MySQL is unavailable, the tests are skipped.
+is installed via `bin/install.php`, and later stands receive a copy of its template database
+without rerunning migrations. Template metadata is persisted under the system temp directory
+keyed by the test DB settings and a fingerprint of migrations/installer, so the template is
+reused across PHPUnit processes; stale templates expire after a TTL. The default install
+timeout is 600 seconds and can be overridden with `TEST_APP_RUN_TIMEOUT`; abandoned test
+databases/directories are cleaned up, and the install process tree is terminated on timeout.
+Then login and dashboard, admin access, the API, backups and secrets, section moderation and
+the moderation queue, themes, hooks, the `frontend-posts` and `share-buttons` plugins and
+`/healthz` are checked. Integration tests require an explicit `TEST_DB_HOST`, `TEST_DB_PORT`,
+`TEST_DB_USER` and `TEST_DB_PASS`; the working `.env` is never used as a fallback. Without
+`TEST_DB_HOST`, or when MySQL is unavailable, the tests are skipped.
 
 ## Publishing the repository
 

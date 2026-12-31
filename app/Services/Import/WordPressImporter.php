@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
 use App\Models\Comment;
 use App\Models\Entry;
+use App\Models\Taxonomy;
+use App\Models\UserQuery;
 
 /**
  * Импорт записей, страниц, рубрик, тегов и комментариев из WXR-файла WordPress.
@@ -31,8 +33,15 @@ final class WordPressImporter
     private int $createdCategories = 0;
     private int $createdTags = 0;
 
-    public function __construct(private readonly int $fallbackAuthorId)
-    {
+    public function __construct(
+        private readonly int $fallbackAuthorId,
+        private readonly Database $database,
+        private readonly Entry $entry,
+        private readonly Comment $comment,
+        private readonly Taxonomy $taxonomy,
+        private readonly UserQuery $userQuery,
+        private readonly WordPressHtml $wordpressHtml,
+    ) {
     }
 
     /**
@@ -79,7 +88,7 @@ final class WordPressImporter
             $beforeComments = $this->importedComments;
 
             try {
-                BaseContainer::instance()->database()->transaction(function () use ($item, &$stats): void {
+                $this->database->transaction(function () use ($item, &$stats): void {
                     $postId = $this->importPost($item, $stats);
                     if ($postId !== null) {
                         $stats['comments'] += $this->importComments($postId, $item['comments'] ?? []);
@@ -120,7 +129,7 @@ final class WordPressImporter
             $slug = 'import-' . bin2hex(random_bytes(3));
         }
 
-        if (\App\Bootstrap\BaseContainer::instance()->entry()->slugExists($slug)) {
+        if ($this->entry->slugExists($slug)) {
             $stats['skipped']++;
             return null;
         }
@@ -137,11 +146,11 @@ final class WordPressImporter
             $this->errors[] = $title . ': защищено паролем в WordPress — импортировано черновиком';
         }
 
-        $contentJson = WordPressHtml::toEditorJson((string) ($item['content'] ?? ''));
+        $contentJson = $this->wordpressHtml->toEditorJson((string) ($item['content'] ?? ''));
         $excerpt = trim(html_entity_decode(strip_tags((string) ($item['excerpt'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $excerpt = $excerpt !== '' ? mb_substr($excerpt, 0, 500) : null;
 
-        $postId = \App\Bootstrap\BaseContainer::instance()->entry()->createPost([
+        $postId = $this->entry->createPost([
             'type' => $type,
             'status' => $published ? 'published' : 'draft',
             'title' => mb_substr($title, 0, 255),
@@ -196,7 +205,7 @@ final class WordPressImporter
             $email = trim((string) ($comment['email'] ?? ''));
             $date = $this->date((string) ($comment['date'] ?? ''));
 
-            $id = \App\Bootstrap\BaseContainer::instance()->comment()->create([
+            $id = $this->comment->create([
                 'entry_id' => $postId,
                 'parent_id' => null,
                 'user_id' => $this->userIdByEmail($email),
@@ -218,7 +227,7 @@ final class WordPressImporter
 
         foreach ($this->importedComments as [$id, $parent]) {
             if ($parent > 0 && isset($map[$parent])) {
-                \App\Bootstrap\BaseContainer::instance()->comment()->setParent($id, $map[$parent]);
+                $this->comment->setParent($id, $map[$parent]);
             }
         }
         $this->importedComments = [];
@@ -239,12 +248,12 @@ final class WordPressImporter
             return $this->terms[$key];
         }
 
-        $existing = \App\Bootstrap\BaseContainer::instance()->taxonomy()->findBySlug($taxonomy, $slug);
+        $existing = $this->taxonomy->findBySlug($taxonomy, $slug);
         if ($existing !== null) {
             return $this->terms[$key] = (int) $existing['id'];
         }
 
-        $id = \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy($taxonomy, mb_substr($name, 0, 100), $slug);
+        $id = $this->taxonomy->createTaxonomy($taxonomy, mb_substr($name, 0, 100), $slug);
         if ($taxonomy === \App\Models\Taxonomy::CATEGORY) {
             $this->createdCategories++;
         } else {
@@ -257,12 +266,12 @@ final class WordPressImporter
 
     private function attach(int $postId, int $termId): void
     {
-        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attachIgnore($postId, $termId);
+        $this->taxonomy->attachIgnore($postId, $termId);
     }
 
     private function preloadUsers(): void
     {
-        $rows = \App\Bootstrap\BaseContainer::instance()->userQuery()->allActiveForImport();
+        $rows = $this->userQuery->allActiveForImport();
         foreach ($rows as $row) {
             if (!is_array($row)) {
                 continue;

@@ -111,8 +111,8 @@ trait PublishAccessTrait
         return $userId > 0 && ContentAccess::canManage(
             $post,
             $userId,
-            Gate::allows($userId, EntryTypes::capability('post'), $user),
-            Gate::allows($userId, 'content.create', $user),
+            $this->container->gate()->allows($userId, EntryTypes::capability('post'), $user),
+            $this->container->gate()->allows($userId, 'content.create', $user),
             $this->container->entryAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId)
         );
     }

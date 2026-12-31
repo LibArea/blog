@@ -383,8 +383,10 @@ final class Installer
 
             $runner = new \App\Models\HlebMigrationAdapter();
             $applied = $runner->run($pdo, $dir, 'migrations');
-            $legacyResult = (new \App\Services\System\LegacyDataMigrator($pdo))->run();
+            $legacyMigrator = new \App\Services\System\LegacyDataMigrator($pdo);
+            $legacyResult = $legacyMigrator->run();
             $pluginApplied = $this->migratePluginMigrations($pdo);
+            $legacyMigrator->importSeriesMeta();
 
             $output = $applied === [] ? 'Схема уже создана.' : 'Применено: ' . implode(', ', $applied);
             if ($pluginApplied !== []) {
@@ -425,8 +427,13 @@ final class Installer
             if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
                 continue;
             }
+            if (!\App\Services\Plugins\PluginManager::isDirectoryCompatible(dirname($dir))
+                || \App\Services\Plugins\PluginMigrator::collision($slug, $this->root) !== null
+            ) {
+                continue;
+            }
 
-            $table = 'migrations_plugin_' . preg_replace('/[^a-z0-9_]/i', '_', $slug);
+            $table = \App\Services\Plugins\PluginMigrator::migrationTable($slug);
             $runner = new \App\Models\HlebMigrationAdapter();
             foreach ($runner->run($pdo, $dir, $table) as $name) {
                 $applied[] = $slug . ':' . (string) $name;
@@ -501,6 +508,9 @@ final class Installer
         if ($siteName === '' || mb_strlen($siteName) > 150) {
             return ['ok' => false, 'error' => 'Название сайта: от 1 до 150 символов.'];
         }
+        if (strlen($siteDescription) > 65535) {
+            return ['ok' => false, 'error' => 'Описание сайта: не больше 65 535 байт.'];
+        }
 
         $policy = 'App\\Services\\Security\\PasswordPolicy';
         if (is_file($this->root . '/vendor/autoload.php')) {
@@ -515,26 +525,35 @@ final class Installer
             return ['ok' => false, 'error' => 'Пароль должен быть не короче 8 символов.'];
         }
 
+        $pdo = null;
         try {
             $pdo = $this->pdo();
+            $pdo->beginTransaction();
 
             // Повторная установка не должна создавать второго администратора,
             // даже если отметка installed.lock пропала.
             $existing = $pdo->query("SELECT `id`, `email` FROM `users` WHERE `role` = 'admin' ORDER BY `id` ASC LIMIT 1");
             $existingAdmin = $existing !== false ? $existing->fetch(\PDO::FETCH_ASSOC) : false;
             if (is_array($existingAdmin) && $existingAdmin !== []) {
-                // Повтор после сбоя записи installed.lock: администратор уже
-                // создан этим же мастером — разрешаем только завершить lock.
-                if (strcasecmp(trim((string) ($existingAdmin['email'] ?? '')), trim($email)) === 0) {
-                    return ['ok' => true];
+                if (strcasecmp(trim((string) ($existingAdmin['email'] ?? '')), trim($email)) !== 0) {
+                    $pdo->rollBack();
+
+                    return ['ok' => false, 'error' => 'Администратор уже существует — установка завершена.'];
                 }
 
-                return ['ok' => false, 'error' => 'Администратор уже существует — установка завершена.'];
+                // Повтор после частичного заполнения: дозаполняем только
+                // отсутствующие настройки и не перезаписываем существующие.
+                $this->seedSettings($pdo, $siteName, $siteDescription);
+                $pdo->commit();
+
+                return ['ok' => true];
             }
 
             $stmt = $pdo->prepare('SELECT `id` FROM `users` WHERE `email` = ? LIMIT 1');
             $stmt->execute([$email]);
             if ($stmt->fetchColumn()) {
+                $pdo->rollBack();
+
                 return ['ok' => false, 'error' => 'Пользователь с таким email уже существует.'];
             }
 
@@ -544,9 +563,17 @@ final class Installer
             )->execute([$username, $email, password_hash($password, PASSWORD_DEFAULT)]);
 
             $this->seedSettings($pdo, $siteName, $siteDescription);
+            $pdo->commit();
 
             return ['ok' => true];
         } catch (Throwable $e) {
+            if ($pdo instanceof \PDO && $pdo->inTransaction()) {
+                try {
+                    $pdo->rollBack();
+                } catch (Throwable) {
+                    // Первичная ошибка важнее сбоя отката.
+                }
+            }
             $this->logFailure('admin.create', $e);
 
             return ['ok' => false, 'error' => 'Не удалось создать администратора.'];
@@ -589,7 +616,7 @@ final class Installer
         $stmt = $pdo->prepare(
             'INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`)
              VALUES (?, ?, NOW())
-             ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`), `updated_at` = NOW()'
+             ON DUPLICATE KEY UPDATE `setting_key` = `setting_key`'
         );
 
         foreach ($rows as $key => $value) {

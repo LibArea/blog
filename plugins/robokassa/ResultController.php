@@ -6,7 +6,6 @@ namespace Plugins\Robokassa;
 
 use App\Services\Cache\PageCache;
 use App\Services\Http\BinaryResponse;
-use App\Services\Payments\PaymentService;
 use App\Services\Plugins\PluginController;
 
 /**
@@ -60,7 +59,7 @@ final class ResultController extends PluginController
         }
 
         $payload = (string) json_encode($params, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $result = (new PaymentService())->completePayment(
+        $result = ($this->container->paymentService())->completePayment(
             $gateway->id(),
             (string) $orderId,
             $amount,

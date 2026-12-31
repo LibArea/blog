@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Database;
+use App\Models\Entry;
+use App\Models\EntryAdminQuery;
+use App\Models\EntryAuthor;
+use App\Models\EntryAutosave;
+use App\Models\EntryRevision;
+use App\Models\Taxonomy;
 use App\Services\Cache\CacheInvalidator;
 use App\Services\Cache\PageCache;
 use App\Services\Content\EntryPersistence;
@@ -21,6 +27,13 @@ final class EntryAdminService
     public function __construct(
         private readonly EntryFormService $forms,
         private readonly EntryPersistence $persistence,
+        private readonly Database $database,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly Entry $entry,
+        private readonly Taxonomy $taxonomy,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly EntryAutosave $entryAutosave,
+        private readonly EntryRevision $entryRevision,
     ) {
     }
 
@@ -91,27 +104,27 @@ final class EntryAdminService
             throw new \InvalidArgumentException('unsupported_locale');
         }
 
-        $result = (array) BaseContainer::instance()->database()->transaction(function () use ($sourceId, $canonical, $userId): array {
-            $source = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($sourceId);
+        $result = (array) $this->database->transaction(function () use ($sourceId, $canonical, $userId): array {
+            $source = $this->entryAdminQuery->findForEdit($sourceId);
             if ($source === null) {
                 return ['id' => 0, 'created' => false];
             }
 
-            $group = \App\Bootstrap\BaseContainer::instance()->entry()->ensureTranslationGroup($sourceId);
+            $group = $this->entry->ensureTranslationGroup($sourceId);
             $type = (string) $source['type'];
-            $existing = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->translationInGroup($group, $type, $canonical);
+            $existing = $this->entryAdminQuery->translationInGroup($group, $type, $canonical);
             if ($existing !== null) {
                 return ['id' => (int) $existing['id'], 'created' => false];
             }
 
             $sourceSlug = (string) $source['slug'];
-            $slug = \App\Bootstrap\BaseContainer::instance()->entry()->uniqueSlug(
+            $slug = $this->entry->uniqueSlug(
                 $sourceSlug !== '' ? $sourceSlug : (string) $source['title'],
                 null,
                 $canonical
             );
 
-            $id = \App\Bootstrap\BaseContainer::instance()->entry()->createPost([
+            $id = $this->entry->createPost([
                 'type' => $type,
                 'locale' => $canonical,
                 'translation_group' => $group,
@@ -134,10 +147,10 @@ final class EntryAdminService
                 'published_at' => null,
             ]);
 
-            $this->syncTranslatedTaxonomies($id, \App\Bootstrap\BaseContainer::instance()->taxonomy()->forPostAllTypes($sourceId), $canonical);
+            $this->syncTranslatedTaxonomies($id, $this->taxonomy->forPostAllTypes($sourceId), $canonical);
 
-            $coAuthorIds = array_map(static fn (array $row): int => (int) $row['id'], \App\Bootstrap\BaseContainer::instance()->entryAuthor()->forPost($sourceId));
-            \App\Bootstrap\BaseContainer::instance()->entryAuthor()->sync($id, $coAuthorIds, $userId);
+            $coAuthorIds = array_map(static fn (array $row): int => (int) $row['id'], $this->entryAuthor->forPost($sourceId));
+            $this->entryAuthor->sync($id, $coAuthorIds, $userId);
             $this->snapshot($id, $userId, 'create');
 
             return ['id' => $id, 'created' => true];
@@ -164,8 +177,8 @@ final class EntryAdminService
             }
         }
 
-        \App\Bootstrap\BaseContainer::instance()->taxonomy()->detachAll($postId);
-        \App\Bootstrap\BaseContainer::instance()->taxonomy()->attach($postId, array_keys($ids));
+        $this->taxonomy->detachAll($postId);
+        $this->taxonomy->attach($postId, array_keys($ids));
     }
 
     /**
@@ -183,15 +196,15 @@ final class EntryAdminService
 
         $group = trim((string) ($term['translation_group'] ?? ''));
         if ($group === '') {
-            $group = \App\Bootstrap\BaseContainer::instance()->taxonomy()->ensureTranslationGroup($termId);
+            $group = $this->taxonomy->ensureTranslationGroup($termId);
         }
 
-        $existing = \App\Bootstrap\BaseContainer::instance()->taxonomy()->translationInGroup($group, $taxonomy, $locale);
+        $existing = $this->taxonomy->translationInGroup($group, $taxonomy, $locale);
         if ($existing !== null) {
             return (int) $existing['id'];
         }
 
-        return \App\Bootstrap\BaseContainer::instance()->taxonomy()->createTaxonomy(
+        return $this->taxonomy->createTaxonomy(
             $taxonomy,
             (string) ($term['name'] ?? ''),
             (string) ($term['slug'] ?? ''),
@@ -207,11 +220,11 @@ final class EntryAdminService
     /** Сбросить страничный кэш всех переводов этой записи. */
     private function invalidatePostGroup(int $postId): void
     {
-        $row = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($postId);
+        $row = $this->entryAdminQuery->findForEdit($postId);
         if ($row === null) {
             return;
         }
-        PageCache::forgetTags(CacheInvalidator::forPostGroup(\App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->translationGroupIds($row)));
+        PageCache::forgetTags(CacheInvalidator::forPostGroup($this->entryAdminQuery->translationGroupIds($row)));
     }
 
     /**
@@ -226,7 +239,7 @@ final class EntryAdminService
             return;
         }
 
-        \App\Bootstrap\BaseContainer::instance()->entryAutosave()->save($postId, [
+        $this->entryAutosave->save($postId, [
             'title' => (string) ($data['title'] ?? ''),
             'excerpt' => isset($data['excerpt']) && is_string($data['excerpt']) ? $data['excerpt'] : null,
             'content_json' => $content,
@@ -255,9 +268,9 @@ final class EntryAdminService
 
     private function snapshot(int $postId, int $userId, string $reason): void
     {
-        $row = \App\Bootstrap\BaseContainer::instance()->entryAdminQuery()->findForEdit($postId);
+        $row = $this->entryAdminQuery->findForEdit($postId);
         if ($row !== null) {
-            \App\Bootstrap\BaseContainer::instance()->entryRevision()->snapshot($postId, $row, $userId, $reason);
+            $this->entryRevision->snapshot($postId, $row, $userId, $reason);
         }
     }
 }

@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Support/FakeStatement.php';
 require_once __DIR__ . '/Support/MockDatabase.php';
+require_once __DIR__ . '/Support/SessionMock.php';
 
 /**
  * Условие видимости записей в публичных лентах и списках: гость, читатель,
@@ -39,6 +40,17 @@ final class FeedVisibilityTest extends TestCase
         Gate::clearCache();
     }
 
+    private function visibility(?HookManager $hooks = null): FeedVisibility
+    {
+        $db = Db::adapter();
+        $moderators = new \App\Services\Security\SectionModerators(new SectionModerator($db));
+        $gate = new Gate(new \App\Models\UserQuery($db), new \App\Models\User($db), $moderators);
+        $policy = new \App\Services\Security\ContentPolicy($gate, new \App\Models\Taxonomy($db), new \App\Models\EntryAuthor($db), $moderators);
+        $auth = new \App\Services\Auth\AuthService(new SessionMock(), new \App\Models\UserQuery($db), new \App\Models\User($db), $hooks ?? new HookManager(), $gate, SettingsFactory::make());
+
+        return new FeedVisibility($auth, $hooks ?? new HookManager(), $policy);
+    }
+
     /** @return array<string, mixed> */
     private function user(int $id, string $role = 'user'): array
     {
@@ -53,7 +65,7 @@ final class FeedVisibilityTest extends TestCase
 
     public function testGuestSeesOnlyPublicAndPassword(): void
     {
-        $condition = FeedVisibility::condition(null, FeedVisibility::SCOPE_FEED, new HookManager());
+        $condition = $this->visibility()->condition(null, FeedVisibility::SCOPE_FEED, new HookManager());
 
         self::assertStringContainsString("p.`visibility` IN ('public', 'password')", $condition['sql']);
         self::assertStringNotContainsString("'members'", $condition['sql']);
@@ -64,7 +76,7 @@ final class FeedVisibilityTest extends TestCase
 
     public function testReaderSeesMembersAndOwnPrivate(): void
     {
-        $condition = FeedVisibility::condition($this->user(5), FeedVisibility::SCOPE_FEED, new HookManager());
+        $condition = $this->visibility()->condition($this->user(5), FeedVisibility::SCOPE_FEED, new HookManager());
 
         self::assertStringContainsString("p.`visibility` = 'members'", $condition['sql']);
         self::assertStringContainsString("p.`visibility` = 'private'", $condition['sql']);
@@ -75,7 +87,7 @@ final class FeedVisibilityTest extends TestCase
 
     public function testAdminSeesPrivatePostsOfManagedTypes(): void
     {
-        $condition = FeedVisibility::condition($this->user(1, 'admin'), FeedVisibility::SCOPE_FEED, new HookManager());
+        $condition = $this->visibility()->condition($this->user(1, 'admin'), FeedVisibility::SCOPE_FEED, new HookManager());
 
         self::assertStringContainsString('p.`type` IN (', $condition['sql']);
         self::assertSame(1, $condition['params'][0]);
@@ -98,7 +110,7 @@ final class FeedVisibilityTest extends TestCase
             }
         );
 
-        $condition = FeedVisibility::condition(null, FeedVisibility::SCOPE_FEED, $hooks);
+        $condition = $this->visibility()->condition(null, FeedVisibility::SCOPE_FEED, $hooks);
 
         self::assertSame('feed', $seenScope);
         self::assertStringContainsString('p.`author_id` IN (?, ?)', $condition['sql']);
@@ -110,7 +122,7 @@ final class FeedVisibilityTest extends TestCase
         $hooks = new HookManager();
         $hooks->addFilter(Hooks::FILTER_FEED_VISIBILITY, static fn (): string => 'oops');
 
-        $condition = FeedVisibility::condition(null, FeedVisibility::SCOPE_FEED, $hooks);
+        $condition = $this->visibility()->condition(null, FeedVisibility::SCOPE_FEED, $hooks);
 
         self::assertStringNotContainsString('oops', $condition['sql']);
         self::assertSame([], $condition['params']);

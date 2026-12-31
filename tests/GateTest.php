@@ -2,8 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Models\SectionModerator;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Security\Gate;
+use App\Services\Security\SectionModerators;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/Support/FakeStatement.php';
+require_once __DIR__ . '/Support/MockDatabase.php';
 
 /**
  * Проверка прав по capability: администратор получает всё, роль без прав —
@@ -11,23 +18,29 @@ use PHPUnit\Framework\TestCase;
  */
 final class GateTest extends TestCase
 {
+    private function gate(): Gate
+    {
+        $db = new MockDatabase();
+        return new Gate(new UserQuery($db), new User($db), new SectionModerators(new SectionModerator($db)));
+    }
+
     public function testAdminGetsEveryCapability(): void
     {
-        $this->assertTrue(Gate::allows(900001, 'content.edit', $this->user(900001, 'admin')));
-        $this->assertTrue(Gate::allows(900001, 'settings.manage', $this->user(900001, 'admin')));
+        $this->assertTrue($this->gate()->allows(900001, 'content.edit', $this->user(900001, 'admin')));
+        $this->assertTrue($this->gate()->allows(900001, 'settings.manage', $this->user(900001, 'admin')));
     }
 
     public function testEditorGetsContentCapabilitiesOnly(): void
     {
         $editor = $this->user(900002, 'editor');
 
-        $this->assertTrue(Gate::allows(900002, 'content.edit', $editor));
-        $this->assertFalse(Gate::allows(900002, 'user.manage', $editor));
+        $this->assertTrue($this->gate()->allows(900002, 'content.edit', $editor));
+        $this->assertFalse($this->gate()->allows(900002, 'user.manage', $editor));
     }
 
     public function testPlainUserHasNoAdminRights(): void
     {
-        $this->assertFalse(Gate::allows(900003, 'content.edit', $this->user(900003, 'user')));
+        $this->assertFalse($this->gate()->allows(900003, 'content.edit', $this->user(900003, 'user')));
     }
 
     public function testInactiveAccountLosesRightsEvenWithPreparedArray(): void
@@ -35,7 +48,7 @@ final class GateTest extends TestCase
         $inactive = $this->user(900004, 'admin');
         $inactive['is_active'] = 0;
 
-        $this->assertFalse(Gate::allows(900004, 'content.edit', $inactive));
+        $this->assertFalse($this->gate()->allows(900004, 'content.edit', $inactive));
     }
 
     public function testDeletedAccountLosesRights(): void
@@ -43,14 +56,14 @@ final class GateTest extends TestCase
         $deleted = $this->user(900005, 'moderator');
         $deleted['deleted_at'] = date('Y-m-d H:i:s');
 
-        $this->assertFalse(Gate::allows(900005, 'comment.moderate', $deleted));
+        $this->assertFalse($this->gate()->allows(900005, 'comment.moderate', $deleted));
     }
 
     public function testUnknownCapabilityIsDenied(): void
     {
         // Администратор получает всё по роли, поэтому неизвестную возможность
         // проверяем на роли, которой раздают права из config/capabilities.php.
-        $this->assertFalse(Gate::allows(900006, 'no.such.capability', $this->user(900006, 'editor')));
+        $this->assertFalse($this->gate()->allows(900006, 'no.such.capability', $this->user(900006, 'editor')));
     }
 
     public function testUnverifiedEmailLosesContentCapabilities(): void
@@ -58,10 +71,10 @@ final class GateTest extends TestCase
         $unverified = $this->user(900007, 'editor');
         $unverified['email_verified_at'] = null;
 
-        $this->assertFalse(Gate::allows(900007, 'content.create', $unverified));
-        $this->assertFalse(Gate::allows(900007, 'content.edit', $unverified));
+        $this->assertFalse($this->gate()->allows(900007, 'content.create', $unverified));
+        $this->assertFalse($this->gate()->allows(900007, 'content.edit', $unverified));
         // Права, не относящиеся к публикации контента, остаются.
-        $this->assertTrue(Gate::allows(900007, 'comment.moderate', $unverified));
+        $this->assertTrue($this->gate()->allows(900007, 'comment.moderate', $unverified));
     }
 
     public function testUnverifiedAdminStillHasRights(): void
@@ -69,7 +82,7 @@ final class GateTest extends TestCase
         $admin = $this->user(900008, 'admin');
         $admin['email_verified_at'] = null;
 
-        $this->assertTrue(Gate::allows(900008, 'content.edit', $admin));
+        $this->assertTrue($this->gate()->allows(900008, 'content.edit', $admin));
     }
 
     /**

@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services\Maintenance;
 
+use App\Bootstrap\ContainerInterface;
+use App\Contracts\UrlRouter;
+use App\Models\AuditLog;
+use App\Models\ContactMessage;
+use App\Models\EntryAutosave;
+use App\Models\Notification;
+use App\Models\RateLimit;
 use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Cache\PageCache;
+use App\Services\Hooks\HookManager;
 use App\Services\Notifications\Notify;
+use App\Services\Plugins\PluginManager;
+use App\Services\Settings\TypedSettings;
 use App\Services\Webmention\WebmentionOutgoingService;
 use Throwable;
 
@@ -51,8 +61,21 @@ final class Maintenance
 
     private readonly string $root;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly Notify $notify,
+        private readonly Webmention $webmention,
+        private readonly Notification $notification,
+        private readonly ContactMessage $contactMessage,
+        private readonly RateLimit $rateLimit,
+        private readonly AuditLog $auditLog,
+        private readonly EntryAutosave $entryAutosave,
+        private readonly WebmentionOutgoingService $webmentionOutgoing,
+        private readonly PluginManager $plugins,
+        private readonly UrlRouter $urlRouter,
+        private readonly HookManager $hooks,
+        private readonly ContainerInterface $container,
+        private readonly TypedSettings $settings,
+    ) {
         $this->root = dirname(__DIR__, 3);
     }
 
@@ -75,9 +98,9 @@ final class Maintenance
                 : ['ok' => false, 'error' => $result['error']];
 
             if (!$result['ok']) {
-                (new Notify())->backupFailed($result['error']);
+                $this->notify->backupFailed($result['error']);
             } elseif (($result['s3_error'] ?? null) !== null) {
-                (new Notify())->backupFailed('S3: ' . $result['s3_error']);
+                $this->notify->backupFailed('S3: ' . $result['s3_error']);
             }
         }
 
@@ -94,8 +117,7 @@ final class Maintenance
             // В HTTP-запросе плагины загружает ControllerEvent::before(); в
             // консоли (php console maintenance) его нет — без явной загрузки
             // хук maintenance.tick никто не подписывает и очередь стоит.
-            $container = \App\Bootstrap\BaseContainer::instance();
-            $container->plugins()->boot();
+            $this->plugins->boot($this->container);
 
             // Вне HTTP маршрутизация ещё не выполнялась, поэтому кэш маршрутов
             // может отсутствовать или быть устаревшим. Без него route_absolute()
@@ -103,13 +125,13 @@ final class Maintenance
             // готовый Preview-кэш). Строим кэш до фонового события.
             if (PHP_SAPI === 'cli') {
                 try {
-                    $container->urlRouter()->warmCache();
+                    $this->urlRouter->warmCache();
                 } catch (\Throwable) {
                     // Если кэш не обновить, фоновые задачи всё равно должны выполниться.
                 }
             }
 
-            $container->hooks()->doAction(\App\Services\Hooks\Hooks::MAINTENANCE_TICK);
+            $this->hooks->doAction(\App\Services\Hooks\Hooks::MAINTENANCE_TICK);
         } catch (\Throwable) {
             // Плагин не должен ломать обслуживание.
         }
@@ -137,9 +159,9 @@ final class Maintenance
             'autosaves' => $this->purgeAutosaves(),
             'page_cache' => PageCache::purgeExpired(),
             'logs' => $this->purgeLogs(),
-            'outbox' => \App\Bootstrap\BaseContainer::instance()->webmention()->purgeOutbox(self::OUTBOX_DAYS),
-            'notifications' => \App\Bootstrap\BaseContainer::instance()->notification()->purge(),
-            'contact_messages' => \App\Bootstrap\BaseContainer::instance()->contactMessage()->purge(self::CONTACT_DAYS),
+            'outbox' => $this->webmention->purgeOutbox(self::OUTBOX_DAYS),
+            'notifications' => $this->notification->purge(),
+            'contact_messages' => $this->contactMessage->purge(self::CONTACT_DAYS),
         ];
     }
 
@@ -153,11 +175,11 @@ final class Maintenance
     private function dispatchWebmentions(int $budget = 0): array
     {
         try {
-            if (!\App\Repositories\SettingsLocator::get()->flag('webmention.outgoing')) {
+            if (!$this->settings->flag('webmention.outgoing')) {
                 return ['sent' => 0, 'errors' => 0];
             }
 
-            return (new WebmentionOutgoingService())->dispatchPending(10, $budget);
+            return $this->webmentionOutgoing->dispatchPending(10, $budget);
         } catch (Throwable) {
             return ['sent' => 0, 'errors' => 0];
         }
@@ -257,7 +279,7 @@ final class Maintenance
                 }
             } catch (Throwable $e) {
                 // Обслуживание не должно влиять на ответ посетителю.
-                (new Notify())->maintenanceFailed($e->getMessage());
+                $this->notify->maintenanceFailed($e->getMessage());
             }
         });
     }
@@ -296,7 +318,7 @@ final class Maintenance
             $this->run($needBackup, 7, $webmentionBudget);
         } catch (Throwable $e) {
             // Обслуживание не должно ронять запрос, но сбой виден админу.
-            (new Notify())->maintenanceFailed($e->getMessage());
+            $this->notify->maintenanceFailed($e->getMessage());
         } finally {
             $this->touch();
             flock($handle, LOCK_UN);
@@ -310,7 +332,7 @@ final class Maintenance
      */
     public function token(): string
     {
-        $token = (string) \App\Repositories\SettingsLocator::get()->get('service.cron_token', '');
+        $token = (string) $this->settings->get('service.cron_token', '');
 
         if (preg_match('/^[a-f0-9]{32}$/', $token) === 1) {
             return $token;
@@ -319,7 +341,7 @@ final class Maintenance
         $token = bin2hex(random_bytes(16));
 
         try {
-            \App\Repositories\SettingsLocator::get()->set('service.cron_token', $token);
+            $this->settings->set('service.cron_token', $token);
         } catch (Throwable) {
             // Без записи в настройки токен будет новым при каждом запросе.
         }
@@ -337,7 +359,7 @@ final class Maintenance
     private function purgeRateLimits(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->rateLimit()->purgeOld();
+            return $this->rateLimit->purgeOld();
         } catch (Throwable) {
             return 0;
         }
@@ -346,7 +368,7 @@ final class Maintenance
     private function purgeAuditLogs(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->auditLog()->purgeOld(self::AUDIT_DAYS);
+            return $this->auditLog->purgeOld(self::AUDIT_DAYS);
         } catch (Throwable) {
             return 0;
         }
@@ -355,7 +377,7 @@ final class Maintenance
     private function purgeAutosaves(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->entryAutosave()->purgeOld(self::AUTOSAVE_DAYS);
+            return $this->entryAutosave->purgeOld(self::AUTOSAVE_DAYS);
         } catch (Throwable) {
             return 0;
         }

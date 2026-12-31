@@ -50,7 +50,7 @@ final class MediaActionsController extends Controller
 
             ImageProcessor::deleteFiles((string) ($item['path'] ?? ''));
             $this->container->media()->delete($id);
-            Audit::log('media.delete', 'media', $id);
+            $this->container->auditService()->log('media.delete', 'media', $id);
             $this->container->hooks()->doAction(Hooks::MEDIA_DELETED, $id, (string) ($item['path'] ?? ''));
             $this->container->appSession()->setFlash('admin', $this->t('admin.file_deleted'));
         }
@@ -79,7 +79,7 @@ final class MediaActionsController extends Controller
         }
 
         if ($this->container->media()->updateAlt($id, $alt)) {
-            Audit::log('media.alt', 'media', $id);
+            $this->container->auditService()->log('media.alt', 'media', $id);
             $this->container->appSession()->setFlash('admin', $this->t('admin.media_alt_saved'));
         }
 
@@ -120,7 +120,7 @@ final class MediaActionsController extends Controller
         }
 
         if ($deleted > 0) {
-            Audit::log('media.bulk_delete', 'media', 0, ['deleted' => $deleted, 'skipped' => $skipped]);
+            $this->container->auditService()->log('media.bulk_delete', 'media', 0, ['deleted' => $deleted, 'skipped' => $skipped]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.media_bulk_deleted', ['count' => $deleted]));
         }
 
@@ -162,7 +162,7 @@ final class MediaActionsController extends Controller
         }
 
         $this->container->entryAdminQuery()->setCover($postId, $mediaId);
-        Audit::log('media.cover', 'media', $mediaId, ['post' => $postId]);
+        $this->container->auditService()->log('media.cover', 'media', $mediaId, ['post' => $postId]);
 
         $this->container->appSession()->setFlash('admin', $this->t('admin.media_cover_set', ['title' => (string) $post['title']]));
         $this->container->appRedirect()->to(route('admin.media.index'));

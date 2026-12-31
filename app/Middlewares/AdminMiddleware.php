@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Middlewares;
 
-use App\Bootstrap\BaseContainer;
-use App\Services\Content\EntryTypes;
+use App\Services\Content\EntryTypesService;
 use App\Services\Security\ContentPolicy;
 use App\Services\Security\Gate;
 use Hleb\Base\Middleware;
@@ -75,19 +74,23 @@ final class AdminMiddleware extends Middleware
     /** Подсказки поля «Соавторы»: доступны тем, кто может редактировать записи. */
     private const COAUTHOR_SUGGEST_PATH = '/coauthors/suggest';
 
+    /** Карта прав на пути, собранная один раз за запрос. */
+    /** @var array<string, string>|null */
+    private ?array $pathCapabilitiesCache = null;
+
     public function index(): mixed
     {
-        $auth = BaseContainer::instance()->auth();
+        $auth = $this->container->auth();
 
         if (!$auth->check()) {
-            BaseContainer::instance()->appRedirect()->to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return false;
         }
 
         $id = $auth->id();
         if ($id === null) {
-            BaseContainer::instance()->appRedirect()->to(route('login'));
+            $this->container->appRedirect()->to(route('login'));
 
             return false;
         }
@@ -108,7 +111,7 @@ final class AdminMiddleware extends Middleware
                 throw new Http403ForbiddenException('Доступ запрещён');
             }
 
-            BaseContainer::instance()->appRedirect()->to($target ?? route('admin.comments.index'));
+            $this->container->appRedirect()->to($target ?? route('admin.comments.index'));
 
             return false;
         }
@@ -124,22 +127,22 @@ final class AdminMiddleware extends Middleware
      *
      * @return array<string, string>
      */
-    private static function pathCapabilities(): array
+    private static function buildPathCapabilities(EntryTypesService $types): array
     {
         $map = [];
 
         foreach (self::TYPE_PATHS as $prefix => $type) {
-            $map[$prefix] = EntryTypes::capability($type);
+            $map[$prefix] = $types->capability($type);
         }
 
         // Кастомные типы (из конфига или плагинов) со своим разделом админки:
         // путь закрываем правом самого типа.
-        foreach (EntryTypes::adminTypes() as $type => $config) {
+        foreach ($types->adminTypes() as $type => $config) {
             $url = (string) ($config['admin_url'] ?? '');
             if ($url !== '' && str_starts_with($url, '/admin')) {
                 $path = ltrim(substr($url, strlen('/admin')), '/');
                 if ($path !== '') {
-                    $map['/' . $path] = EntryTypes::capability($type);
+                    $map['/' . $path] = $types->capability($type);
                 }
             }
         }
@@ -147,8 +150,14 @@ final class AdminMiddleware extends Middleware
         return $map + self::PATH_CAPABILITIES;
     }
 
+    /** @return array<string, string> */
+    private function pathCapabilities(): array
+    {
+        return $this->pathCapabilitiesCache ??= self::buildPathCapabilities($this->container->entryTypes());
+    }
+
     /** Тип из пути /type/{type}, если он обслуживается универсальной админкой. */
-    private static function typeFromPath(string $adminPath): ?string
+    private static function typeFromPath(string $adminPath, EntryTypesService $types): ?string
     {
         if (!preg_match('#^/type/([a-z0-9][a-z0-9_-]{0,31})(?:/|$)#', $adminPath, $match)) {
             return null;
@@ -156,17 +165,18 @@ final class AdminMiddleware extends Middleware
 
         $type = $match[1];
 
-        return isset(EntryTypes::adminTypes()[$type]) ? $type : null;
+        return isset($types->adminTypes()[$type]) ? $type : null;
     }
+
     /** Право для пути админки (без /admin); null — путь неизвестен. */
-    public static function capabilityForPath(string $adminPath): ?string
+    public static function capabilityForPath(string $adminPath, EntryTypesService $types): ?string
     {
-        $type = self::typeFromPath($adminPath);
+        $type = self::typeFromPath($adminPath, $types);
         if ($type !== null) {
-            return EntryTypes::capability($type);
+            return $types->capability($type);
         }
 
-        foreach (self::pathCapabilities() as $prefix => $cap) {
+        foreach (self::buildPathCapabilities($types) as $prefix => $cap) {
             if ($prefix === '/') {
                 continue;
             }
@@ -186,31 +196,31 @@ final class AdminMiddleware extends Middleware
     {
         // Разделы контента доступны и по праву создания своих записей.
         foreach (self::TYPE_PATHS as $prefix => $type) {
-            if (ContentPolicy::canCreateType($type, $userId)) {
+            if ($this->container->contentPolicy()->canCreateType($type, $userId)) {
                 return '/admin' . $prefix;
             }
         }
 
         // Модератор раздела попадает в общий список записей: контроллер
         // отфильтрует его по модерируемым категориям и своим записям.
-        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
+        if ($this->container->contentPolicy()->moderatedCategoryIds($userId) !== []) {
             return '/admin/entries';
         }
 
         // Право content.create уже проверено выше на встроенных разделах:
         // если бы оно было, цикл вернул бы путь на первом же типе.
-        foreach (EntryTypes::adminTypes() as $type => $config) {
-            if (ContentPolicy::canManageType($type, $userId)) {
+        foreach ($this->container->entryTypes()->adminTypes() as $type => $config) {
+            if ($this->container->contentPolicy()->canManageType($type, $userId)) {
                 return '/admin/type/' . $type;
             }
         }
 
-        foreach (self::pathCapabilities() as $prefix => $cap) {
+        foreach ($this->pathCapabilities() as $prefix => $cap) {
             if ($prefix === '/' || isset(self::TYPE_PATHS[$prefix])) {
                 continue;
             }
 
-            if (Gate::allows($userId, $cap)) {
+            if ($this->container->gate()->allows($userId, $cap)) {
                 return '/admin' . $prefix;
             }
         }
@@ -231,46 +241,46 @@ final class AdminMiddleware extends Middleware
             return $this->hasContentSection($userId);
         }
 
-        $dynamicType = self::typeFromPath($adminPath);
+        $dynamicType = self::typeFromPath($adminPath, $this->container->entryTypes());
         if ($dynamicType !== null) {
-            return ContentPolicy::canAccessTypeSection($dynamicType, $userId);
+            return $this->container->contentPolicy()->canAccessTypeSection($dynamicType, $userId);
         }
 
         // Раздел контента: право типа, право на создание своих записей или
         // модератор раздела (конкретные записи проверит контроллер).
         foreach (self::TYPE_PATHS as $prefix => $type) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
-                return ContentPolicy::canAccessTypeSection($type, $userId);
+                return $this->container->contentPolicy()->canAccessTypeSection($type, $userId);
             }
         }
 
         // Авторам с media.upload доступны только пикер и загрузка в редакторе;
         // полная библиотека /media и операции с файлами требуют media.manage.
         if ($adminPath === '/media/picker' || $adminPath === '/media/upload') {
-            return Gate::allows($userId, 'media.manage') || Gate::allows($userId, 'media.upload');
+            return $this->container->gate()->allows($userId, 'media.manage') || $this->container->gate()->allows($userId, 'media.upload');
         }
 
-        $capability = self::capabilityForPath($adminPath);
+        $capability = self::capabilityForPath($adminPath, $this->container->entryTypes());
 
         // Неизвестный путь: считаем требующим прав настроек (безопасный дефолт).
-        return Gate::allows($userId, $capability ?? 'settings.manage');
+        return $this->container->gate()->allows($userId, $capability ?? 'settings.manage');
     }
 
     /** Есть ли у роли доступ к контентным разделам (свои записи или модерация). */
     private function hasContentSection(int $userId): bool
     {
-        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
+        if ($this->container->contentPolicy()->moderatedCategoryIds($userId) !== []) {
             return true;
         }
 
         foreach (self::TYPE_PATHS as $type) {
-            if (ContentPolicy::canCreateType($type, $userId)) {
+            if ($this->container->contentPolicy()->canCreateType($type, $userId)) {
                 return true;
             }
         }
 
-        foreach (EntryTypes::adminTypes() as $type => $config) {
-            if (ContentPolicy::canCreateType($type, $userId)) {
+        foreach ($this->container->entryTypes()->adminTypes() as $type => $config) {
+            if ($this->container->contentPolicy()->canCreateType($type, $userId)) {
                 return true;
             }
         }
@@ -281,24 +291,24 @@ final class AdminMiddleware extends Middleware
     /** Есть ли у роли хоть один административный раздел. */
     private function anyAdminRight(int $userId): bool
     {
-        if (ContentPolicy::moderatedCategoryIds($userId) !== []) {
+        if ($this->container->contentPolicy()->moderatedCategoryIds($userId) !== []) {
             return true;
         }
 
-        foreach (EntryTypes::adminTypes() as $type => $config) {
-            if (ContentPolicy::canCreateType($type, $userId)) {
+        foreach ($this->container->entryTypes()->adminTypes() as $type => $config) {
+            if ($this->container->contentPolicy()->canCreateType($type, $userId)) {
                 return true;
             }
         }
 
         foreach (self::TYPE_PATHS as $type) {
-            if (ContentPolicy::canCreateType($type, $userId)) {
+            if ($this->container->contentPolicy()->canCreateType($type, $userId)) {
                 return true;
             }
         }
 
-        foreach (self::pathCapabilities() as $prefix => $cap) {
-            if ($prefix !== '/' && !isset(self::TYPE_PATHS[$prefix]) && Gate::allows($userId, $cap)) {
+        foreach ($this->pathCapabilities() as $prefix => $cap) {
+            if ($prefix !== '/' && !isset(self::TYPE_PATHS[$prefix]) && $this->container->gate()->allows($userId, $cap)) {
                 return true;
             }
         }
@@ -313,7 +323,7 @@ final class AdminMiddleware extends Middleware
             return true;
         }
 
-        foreach (self::pathCapabilities() as $prefix => $cap) {
+        foreach ($this->pathCapabilities() as $prefix => $cap) {
             if ($adminPath === $prefix || str_starts_with($adminPath, $prefix . '/')) {
                 return true;
             }

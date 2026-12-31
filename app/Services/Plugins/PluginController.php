@@ -29,6 +29,11 @@ abstract class PluginController extends Controller
         return $this->pluginHost ??= new PluginHost(
             $this->pluginSlug(),
             new HlebRequestAdapter($this->request()),
+            $this->container->appSession(),
+            $this->container->appRedirect(),
+            $this->container->gate(),
+            $this->container->plugins(),
+            $this->container->typedSettings(),
         );
     }
 

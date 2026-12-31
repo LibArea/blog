@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
-use App\Bootstrap\BaseContainer;
+use App\Contracts\Redirect;
 use App\Contracts\Request;
+use App\Contracts\Session;
 use App\Services\Auth\AuthService;
 use App\Services\I18n\TranslatorService;
 use App\Services\Security\Csrf;
 use App\Services\Security\Gate;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Помощники контроллеров плагинов без привязки к Hleb.
@@ -23,6 +25,11 @@ final class PluginHost
     public function __construct(
         private readonly string $slug,
         private readonly Request $request,
+        private readonly Session $session,
+        private readonly Redirect $redirect,
+        private readonly Gate $gate,
+        private readonly PluginManager $plugins,
+        private readonly TypedSettings $settings,
     ) {
     }
 
@@ -45,7 +52,7 @@ final class PluginHost
     /** Есть ли у текущего пользователя право. */
     public function can(string $capability): bool
     {
-        return Gate::allowsCurrent($capability);
+        return $this->gate->allowsCurrent($capability);
     }
 
     /** Есть ли у текущего пользователя хотя бы одно из прав. */
@@ -98,8 +105,8 @@ final class PluginHost
             return true;
         }
 
-        BaseContainer::instance()->appSession()->setFlash($flashKey, $message ?? TranslatorService::instance()->t('error.session_short'));
-        BaseContainer::instance()->appRedirect()->to($redirect);
+        $this->session->setFlash($flashKey, $message ?? TranslatorService::instance()->t('error.session_short'));
+        $this->redirect->to($redirect);
 
         return false;
     }
@@ -139,19 +146,19 @@ final class PluginHost
     /** Редирект на внутренний адрес. */
     public function redirect(string $path): void
     {
-        BaseContainer::instance()->appRedirect()->to($path);
+        $this->redirect->to($path);
     }
 
     /** Записать сообщение во flash-память (например, перед редиректом). */
     public function flash(string $key, string $message): void
     {
-        BaseContainer::instance()->appSession()->setFlash($key, $message);
+        $this->session->setFlash($key, $message);
     }
 
     /** Прочитать flash-сообщение как строку или null, если его нет. */
     public function flashed(string $key): ?string
     {
-        $value = BaseContainer::instance()->appSession()->getFlash($key);
+        $value = $this->session->getFlash($key);
 
         return is_string($value) && $value !== '' ? $value : null;
     }
@@ -202,6 +209,12 @@ final class PluginHost
     /** Настройки текущего плагина из манифеста. */
     public function pluginSettings(): PluginSettings
     {
-        return PluginSettings::for($this->slug);
+        $manifest = $this->plugins->manifest($this->slug);
+
+        return new PluginSettings(
+            $this->slug,
+            (array) ($manifest['settings']['fields'] ?? []),
+            $this->settings,
+        );
     }
 }

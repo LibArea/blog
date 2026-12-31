@@ -18,6 +18,7 @@ final class EntryUpdater
         private readonly \App\Models\EntryAdminQuery $entries,
         private readonly EntryPersistence $persistence,
         private readonly EntrySaveEvents $events,
+        private readonly EntryInput $entryInput,
     ) {
     }
 
@@ -47,7 +48,7 @@ final class EntryUpdater
 
         $locale = trim((string) ($post['locale'] ?? ''));
         $taxonomyLocale = $locale !== '' ? $locale : null;
-        $prepared = EntryInput::prepare($input, $id, $taxonomyLocale);
+        $prepared = $this->entryInput->prepare($input, $id, $taxonomyLocale);
         if (!$prepared['ok'] || $prepared['data'] === null) {
             return [
                 'ok' => false,

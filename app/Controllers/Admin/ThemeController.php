@@ -88,7 +88,13 @@ final class ThemeController extends Controller
     {
         return new ThemeAdminService(
             $this->container->themes(),
-            $this->container->typedSettings()
+            $this->container->typedSettings(),
+            $this->container->auditService(),
+            new \App\Services\Themes\ThemeInstaller(
+                $this->container->themes(),
+                $this->container->auditService(),
+            ),
+            new \App\Services\Images\ImageProcessor($this->container->typedSettings()),
         );
     }
 }

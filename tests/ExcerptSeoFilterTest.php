@@ -13,20 +13,11 @@ use PHPUnit\Framework\TestCase;
  */
 final class ExcerptSeoFilterTest extends TestCase
 {
-    protected function tearDown(): void
-    {
-        // Иначе подменённые хуки протекут в соседние тесты.
-        EntryContent::useHooks(null);
-        ListingSeo::useHooks(null);
-    }
-
     public function testSeoDescriptionFilterChangesListingDescription(): void
     {
         $hooks = new HookManager();
         $hooks->addFilter('seo.description', static fn (string $value, array $context): string => $value . ' | ' . ($context['type'] ?? ''));
-        ListingSeo::useHooks($hooks);
-
-        $seo = ListingSeo::category(['name' => 'Разработка', 'description' => 'О веб-разработке'], 5);
+        $seo = (new ListingSeo($hooks, SettingsFactory::make()))->category(['name' => 'Разработка', 'description' => 'О веб-разработке'], 5);
 
         $this->assertSame('О веб-разработке | category', $seo['description']);
     }
@@ -35,9 +26,7 @@ final class ExcerptSeoFilterTest extends TestCase
     {
         $hooks = new HookManager();
         $hooks->addFilter('seo.description', static fn (string $value): string => 'Плагин: ' . $value);
-        ListingSeo::useHooks($hooks);
-
-        $seo = ListingSeo::archive(3);
+        $seo = (new ListingSeo($hooks, SettingsFactory::make()))->archive(3);
 
         $this->assertStringStartsWith('Плагин: ', $seo['description']);
     }
@@ -46,13 +35,12 @@ final class ExcerptSeoFilterTest extends TestCase
     {
         $hooks = new HookManager();
         $hooks->addFilter('entry.excerpt', static fn (string $value, array $post): string => $value . ' — ' . (string) $post['title']);
-        EntryContent::useHooks($hooks);
 
         $excerpt = EntryContent::cardExcerpt([
             'title' => 'Заметка',
             'excerpt' => 'Короткий анонс',
             'content_json' => '',
-        ]);
+        ], null, $hooks);
 
         $this->assertSame('Короткий анонс — Заметка', $excerpt);
     }
@@ -61,7 +49,6 @@ final class ExcerptSeoFilterTest extends TestCase
     {
         $hooks = new HookManager();
         $hooks->addFilter('entry.excerpt', static fn (string $value): string => '[' . $value . ']');
-        EntryContent::useHooks($hooks);
 
         $excerpt = EntryContent::cardExcerpt([
             'title' => 'Заметка',
@@ -69,17 +56,14 @@ final class ExcerptSeoFilterTest extends TestCase
             'content_json' => (string) json_encode([
                 'blocks' => [['type' => 'paragraph', 'data' => ['text' => 'Текст записи']]],
             ], JSON_UNESCAPED_UNICODE),
-        ]);
+        ], null, $hooks);
 
         $this->assertSame('[Текст записи]', $excerpt);
     }
 
     public function testWithoutHooksEverythingStaysAsBefore(): void
     {
-        EntryContent::useHooks(null);
-        ListingSeo::useHooks(null);
-
-        $seo = ListingSeo::category(['name' => 'Разработка', 'description' => 'О веб-разработке'], 5);
+        $seo = (new ListingSeo(new HookManager(), SettingsFactory::make()))->category(['name' => 'Разработка', 'description' => 'О веб-разработке'], 5);
         $this->assertSame('О веб-разработке', $seo['description']);
 
         $excerpt = EntryContent::cardExcerpt(['title' => 'Заметка', 'excerpt' => 'Анонс', 'content_json' => '']);

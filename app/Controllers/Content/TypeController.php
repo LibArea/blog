@@ -13,7 +13,6 @@ use App\Controllers\Concerns\Translates;
 use App\Services\Feed\FeedVisibility;
 use App\Models\EntryContent;
 use App\Models\EntryQuery;
-use App\Services\Content\EntryTypes;
 use App\Services\Pagination\Paginator;
 use App\Services\Content\Shortcodes;
 use Hleb\Base\Controller;
@@ -50,8 +49,8 @@ abstract class TypeController extends Controller
 
         $page = $this->pageNumber();
         $perPage = $this->postsPerPage();
-        $viewer = FeedVisibility::viewer();
-        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_TYPE);
+        $viewer = $this->container->feedVisibility()->viewer();
+        $condition = $this->container->feedVisibility()->condition($viewer, FeedVisibility::SCOPE_TYPE);
 
         [$pager, $entries] = Paginator::load(
             $page,
@@ -62,7 +61,7 @@ abstract class TypeController extends Controller
             ]
         );
 
-        $entries = EntryContent::decorate($entries, $viewer);
+        $entries = $this->container->entryContent()->decorate($entries, $viewer);
         $this->protectListing($entries, $viewer);
         PageCache::addTag(CacheTags::listingType($type));
         $title = $this->label($type);
@@ -88,15 +87,15 @@ abstract class TypeController extends Controller
         }
 
         if (EntryQuery::isFallbackLocale($entry)) {
-            $this->container->appRedirect()->to(EntryTypes::url($type, (string) $entry['slug'], (string) ($entry['locale'] ?? '')), 301);
+            $this->container->appRedirect()->to($this->container->entryTypes()->url($type, (string) $entry['slug'], (string) ($entry['locale'] ?? '')), 301);
         }
 
-        $entry = EntryContent::decorate([$entry])[0];
+        $entry = $this->container->entryContent()->decorate([$entry])[0];
         PageCache::addTag(CacheTags::post((int) $entry['id']));
         $hooks = $this->container->hooks();
 
         $content = (new Shortcodes($hooks))->expand(
-            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, EntryContent::contentHtml($entry), $entry),
+            (string) $hooks->applyFilters(Hooks::FILTER_ENTRY_CONTENT, $this->container->entryContent()->contentHtml($entry), $entry),
             $entry
         );
 
@@ -106,7 +105,7 @@ abstract class TypeController extends Controller
             'title' => $title,
             'seo' => [
                 'title' => $title,
-                'description' => (string) EntryContent::cardExcerpt($entry),
+                'description' => (string) EntryContent::cardExcerpt($entry, null, $hooks),
             ],
             'type' => $type,
             'post' => $entry,
@@ -118,7 +117,7 @@ abstract class TypeController extends Controller
     /** Тип должен быть объявлен и виден читателям. */
     private function guard(string $type): void
     {
-        if (!EntryTypes::exists($type) || !EntryTypes::isPublic($type)) {
+        if (!$this->container->entryTypes()->exists($type) || !$this->container->entryTypes()->isPublic($type)) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
     }
@@ -126,7 +125,7 @@ abstract class TypeController extends Controller
     private function template(string $type): string
     {
         $this->guard($type);
-        $template = EntryTypes::template($type);
+        $template = $this->container->entryTypes()->template($type);
         if ($template === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -137,7 +136,7 @@ abstract class TypeController extends Controller
     private function listTemplate(string $type): string
     {
         $this->guard($type);
-        $template = EntryTypes::listTemplate($type);
+        $template = $this->container->entryTypes()->listTemplate($type);
         if ($template === null) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
@@ -148,7 +147,7 @@ abstract class TypeController extends Controller
     /** Название типа: ключ перевода или готовый текст. */
     private function label(string $type): string
     {
-        $label = (string) (EntryTypes::get($type)['label'] ?? $type);
+        $label = (string) ($this->container->entryTypes()->get($type)['label'] ?? $type);
 
         return preg_match('/^[a-z0-9._-]+$/i', $label) ? $this->t($label) : $label;
     }

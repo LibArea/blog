@@ -21,6 +21,13 @@ use App\Services\Feed\FeedVisibility;
  */
 final class BookmarkService
 {
+    public function __construct(
+        private readonly FeedVisibility $feedVisibility,
+        private readonly FeedQuery $feedQuery,
+        private readonly EntryContent $entryContent,
+    ) {
+    }
+
     /** Тип сущности по умолчанию — запись блога (posts.id). */
     public const TYPE_ENTRY = 'entry';
 
@@ -140,8 +147,8 @@ final class BookmarkService
             return [[], 0];
         }
 
-        $condition = FeedVisibility::condition($viewer, FeedVisibility::SCOPE_FEED);
-        [$rows, $total] = FeedQuery::page(
+        $condition = $this->feedVisibility->condition($viewer, FeedVisibility::SCOPE_FEED);
+        [$rows, $total] = $this->feedQuery->page(
             $condition,
             $limit,
             $offset,
@@ -150,7 +157,7 @@ final class BookmarkService
             'b.`created_at` DESC, p.`id` DESC'
         );
 
-        return [EntryContent::decorate($rows, $viewer), $total];
+        return [$this->entryContent->decorate($rows, $viewer), $total];
     }
 
     /** Привести тип сущности к безопасному виду (латиница, цифры, дефис, подчёркивание). */

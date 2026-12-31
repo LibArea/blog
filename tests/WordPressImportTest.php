@@ -2,12 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Services\Content\EditorJsSanitizer;
+use App\Services\Hooks\HookManager;
 use App\Services\Import\WordPressHtml;
 use App\Services\Import\WordPressWxr;
 use PHPUnit\Framework\TestCase;
 
 final class WordPressImportTest extends TestCase
 {
+    private function html(): WordPressHtml
+    {
+        return new WordPressHtml(new EditorJsSanitizer(new HookManager()));
+    }
+
     private function xml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8"?>'
@@ -77,7 +84,7 @@ final class WordPressImportTest extends TestCase
 
     public function testHtmlProducesExpectedBlocks(): void
     {
-        $blocks = WordPressHtml::blocks('<h2>Заголовок</h2><p>Абзац <strong>жирный</strong>.</p>'
+        $blocks = $this->html()->blocks('<h2>Заголовок</h2><p>Абзац <strong>жирный</strong>.</p>'
             . '<ul><li>Один</li><li>Два</li></ul><blockquote>Цитата<cite>Автор</cite></blockquote>'
             . '<pre><code>echo 1;</code></pre><img src="https://example.com/a.jpg" alt="Фото">'
             . '<table><tr><th>A</th></tr><tr><td>1</td></tr></table><hr>');
@@ -95,7 +102,7 @@ final class WordPressImportTest extends TestCase
 
     public function testNestedListBecomesChildItems(): void
     {
-        $blocks = WordPressHtml::blocks('<ul><li>Один<ul><li>Вложенный</li></ul></li></ul>');
+        $blocks = $this->html()->blocks('<ul><li>Один<ul><li>Вложенный</li></ul></li></ul>');
 
         $this->assertCount(1, $blocks);
         $this->assertSame('list', $blocks[0]['type']);
@@ -106,7 +113,7 @@ final class WordPressImportTest extends TestCase
 
     public function testInlineMarkupSurvives(): void
     {
-        $blocks = WordPressHtml::blocks('<p>Текст со <a href="https://example.com">ссылкой</a>.</p>');
+        $blocks = $this->html()->blocks('<p>Текст со <a href="https://example.com">ссылкой</a>.</p>');
 
         $this->assertCount(1, $blocks);
         $this->assertStringContainsString('<a href="https://example.com">ссылкой</a>', $blocks[0]['data']['text']);
@@ -114,7 +121,7 @@ final class WordPressImportTest extends TestCase
 
     public function testToEditorJsonIsSanitizedJson(): void
     {
-        $json = WordPressHtml::toEditorJson('<p>Обычный текст</p>');
+        $json = $this->html()->toEditorJson('<p>Обычный текст</p>');
 
         $this->assertIsString($json);
         $data = json_decode((string) $json, true);
@@ -125,6 +132,6 @@ final class WordPressImportTest extends TestCase
 
     public function testEmptyHtmlGivesNullJson(): void
     {
-        $this->assertNull(WordPressHtml::toEditorJson('   '));
+        $this->assertNull($this->html()->toEditorJson('   '));
     }
 }

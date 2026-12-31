@@ -6,6 +6,7 @@ namespace App\Services\Plugins;
 
 use App\Services\Filesystem\DirectoryMove;
 use App\Services\Security\Audit;
+use App\Services\Settings\TypedSettings;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -25,8 +26,11 @@ final class PluginInstaller
     public const MAX_FILES = 2000;
     public const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
 
-    public function __construct(private readonly string $pluginsPath)
-    {
+    public function __construct(
+        private readonly string $pluginsPath,
+        private readonly TypedSettings $settings,
+        private readonly ?Audit $audit = null,
+    ) {
     }
 
     /**
@@ -76,8 +80,8 @@ final class PluginInstaller
             }
 
             // Подпись: битая подпись — отказ всегда, отсутствие — по настройке.
-            $signature = PluginSignature::verify($source, self::trustedKeys());
-            $requireSignature = self::requireSignature();
+            $signature = PluginSignature::verify($source, $this->trustedKeys());
+            $requireSignature = $this->requireSignature();
 
             if ($signature['status'] === 'bad') {
                 return ['status' => 'error', 'error' => 'admin.plugin_signature_bad'];
@@ -106,7 +110,7 @@ final class PluginInstaller
             // плагин не появится в списке до следующего запроса.
             PluginManager::forgetDiscovered();
 
-            Audit::log('plugin.install', 'plugin', null, ['slug' => $slug]);
+            $this->audit?->log('plugin.install', 'plugin', null, ['slug' => $slug]);
 
             $name = trim((string) ($manifest['name'] ?? $slug)) ?: $slug;
 
@@ -124,10 +128,10 @@ final class PluginInstaller
     }
 
     /** Нужна ли подпись: настройка `plugins.require_signature` (по умолчанию нет). */
-    private static function requireSignature(): bool
+    private function requireSignature(): bool
     {
         try {
-            return (bool) \App\Repositories\SettingsLocator::get()->get('plugins.require_signature', false);
+            return $this->settings->flag('plugins.require_signature');
         } catch (\Throwable) {
             return false;
         }
@@ -139,10 +143,10 @@ final class PluginInstaller
      *
      * @return array<string, string>
      */
-    private static function trustedKeys(): array
+    private function trustedKeys(): array
     {
         try {
-            $raw = (string) \App\Repositories\SettingsLocator::get()->get('plugins.trusted_keys', '');
+            $raw = $this->settings->string('plugins.trusted_keys');
         } catch (\Throwable) {
             // Установка вне запроса (юнит-тесты): ключей нет.
             return [];
@@ -208,7 +212,7 @@ final class PluginInstaller
 
         PluginLock::forget(dirname($this->pluginsPath), $slug);
         PluginManager::forgetDiscovered();
-        Audit::log('plugin.delete', 'plugin', null, ['slug' => $slug]);
+        $this->audit?->log('plugin.delete', 'plugin', null, ['slug' => $slug]);
 
         return ['status' => 'ok'];
     }

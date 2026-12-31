@@ -88,11 +88,17 @@ final class SchemaStatus
         $table = true;
         $error = null;
 
+        $pending = [];
+        $pluginAppliedCount = 0;
+        $pluginTotal = 0;
         try {
             $pdo = (new Installer($this->root))->pdo();
             $statement = $pdo->query('SELECT `label` FROM `' . self::TABLE . '`');
             $rows = $statement !== false ? $statement->fetchAll(\PDO::FETCH_COLUMN) : [];
             $applied = array_map('intval', $rows);
+            $pending = self::compare($files, $applied);
+            [$pluginPending, $pluginAppliedCount, $pluginTotal] = $this->pluginPending($pdo);
+            $pending = array_merge($pending, $pluginPending);
         } catch (Throwable $e) {
             $table = false;
             $error = $e->getMessage();
@@ -101,11 +107,60 @@ final class SchemaStatus
         return [
             'ok' => $error === null,
             'error' => $error,
-            'pending' => self::compare($files, $applied),
-            'applied' => count($applied),
-            'total' => count($files),
+            'pending' => $pending,
+            'applied' => count($applied) + $pluginAppliedCount,
+            'total' => count($files) + $pluginTotal,
             'table' => $table,
         ];
+    }
+
+    /**
+     * Неприменённые миграции плагинов — тем же расчётом, что CLI и мигратор.
+     *
+     * @return array{0: array<int, array{version:int,name:string,file:string}>, 1:int, 2:int}
+     */
+    private function pluginPending(\PDO $pdo): array
+    {
+        $pending = [];
+        $appliedCount = 0;
+        $total = 0;
+
+        foreach (glob($this->root . '/plugins/*/migrations', GLOB_ONLYDIR) ?: [] as $dir) {
+            $slug = basename(dirname($dir));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/i', $slug)) {
+                continue;
+            }
+            if (!\App\Services\Plugins\PluginManager::isDirectoryCompatible(dirname($dir))
+                || \App\Services\Plugins\PluginMigrator::collision($slug, $this->root) !== null
+            ) {
+                continue;
+            }
+
+            $files = self::scan($dir);
+            if ($files === []) {
+                continue;
+            }
+            $table = \App\Services\Plugins\PluginMigrator::migrationTable($slug);
+            $applied = [];
+            try {
+                $statement = $pdo->query('SELECT `label` FROM `' . $table . '`');
+                if ($statement !== false) {
+                    $applied = array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+                }
+            } catch (Throwable) {
+                // Таблицы журнала ещё нет: все файлы плагина ожидают применения.
+            }
+
+            $appliedCount += count($applied);
+            $total += count($files);
+            foreach (self::compare($files, $applied) as $item) {
+                $item['name'] = $slug . ': ' . $item['name'];
+                $item['file'] = $slug . '/' . $item['file'];
+                $pending[] = $item;
+            }
+        }
+
+        return [$pending, $appliedCount, $total];
     }
 
     /**

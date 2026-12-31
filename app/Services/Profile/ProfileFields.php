@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Profile;
 
-use App\Bootstrap\BaseContainer;
 use App\Models\UserMeta;
 
 /**
@@ -16,6 +15,10 @@ use App\Models\UserMeta;
  */
 final class ProfileFields
 {
+    public function __construct(private readonly UserMeta $userMeta)
+    {
+    }
+
     public const SETTINGS_KEY = 'profile.fields';
 
     public const MAX_FIELDS = 20;
@@ -183,7 +186,7 @@ final class ProfileFields
         return '';
     }
 
-    public static function remove(string $key): void
+    public function remove(string $key): void
     {
         $fields = self::schema();
         if (!isset($fields[$key])) {
@@ -194,7 +197,7 @@ final class ProfileFields
         self::store($fields);
 
         // Значения удалённого поля больше не нужны.
-        BaseContainer::instance()->userMeta()->deleteWhereKey($key);
+        $this->userMeta->deleteWhereKey($key);
     }
 
     /** @param array<string, array<string, mixed>> $fields */
@@ -207,9 +210,9 @@ final class ProfileFields
     }
 
     /** @return array<string, string> ключ => значение */
-    public static function values(int $userId): array
+    public function values(int $userId): array
     {
-        $values = BaseContainer::instance()->userMeta()->all($userId);
+        $values = $this->userMeta->all($userId);
         $result = [];
 
         foreach (self::schema() as $key => $field) {
@@ -224,9 +227,9 @@ final class ProfileFields
      *
      * @return list<array{key:string,label:string,type:string,options:list<string>,required:bool,value:string}>
      */
-    public static function formFields(int $userId): array
+    public function formFields(int $userId): array
     {
-        $values = self::values($userId);
+        $values = $this->values($userId);
         $fields = [];
 
         foreach (self::schema() as $key => $field) {
@@ -248,9 +251,9 @@ final class ProfileFields
      *
      * @return list<array{label:string,type:string,value:string}>
      */
-    public static function publicFields(int $userId): array
+    public function publicFields(int $userId): array
     {
-        $values = self::values($userId);
+        $values = $this->values($userId);
         $fields = [];
 
         foreach (self::schema() as $key => $field) {
@@ -339,11 +342,11 @@ final class ProfileFields
      *
      * @param array<string, mixed> $input
      */
-    public static function save(int $userId, array $input): void
+    public function save(int $userId, array $input): void
     {
         foreach (self::schema() as $key => $field) {
             $value = trim((string) ($input[$key] ?? ''));
-            BaseContainer::instance()->userMeta()->set($userId, $key, $value === '' ? null : $value);
+            $this->userMeta->set($userId, $key, $value === '' ? null : $value);
         }
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Plugins\Newsletter;
 
-use App\Bootstrap\BaseContainer;
 use App\Services\Hooks\Hooks;
 use App\Services\Plugins\AbstractPlugin;
 use App\Services\Plugins\PluginAssets;
@@ -44,7 +43,7 @@ final class Plugin extends AbstractPlugin
         $state = isset($_GET['newsletter']) && is_string($_GET['newsletter']) ? $_GET['newsletter'] : '';
         $allowed = ['sent', 'confirmed', 'unsubscribed', 'invalid', 'wait'];
 
-        echo BaseContainer::instance()->viewFinder()->render('@plugin-newsletter/subscribe-form', [
+        echo $this->services()->viewFinder()->render('@plugin-newsletter/subscribe-form', [
             'action' => route('plugin.newsletter.subscribe', [], 'post'),
             'state' => in_array($state, $allowed, true) ? $state : '',
         ]);

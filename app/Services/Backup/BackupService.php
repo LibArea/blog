@@ -27,8 +27,20 @@ use Throwable;
  */
 final class BackupService
 {
-    public function __construct(private readonly string $root)
-    {
+    private readonly S3Storage $s3Storage;
+
+    public function __construct(
+        private readonly string $root,
+        ?S3Storage $s3Storage = null,
+    ) {
+        if ($s3Storage === null) {
+            $service = \App\Bootstrap\ContainerFactory::getSingleton(S3Storage::class);
+            if (!$service instanceof S3Storage) {
+                throw new RuntimeException('S3Storage is not configured');
+            }
+            $s3Storage = $service;
+        }
+        $this->s3Storage = $s3Storage;
     }
 
     /**
@@ -148,9 +160,9 @@ final class BackupService
         // оператор увидит ошибку и сможет повторить отправку без нового дампа.
         $s3 = null;
         $s3Attempted = false;
-        if (S3Storage::configured() && is_file($gzPath)) {
+        if ($this->s3Storage->configured() && is_file($gzPath)) {
             $s3Attempted = true;
-            $s3 = (new S3Storage())->store($gzPath);
+            $s3 = $this->s3Storage->store($gzPath);
         }
 
         $s3Ok = !$s3Attempted || (is_array($s3) && $s3['ok']);
@@ -189,7 +201,7 @@ final class BackupService
             return ['ok' => false, 'uploaded' => null, 'removed' => 0, 'error' => 'Локальный архив не найден: ' . $name];
         }
 
-        return (new S3Storage())->store($path);
+        return $this->s3Storage->store($path);
     }
 
     /** Проверить, что архив записался на диск и содержит непустой дамп. */
@@ -250,12 +262,34 @@ final class BackupService
         );
     }
 
+    /** Читать и восстанавливать даты в UTC, не завися от часового пояса сервера. */
+    public static function useUtc(PDO $pdo): void
+    {
+        $pdo->exec("SET time_zone = '+00:00'");
+    }
+
+    /** Предел размера одного SQL-пакета для соединения (байты). */
+    public static function maxAllowedPacket(PDO $pdo): int
+    {
+        try {
+            $statement = $pdo->query('SELECT @@max_allowed_packet');
+            $value = $statement !== false ? (int) $statement->fetchColumn() : 0;
+        } catch (Throwable) {
+            $value = 0;
+        }
+
+        return $value > 0 ? $value : 4 * 1024 * 1024;
+    }
+
     /**
      * @return array{0:int,1:int} [таблиц, строк]
      */
     private function dumpDatabase(string $file): array
     {
         $pdo = self::connection();
+        self::useUtc($pdo);
+        $packetLimit = self::maxAllowedPacket($pdo);
+        $chunkLimit = max(1024, $packetLimit - 1024);
 
         $fh = fopen($file, 'wb');
         if ($fh === false) {
@@ -311,8 +345,10 @@ final class BackupService
                     throw new RuntimeException('Пустой список колонок таблицы ' . $name . '.');
                 }
                 $columnList = implode(', ', $columnNames);
+                $prefix = 'INSERT INTO ' . $quoted . ' (' . $columnList . ') VALUES ';
 
                 $buffer = [];
+                $bufferBytes = strlen($prefix);
                 $statement = $pdo->query('SELECT ' . $columnList . ' FROM ' . $quoted);
                 if ($statement === false) {
                     throw new RuntimeException('Не удалось прочитать таблицу ' . $name . '.');
@@ -330,17 +366,25 @@ final class BackupService
                         }
                     }
 
-                    $buffer[] = '(' . implode(',', $values) . ')';
-                    $rows++;
-
-                    if (count($buffer) >= 100) {
-                        self::write($fh, 'INSERT INTO ' . $quoted . ' (' . $columnList . ') VALUES ' . implode(',', $buffer) . ";\n");
-                        $buffer = [];
+                    $tuple = '(' . implode(',', $values) . ')';
+                    $tupleBytes = strlen($tuple) + 1;
+                    if (strlen($prefix) + $tupleBytes + 2 > $packetLimit) {
+                        throw new RuntimeException(
+                            'Строка таблицы ' . $name . ' больше допустимого пакета БД (' . $packetLimit . ' байт).'
+                        );
                     }
+                    if ($buffer !== [] && ($bufferBytes + $tupleBytes > $chunkLimit || count($buffer) >= 100)) {
+                        self::write($fh, $prefix . implode(',', $buffer) . ";\n");
+                        $buffer = [];
+                        $bufferBytes = strlen($prefix);
+                    }
+                    $buffer[] = $tuple;
+                    $bufferBytes += $tupleBytes;
+                    $rows++;
                 }
 
                 if ($buffer !== []) {
-                    self::write($fh, 'INSERT INTO ' . $quoted . ' (' . $columnList . ') VALUES ' . implode(',', $buffer) . ";\n");
+                    self::write($fh, $prefix . implode(',', $buffer) . ";\n");
                 }
 
                 self::write($fh, "\n");

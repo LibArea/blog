@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Plugins;
 
+use App\Bootstrap\ContainerInterface;
 use App\Services\Hooks\HookManager;
 use App\Services\I18n\TranslatorService;
 
@@ -19,7 +20,7 @@ final class PluginLoader
     }
 
     /** @param array<string, mixed> $manifest */
-    public function load(array $manifest): void
+    public function load(array $manifest, ?ContainerInterface $container = null): void
     {
         // Несовместимый плагин виден в списке с ошибкой, но не исполняется.
         if (($manifest['compatible'] ?? true) === false) {
@@ -61,7 +62,7 @@ final class PluginLoader
             }
 
             /** @var AbstractPlugin $plugin */
-            $plugin = new $class($this->hooks);
+            $plugin = new $class($this->hooks, $container);
             $plugin->setMeta($manifest);
             $plugin->register();
         } catch (\Throwable $e) {

@@ -213,5 +213,44 @@ final class AuthorBoxIntegrationTest extends TestCase
             "SELECT COUNT(*) FROM subscriptions
              WHERE user_id = $adminId AND target_type = 'author' AND target_id = $authorId"
         )->fetchColumn());
+
+        // Коллективный блог + донаты проекту: автора ссылка не подменяет
+        // общую форму, а в форме нет привязки к автору (D08).
+        $pdo->exec("UPDATE settings SET setting_value = 'site' WHERE setting_key = 'site.donate_mode'");
+        $collectiveSite = $client->get('/' . $slug);
+        $this->assertStringContainsString('class="h-author-box__donate-form"', $collectiveSite['body']);
+        $this->assertStringNotContainsString($donateUrl, $collectiveSite['body']);
+        $this->assertStringNotContainsString('name="author_id"', $collectiveSite['body']);
+
+        // На странице автора при донатах проекту тоже остаётся только
+        // общая форма, без ссылки автора.
+        $authorSitePage = $client->get('/author/' . $username);
+        $this->assertSame(200, $authorSitePage['status']);
+        $this->assertStringContainsString('action="/support/pay"', $authorSitePage['body']);
+        $this->assertStringNotContainsString($donateUrl, $authorSitePage['body']);
+
+        // Коллективный блог + донаты автору: только ссылка автора, без
+        // дублирующей формы проекта.
+        $pdo->exec("UPDATE settings SET setting_value = 'author' WHERE setting_key = 'site.donate_mode'");
+        $collectiveAuthor = $client->get('/' . $slug);
+        $this->assertStringContainsString($donateUrl, $collectiveAuthor['body']);
+        $this->assertStringNotContainsString('class="h-author-box__donate-form"', $collectiveAuthor['body']);
+
+        $authorAuthorPage = $client->get('/author/' . $username);
+        $this->assertSame(200, $authorAuthorPage['status']);
+        $this->assertStringContainsString($donateUrl, $authorAuthorPage['body']);
+        $this->assertStringNotContainsString('action="/support/pay"', $authorAuthorPage['body']);
+
+        // В коллективном режиме цена платной статьи не показывается в форме:
+        // сервер её игнорирует и сохраняет прежнее значение (D07).
+        $pdo->exec("UPDATE settings SET setting_value = 'collective' WHERE setting_key = 'site.blog_mode'");
+        $collectiveCreate = $client->get('/admin/entries/create');
+        $this->assertSame(200, $collectiveCreate['status']);
+        $this->assertStringNotContainsString('name="price"', $collectiveCreate['body']);
+
+        $pdo->exec("UPDATE settings SET setting_value = 'personal' WHERE setting_key = 'site.blog_mode'");
+        $personalCreate = $client->get('/admin/entries/create');
+        $this->assertSame(200, $personalCreate['status']);
+        $this->assertStringContainsString('name="price"', $personalCreate['body']);
     }
 }

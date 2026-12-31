@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
-use App\Models\EntryContent;
 use App\Services\Security\ContentPolicy;
 use App\Services\Pagination\Paginator;
 use App\Services\Security\Audit;
@@ -41,9 +40,9 @@ final class QuestionController extends Controller
 
         // Список контента общий для всех типов: фильтры и пагинация — в модели.
         $userId = (int) ($this->container->auth())->id();
-        $managesAll = ContentPolicy::canManageType('question', $userId);
+        $managesAll = $this->container->contentPolicy()->canManageType('question', $userId);
         $authorId = $managesAll ? null : $userId;
-        $sectionIds = $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId);
+        $sectionIds = $managesAll ? [] : $this->container->contentPolicy()->moderatedCategoryIds($userId);
 
         [$pager, $rows] = Paginator::load(
             $page,
@@ -74,7 +73,7 @@ final class QuestionController extends Controller
             $questions[] = array_merge($row, [
                 // Текст вопроса виден модератору сразу: публичная страница для
                 // pending/закрытого режима недоступна.
-                'question_html' => EntryContent::contentHtml($row),
+                'question_html' => $this->container->entryContent()->contentHtml($row),
                 'preview_url' => $this->container->entry()->previewUrl($id),
             ]);
         }
@@ -99,7 +98,7 @@ final class QuestionController extends Controller
         $this->guard($id);
 
         $this->container->entry()->setStatusMany([$id], 'published');
-        Audit::log('question.approve', 'post', $id);
+        $this->container->auditService()->log('question.approve', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.question_approved'));
 
         $this->container->appRedirect()->to(route('admin.questions.index'));
@@ -112,7 +111,7 @@ final class QuestionController extends Controller
         $this->guard($id);
 
         $this->container->entryAdminQuery()->setQuestionStatusDraft($id);
-        Audit::log('question.reject', 'post', $id);
+        $this->container->auditService()->log('question.reject', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.question_rejected'));
 
         $this->container->appRedirect()->to(route('admin.questions.index'));
@@ -125,7 +124,7 @@ final class QuestionController extends Controller
         $this->guard($id);
 
         $this->container->entry()->softDelete($id);
-        Audit::log('question.delete', 'post', $id);
+        $this->container->auditService()->log('question.delete', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.question_deleted'));
 
         $this->container->appRedirect()->to(route('admin.questions.index'));
@@ -138,7 +137,7 @@ final class QuestionController extends Controller
         $this->guard($id, true);
 
         $this->container->entry()->restore($id);
-        Audit::log('question.restore', 'post', $id);
+        $this->container->auditService()->log('question.restore', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.question_restored'));
 
         $this->container->appRedirect()->to(route('admin.questions.index') . '?deleted=1');
@@ -176,7 +175,7 @@ final class QuestionController extends Controller
             return;
         }
 
-        Audit::log('question.purge', 'post', $id);
+        $this->container->auditService()->log('question.purge', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.question_purged'));
 
         $this->container->appRedirect()->to(route('admin.questions.index') . '?deleted=1');

@@ -105,10 +105,24 @@ final class EntryCreatorTest extends TestCase
         $events = new \App\Services\Content\EntrySaveEvents(
             new \App\Services\Hooks\HookManager(),
             new \App\Models\EntryAdminQuery($db),
-            new \App\Services\Webmention\WebmentionOutgoingService(),
+            new \App\Services\Webmention\WebmentionOutgoingService(
+                new \App\Models\Webmention($db),
+                new \App\Models\EntryQuery($db),
+                new \App\Services\Webmention\WebmentionFetcher(),
+                new \App\Services\EditorJsRenderer(new \App\Services\Hooks\HookManager()),
+                SettingsFactory::make(),
+            ),
         );
 
-        return new EntryCreator($persistence, $events);
+        $entryInput = new \App\Services\Content\EntryInput(
+            new \App\Services\Content\EditorJsSanitizer(new \App\Services\Hooks\HookManager()),
+            new Entry($db),
+            new \App\Models\EntryAdminQuery($db),
+            new \App\Models\Media($db),
+            $taxonomy,
+        );
+
+        return new EntryCreator($persistence, $events, $entryInput);
     }
 
     public function testAuthorIsRequired(): void

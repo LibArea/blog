@@ -8,7 +8,6 @@ use App\Models\Taxonomy;
 use App\Services\Http\Url;
 use App\Services\I18n\ContentLocale;
 use Hleb\Base\Controller;
-use App\Models\EntryContent;
 use App\Services\Content\EntryAccess;
 
 /**
@@ -38,7 +37,7 @@ final class SeoController extends Controller
         foreach ($this->container->entryQuery()->sitemapEntries() as $row) {
             $locale = (string) ($row['locale'] ?? $locales[0]);
             $urls[] = [
-                'loc' => Url::absolute(\App\Services\Content\EntryTypes::url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
+                'loc' => Url::absolute($this->container->entryTypes()->url((string) ($row['type'] ?? 'post'), (string) $row['slug'], $locale)),
                 'lastmod' => $row['updated_at'] ?? $row['published_at'] ?? null,
                 'priority' => '0.8',
                 'changefreq' => 'monthly',
@@ -157,7 +156,7 @@ final class SeoController extends Controller
         $tagsMap = $this->container->taxonomy()->tagsForPosts($ids);
 
         foreach ($entries as $entry) {
-            $url = Url::absolute(\App\Services\Content\EntryTypes::url(
+            $url = Url::absolute($this->container->entryTypes()->url(
                 (string) ($entry['type'] ?? 'post'),
                 (string) $entry['slug'],
                 isset($entry['locale']) && (string) $entry['locale'] !== '' ? (string) $entry['locale'] : null
@@ -241,7 +240,7 @@ final class SeoController extends Controller
      */
     private function rssItem(array $entry): string
     {
-        $link = Url::absolute(\App\Services\Content\EntryTypes::url(
+        $link = Url::absolute($this->container->entryTypes()->url(
             (string) ($entry['type'] ?? 'post'),
             (string) $entry['slug'],
             isset($entry['locale']) && (string) $entry['locale'] !== '' ? (string) $entry['locale'] : null
@@ -278,7 +277,7 @@ final class SeoController extends Controller
     private function contentHtmlOrTeaser(array $entry): string
     {
         if (!EntryAccess::requiresPurchase($entry)) {
-            $fullHtml = EntryContent::contentHtml($entry);
+            $fullHtml = $this->container->entryContent()->contentHtml($entry);
             if ($fullHtml !== '') {
                 return $fullHtml;
             }

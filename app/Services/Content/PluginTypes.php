@@ -278,7 +278,8 @@ final class PluginTypes
     private static function enabledMap(): array
     {
         try {
-            $slugs = PluginManager::enabledSlugs();
+            $manager = \App\Bootstrap\ContainerFactory::getSingleton(PluginManager::class);
+            $slugs = $manager instanceof PluginManager ? $manager->enabled() : [];
         } catch (\Throwable) {
             return [];
         }

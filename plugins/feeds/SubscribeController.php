@@ -94,7 +94,7 @@ final class SubscribeController extends PluginController
             return '';
         }
 
-        $service = new SubscriptionService();
+        $service = new SubscriptionService($this->container->subscription());
         if ($subscribe) {
             $service->subscribe($userId, $authorId);
         } else {
@@ -125,7 +125,7 @@ final class SubscribeController extends PluginController
             return route('account.index');
         }
 
-        $author = \App\Bootstrap\BaseContainer::instance()->userQuery()->findById($authorId);
+        $author = $this->container->userQuery()->findById($authorId);
 
         return $author !== null ? Url::author((string) $author['username']) : Url::content('/');
     }

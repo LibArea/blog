@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Models\Db;
 use App\Models\SectionModerator;
 use App\Models\Settings;
+use App\Models\User;
+use App\Models\UserQuery;
 use App\Services\Content\EntryTypes;
 use App\Services\Security\Gate;
 use App\Services\Security\SectionModerators;
@@ -34,6 +36,16 @@ final class SectionModeratorsTest extends TestCase
         Settings::clearCache();
         SectionModerator::clearCache();
         Gate::clearCache();
+    }
+
+    private function gate(): Gate
+    {
+        return new Gate(new UserQuery(Db::adapter()), new User(Db::adapter()), $this->moderators());
+    }
+
+    private function moderators(): SectionModerators
+    {
+        return new SectionModerators(new SectionModerator(Db::adapter()));
     }
 
     /** @param array<int, array<string, mixed>> $rows */
@@ -102,11 +114,11 @@ final class SectionModeratorsTest extends TestCase
             ['user_id' => 43, 'category_id' => 0],
         ]);
 
-        $this->assertSame([42 => [9, 7]], SectionModerators::all());
-        $this->assertSame([9, 7], SectionModerators::categoriesOf(42));
-        $this->assertSame([], SectionModerators::categoriesOf(43));
-        $this->assertTrue(SectionModerators::isModerator(42, 7));
-        $this->assertFalse(SectionModerators::isModerator(42, 8));
+        $this->assertSame([42 => [9, 7]], $this->moderators()->all());
+        $this->assertSame([9, 7], $this->moderators()->categoriesOf(42));
+        $this->assertSame([], $this->moderators()->categoriesOf(43));
+        $this->assertTrue($this->moderators()->isModerator(42, 7));
+        $this->assertFalse($this->moderators()->isModerator(42, 8));
     }
 
     public function testSectionModeratorGetsTypeCapabilityInOwnCategory(): void
@@ -116,14 +128,14 @@ final class SectionModeratorsTest extends TestCase
         $editor = $this->user(900031, 'editor');
 
         // Глобально права settings.manage у редактора нет.
-        $this->assertFalse(Gate::allows(900031, 'content.edit', $editor, ['type' => 'review']));
+        $this->assertFalse($this->gate()->allows(900031, 'content.edit', $editor, ['type' => 'review']));
 
         // В своём разделе — есть (id категории можно передать числом или строкой).
-        $this->assertTrue(Gate::allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => 7]));
-        $this->assertTrue(Gate::allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => '7']));
+        $this->assertTrue($this->gate()->allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => 7]));
+        $this->assertTrue($this->gate()->allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => '7']));
 
         // В чужом разделе — нет.
-        $this->assertFalse(Gate::allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => 8]));
+        $this->assertFalse($this->gate()->allows(900031, 'content.edit', $editor, ['type' => 'review', 'category' => 8]));
     }
 
     public function testSectionModeratorIsLimitedToContentCapabilitiesWithoutType(): void
@@ -131,10 +143,10 @@ final class SectionModeratorsTest extends TestCase
         $this->withModerators([900032 => [7]]);
         $editor = $this->user(900032, 'editor');
 
-        $this->assertTrue(Gate::allows(900032, 'content.edit', $editor, ['category' => 7]));
-        $this->assertTrue(Gate::allows(900032, 'comment.moderate', $editor, ['category' => 7]));
-        $this->assertFalse(Gate::allows(900032, 'settings.manage', $editor, ['category' => 7]));
-        $this->assertFalse(Gate::allows(900032, 'user.manage', $editor, ['category' => 7]));
+        $this->assertTrue($this->gate()->allows(900032, 'content.edit', $editor, ['category' => 7]));
+        $this->assertTrue($this->gate()->allows(900032, 'comment.moderate', $editor, ['category' => 7]));
+        $this->assertFalse($this->gate()->allows(900032, 'settings.manage', $editor, ['category' => 7]));
+        $this->assertFalse($this->gate()->allows(900032, 'user.manage', $editor, ['category' => 7]));
     }
 
     public function testNonModeratorIsNotGrantedByCategory(): void
@@ -142,7 +154,7 @@ final class SectionModeratorsTest extends TestCase
         $this->withModerators([900033 => [7]]);
         $moderator = $this->user(900034, 'moderator');
 
-        $this->assertFalse(Gate::allows(900034, 'content.edit', $moderator, ['category' => 7]));
+        $this->assertFalse($this->gate()->allows(900034, 'content.edit', $moderator, ['category' => 7]));
     }
 
     public function testAdminGetsCategoryContextAnyway(): void
@@ -150,7 +162,7 @@ final class SectionModeratorsTest extends TestCase
         $this->withModerators([]);
         $admin = $this->user(900035, 'admin');
 
-        $this->assertTrue(Gate::allows(900035, 'content.edit', $admin, ['type' => 'review', 'category' => 99]));
+        $this->assertTrue($this->gate()->allows(900035, 'content.edit', $admin, ['type' => 'review', 'category' => 99]));
     }
 
     public function testCacheSeparatesCategoryAndPlainContext(): void
@@ -159,18 +171,18 @@ final class SectionModeratorsTest extends TestCase
         $this->reviewType();
         $editor = $this->user(900036, 'editor');
 
-        $this->assertFalse(Gate::allows(900036, 'content.edit', $editor, ['type' => 'review']));
-        $this->assertTrue(Gate::allows(900036, 'content.edit', $editor, ['type' => 'review', 'category' => 7]));
-        $this->assertFalse(Gate::allows(900036, 'content.edit', $editor, ['type' => 'review']));
-        $this->assertFalse(Gate::allows(900036, 'content.edit', $editor, ['type' => 'review', 'category' => 8]));
+        $this->assertFalse($this->gate()->allows(900036, 'content.edit', $editor, ['type' => 'review']));
+        $this->assertTrue($this->gate()->allows(900036, 'content.edit', $editor, ['type' => 'review', 'category' => 7]));
+        $this->assertFalse($this->gate()->allows(900036, 'content.edit', $editor, ['type' => 'review']));
+        $this->assertFalse($this->gate()->allows(900036, 'content.edit', $editor, ['type' => 'review', 'category' => 8]));
     }
 
     public function testUsersForCategoryAndReplacingModerators(): void
     {
         $this->withModerators([10 => [7, 9], 11 => [9], 12 => [7]]);
-        $this->assertSame([10, 12], SectionModerators::usersForCategory(7));
-        $this->assertSame([10, 11], SectionModerators::usersForCategory(9));
-        $this->assertSame([], SectionModerators::usersForCategory(99));
+        $this->assertSame([10, 12], $this->moderators()->usersForCategory(7));
+        $this->assertSame([10, 11], $this->moderators()->usersForCategory(9));
+        $this->assertSame([], $this->moderators()->usersForCategory(99));
 
         $mock = new MockDatabase();
         $mock->rowsForPrefix('SELECT `user_id`, `category_id` FROM `section_moderators`', [
@@ -182,7 +194,7 @@ final class SectionModeratorsTest extends TestCase
         Db::setAdapter($mock);
         SectionModerator::clearCache();
 
-        SectionModerators::setUsersForCategory(7, [11, '11', 0, -2]);
+        $this->moderators()->setUsersForCategory(7, [11, '11', 0, -2]);
 
         $deletes = $this->queriesByPrefix($mock, 'DELETE FROM `section_moderators` WHERE `category_id` = ?');
         $this->assertCount(1, $deletes);
@@ -199,7 +211,7 @@ final class SectionModeratorsTest extends TestCase
         Db::setAdapter($mockEmpty);
         SectionModerator::clearCache();
 
-        SectionModerators::setUsersForCategory(7, []);
+        $this->moderators()->setUsersForCategory(7, []);
 
         $this->assertCount(
             1,
@@ -214,7 +226,7 @@ final class SectionModeratorsTest extends TestCase
         Db::setAdapter($mock);
         SectionModerator::clearCache();
 
-        SectionModerators::setForUser(900037, [7, '7', 0, -3, 9]);
+        $this->moderators()->setForUser(900037, [7, '7', 0, -3, 9]);
 
         $deletes = $this->queriesByPrefix($mock, 'DELETE FROM `section_moderators` WHERE `user_id` = ?');
         $this->assertCount(1, $deletes);

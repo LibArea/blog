@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
-use App\Bootstrap\BaseContainer;
+use App\Models\Comment;
+use App\Models\ContactMessage;
+use App\Models\EntryAdminQuery;
 use App\Models\EntryStats;
 use App\Models\EntryViewDaily;
+use App\Models\Media;
+use App\Models\UserQuery;
+use App\Models\Webmention;
 use App\Services\Backup\BackupService;
 use App\Services\Backup\S3Storage;
 use App\Services\Health\Readiness;
 use App\Services\Maintenance\Maintenance;
+use App\Services\Settings\TypedSettings;
 use App\Services\System\Version;
 
 /**
@@ -24,15 +30,22 @@ final class Dashboard
     /** Сколько дней показывать в графике активности. */
     public const ACTIVITY_DAYS = 14;
 
-    private readonly EntryStats $stats;
-
-    private readonly EntryViewDaily $daily;
-
-    /** Автор, если роль видит только свои записи; null — все. */
-    public function __construct(private readonly ?int $authorId = null, ?EntryStats $stats = null, ?EntryViewDaily $daily = null)
-    {
-        $this->stats = $stats ?? BaseContainer::instance()->entryStats();
-        $this->daily = $daily ?? BaseContainer::instance()->entryViewDaily();
+    public function __construct(
+        private readonly ?int $authorId,
+        private readonly EntryStats $stats,
+        private readonly EntryViewDaily $daily,
+        private readonly EntryAdminQuery $entryAdminQuery,
+        private readonly Comment $comment,
+        private readonly Media $media,
+        private readonly ContactMessage $contactMessage,
+        private readonly Webmention $webmention,
+        private readonly UserQuery $userQuery,
+        private readonly Maintenance $maintenance,
+        private readonly Readiness $readiness,
+        private readonly Version $version,
+        private readonly TypedSettings $settings,
+        private readonly S3Storage $s3Storage,
+    ) {
     }
 
     /**
@@ -50,8 +63,8 @@ final class Dashboard
      */
     public function summary(): array
     {
-        $posts = BaseContainer::instance()->entryAdminQuery()->adminCounts('post', $this->authorId);
-        $comments = BaseContainer::instance()->comment()->counts();
+        $posts = $this->entryAdminQuery->adminCounts('post', $this->authorId);
+        $comments = $this->comment->counts();
 
         $total = 0;
         foreach ($comments as $count) {
@@ -71,15 +84,15 @@ final class Dashboard
                 'approved' => (int) ($comments['approved'] ?? 0),
                 'spam' => (int) ($comments['spam'] ?? 0),
                 'total' => $total,
-                'deleted' => BaseContainer::instance()->comment()->countDeleted(),
+                'deleted' => $this->comment->countDeleted(),
             ],
             'users' => $this->users(),
-            'media' => BaseContainer::instance()->media()->count(),
+            'media' => $this->media->count(),
             'messages' => [
-                'total' => BaseContainer::instance()->contactMessage()->countAll(),
-                'unread' => BaseContainer::instance()->contactMessage()->countUnread(),
+                'total' => $this->contactMessage->countAll(),
+                'unread' => $this->contactMessage->countUnread(),
             ],
-            'webmentions' => BaseContainer::instance()->webmention()->countPending(),
+            'webmentions' => $this->webmention->countPending(),
             'questions' => $this->questions($this->authorId),
             'views' => $this->views(),
         ];
@@ -128,7 +141,7 @@ final class Dashboard
         $from = (new \DateTimeImmutable('today'))->modify('-' . ($days - 1) . ' days');
 
         $posts = $this->stats->publishedByDay($from->format('Y-m-d'), $this->authorId);
-        $comments = BaseContainer::instance()->comment()->countsByDay($from->format('Y-m-d'));
+        $comments = $this->comment->countsByDay($from->format('Y-m-d'));
         $views = $this->daily->byDay($from->format('Y-m-d'), $this->authorId);
 
         // Одна шкала для постов и комментариев: иначе один пост и один комментарий
@@ -165,7 +178,7 @@ final class Dashboard
      */
     public function recentComments(int $limit = 5): array
     {
-        return BaseContainer::instance()->comment()->forAdmin(null, max(1, $limit));
+        return $this->comment->forAdmin(null, max(1, $limit));
     }
 
     /**
@@ -210,7 +223,7 @@ final class Dashboard
      */
     public function recentMessages(int $limit = 5): array
     {
-        return BaseContainer::instance()->contactMessage()->latest(max(1, $limit));
+        return $this->contactMessage->latest(max(1, $limit));
     }
 
     /**
@@ -219,7 +232,7 @@ final class Dashboard
     public function scheduled(int $days = 7, int $limit = 5): array
     {
         return $this->withAdminUrl(
-            BaseContainer::instance()->entryAdminQuery()->scheduledUpcoming($days, max(1, $limit), $this->authorId)
+            $this->entryAdminQuery->scheduledUpcoming($days, max(1, $limit), $this->authorId)
         );
     }
 
@@ -230,7 +243,7 @@ final class Dashboard
      */
     public function system(): array
     {
-        $checks = (new Readiness())->checks();
+        $checks = $this->readiness->checks();
 
         $errors = 0;
         $warnings = 0;
@@ -249,12 +262,12 @@ final class Dashboard
 
         return [
             'engine' => Version::current(),
-            'schema' => Version::schema(),
-            'schema_date' => Version::schemaDate(Version::schema()),
+            'schema' => $this->version->schema(),
+            'schema_date' => Version::schemaDate($this->version->schema()),
             'backup_at' => (new BackupService($root))->lastBackupAt(),
-            'backup_s3' => S3Storage::configured(),
-            'backup_s3_keep' => S3Storage::configured() ? (int) \App\Repositories\SettingsLocator::get()->get('backup.s3_keep', '7') : 0,
-            'cron_at' => (new Maintenance())->lastRunAt(),
+            'backup_s3' => $this->s3Storage->configured(),
+            'backup_s3_keep' => $this->s3Storage->configured() ? (int) $this->settings->get('backup.s3_keep', '7') : 0,
+            'cron_at' => $this->maintenance->lastRunAt(),
             'errors' => $errors,
             'warnings' => $warnings,
         ];
@@ -263,12 +276,12 @@ final class Dashboard
     /** @return array{total:int,active:int,banned:int} */
     private function users(): array
     {
-        $summary = BaseContainer::instance()->userQuery()->summary();
+        $summary = $this->userQuery->summary();
 
         return [
             'total' => $summary['total'],
             'active' => $summary['active'],
-            'banned' => BaseContainer::instance()->userQuery()->countBanned(),
+            'banned' => $this->userQuery->countBanned(),
         ];
     }
 }

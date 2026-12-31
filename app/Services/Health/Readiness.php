@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Health;
 
-use App\Bootstrap\BaseContainer;
 use App\Bootstrap\Env;
+use App\Contracts\Database;
+use App\Models\UserQuery;
+use App\Models\Webmention;
 use App\Services\Http\Url;
 use App\Services\I18n\TranslatorService;
+use App\Services\Settings\TypedSettings;
 use Throwable;
 
 /**
@@ -20,8 +23,12 @@ final class Readiness
 {
     private string $root;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly Database $database,
+        private readonly UserQuery $userQuery,
+        private readonly Webmention $webmention,
+        private readonly TypedSettings $settings,
+    ) {
         $this->root = dirname(__DIR__, 3);
     }
 
@@ -104,7 +111,7 @@ final class Readiness
     {
         try {
             foreach (['users', 'settings', 'entries'] as $table) {
-                if (!BaseContainer::instance()->database()->hasTable($table)) {
+                if (!$this->database->hasTable($table)) {
                     return false;
                 }
             }
@@ -186,7 +193,7 @@ final class Readiness
     private function demoUsersCount(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->userQuery()->countDemo();
+            return $this->userQuery->countDemo();
         } catch (Throwable) {
             return 0;
         }
@@ -243,7 +250,7 @@ final class Readiness
     private function outboxStuckCount(): int
     {
         try {
-            return \App\Bootstrap\BaseContainer::instance()->webmention()->outboxStuckCount();
+            return $this->webmention->outboxStuckCount();
         } catch (Throwable) {
             return 0;
         }
@@ -252,7 +259,7 @@ final class Readiness
     private function flag(string $key): bool
     {
         try {
-            return \App\Repositories\SettingsLocator::get()->flag($key);
+            return $this->settings->flag($key);
         } catch (Throwable) {
             return false;
         }

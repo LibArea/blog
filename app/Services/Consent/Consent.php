@@ -7,6 +7,7 @@ namespace App\Services\Consent;
 use App\Services\Admin\LegalPages;
 use App\Services\Analytics\Analytics;
 use App\Services\I18n\TranslatorService;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Согласие посетителя на необязательные cookies и сторонние сервисы.
@@ -17,23 +18,30 @@ use App\Services\I18n\TranslatorService;
  */
 final class Consent
 {
+    public function __construct(
+        private readonly LegalPages $legalPages,
+        private readonly TypedSettings $settings,
+        private readonly Analytics $analytics,
+    ) {
+    }
+
     public const COOKIE = 'mts_consent';
 
     public const MAX_AGE_DAYS = 180;
 
-    public static function enabled(): bool
+    public function enabled(): bool
     {
         try {
-            return \App\Repositories\SettingsLocator::get()->flag('consent.enabled');
+            return $this->settings->flag('consent.enabled');
         } catch (\Throwable) {
             return false;
         }
     }
 
-    public static function version(): string
+    public function version(): string
     {
         try {
-            $version = trim((string) \App\Repositories\SettingsLocator::get()->get('consent.version', '1'));
+            $version = trim((string) $this->settings->get('consent.version', '1'));
         } catch (\Throwable) {
             $version = '1';
         }
@@ -45,14 +53,14 @@ final class Consent
      * Нужен ли баннер: согласие включено и есть необязательные счётчики.
      * Капча относится к необходимым сервисам и согласием не управляется.
      */
-    public static function needed(): bool
+    public function needed(): bool
     {
-        if (!self::enabled()) {
+        if (!$this->enabled()) {
             return false;
         }
 
         try {
-            return Analytics::enabled() !== [];
+            return $this->analytics->enabled() !== [];
         } catch (\Throwable) {
             return false;
         }
@@ -63,13 +71,13 @@ final class Consent
      *
      * @return array<string, mixed>
      */
-    public static function config(): array
+    public function config(): array
     {
         $t = TranslatorService::instance();
-        $policy = LegalPages::privacyPage();
+        $policy = $this->legalPages->privacyPage();
 
         return [
-            'version' => self::version(),
+            'version' => $this->version(),
             'cookie' => self::COOKIE,
             'maxAgeDays' => self::MAX_AGE_DAYS,
             'policyUrl' => $policy !== null ? '/' . $policy['slug'] : '',
@@ -90,14 +98,14 @@ final class Consent
     }
 
     /** Маркер, стили и first-party скрипт баннера; пустая строка, если не нужен. */
-    public static function head(): string
+    public function head(): string
     {
-        if (!self::needed()) {
+        if (!$this->needed()) {
             return '';
         }
 
         $json = json_encode(
-            self::config(),
+            $this->config(),
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
             | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
         );

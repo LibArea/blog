@@ -40,28 +40,41 @@
                         <a class="h-author-box__btn h-author-box__btn--subscribe" href="{{ route('login')|e('html') }}">{{ __('post.author_subscribe') }}</a>
                     {% endif %}
                 {% endif %}
-                {% if is_collective|default(false) %}
-                    {% if author_donate_url|default('') is not empty %}
-                        <a class="h-author-box__btn h-author-box__btn--donate"
-                           href="{{ author_donate_url|e('html') }}"
-                           target="_blank" rel="nofollow noopener noreferrer">{{ __('post.author_donate') }}</a>
-                    {% endif %}
-                {% elseif donate_mode|default('author') != 'off' %}
-                <details class="h-author-box__donate">
-                    <summary class="h-author-box__btn h-author-box__btn--donate">{{ donate_mode|default('author') == 'site' ? __('payment.support_button') : __('post.author_donate') }}</summary>
-                    <form class="h-author-box__donate-form" method="post"
-                          action="{{ route('support.pay', [], 'post')|e('html') }}">
-                        <input type="hidden" name="csrf" value="" data-csrf="cookie">
-                        <input type="hidden" name="back" value="{{ record.url|default('')|e('html') }}">
-                        {% if donate_mode|default('author') == 'author' %}
-                            <input type="hidden" name="author_id" value="{{ author.id }}">
+                {% if donate_mode|default('author') == 'site' %}
+                    <details class="h-author-box__donate">
+                        <summary class="h-author-box__btn h-author-box__btn--donate">{{ __('payment.support_button') }}</summary>
+                        <form class="h-author-box__donate-form" method="post"
+                              action="{{ route('support.pay', [], 'post')|e('html') }}">
+                            <input type="hidden" name="csrf" value="" data-csrf="cookie">
+                            <input type="hidden" name="back" value="{{ record.url|default('')|e('html') }}">
+                            <label class="h-author-box__donate-field">{{ __('payment.support_amount_label') }}
+                                <input class="h-author-box__donate-input" type="number" name="amount" min="1" step="1" value="300" required>
+                            </label>
+                            <button type="submit" class="h-author-box__btn h-author-box__btn--subscribe">{{ __('payment.support_button') }}</button>
+                        </form>
+                    </details>
+                {% elseif donate_mode|default('author') == 'author' %}
+                    {% if is_collective|default(false) %}
+                        {% if author_donate_url|default('') is not empty %}
+                            <a class="h-author-box__btn h-author-box__btn--donate"
+                               href="{{ author_donate_url|e('html') }}"
+                               target="_blank" rel="nofollow noopener noreferrer">{{ __('post.author_donate') }}</a>
                         {% endif %}
-                        <label class="h-author-box__donate-field">{{ __('payment.support_amount_label') }}
-                            <input class="h-author-box__donate-input" type="number" name="amount" min="1" step="1" value="300" required>
-                        </label>
-                        <button type="submit" class="h-author-box__btn h-author-box__btn--subscribe">{{ __('payment.support_button') }}</button>
-                    </form>
-                </details>
+                    {% else %}
+                        <details class="h-author-box__donate">
+                            <summary class="h-author-box__btn h-author-box__btn--donate">{{ __('post.author_donate') }}</summary>
+                            <form class="h-author-box__donate-form" method="post"
+                                  action="{{ route('support.pay', [], 'post')|e('html') }}">
+                                <input type="hidden" name="csrf" value="" data-csrf="cookie">
+                                <input type="hidden" name="back" value="{{ record.url|default('')|e('html') }}">
+                                <input type="hidden" name="author_id" value="{{ author.id }}">
+                                <label class="h-author-box__donate-field">{{ __('payment.support_amount_label') }}
+                                    <input class="h-author-box__donate-input" type="number" name="amount" min="1" step="1" value="300" required>
+                                </label>
+                                <button type="submit" class="h-author-box__btn h-author-box__btn--subscribe">{{ __('payment.support_button') }}</button>
+                            </form>
+                        </details>
+                    {% endif %}
                 {% endif %}
             </div>
         </div>

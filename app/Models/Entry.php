@@ -487,6 +487,38 @@ final class Entry
      *
      * @param array<string, mixed> $data
      */
+    /** Сырой content_json для второго прохода импорта ссылок. */
+    public function importContentJson(int $id): ?string
+    {
+        $value = $this->db->run('SELECT `content_json` FROM `entries` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+
+        return $value === false ? null : (string) $value;
+    }
+
+    /** Пересчитать производные поля после переписывания ссылок импорта. */
+    public function importUpdateContent(int $id, ?string $contentJson): void
+    {
+        $title = $this->db->run('SELECT `title` FROM `entries` WHERE `id` = ? LIMIT 1', [$id])->fetchColumn();
+        if ($title === false) {
+            return;
+        }
+
+        $this->db->run(
+            'UPDATE `entries` SET `content_json` = ?, `search_text` = ?, `reading_minutes` = ? WHERE `id` = ?',
+            [
+                $contentJson,
+                EntryContent::searchableText((string) $title, $contentJson),
+                EntryContent::readingForContent($contentJson),
+                $id,
+            ]
+        );
+    }
+
+    /**
+     * Создать запись при импорте (даты, видимость и deleted_at из архива). Возвращает id.
+     *
+     * @param array<string, mixed> $data
+     */
     public function importCreate(array $data): int
     {
         $locale = \App\Services\I18n\Locales::canonical((string) ($data['locale'] ?? ''))

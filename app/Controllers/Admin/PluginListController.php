@@ -7,7 +7,6 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Admin\PluginAdminService;
 use App\Services\Content\PluginTypes;
-use App\Services\Content\EntryTypes;
 use App\Services\Plugins\PluginText;
 use App\Services\Security\Csrf;
 use Hleb\Base\Controller;
@@ -26,7 +25,7 @@ final class PluginListController extends Controller
 
         // Прочитать типы плагинов до вывода: иначе ошибки секции types
         // останутся только в логе.
-        EntryTypes::all();
+        $this->container->entryTypes()->all();
 
         $plugins = [];
         foreach ($manager->all() as $slug => $manifest) {
@@ -92,7 +91,12 @@ final class PluginListController extends Controller
     {
         return new PluginAdminService(
             $this->container->plugins(),
-            $this->container->typedSettings()
+            $this->container->typedSettings(),
+            new \App\Services\Plugins\PluginInstaller(
+                dirname(__DIR__, 3) . '/plugins',
+                $this->container->typedSettings(),
+                $this->container->auditService(),
+            ),
         );
     }
 }

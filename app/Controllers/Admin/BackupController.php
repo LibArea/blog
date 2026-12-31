@@ -7,7 +7,6 @@ namespace App\Controllers\Admin;
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Services\Backup\BackupService;
 use App\Services\Backup\RestoreService;
-use App\Services\Export\ContentExport;
 use App\Services\Http\BinaryResponse;
 use Hleb\Base\Controller;
 use Hleb\Http404NotFoundException;
@@ -121,7 +120,7 @@ final class BackupController extends Controller
      */
     public function exportContent(): string
     {
-        $result = (new ContentExport(dirname(__DIR__, 3)))->build();
+        $result = $this->container->contentExportService(dirname(__DIR__, 3))->build();
 
         if (!$result['ok']) {
             $this->container->appSession()->setFlash('admin_error', $this->t('status.export_failed', ['error' => $result['error']]));

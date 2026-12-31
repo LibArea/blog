@@ -6,10 +6,8 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\Admin\Concerns\AdminHelpers;
 use App\Models\Taxonomy;
-use App\Services\Admin\EntryAdminService;
 use App\Services\Auth\AuthService;
 use App\Services\Content\EntrySaveEvents;
-use App\Services\Content\EntryTypes;
 use App\Services\Settings\BlogMode;
 use App\Services\EditorJs\EmbedResolver;
 use App\Services\EditorJs\EntryLinkResolver;
@@ -52,7 +50,7 @@ final class EntryController extends Controller
 
         $scheduledUpcoming = $deleted ? [] : $this->container->entryAdminQuery()->scheduledUpcoming(7, 10, $authorId);
         foreach ($scheduledUpcoming as &$scheduledRow) {
-            $scheduledRow['admin_url'] = EntryTypes::adminRecordUrl(
+            $scheduledRow['admin_url'] = $this->container->entryTypes()->adminRecordUrl(
                 (string) ($scheduledRow['type'] ?? 'post'),
                 (int) $scheduledRow['id']
             );
@@ -120,7 +118,7 @@ final class EntryController extends Controller
         $data['cover_id'] = $this->filterCoverId(isset($data['cover_id']) ? (int) $data['cover_id'] : null);
         $authorId = (int) ($this->container->auth())->id();
 
-        $id = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->create($data, $authorId);
+        $id = ($this->container->entryAdminService($this->forms()))->create($data, $authorId);
 
         $this->container->entrySaveEvents()->dispatch($id, $data, true, webmention: true);
 
@@ -213,7 +211,7 @@ final class EntryController extends Controller
         $versionField = trim((string) $this->request()->post('version')->asString());
         $expectedVersion = $versionField !== '' ? (int) $versionField : null;
         $userId = (int) ($this->container->auth())->id();
-        $service = new EntryAdminService($forms, $this->container->entryPersistence());
+        $service = $this->container->entryAdminService($forms);
 
         $updated = $service->update($id, $post, $data, $expectedVersion, $userId);
 
@@ -232,7 +230,7 @@ final class EntryController extends Controller
 
         $this->container->entrySaveEvents()->dispatch($id, $data, false, webmention: true);
 
-        Audit::log('post.update', 'post', $id);
+        $this->container->auditService()->log('post.update', 'post', $id);
 
         $savedMessage = $this->t('admin.post_saved');
         if ($forms->contentState() === 'clear') {
@@ -262,7 +260,7 @@ final class EntryController extends Controller
         }
 
         try {
-            $result = (new EntryAdminService($this->forms(), $this->container->entryPersistence()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
+            $result = ($this->container->entryAdminService($this->forms()))->createTranslation($id, $locale, (int) ($this->container->auth())->id());
         } catch (\InvalidArgumentException) {
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.translation_locale_invalid'));
             $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $id]));
@@ -273,7 +271,7 @@ final class EntryController extends Controller
         if ($result['id'] < 1) {
             throw new Http404NotFoundException($this->t('error.404.title'));
         }
-        Audit::log('post.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
+        $this->container->auditService()->log('post.translate', 'post', $result['id'], ['source_id' => $id, 'locale' => $locale, 'created' => $result['created']]);
         $this->container->appSession()->setFlash('admin', $this->t($result['created'] ? 'admin.translation_created' : 'admin.translation_exists'));
         $this->container->appRedirect()->to(route('admin.entries.edit', ['id' => $result['id']]));
     }
@@ -306,7 +304,7 @@ final class EntryController extends Controller
         $this->authorizePost($post);
 
         $this->container->entry()->rotatePreviewToken($id);
-        Audit::log('post.preview_rotate', 'post', $id);
+        $this->container->auditService()->log('post.preview_rotate', 'post', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.preview_rotated'));
 
         $type = (string) ($post['type'] ?? 'post');
@@ -331,7 +329,7 @@ final class EntryController extends Controller
         if (trim($url) === '') {
             $payload = ['ok' => false, 'error' => 'invalid'];
         } else {
-            $post = (new EntryLinkResolver())->resolve($url);
+            $post = $this->container->entryLinkResolver()->resolve($url);
             $payload = $post === null
                 ? ['ok' => false, 'error' => 'not_found']
                 : ['ok' => true, 'post' => $post];
@@ -357,7 +355,7 @@ final class EntryController extends Controller
         if (trim($url) === '') {
             $payload = ['ok' => false, 'error' => 'invalid'];
         } else {
-            $embed = (new EmbedResolver())->resolve($url);
+            $embed = $this->container->embedResolver()->resolve($url);
             $payload = $embed === null
                 ? ['ok' => false, 'error' => 'unsupported']
                 : ['ok' => true, 'embed' => $embed];

@@ -82,6 +82,12 @@ final class ImportController extends Controller
 
     private function service(): ImportAdminService
     {
-        return new ImportAdminService(dirname(__DIR__, 3));
+        $root = dirname(__DIR__, 3);
+
+        return new ImportAdminService(
+            $this->container->contentImportService($root),
+            fn (int $adminId): \App\Services\Import\WordPressImporter => $this->container->wordpressImporter($adminId),
+            $this->container->auditService(),
+        );
     }
 }

@@ -22,7 +22,7 @@ final class AccessController extends Controller
     {
         FrontSession::start();
 
-        if (SiteAccess::mode() !== SiteAccess::MODE_PASSWORD || SiteAccess::unlocked()) {
+        if ($this->container->siteAccess()->mode() !== SiteAccess::MODE_PASSWORD || $this->container->siteAccess()->unlocked()) {
             $this->container->appRedirect()->to(content_route('homepage'));
         }
 
@@ -44,20 +44,20 @@ final class AccessController extends Controller
 
 
         $throttleKey = 'site_access:' . Throttle::ip();
-        if (!Throttle::attempt($throttleKey, 10, 600)) {
+        if (!$this->container->throttle()->attempt($throttleKey, 10, 600)) {
             $this->container->appSession()->setFlash('access_error', $this->t('access.too_many'));
             $this->container->appRedirect()->to(route('site.access'));
         }
 
         $password = (string) ($this->request()->post('password')->asString() ?? '');
 
-        if (!SiteAccess::verifyPassword($password)) {
+        if (!$this->container->siteAccess()->verifyPassword($password)) {
             $this->container->appSession()->setFlash('access_error', $this->t('access.wrong'));
             $this->container->appRedirect()->to(route('site.access'));
         }
 
-        Throttle::clear($throttleKey);
-        SiteAccess::unlock();
+        $this->container->throttle()->clear($throttleKey);
+        $this->container->siteAccess()->unlock();
         $this->container->appRedirect()->to(content_route('homepage'));
     }
 }

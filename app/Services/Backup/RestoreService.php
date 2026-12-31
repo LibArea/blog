@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Backup;
 
 use App\Services\System\CacheCleaner;
+use App\Services\System\WriteGate;
 use PharData;
 use RuntimeException;
 use Throwable;
@@ -78,6 +79,34 @@ final class RestoreService
     }
 
     /**
+     * Восстановление с общим exclusive-запретом записи на время снимка и подмены БД.
+     *
+     * @param bool $withEnv вернуть ещё .env
+     * @param bool $uploads распаковывать файлы из архива
+     * @param bool $rollback откатываться на страховочную копию при ошибке дампа
+     * @param bool $allowMissingLock внутренний откат: до восстановления отметки могло не быть
+     * @param bool $createSafety создавать ли новую страховочную копию
+     * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
+     */
+    public function restore(
+        string $file,
+        bool $withEnv = false,
+        bool $uploads = true,
+        bool $rollback = true,
+        bool $allowMissingLock = false,
+        bool $createSafety = true
+    ): array {
+        if (!WriteGate::acquireExclusive($this->root, 60)) {
+            return ['ok' => false, 'error' => 'База сейчас обновляется или восстанавливается. Повторите позже.'];
+        }
+        try {
+            return $this->restoreInternal($file, $withEnv, $uploads, $rollback, $allowMissingLock, $createSafety);
+        } finally {
+            WriteGate::releaseExclusive();
+        }
+    }
+
+    /**
      * @param bool $withEnv вернуть ещё .env (по умолчанию нет: на другом
      *                      хостинге он сломает подключение к базе);
      *                      installed.lock восстанавливается всегда
@@ -87,7 +116,7 @@ final class RestoreService
      * @param bool $createSafety создавать ли новую страховочную копию (внутренний откат её не создаёт)
      * @return array{ok:false,error:string}|array{ok:true,file:string,statements:int,uploads:int,safety:string,rolled_back:bool}
      */
-    public function restore(
+    private function restoreInternal(
         string $file,
         bool $withEnv = false,
         bool $uploads = true,
@@ -246,6 +275,7 @@ final class RestoreService
 
         $applied = 0;
         try {
+            BackupService::useUtc($operationalPdo);
             foreach ($statements as $statement) {
                 $operationalPdo->exec($statement);
                 $applied++;
@@ -374,11 +404,28 @@ final class RestoreService
             throw new RuntimeException('в db.sql не найдено ни одного запроса.');
         }
 
+        self::assertStatementsFit($statements, BackupService::maxAllowedPacket($pdo));
+
         // Дамп проверяется до выполнения: бэкап из чужого источника
         // не должен управлять учётками, глобальными настройками и файлами.
         self::validateDump($sql, $pdo);
 
         return $statements;
+    }
+
+    /**
+     * @param list<string> $statements
+     */
+    public static function assertStatementsFit(array $statements, int $packetLimit): void
+    {
+        foreach ($statements as $index => $statement) {
+            if (strlen($statement) + 1 > $packetLimit) {
+                throw new RuntimeException(
+                    'оператор №' . ($index + 1) . ' больше допустимого пакета БД (' . $packetLimit . ' байт) — '
+                    . 'восстановление отменено до изменения таблиц.'
+                );
+            }
+        }
     }
 
     /** Временное включение режима обслуживания на время замены данных. */
@@ -747,6 +794,76 @@ final class RestoreService
         return $restored;
     }
 
+    private static function envValue(string $key, string $default = ''): string
+    {
+        $value = getenv($key);
+
+        return $value === false ? $default : (string) $value;
+    }
+
+    /**
+     * Оставить в восстанавливаемом .env реквизиты текущей целевой БД:
+     * дамп уже применён к ней, и сайт после перезапуска должен подключиться
+     * к той же базе, а не к старой из архива.
+     *
+     * @param array<string, string> $values
+     */
+    public static function rewriteEnvDatabase(string $content, array $values): string
+    {
+        $parts = preg_split('/(\r\n|\n|\r)/', $content, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return $content;
+        }
+
+        $keys = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS'];
+        $seen = [];
+        $result = [];
+        $count = count($parts);
+        for ($i = 0; $i < $count; $i += 2) {
+            $line = $parts[$i];
+            $eol = $parts[$i + 1] ?? '';
+            if (preg_match('/^\s*(DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PASS)\s*=/', $line, $match) === 1
+                && array_key_exists($match[1], $values)
+            ) {
+                $line = $match[1] . '=' . self::formatEnvValue((string) $values[$match[1]]);
+                $seen[$match[1]] = true;
+            }
+            $result[] = $line;
+            if ($i + 1 < $count) {
+                $result[] = $eol;
+            }
+        }
+
+        $eol = str_contains($content, "\r\n") ? "\r\n" : "\n";
+        $append = '';
+        foreach ($keys as $key) {
+            if (isset($values[$key]) && !isset($seen[$key])) {
+                $append .= $key . '=' . self::formatEnvValue((string) $values[$key]) . $eol;
+            }
+        }
+        $text = implode('', $result);
+        if ($append !== '') {
+            if ($text !== '' && !str_ends_with($text, "\n") && !str_ends_with($text, "\r")) {
+                $append = $eol . $append;
+            }
+            $text .= $append;
+        }
+
+        return $text;
+    }
+
+    private static function formatEnvValue(string $value): string
+    {
+        if ($value === '') {
+            return '';
+        }
+        if (preg_match('/^[A-Za-z0-9_.:\/+@=,-]+$/', $value) === 1) {
+            return $value;
+        }
+
+        return '"' . addcslashes($value, "\\\"\r\n") . '"';
+    }
+
     /**
      * Подготовить временные файлы конфигурации и отметки установки рядом с целевыми.
      *
@@ -769,6 +886,21 @@ final class RestoreService
                     $tmp = $envDest . '.restore-' . bin2hex(random_bytes(6));
                     $mode = is_file($envDest) ? (fileperms($envDest) & 0777) : 0600;
                     $this->copyArchiveEntry($prefix . '.env', $tmp, $mode, '.env');
+                    $envContent = @file_get_contents($tmp);
+                    if ($envContent === false) {
+                        throw new RuntimeException('не удалось прочитать восстановленный .env');
+                    }
+                    $targetEnv = [
+                        'DB_HOST' => self::envValue('DB_HOST', 'localhost'),
+                        'DB_PORT' => self::envValue('DB_PORT', '3306'),
+                        'DB_NAME' => self::envValue('DB_NAME'),
+                        'DB_USER' => self::envValue('DB_USER'),
+                        'DB_PASS' => self::envValue('DB_PASS'),
+                    ];
+                    if (@file_put_contents($tmp, self::rewriteEnvDatabase($envContent, $targetEnv)) === false) {
+                        throw new RuntimeException('не удалось обновить параметры БД в .env');
+                    }
+                    @chmod($tmp, $mode);
                     $plan[] = ['name' => '.env', 'tmp' => $tmp, 'dest' => $envDest];
                 }
             }

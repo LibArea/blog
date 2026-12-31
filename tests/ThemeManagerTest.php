@@ -12,7 +12,7 @@ final class ThemeManagerTest extends TestCase
     protected function setUp(): void
     {
         ThemeManager::flushCache();
-        $this->themes = new ThemeManager();
+        $this->themes = new ThemeManager(SettingsFactory::make());
     }
 
     public function testInstalledThemesHaveValidManifests(): void

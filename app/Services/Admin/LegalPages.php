@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Models\EntryQuery;
 use App\Services\Security\Captcha;
+use App\Services\Settings\TypedSettings;
 
 /**
  * Связь аналитики, капчи и согласий с опубликованной страницей политики.
@@ -14,48 +16,55 @@ use App\Services\Security\Captcha;
  */
 final class LegalPages
 {
+    public function __construct(
+        private readonly EntryQuery $entryQuery,
+        private readonly TypedSettings $settings,
+        private readonly \App\Services\Security\Captcha $captcha,
+    ) {
+    }
+
     /** @return array{id:int, title:string, slug:string, locale:string}|null */
-    public static function privacyPage(): ?array
+    public function privacyPage(): ?array
     {
-        $id = (int) \App\Repositories\SettingsLocator::get()->get('legal.privacy_page', 0);
+        $id = (int) $this->settings->get('legal.privacy_page', 0);
 
-        return $id > 0 ? \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPage($id) : null;
+        return $id > 0 ? $this->entryQuery->publishedPage($id) : null;
     }
 
-    public static function analyticsEnabled(): bool
+    public function analyticsEnabled(): bool
     {
-        return trim((string) \App\Repositories\SettingsLocator::get()->get('analytics.metrika_id', '')) !== ''
-            || trim((string) \App\Repositories\SettingsLocator::get()->get('analytics.google_id', '')) !== '';
+        return trim((string) $this->settings->get('analytics.metrika_id', '')) !== ''
+            || trim((string) $this->settings->get('analytics.google_id', '')) !== '';
     }
 
-    public static function captchaEnabled(): bool
+    public function captchaEnabled(): bool
     {
-        return Captcha::enabled();
+        return $this->captcha->enabled();
     }
 
-    public static function analyticsNeedsPolicy(): bool
+    public function analyticsNeedsPolicy(): bool
     {
-        return self::analyticsEnabled() && self::privacyPage() === null;
+        return $this->analyticsEnabled() && $this->privacyPage() === null;
     }
 
-    public static function captchaNeedsPolicy(): bool
+    public function captchaNeedsPolicy(): bool
     {
-        return self::captchaEnabled() && self::privacyPage() === null;
+        return $this->captchaEnabled() && $this->privacyPage() === null;
     }
 
     /** Нужна ли страница политики при включённых сторонних сервисах. */
-    public static function needsPolicy(): bool
+    public function needsPolicy(): bool
     {
-        if (self::privacyPage() !== null) {
+        if ($this->privacyPage() !== null) {
             return false;
         }
 
-        return self::analyticsEnabled() || self::captchaEnabled();
+        return $this->analyticsEnabled() || $this->captchaEnabled();
     }
 
     /** @return array<int, array{id:int, title:string, slug:string}> */
-    public static function publishedPages(): array
+    public function publishedPages(): array
     {
-        return \App\Bootstrap\BaseContainer::instance()->entryQuery()->publishedPages();
+        return $this->entryQuery->publishedPages();
     }
 }

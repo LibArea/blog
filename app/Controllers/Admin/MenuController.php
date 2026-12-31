@@ -48,7 +48,7 @@ final class MenuController extends Controller
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.menu_label_required'));
         } else {
             $id = $this->container->menuItem()->create($label, MenuItem::safeUrl($url));
-            Audit::log('menu.create', 'menu', $id, ['label' => $label, 'url' => $url]);
+            $this->container->auditService()->log('menu.create', 'menu', $id, ['label' => $label, 'url' => $url]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.menu_added'));
         }
 
@@ -76,7 +76,7 @@ final class MenuController extends Controller
             $this->container->appSession()->setFlash('admin_error', $this->t('admin.menu_label_empty'));
         } else {
             $this->container->menuItem()->update($id, $label, MenuItem::safeUrl($url), $active);
-            Audit::log('menu.update', 'menu', $id, ['label' => $label, 'active' => $active]);
+            $this->container->auditService()->log('menu.update', 'menu', $id, ['label' => $label, 'active' => $active]);
             $this->container->appSession()->setFlash('admin', $this->t('admin.menu_saved'));
         }
 
@@ -94,7 +94,7 @@ final class MenuController extends Controller
     {
 
         $this->container->menuItem()->delete($id);
-        Audit::log('menu.delete', 'menu', $id);
+        $this->container->auditService()->log('menu.delete', 'menu', $id);
         $this->container->appSession()->setFlash('admin', $this->t('admin.menu_deleted'));
 
         $this->container->appRedirect()->to(route('admin.menu.index'));

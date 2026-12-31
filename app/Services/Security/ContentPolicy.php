@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Security;
 
+use App\Models\EntryAuthor;
+use App\Models\Taxonomy;
 use App\Services\Content\ContentAccess;
 use App\Services\Content\EntryTypes;
 
@@ -16,14 +18,22 @@ use App\Services\Content\EntryTypes;
  */
 final class ContentPolicy
 {
+    public function __construct(
+        private readonly Gate $gate,
+        private readonly Taxonomy $taxonomy,
+        private readonly EntryAuthor $entryAuthor,
+        private readonly SectionModerators $sectionModerators,
+    ) {
+    }
+
     /**
      * Может ли пользователь управлять всеми записями типа (глобальное право).
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canManageType(string $type, int $userId, ?array $user = null): bool
+    public function canManageType(string $type, int $userId, ?array $user = null): bool
     {
-        return Gate::allows($userId, EntryTypes::capability($type), $user);
+        return $this->gate->allows($userId, EntryTypes::capability($type), $user);
     }
 
     /**
@@ -32,10 +42,10 @@ final class ContentPolicy
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canCreateType(string $type, int $userId, ?array $user = null): bool
+    public function canCreateType(string $type, int $userId, ?array $user = null): bool
     {
-        return self::canManageType($type, $userId, $user)
-            || (EntryTypes::allowsAuthorCreate($type) && Gate::allows($userId, 'content.create', $user));
+        return $this->canManageType($type, $userId, $user)
+            || (EntryTypes::allowsAuthorCreate($type) && $this->gate->allows($userId, 'content.create', $user));
     }
 
     /**
@@ -44,10 +54,10 @@ final class ContentPolicy
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canAccessTypeSection(string $type, int $userId, ?array $user = null): bool
+    public function canAccessTypeSection(string $type, int $userId, ?array $user = null): bool
     {
-        return self::canCreateType($type, $userId, $user)
-            || (EntryTypes::capability($type) === 'content.edit' && self::moderatedCategoryIds($userId) !== []);
+        return $this->canCreateType($type, $userId, $user)
+            || (EntryTypes::capability($type) === 'content.edit' && $this->moderatedCategoryIds($userId) !== []);
     }
 
     /**
@@ -56,15 +66,15 @@ final class ContentPolicy
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canManageTypeInCategory(string $type, ?int $categoryId, int $userId, ?array $user = null): bool
+    public function canManageTypeInCategory(string $type, ?int $categoryId, int $userId, ?array $user = null): bool
     {
-        if (self::canManageType($type, $userId, $user)) {
+        if ($this->canManageType($type, $userId, $user)) {
             return true;
         }
 
         return $categoryId !== null
             && $categoryId > 0
-            && Gate::allows($userId, EntryTypes::capability($type), $user, ['type' => $type, 'category' => $categoryId]);
+            && $this->gate->allows($userId, EntryTypes::capability($type), $user, ['type' => $type, 'category' => $categoryId]);
     }
 
     /**
@@ -72,9 +82,9 @@ final class ContentPolicy
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canPublishType(string $type, ?int $categoryId, int $userId, ?array $user = null): bool
+    public function canPublishType(string $type, ?int $categoryId, int $userId, ?array $user = null): bool
     {
-        return self::canManageTypeInCategory($type, $categoryId, $userId, $user);
+        return $this->canManageTypeInCategory($type, $categoryId, $userId, $user);
     }
 
     /**
@@ -85,10 +95,10 @@ final class ContentPolicy
      * @param array<string, mixed> $post
      * @param array<string, mixed>|null $user
      */
-    public static function canModeratePost(array $post, int $userId, ?array $user = null): bool
+    public function canModeratePost(array $post, int $userId, ?array $user = null): bool
     {
         $type = (string) ($post['type'] ?? '');
-        if (self::canManageType($type, $userId, $user)) {
+        if ($this->canManageType($type, $userId, $user)) {
             return true;
         }
 
@@ -97,8 +107,8 @@ final class ContentPolicy
             return false;
         }
 
-        foreach (\App\Bootstrap\BaseContainer::instance()->taxonomy()->categoryIdsForPost($postId) as $categoryId) {
-            if (Gate::allows($userId, EntryTypes::capability($type), $user, ['type' => $type, 'category' => $categoryId])) {
+        foreach ($this->taxonomy->categoryIdsForPost($postId) as $categoryId) {
+            if ($this->gate->allows($userId, EntryTypes::capability($type), $user, ['type' => $type, 'category' => $categoryId])) {
                 return true;
             }
         }
@@ -113,10 +123,10 @@ final class ContentPolicy
      *
      * @param array<string, mixed>|null $user
      */
-    public static function canManageTypeOrEditContent(string $type, int $userId, ?array $user = null): bool
+    public function canManageTypeOrEditContent(string $type, int $userId, ?array $user = null): bool
     {
         if (EntryTypes::exists($type)) {
-            if (self::canManageType($type, $userId, $user)) {
+            if ($this->canManageType($type, $userId, $user)) {
                 return true;
             }
             if (!EntryTypes::allowsAuthorCreate($type)) {
@@ -124,7 +134,7 @@ final class ContentPolicy
             }
         }
 
-        return Gate::allows($userId, 'content.edit', $user);
+        return $this->gate->allows($userId, 'content.edit', $user);
     }
 
     /**
@@ -134,22 +144,22 @@ final class ContentPolicy
      * @param array<string, mixed> $post
      * @param array<string, mixed>|null $user
      */
-    public static function canManagePost(array $post, int $userId, ?array $user = null): bool
+    public function canManagePost(array $post, int $userId, ?array $user = null): bool
     {
         $type = (string) ($post['type'] ?? '');
-        $managesAll = self::canModeratePost($post, $userId, $user);
-        $canCreate = EntryTypes::allowsAuthorCreate($type) && Gate::allows($userId, 'content.create', $user);
+        $managesAll = $this->canModeratePost($post, $userId, $user);
+        $canCreate = EntryTypes::allowsAuthorCreate($type) && $this->gate->allows($userId, 'content.create', $user);
         $isCoAuthor = $canCreate
             && !$managesAll
             && (int) ($post['author_id'] ?? 0) !== $userId
-            && \App\Bootstrap\BaseContainer::instance()->entryAuthor()->isCoAuthor((int) ($post['id'] ?? 0), $userId);
+            && $this->entryAuthor->isCoAuthor((int) ($post['id'] ?? 0), $userId);
 
         return ContentAccess::canManage($post, $userId, $managesAll, $canCreate, $isCoAuthor);
     }
 
     /** @return list<int> разделы, где пользователь — модератор */
-    public static function moderatedCategoryIds(int $userId): array
+    public function moderatedCategoryIds(int $userId): array
     {
-        return SectionModerators::categoriesOf($userId);
+        return $this->sectionModerators->categoriesOf($userId);
     }
 }

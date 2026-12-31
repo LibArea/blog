@@ -96,9 +96,10 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   layout-шаблонах есть `<meta name="csp-nonce">` и общий helper `/assets/js/csp-nonce.js`
   (`window.CspNonce`), который проставляет nonce новым тегам.
 - `img-src … https:` — картинки в статьях можно встраивать с любого HTTPS-домена.
-- `script-src` расширяется **только** доменами капчи: `Captcha::cspSources()` возвращает
-  списки для `script-src`/`frame-src`/`connect-src`, и они добавляются, лишь когда капча
-  включена. Если настройки недоступны, остаётся строгий CSP.
+- `script-src` расширяется **только** доменами капчи: `Captcha` (экземпляр из контейнера,
+  `App\Services\Security\Captcha`) в методе `cspSources()` возвращает списки для
+  `script-src`/`frame-src`/`connect-src`, и они добавляются, лишь когда капча включена.
+  Если настройки недоступны, остаётся строгий CSP.
 
 Обратная сторона: **inline-скрипты запрещены**, всё живёт в `public/assets/js/`. Новый
 виджет (видео, карты, аналитика) без правки CSP просто не загрузится — это ожидаемое

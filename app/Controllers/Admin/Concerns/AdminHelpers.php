@@ -35,7 +35,7 @@ trait AdminHelpers
      */
     protected function forms(): EntryFormService
     {
-        return new EntryFormService(
+        return $this->container->entryFormService(
             new HlebRequestAdapter($this->request()),
             fn (string $key, array $params = []): string => $this->t($key, $params)
         );
@@ -50,7 +50,7 @@ trait AdminHelpers
      */
     protected function authorizeType(string $type): void
     {
-        if (!ContentPolicy::canManageType($type, (int) ($this->container->auth())->id())) {
+        if (!$this->container->contentPolicy()->canManageType($type, (int) ($this->container->auth())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -58,7 +58,7 @@ trait AdminHelpers
     /** Можно ли создать запись типа: право типа или право на создание своего. */
     protected function canCreateType(string $type): bool
     {
-        return ContentPolicy::canCreateType($type, (int) ($this->container->auth())->id());
+        return $this->container->contentPolicy()->canCreateType($type, (int) ($this->container->auth())->id());
     }
 
     /** Проверка права на создание записи типа. */
@@ -77,7 +77,7 @@ trait AdminHelpers
     {
         $userId = (int) ($this->container->auth())->id();
 
-        if ($userId < 1 || Throttle::attempt('content.create.' . $type . ':' . $userId, 20, 600)) {
+        if ($userId < 1 || $this->container->throttle()->attempt('content.create.' . $type . ':' . $userId, 20, 600)) {
             return true;
         }
 
@@ -97,7 +97,7 @@ trait AdminHelpers
      */
     protected function canManagePost(array $post): bool
     {
-        return ContentPolicy::canManagePost($post, (int) ($this->container->auth())->id());
+        return $this->container->contentPolicy()->canManagePost($post, (int) ($this->container->auth())->id());
     }
 
     /**
@@ -107,7 +107,7 @@ trait AdminHelpers
      */
     protected function mediaListForForm(int $limit = 200): array
     {
-        $ownerId = Gate::allowsCurrent('media.manage')
+        $ownerId = $this->container->gate()->allowsCurrent('media.manage')
             ? null
             : (int) ($this->container->auth())->id();
 
@@ -131,12 +131,12 @@ trait AdminHelpers
             return null;
         }
 
-        if (Gate::allowsCurrent('media.manage')) {
+        if ($this->container->gate()->allowsCurrent('media.manage')) {
             return $coverId;
         }
 
         $userId = (int) ($this->container->auth())->id();
-        if (Gate::allowsCurrent('media.upload')
+        if ($this->container->gate()->allowsCurrent('media.upload')
             && (int) ($media['user_id'] ?? 0) === $userId) {
             return $coverId;
         }
@@ -165,7 +165,7 @@ trait AdminHelpers
      */
     protected function authorizeModeration(array $post): void
     {
-        if (!ContentPolicy::canModeratePost($post, (int) ($this->container->auth())->id())) {
+        if (!$this->container->contentPolicy()->canModeratePost($post, (int) ($this->container->auth())->id())) {
             throw new Http403ForbiddenException($this->t('error.403.title'));
         }
     }
@@ -226,7 +226,7 @@ trait AdminHelpers
         }
 
         $userId = (int) ($this->container->auth())->id();
-        $managesAll = ContentPolicy::canManageType($type, $userId);
+        $managesAll = $this->container->contentPolicy()->canManageType($type, $userId);
 
         return [
             'page' => $page,
@@ -234,7 +234,7 @@ trait AdminHelpers
             'query' => $query,
             'status' => $status,
             'authorId' => $managesAll ? null : $userId,
-            'sectionIds' => $managesAll ? [] : ContentPolicy::moderatedCategoryIds($userId),
+            'sectionIds' => $managesAll ? [] : $this->container->contentPolicy()->moderatedCategoryIds($userId),
             'managesAll' => $managesAll,
         ];
     }
