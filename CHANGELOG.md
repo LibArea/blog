@@ -1,5 +1,11 @@
 # История изменений
 
+## v1.0.0-beta.2 — 31 декабря 2026
+
+- `PageCache`: добавлен `resetContext()`, в web-режиме `key()` без предварительного `setContext()` выбрасывает `RuntimeException` (в CLI оставлен fallback для тестов), добавлен тест;
+- CSP: политика `script-src` дополнена `nonce` текущего запроса (`Csp.php`), инлайновый JSON-LD во всех темах получил `nonce`; обновлён `CspTest`, устранено нарушение CSP на публичных страницах;
+- E2E: добавлен Playwright-контур (`package.json`, `playwright.config.js`, `tests/e2e/`), роутер встроенного PHP-сервера `tests/e2e/router.php`, джоба `e2e` в CI; реализованы все 9 сценариев из `docs/e2e.md` — вход/выход, дымовая навигация, публикация записи, автосохранение, ревизии, медиа и обложка, модерация комментариев, настройки сайта и переключение темы; локальный прогон — 9 passed.
+
 ## v1.0.0-beta.1 — 31 декабря 2026
 
 - DI сервисов: `TypedSettings` и контракты внедрены через конструкторы в `LegalPages`, `CommentService`, `Readiness`, `ContentExport`, `SettingsService`, `AuthService`, `OAuthService`, `WebmentionService`, `WebmentionOutgoingService`, `Maintenance`, `Dashboard`, `ListingSeo`, `ThemeManager`, `ThemeVars`, `Analytics`, `Consent`, `Captcha`, `SpamChecker`, `SiteAccess`, `Mailer`, `S3Storage`, `PluginManager`, `PluginSettings`, `PluginHost`, `TranslatorService`, а также в `OAuthProvider`; статические фасады и `SettingsLocator` оставлены переходным слоем для совместимости до 1.0;

@@ -14,7 +14,7 @@ final class CspTest extends TestCase
     {
         $policy = Csp::policy(false);
 
-        $this->assertStringContainsString("script-src 'self';", $policy);
+        $this->assertMatchesRegularExpression("/script-src 'self' 'nonce-[^']+';/", $policy);
         $this->assertStringNotContainsString('unsafe-inline', $this->scriptPart($policy));
         $this->assertStringContainsString("frame-src 'self';", $policy);
         $this->assertStringContainsString("connect-src 'self';", $policy);
@@ -29,7 +29,9 @@ final class CspTest extends TestCase
     {
         $policy = Csp::policy(true);
 
-        $this->assertStringContainsString("script-src 'self' 'unsafe-inline'", $policy);
+        $script = $this->scriptPart($policy);
+        $this->assertStringContainsString("script-src 'self' 'nonce-", $script);
+        $this->assertStringContainsString("'unsafe-inline'", $script);
     }
 
     public function testExtraSourcesAreAppended(): void
@@ -41,7 +43,7 @@ final class CspTest extends TestCase
             ['https://analytics.example']
         );
 
-        $this->assertStringContainsString("script-src 'self' https://captcha.example;", $policy);
+        $this->assertMatchesRegularExpression("/script-src 'self' 'nonce-[^']+' https:\/\/captcha\.example;/", $policy);
         $this->assertStringContainsString("frame-src 'self' https://captcha.example;", $policy);
         $this->assertStringContainsString("connect-src 'self' https://analytics.example;", $policy);
     }

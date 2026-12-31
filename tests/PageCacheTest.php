@@ -22,6 +22,7 @@ final class PageCacheTest extends TestCase
         mkdir($this->dir, 0775, true);
         PageCache::useDir($this->dir);
         PageCache::resetTags();
+        PageCache::resetContext();
         PageCache::setPost(0);
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['QUERY_STRING'] = '';
@@ -37,6 +38,7 @@ final class PageCacheTest extends TestCase
         @rmdir($this->dir);
         PageCache::useDir(null);
         PageCache::resetTags();
+        PageCache::resetContext();
         PageCache::setPost(0);
         $_COOKIE = $this->cookies;
     }
@@ -197,6 +199,24 @@ final class PageCacheTest extends TestCase
         $this->assertFalse($this->allowed('/post?preview=1'));
         $this->assertFalse($this->allowed('/list?page=2&fbclid=abc'));
         $this->assertFalse($this->allowed('/post?page=2&random=x'));
+    }
+
+    public function testKeyWithoutContextFallsBackInCliAndUsesContextWhenSet(): void
+    {
+        $_SERVER['REQUEST_URI'] = '/context-check';
+        $_SERVER['HTTP_HOST'] = 'cache.test';
+
+        $fallback = PageCache::key();
+        PageCache::setContext('default', '|theme.css:1', '');
+        $themed = PageCache::key();
+        PageCache::setContext('default', '|theme.css:2', '');
+        $cssChanged = PageCache::key();
+        PageCache::setContext('default', '|theme.css:1', 'visitor-a');
+        $actorChanged = PageCache::key();
+
+        $this->assertNotSame($fallback, $themed);
+        $this->assertNotSame($themed, $cssChanged);
+        $this->assertNotSame($themed, $actorChanged);
     }
 
     public function testQueryOrderAndEmptyValuesGiveSameKey(): void

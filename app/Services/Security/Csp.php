@@ -37,9 +37,11 @@ final class Csp
         array $connect = [],
         array $form = []
     ): string {
-        // style-src по nonce: инлайн-стили шаблонов и редактора подписаны nonce.
-        $styleSrc = "'self' 'nonce-" . self::nonce() . "'" . ($debug ? " 'unsafe-inline'" : '');
-        $scriptSrc = "'self'" . ($debug ? " 'unsafe-inline'" : '') . self::suffix($script);
+        // style-src и script-src по nonce: инлайн-стили и скрипты шаблонов
+        // (JSON-LD, инициализация редактора и т.п.) подписаны nonce.
+        $nonce = "'nonce-" . self::nonce() . "'";
+        $styleSrc = "'self' " . $nonce . ($debug ? " 'unsafe-inline'" : '');
+        $scriptSrc = "'self' " . $nonce . ($debug ? " 'unsafe-inline'" : '') . self::suffix($script);
         $frameSrc = "'self'" . self::suffix($frame);
         $connectSrc = "'self'" . self::suffix($connect);
         $formSrc = "'self'" . self::suffix($form);

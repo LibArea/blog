@@ -174,3 +174,122 @@ jobs:
 
       - name: PHPUnit
         run: php vendor/bin/phpunit --colors=never
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: '3306'
+      TEST_DB_USER: root
+      TEST_DB_PASS: ''
+      E2E_BASE_URL: http://127.0.0.1:8080
+      E2E_EMAIL: e2e@example.com
+      E2E_PASSWORD: E2ePass-2026-qa
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, gd, zip, fileinfo, exif
+          coverage: none
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Composer
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Node dependencies
+        run: npm ci
+
+      - name: Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Prepare writable directories
+        run: |
+          mkdir -p public/uploads storage/cache storage/logs storage/keys storage/backups
+          chmod -R u+rwX public/uploads storage config
+
+      - name: Install E2E database
+        run: |
+          set -e
+          php bin/install.php \
+            --host="$TEST_DB_HOST" \
+            --port="$TEST_DB_PORT" \
+            --name=myblog_e2e \
+            --user="$TEST_DB_USER" \
+            --pass="$TEST_DB_PASS" \
+            --email="$E2E_EMAIL" \
+            --username=e2eadmin \
+            --password="$E2E_PASSWORD" \
+            --site-name='E2E blog' \
+            --site-description='E2E test'
+
+      - name: Prepare E2E settings
+        run: |
+          mysql --protocol=tcp -h "$TEST_DB_HOST" -P "$TEST_DB_PORT" \
+            -u "$TEST_DB_USER" myblog_e2e <<'SQL'
+          INSERT INTO settings (setting_key, setting_value) VALUES
+            ('auth.totp_required_roles', ''),
+            ('captcha.provider', 'none'),
+            ('comments.enabled', '1'),
+            ('comments.moderation', '1'),
+            ('comments.guests_allowed', '1')
+          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
+          SQL
+
+      - name: Start PHP server
+        run: |
+          set -e
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t public tests/e2e/router.php \
+            > storage/logs/e2e-server.log 2>&1 &
+          echo $! > /tmp/php-e2e.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/login > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat storage/logs/e2e-server.log
+          exit 1
+
+      - name: Playwright
+        run: npx playwright test
+
+      - name: Upload E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e
+          path: |
+            test-results/
+            playwright-report/
+            storage/logs/e2e-server.log
+          if-no-files-found: ignore
+
+      - name: Stop PHP server
+        if: always()
+        run: |
+          if [ -f /tmp/php-e2e.pid ]; then
+            kill "$(cat /tmp/php-e2e.pid)" || true
+          fi

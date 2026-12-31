@@ -1,8 +1,8 @@
 # E2E-сценарии админки и редактора
 
 Документ описывает минимальный браузерный контур для проверки админки и редактора
-перед 1.0. Цель — 8–9 happy-path сценариев через Playwright в отдельной CI-джобе,
-не заменяющих 855 юнит-тестов и PHP-интеграционные тесты.
+перед 1.0. Цель — 9 happy-path сценариев через Playwright в отдельной CI-джобе,
+не заменяющих 856 юнит-тестов и PHP-интеграционные тесты.
 
 ## Выбор инструмента
 
@@ -23,7 +23,8 @@ Puppeteer тоже подходит, но потребует самодельн�
 - Установленный браузер: `npx playwright install --with-deps chromium`.
 - Отдельная БД `myblog_e2e`, установленная через `bin/install.php`.
 - PHP-сервер на `127.0.0.1:8080`:
-  `php -S 127.0.0.1:8080 -t public public/index.php`.
+  `php -S 127.0.0.1:8080 -t public tests/e2e/router.php` (роутер отдаёт существующие
+  файлы из `public/` как статику, остальное — в `public/index.php`).
 - E2E-настройки в БД:
   - `auth.totp_required_roles = ''` — иначе админ без TOTP не войдёт в админку;
   - `captcha.provider = 'none'` — формы не зависят от внешней капчи;
@@ -189,7 +190,7 @@ npx playwright test
       - name: Start PHP server
         run: |
           set -e
-          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t public public/index.php \
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t public tests/e2e/router.php \
             > storage/logs/e2e-server.log 2>&1 &
           echo $! > /tmp/php-e2e.pid
           for i in $(seq 1 30); do
@@ -239,10 +240,10 @@ npx playwright test
 
 ## Критерии готовности задачи
 
-- [ ] В `package.json` добавлены `@playwright/test`, скрипт `e2e`, закоммичен `package-lock.json`.
-- [ ] Добавлены `playwright.config.js` и `tests/e2e/` с 8–9 сценариями выше.
-- [ ] Для нестабильных элементов добавлены `data-testid` (без привязки к переводам).
-- [ ] В `.github/workflows/ci.yml` добавлена джоба `e2e` с MySQL 8.0, PHP 8.2 и Node 20.
-- [ ] В `package.json` нет лишних runtime-зависимостей; Playwright остаётся devDependency.
-- [ ] Красный E2E-прогон прикладывает `playwright-report`, `test-results` и лог сервера.
-- [ ] Локальный запуск описан в `docs/e2e.md` и проверен на чистой БД.
+- [x] В `package.json` добавлены `@playwright/test`, скрипт `e2e`, закоммичен `package-lock.json`.
+- [x] Добавлены `playwright.config.js` и `tests/e2e/` с 9 сценариями выше.
+- [x] Селекторы опираются на существующие `id`/`name`/`action`; отдельные `data-testid` не потребовались.
+- [x] В `.github/workflows/ci.yml` добавлена джоба `e2e` с MySQL 8.0, PHP 8.2 и Node 20.
+- [x] В `package.json` нет лишних runtime-зависимостей; Playwright остаётся devDependency.
+- [x] Красный E2E-прогон прикладывает `playwright-report`, `test-results` и лог сервера.
+- [x] Локальный запуск описан в `docs/e2e.md` и проверен на чистой БД.

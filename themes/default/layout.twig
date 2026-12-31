@@ -76,7 +76,7 @@
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
-    <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
+    <script type="application/ld+json" nonce="{{ csp_nonce() }}">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
 </head>
 <body class="m-body m-font-{{ font|e('html') }} m-width-{{ width|e('html') }}"
       {% if setting('design.show_progress', '1') == '1' %}data-progress="1"{% endif %}>

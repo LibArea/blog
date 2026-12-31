@@ -11,8 +11,9 @@ declare(strict_types=1);
  *   php bin/build-release.php --out=D:/myblog.zip
  *   php bin/build-release.php --no-vendor --prefix=myblog-0.6.4 --out=D:/myblog-github.zip
  *
- * С `--github` в архив попадают tests/, phpunit.xml(.dist), phpstan*, .github
- * и .gitignore, а vendor — нет; обычный архив их не содержит.
+ * С `--github` в архив попадают tests/ (включая E2E), package.json, package-lock.json,
+ * playwright.config.js, phpunit.xml(.dist), phpstan*, .github и .gitignore,
+ * а vendor — нет; обычный архив их не содержит.
  *
  * В обычный архив не попадают: .env, tests/, phpstan*, phpunit.xml, .github,
  * кэши и бэкапы storage/, загруженные файлы. Dev-пакеты из vendor
@@ -213,6 +214,7 @@ try {
     if ($github) {
         $rootFiles = array_merge($rootFiles, [
             '.gitignore', '.gitattributes', '.php-cs-fixer.dist.php', 'phpstan.neon', 'phpstan-baseline.neon', 'phpunit.xml', 'phpunit.xml.dist',
+            'package.json', 'package-lock.json', 'playwright.config.js',
         ]);
     }
 

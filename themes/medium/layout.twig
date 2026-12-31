@@ -60,7 +60,7 @@
     <script src="{{ asset('js/theme.js') }}?v={{ asset_version('js/theme.js') }}"></script>
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
-    <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
+    <script type="application/ld+json" nonce="{{ csp_nonce() }}">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
 </head>
 <body class="ml-body w3-body">
 <a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>

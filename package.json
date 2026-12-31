@@ -1,0 +1,12 @@
+{
+  "name": "myblog-hleb2-e2e",
+  "private": true,
+  "description": "Playwright E2E-тесты для админки и редактора myblog-hleb2",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:list": "playwright test --list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

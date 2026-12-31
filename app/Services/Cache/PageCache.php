@@ -84,6 +84,14 @@ final class PageCache
         self::$contextActor = $actor;
     }
 
+    /** Сбросить контекст запроса (тесты и завершение запроса). */
+    public static function resetContext(): void
+    {
+        self::$contextTheme = null;
+        self::$contextThemeCss = '';
+        self::$contextActor = '';
+    }
+
     /**
      * Добавить теги к сохраняемой странице.
      *
@@ -185,6 +193,10 @@ final class PageCache
      */
     public static function key(): string
     {
+        if (self::$contextTheme === null && PHP_SAPI !== 'cli') {
+            throw new \RuntimeException('PageCache::setContext() must be called before PageCache::key().');
+        }
+
         $uri = self::normalizeUri((string) ($_SERVER['REQUEST_URI'] ?? '/'));
         $locale = TranslatorService::instance()->locale();
         // Хост в ключе: canonical/og/ссылки строятся от HTTP_HOST, поэтому

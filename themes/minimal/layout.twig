@@ -63,7 +63,7 @@
     <link rel="stylesheet" href="{{ asset('css/utilities.css') }}?v={{ asset_version('css/utilities.css') }}">
     {% block head %}{% endblock %}
     {{ do_action('head.end') }}
-    <script type="application/ld+json">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
+    <script type="application/ld+json" nonce="{{ csp_nonce() }}">{{ seo_schema(post|default(null), listing|default(null))|raw }}</script>
 </head>
 <body class="ml-body">
 <a class="skip-link" href="#content">{{ __('nav.skip_to_content') }}</a>
