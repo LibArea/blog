@@ -11,6 +11,7 @@ define('APP_ROOT', realpath(__DIR__));
 // Те же .env и автозагрузчик плагинов, что и в веб-запросе: иначе консольные
 // задачи (миграции, cron, обслуживание) подключаются к другой базе из значений
 // по умолчанию или не видят классы плагинов.
+require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/app/Bootstrap/Bootstrap.php';
 \App\Bootstrap\Bootstrap::init(APP_ROOT);
 

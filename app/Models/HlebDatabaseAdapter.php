@@ -39,7 +39,9 @@ final class HlebDatabaseAdapter implements DatabaseContract
      */
     public function quote(string $value): string
     {
-        $quoted = HlebDb::getPdoInstance()->quote($value);
+        // PdoManager::quote() прокидывает второй аргумент в PDO::quote(),
+        // поэтому явно передаём тип PARAM_STR, иначе в PHP 8.2 будет null.
+        $quoted = HlebDb::getPdoInstance()->quote($value, \PDO::PARAM_STR);
         if ($quoted === false) {
             throw new \RuntimeException('Не удалось экранировать строку для SQL.');
         }
